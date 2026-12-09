@@ -19,6 +19,7 @@ Contents:
 6. [Other resources and trademarks](#6-other-resources-and-trademarks)
 7. [License files in this repository](#7-license-files-in-this-repository)
 8. [Programs downloaded at run time](#8-programs-downloaded-at-run-time)
+9. [Tools the release build downloads](#9-tools-the-release-build-downloads)
 
 ## 1. Rust crates
 
@@ -489,3 +490,11 @@ These are not shipped with Yahui, not compiled into it and not in this repositor
 | Program | Used for | Downloaded by | From | License |
 |---|---|---|---|---|
 | tokscale (https://github.com/junhoyeo/tokscale) | reading the agents' account usage (`protocol/account-usage.md`) | `yahui-gateway`'s source, only on a machine that an agent's account usage is assigned to, the version the user's settings pin | the npm registry: the platform package `@tokscale/cli-<os>-<arch>[-libc]`, checked against the registry's SHA-512 integrity | MIT |
+
+## 9. Tools the release build downloads
+
+Used only while making a release (`apple/scripts/release-mac.sh`, docs/06-release/06.04-release-workflow.md); not shipped with Yahui, not compiled into it and not in this repository.
+
+| Tool | Used for | From | License |
+|---|---|---|---|
+| Sparkle's `sign_update` (Sparkle 2.10.1, https://github.com/sparkle-project/Sparkle) | the EdDSA signatures of the image and of the update feed | Sparkle's release archive `Sparkle-2.10.1.tar.xz` on GitHub, checked by SHA-256 | MIT, with the parts listed in [section 5](#5-swift-packages) |

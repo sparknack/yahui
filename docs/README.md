@@ -90,6 +90,7 @@
 | [06.01 Mac 发布](06-release/06.01-mac-release.md) | 可下载的 Mac App：包里有什么、Linux gateway 与 dmg 如何构建、用户从下载到看到 pane 的步骤。 |
 | [06.02 发布说明模板](06-release/06.02-release-notes-template.md) | GitHub release 的说明文本：签名并公证的 dmg 的安装步骤，以及 ad-hoc 签名版本在 macOS 26 上的首次打开步骤。 |
 | [06.03 Apple 签名](06-release/06.03-apple-signing.md) | 用自己的开发者团队签名：Mac App 的 Developer ID 签名与公证（签名配置、独立的签名 keychain），iPhone App 的开发签名与分发签名，隐私权限为何能跨版本保留。 |
+| [06.04 发布流程](06-release/06.04-release-workflow.md) | 打 tag 后的 GitHub 发布：两个 job（无密钥的构建，环境 release 里的签名、公证、Sparkle 签名与 feed），发布说明文件，密钥名称，试运行。 |
 
 ## 按任务找文档
 

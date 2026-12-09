@@ -54,7 +54,10 @@ The design documents start at [docs/00-design-decisions.md](docs/00-design-decis
 
 ## Installation and usage
 
-There are no prebuilt binaries yet; build the apps from source (below).
+- **Mac**: download `Yahui-<version>.dmg` from [GitHub Releases](https://github.com/zhengbuqian/yahui/releases/latest), open it and drag 雅灰 Yahui to Applications. The image is signed with Developer ID and notarized; the app updates itself from later releases.
+- **iPhone and iPad**: install 雅灰 Yahui through TestFlight: [testflight.apple.com/join/d1pdtvuy](https://testflight.apple.com/join/d1pdtvuy).
+
+Or build the apps from source (below).
 
 You need:
 
@@ -66,7 +69,7 @@ Then:
 
 1. Open 雅灰 Yahui. If Herdr runs on this Mac, choose **Add This Mac**.
 2. Add other machines from **Add Machine…** (or Settings › Machines): pick one of Herdr's saved machines or type `user@host`. The app installs its gateway into `~/.yahui` on that machine over ssh.
-3. To use an iPhone or iPad: build the iPhone app ([apple/YahuiPhone/README.md](apple/YahuiPhone/README.md)), then on the Mac open Settings › Devices › **Add Device**, choose Control or Read only, and scan the code in 雅灰 Yahui on the device.
+3. To use an iPhone or iPad: install the app from TestFlight (or build it: [apple/YahuiPhone/README.md](apple/YahuiPhone/README.md)), then on the Mac open Settings › Devices › **Add Device**, choose Control or Read only, and scan the code in 雅灰 Yahui on the device.
 4. Optional, to reach your machines when no direct route works: Settings › Remote Access sets up a relay. Guide: [docs/guides/relay-setup.md](docs/guides/relay-setup.md).
 
 The Mac app's hub keeps running after the app quits; its state is in `~/Library/Application Support/Yahui`. Install, upgrade and removal: [docs/06-release/06.01-mac-release.md](docs/06-release/06.01-mac-release.md).

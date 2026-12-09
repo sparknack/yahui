@@ -9,8 +9,9 @@
 #
 # An app: its helper Contents/Helpers/yahui-gateway first (the hub; the same file becomes this Mac's
 # source in ~/.yahui and the gateway of other Macs reached over ssh), with the fixed identifier
-# dev.yahui.gateway, then the app itself (dev.yahui.mac, from Info.plist); both with the hardened
-# runtime and a secure timestamp, no entitlements. A disk image: signed as it is. Then notarytool
+# dev.yahui.gateway, Sparkle.framework when the app carries it (its programs inside out), then the
+# app itself (dev.yahui.mac, from Info.plist); all with the hardened runtime and a secure timestamp,
+# no entitlements of Yahui's own. A disk image: signed as it is. Then notarytool
 # with the App Store Connect API key (waits for Apple's answer, about a minute to a few), stapler,
 # and Gatekeeper's own check.
 #
@@ -61,6 +62,21 @@ case "$target" in
     if [ -f "$helper" ]; then
       sign --options runtime --identifier dev.yahui.gateway "$helper"
       check "$helper" dev.yahui.gateway
+    fi
+    # Sparkle (the app's updater): its nested programs inside out, then the framework; the
+    # downloader keeps its own entitlements. Notarization takes only code signed this way.
+    fw="$target/Contents/Frameworks/Sparkle.framework"
+    if [ -d "$fw" ]; then
+      for x in XPCServices/Installer.xpc XPCServices/Downloader.xpc Autoupdate Updater.app; do
+        [ -e "$fw/Versions/B/$x" ] || continue
+        if [ "$x" = XPCServices/Downloader.xpc ]; then
+          sign --options runtime --preserve-metadata=entitlements "$fw/Versions/B/$x"
+        else
+          sign --options runtime "$fw/Versions/B/$x"
+        fi
+      done
+      sign --options runtime "$fw"
+      check "$fw"
     fi
     sign --options runtime "$target"
     codesign --verify --deep --strict "$target"

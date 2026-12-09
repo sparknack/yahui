@@ -54,7 +54,10 @@ flowchart LR
 
 ## 安装与使用
 
-目前还没有发布预编译的安装包，请从源码构建（见下文）。
+- **Mac**：从 [GitHub Releases](https://github.com/zhengbuqian/yahui/releases/latest) 下载 `Yahui-<版本>.dmg`，打开后把雅灰 Yahui 拖到“应用程序”。安装包用 Developer ID 签名并经过公证；应用会从之后的版本自动更新。
+- **iPhone 和 iPad**：通过 TestFlight 安装雅灰 Yahui：[testflight.apple.com/join/d1pdtvuy](https://testflight.apple.com/join/d1pdtvuy)。
+
+也可以从源码构建（见下文）。
 
 需要：
 
@@ -66,7 +69,7 @@ flowchart LR
 
 1. 打开雅灰 Yahui。如果这台 Mac 上运行着 Herdr，选择 **Add This Mac**。
 2. 在 **Add Machine…**（或 Settings › Machines）添加其他机器：从 Herdr 已保存的机器中选一台，或输入 `user@host`。应用经 ssh 把它的 gateway 安装到那台机器的 `~/.yahui`。
-3. 在 iPhone 或 iPad 上使用：先构建 iPhone 应用（[apple/YahuiPhone/README.md](apple/YahuiPhone/README.md)），然后在 Mac 上打开 Settings › Devices › **Add Device**，选择 Control 或 Read only，在设备上的雅灰 Yahui 里扫码。
+3. 在 iPhone 或 iPad 上使用：先从 TestFlight 安装应用（或自行构建：[apple/YahuiPhone/README.md](apple/YahuiPhone/README.md)），然后在 Mac 上打开 Settings › Devices › **Add Device**，选择 Control 或 Read only，在设备上的雅灰 Yahui 里扫码。
 4. 可选：直连不可达时也要访问你的机器，在 Settings › Remote Access 设置 relay。指南：[docs/guides/relay-setup.md](docs/guides/relay-setup.md)。
 
 Mac 应用退出后，它的 hub 继续运行；状态保存在 `~/Library/Application Support/Yahui`。安装、升级和卸载见 [docs/06-release/06.01-mac-release.md](docs/06-release/06.01-mac-release.md)。

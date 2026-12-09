@@ -42,7 +42,68 @@ jobs:
         run: apple/scripts/release-mac.sh check "$GITHUB_REF_NAME"
       - name: Prerequisites
         run: apple/scripts/release-mac.sh prereqs
+      # Caches (docs/06-release/06.04-release-workflow.md): toolchains, downloads, dependencies and
+      # GhosttyKit, each keyed by what it is made from. Our own crates and Swift sources are
+      # always compiled anew (the checkout's files are newer than any cached output).
+      - name: Cache keys
+        id: keys
+        run: apple/scripts/release-mac.sh cache-keys | tee -a "$GITHUB_OUTPUT"
+      - name: Cache GhosttyKit
+        id: ghosttykit
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/ghosttykit-cache
+          key: ghosttykit-${{ steps.keys.outputs.ghosttykit }}
+      - name: Cache Zig for GhosttyKit
+        if: steps.ghosttykit.outputs.cache-hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/share/yahui/zig/${{ steps.keys.outputs.ghostty_zig }}
+          key: ghostty-zig-${{ steps.keys.outputs.ghostty_zig }}
+      - name: Cache Ghostty's dependencies
+        if: steps.ghosttykit.outputs.cache-hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/yahui-ghostty-deps
+          key: ghostty-deps-${{ steps.keys.outputs.ghostty_deps }}
+      - name: Cache Zig and cargo-zigbuild for the Linux gateways
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build/linux-gateways-cache/zig-*
+            build/linux-gateways-cache/zigbuild
+          key: linux-tools-${{ steps.keys.outputs.linux_tools }}
+      - name: Cache Cargo's downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-home-${{ hashFiles('core/Cargo.lock') }}
+          restore-keys: cargo-home-
+      - name: Cache the Linux gateways' target directory
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/linux-gateways-cache/target
+          key: cargo-linux-${{ steps.keys.outputs.linux_tools }}-${{ hashFiles('core/Cargo.lock') }}
+          restore-keys: cargo-linux-${{ steps.keys.outputs.linux_tools }}-
+      - name: Cache the macOS target directory
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            core/target
+            !core/target/**/incremental
+          key: cargo-macos-${{ steps.keys.outputs.rust }}-${{ steps.keys.outputs.xcode }}-${{ hashFiles('core/Cargo.lock') }}
+          restore-keys: cargo-macos-${{ steps.keys.outputs.rust }}-${{ steps.keys.outputs.xcode }}-
+      - name: Cache SwiftPM's downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: swiftpm-${{ steps.keys.outputs.xcode }}-${{ hashFiles('apple/Packages/YahuiApp/Package.resolved') }}
       - name: Build
+        env:
+          GHOSTTYKIT_CACHE: ${{ github.workspace }}/build/ghosttykit-cache
         run: apple/scripts/release-mac.sh build "$RUNNER_TEMP/build"
       - name: Version
         id: v

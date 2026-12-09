@@ -5,6 +5,7 @@
 #   apple/scripts/release-mac.sh check TAG          TAG is v<apple/VERSION>; release-notes/TAG.md exists
 #   apple/scripts/release-mac.sh prereqs            installs what the build needs that a fresh macOS
 #                                                   runner lacks: the pinned Rust, the Metal toolchain
+#   apple/scripts/release-mac.sh cache-keys         the build caches' keys, as name=value lines
 #   apple/scripts/release-mac.sh build OUT          the build, no secrets: OUT/Yahui.app.tar (the app,
 #                                                   ad hoc), OUT/Yahui-<version>.dmg and .sha256 (ad hoc)
 #   apple/scripts/release-mac.sh keychain-setup     the signing configuration from the secrets
@@ -23,6 +24,16 @@
 # apple/Packages/YahuiApp, which must not hold one yet), then
 # apple/scripts/package-mac-release.sh --app-only and --from-app. Rust: the version
 # scripts/build-linux-gateways.sh pins. Xcode: DEVELOPER_DIR.
+# GHOSTTYKIT_CACHE (optional): a directory with GhosttyKit.xcframework and GhosttyKit.key. When the
+# key is cache-keys' ghosttykit (the Ghostty pin, the patches, the build scripts, Xcode, the SDK,
+# the Metal toolchain), that xcframework is used and GhosttyKit is not built; when the directory
+# does not exist, the one built here is copied into it with its key; a directory with another key
+# is left as it is (and not used).
+#
+# cache-keys (for the release workflow's caches, docs/06-release/06.04-release-workflow.md):
+# rust, linux_tools (Rust, Zig and cargo-zigbuild of the Linux gateways), xcode (Xcode, the macOS
+# SDK and the Metal toolchain), ghostty_zig, ghostty_deps (the Ghostty pin, the patches,
+# ghostty-deps.py) and ghosttykit. Needs what prereqs installs.
 #
 # keychain-setup reads the secrets from the environment: MACOS_DEVID_P12_BASE64,
 # MACOS_DEVID_P12_PASSWORD, MACOS_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_BASE64. It makes
@@ -53,7 +64,25 @@ die() { echo "release-mac.sh: $*" >&2; exit 1; }
 version() { cat "$root/apple/VERSION"; }
 plist() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist"; }
 # The Rust release scripts/build-linux-gateways.sh pins (one definition).
-rust_version() { sed -n 's/^RUST=\([0-9.]*\)$/\1/p' "$root/scripts/build-linux-gateways.sh"; }
+rust_version() { linux_pin RUST; }
+linux_pin() { sed -n "s/^$1=\\([0-9.]*\\)\$/\\1/p" "$root/scripts/build-linux-gateways.sh"; }
+hash16() { shasum -a 256 | cut -c1-16; }
+# The release is the Mac app: GhosttyKit for macOS only.
+GK_TARGET=native
+xcode_id() {  # Xcode, the macOS SDK, the Metal toolchain (its first line: the later ones name a mount point)
+  xcodebuild -version
+  xcrun -sdk macosx --show-sdk-version
+  { xcrun -sdk macosx metal --version 2>/dev/null || true; } | head -n 1
+}
+# Everything a GhosttyKit.xcframework of this build is made from, as one hash.
+ghosttykit_key() {
+  {
+    echo "target $GK_TARGET $(uname -m)"
+    cat "$root/third_party/ghostty.pin" "$root"/apple/ghostty/patches/*.patch \
+      "$root/apple/scripts/build-ghosttykit.sh" "$root/apple/scripts/ghostty-deps.py"
+    xcode_id
+  } | hash16
+}
 fresh() {  # fresh DIR: DIR must not exist; made; its absolute path printed
   [ ! -e "$1" ] || die "$1 exists: choose a new directory"
   mkdir -p "$1"
@@ -89,6 +118,45 @@ cmd_prereqs() {
   echo "Rust $rust; $(command -v zstd); $(python3 --version)"
 }
 
+cmd_cache_keys() {
+  local rust zig zigbuild
+  rust="$(rust_version)" zig="$(linux_pin ZIG)" zigbuild="$(linux_pin ZIGBUILD)"
+  [ -n "$rust" ] && [ -n "$zig" ] && [ -n "$zigbuild" ] || die "no RUST=, ZIG= or ZIGBUILD= in scripts/build-linux-gateways.sh"
+  echo "rust=$rust"
+  echo "linux_tools=rust$rust-zig$zig-zigbuild$zigbuild"
+  echo "xcode=$(xcode_id | hash16)"
+  echo "ghostty_zig=$(. "$root/third_party/ghostty.pin" && echo "$ZIG_VERSION")"
+  echo "ghostty_deps=$(
+    { sed -n 's/^GHOSTTY_COMMIT=//p' "$root/third_party/ghostty.pin"
+      cat "$root"/apple/ghostty/patches/*.patch "$root/apple/scripts/ghostty-deps.py"; } | hash16)"
+  echo "ghosttykit=$(ghosttykit_key)"
+}
+
+# ghosttykit OUT: GhosttyKit.xcframework into apple/Packages/YahuiApp, from GHOSTTYKIT_CACHE when
+# its key is this build's, else built into OUT/ghosttykit (and then kept in GHOSTTYKIT_CACHE).
+ghosttykit() {
+  local out="$1" cache="${GHOSTTYKIT_CACHE:-}" key
+  key="$(ghosttykit_key)"
+  if [ -n "$cache" ] && [ -f "$cache/GhosttyKit.key" ] && [ "$(cat "$cache/GhosttyKit.key")" = "$key" ] \
+      && [ -f "$cache/GhosttyKit.xcframework/Info.plist" ]; then
+    echo "GhosttyKit $key from $cache (not built)"
+    ditto "$cache/GhosttyKit.xcframework" "$root/apple/Packages/YahuiApp/GhosttyKit.xcframework"
+    return
+  fi
+  GHOSTTYKIT_DIR="$out/ghosttykit" GHOSTTYKIT_TARGET="$GK_TARGET" "$root/apple/scripts/build-ghosttykit.sh"
+  ditto "$out/ghosttykit/GhosttyKit.xcframework" "$root/apple/Packages/YahuiApp/GhosttyKit.xcframework"
+  [ -n "$cache" ] || return 0
+  if [ -e "$cache" ]; then
+    echo "$cache holds no GhosttyKit of this build's key $key: left as it is"
+    return
+  fi
+  mkdir -p "$cache"
+  ditto "$out/ghosttykit/GhosttyKit.xcframework" "$cache/GhosttyKit.xcframework"
+  # The key last: a directory without it is never used.
+  echo "$key" > "$cache/GhosttyKit.key"
+  echo "GhosttyKit $key kept in $cache"
+}
+
 cmd_build() {
   local out v
   out="$(fresh "$1")"
@@ -105,8 +173,7 @@ cmd_build() {
   echo "== YahuiFFI.xcframework"
   "$root/apple/scripts/build-rust-apple.sh"
   echo "== GhosttyKit.xcframework"
-  GHOSTTYKIT_DIR="$out/ghosttykit" GHOSTTYKIT_TARGET=native "$root/apple/scripts/build-ghosttykit.sh"
-  ditto "$out/ghosttykit/GhosttyKit.xcframework" "$root/apple/Packages/YahuiApp/GhosttyKit.xcframework"
+  ghosttykit "$out"
   echo "== Yahui.app"
   "$root/apple/scripts/package-mac-release.sh" --linux-gateways "$out/linux" --out "$out/app" --app-only
   [ "$(plist "$out/app/Yahui.app" CFBundleVersion)" = "$YAHUI_BUILD_NUMBER" ] || die "the app's CFBundleVersion is not $YAHUI_BUILD_NUMBER"
@@ -242,10 +309,11 @@ cmd="${1:-}"
 case "$cmd $#" in
   "check 1") cmd_check "$@" ;;
   "prereqs 0") cmd_prereqs ;;
+  "cache-keys 0") cmd_cache_keys ;;
   "build 1") cmd_build "$@" ;;
   "keychain-setup 0") cmd_keychain_setup ;;
   "keychain-cleanup 0") cmd_keychain_cleanup ;;
   "sign 2") cmd_sign "$@" ;;
   "appcast 3") cmd_appcast "$@" ;;
-  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
 esac

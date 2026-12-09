@@ -60,7 +60,10 @@ final class DemoConversation: ConversationHandle, @unchecked Sendable {
                 infoJSON: "{\"cwd\":\"/Users/example/src/kingfish\",\"settings\":[{\"category\":\"model\",\"value\":\"\(model)\"},{\"category\":\"effort\",\"value\":\"\(effort)\"}],"
                     + "\"context\":{\"used_tokens\":52000,\"window_tokens\":200000}}",
                 liveJSON: "{\"activity\":{\"state\":\"\(working ? "working" : "idle")\"},\"requests\":[],\"queue\":[],\"schedules\":[],\"settings\":[],\"tasks\":[]}",
-                capabilitiesJSON: "{\"available\":[\"prompt.submit\",\"agent.interrupt\",\"setting.set\"],\"unavailable\":{}}")
+                // Stop only while it works, as a source says it (03.03 §7.3).
+                capabilitiesJSON: working
+                    ? "{\"available\":[\"prompt.submit\",\"agent.interrupt\",\"setting.set\"],\"unavailable\":{}}"
+                    : "{\"available\":[\"prompt.submit\",\"setting.set\"],\"unavailable\":{\"agent.interrupt\":\"not_working\"}}")
         }
     }
 

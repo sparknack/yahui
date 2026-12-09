@@ -24,7 +24,8 @@ const LIST = {commands: [{text: '/model', behavior: 'picker', origin: 'builtin',
   ], notes: []};
 const ref = {id: 'ctx:s1', version: '1', size: 40, mime: 'application/json'};
 
-async function setUp(engine, {working = false, caps = ['prompt.submit', 'agent.interrupt', 'setting.set'], info, composer = SEND} = {}) {
+// Stop is listed only while the agent works (03.03 §7.3), as a source lists it.
+async function setUp(engine, {working = false, caps = ['prompt.submit', 'setting.set'].concat(working ? ['agent.interrupt'] : []), info, composer = SEND} = {}) {
   const t = await openPage({engine, width: 390, height: 700, touch: true});
   await t.page.evaluate(() => new Promise(r => {
     document.getElementById('pane').classList.add('v-body', 'phone');
@@ -195,7 +196,7 @@ for (const engine of ['chromium', 'webkit']) {
   test(`${engine}: a dialog open: no typing, no ⌥⌘↓ in the placeholder; read-only: the reason and nothing else`, opts, async () => {
     const t = await setUp(engine);
     try {
-      await t.page.evaluate(() => yahuiChat.apply({header: {capabilities: {available: ['agent.interrupt'], unavailable: {'prompt.submit': 'request_pending'}}}}));
+      await t.page.evaluate(() => yahuiChat.apply({header: {capabilities: {available: [], unavailable: {'prompt.submit': 'request_pending', 'agent.interrupt': 'at_terminal_prompt'}}}}));
       await t.page.evaluate(() => yahuiChat.setComposer({mode: 'send', canSend: false, sendReason: 'request_pending'}));
       let s = await t.state();
       assert.deepEqual([s.asking, s.editable, s.send.enabled], [true, false, false]);

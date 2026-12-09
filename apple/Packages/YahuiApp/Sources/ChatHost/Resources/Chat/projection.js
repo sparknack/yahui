@@ -78,9 +78,17 @@
   // still makes the answer it interrupted interim (its group keeps it aside, `quiet`).
   function isHook(it) { return it.kind === 'hook'; }
   const RUN = new Set(['running', 'preparing']);
+  // Task states in three groups (03.03 §7.1): finished, no follow-up (`no_follow_up`: it may have ended,
+  // nothing says so), and running (every other word, `waiting_background` and words this page does not know too).
   const TASK_DONE = new Set(['completed', 'failed', 'stopped', 'interrupted']);
-  /** A task that has ended (its strip offers to dismiss it). */
+  /** A task that has ended. */
   function taskDone(t) { return TASK_DONE.has(t.state); }
+  /** A sub-agent that waited on its own background work and has said nothing since: not running, not finished. */
+  function taskQuiet(t) { return t.state === 'no_follow_up'; }
+  /** A running task: counted in "M running" and the tasks button; its launch row stays live. */
+  function taskRuns(t) { return !taskDone(t) && !taskQuiet(t); }
+  /** A task its strip offers to dismiss: a finished one, or one with no follow-up. */
+  function taskDismissable(t) { return !taskRuns(t); }
   // A task's kind in words (`Task.kind`, as the source gives it); a word this page does not know, as it is.
   const TASK_KINDS = { subagent: 'Sub-agent', background_agent: 'Background agent', background_shell: 'Background shell', monitor: 'Monitor', workflow: 'Workflow' };
   function taskKind(t) {
@@ -93,7 +101,7 @@
   /** Tool items whose launched task still runs: launched_by → task. */
   function runningLaunches(live) {
     const m = new Map();
-    for (const t of (live && live.tasks) || []) if (t.launched_by && !TASK_DONE.has(t.state)) m.set(t.launched_by, t);
+    for (const t of (live && live.tasks) || []) if (t.launched_by && taskRuns(t)) m.set(t.launched_by, t);
     return m;
   }
   function isAnswerCandidate(it) {
@@ -689,9 +697,9 @@
       out.strips.push({ key: 'plan', kind: 'plan', plan: live.plan, s: planSummary(live.plan) });
     }
     const tasks = live.tasks || [];
-    // Finished tasks the user dismissed leave the strip; running ones stay.
+    // Tasks the user dismissed (finished ones, ones with no follow-up) leave the strip; running ones stay.
     const dismissed = new Set(state.dismissedTasks || []);
-    const shown = tasks.filter(t => !(taskDone(t) && dismissed.has(t.id)));
+    const shown = tasks.filter(t => !(taskDismissable(t) && dismissed.has(t.id)));
     if (shown.length) out.strips.push(workStrip(shown, rows || []));
     // The front strip: running before finished, then the one changed most recently (here: list order).
     // The front strip is the last one drawn (it sits on top of the stack).
@@ -734,9 +742,9 @@
       const f = (t.launched_by && foldOf.get(t.launched_by)) || byTask.get(t.id);
       if (f) jump[t.id] = { target: f.key, call: f.item.id };
     }
-    const first = tasks.find(t => !taskDone(t)) || null;
+    const first = tasks.find(taskRuns) || null;
     const launch = first && jump[first.id] ? foldOf.get(jump[first.id].call) : null;
-    return { key: 'work', kind: 'work', tasks, running: tasks.filter(t => !taskDone(t)).length, jump, first,
+    return { key: 'work', kind: 'work', tasks, running: tasks.filter(taskRuns).length, jump, first,
              since: first ? first.started_at || (launch && launch.item.started_at) || null : null };
   }
   function stripDone(s) {
@@ -754,7 +762,7 @@
     return 'goal:' + (g.status || 'active') + ':' + (g.set_at || '') + ':' + h.toString(36);
   }
 
-  const api = { project, loadNeeds, wholeAhead, memberKey, runningLaunches, taskDone, taskKind, goalKey, goalDismissable, LIVE_ROWS, isUnrenderable, isHook, cmpItem, cmpPos, insertionIndex, fmtDur, foldSummary, planSummary, diffCounts, originLine, sendPlace };
+  const api = { project, loadNeeds, wholeAhead, memberKey, runningLaunches, taskDone, taskQuiet, taskRuns, taskDismissable, taskKind, goalKey, goalDismissable, LIVE_ROWS, isUnrenderable, isHook, cmpItem, cmpPos, insertionIndex, fmtDur, foldSummary, planSummary, diffCounts, originLine, sendPlace };
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.YahuiChatProjection = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

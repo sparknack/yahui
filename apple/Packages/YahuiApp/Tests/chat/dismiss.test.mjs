@@ -44,17 +44,17 @@ for (const engine of ['chromium', 'webkit']) {
       await t.page.click('#dock-activity .tb.work');
       await t.frame();
       const rows = () => t.page.$$eval('#dock-activity .sarow b', bs => bs.map(b => b.textContent));
-      assert.deepEqual(await rows(), ['agent a', 'agent b', 'agent c', 'make']);
+      assert.deepEqual(await rows(), ['agent c', 'agent a', 'agent b', 'make'], 'the running one first');
       assert.equal(await t.page.locator('.sarow .sa-x').count(), 3, 'finished rows only');
       assert.equal(await t.page.locator('.dockc .sa-all').count(), 1);
       const sent = () => t.posted.map(m => typeof m === 'string' ? JSON.parse(m) : m).filter(m => m.type === 'dismissTasks').map(m => m.ids);
       await t.page.click('.sa-x[data-target="a"]');
       await t.frame();
-      assert.deepEqual(await rows(), ['agent b', 'agent c', 'make']);
+      assert.deepEqual(await rows(), ['agent c', 'agent b', 'make']);
       // The next update of the live state: a stays dismissed.
       await t.page.evaluate(l => yahuiChat.apply({header: {live: l}}), live(TASKS));
       await t.frame();
-      assert.deepEqual(await rows(), ['agent b', 'agent c', 'make']);
+      assert.deepEqual(await rows(), ['agent c', 'agent b', 'make']);
       await t.page.click('.dockc .sa-all');
       await t.frame();
       assert.deepEqual(await rows(), ['agent c']);
@@ -309,13 +309,13 @@ for (const engine of ['chromium', 'webkit']) {
       await t.frame();
       // Off (the default): nothing leaves by itself.
       await t.page.waitForTimeout(AUTO_MS + 600);
-      assert.deepEqual(await k.rows(), ['agent a', 'agent b', 'agent c', 'make'], 'off: finished rows stay');
+      assert.deepEqual(await k.rows(), ['agent c', 'agent a', 'agent b', 'make'], 'off: finished rows stay');
       assert.deepEqual(k.sent(), []);
       // On: the finished ones (completed, failed) stay a moment, so their end is seen, then leave.
       await setAuto(t.page, true);
       await t.page.waitForTimeout(1000);
       await t.frame();
-      assert.deepEqual(await k.rows(), ['agent a', 'agent b', 'agent c', 'make'], 'still there a second later');
+      assert.deepEqual(await k.rows(), ['agent c', 'agent a', 'agent b', 'make'], 'still there a second later');
       await t.page.waitForTimeout(AUTO_MS - 1000 + 600);
       await t.frame();
       assert.deepEqual(await k.rows(), ['agent c'], 'finished rows gone (the background task too); the running one stays');
@@ -324,7 +324,7 @@ for (const engine of ['chromium', 'webkit']) {
       await k.setLive(live([task('a', 'completed'), task('b', 'failed'), task('c', 'completed'), task('d', 'running')]));
       await t.page.waitForTimeout(1000);
       await t.frame();
-      assert.deepEqual(await k.rows(), ['agent c', 'agent d']);
+      assert.deepEqual(await k.rows(), ['agent d', 'agent c'], 'the running one first');
       await t.page.waitForTimeout(AUTO_MS - 1000 + 600);
       await t.frame();
       assert.deepEqual(await k.rows(), ['agent d']);

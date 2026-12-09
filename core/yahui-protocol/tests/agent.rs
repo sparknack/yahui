@@ -687,6 +687,44 @@ fn live_auth_round_trips_and_is_absent_when_fine() {
     assert_eq!(exact::<LiveState>(&v).auth.unwrap().state.as_str(), "verification_required");
 }
 
+/// Sub-agents waiting on their own background work run; one with no
+/// follow-up neither runs nor has ended; the main session's activity stays
+/// idle and Stop is not offered (03.03 §7.1, §7.3).
+#[test]
+fn sub_agent_states_group_and_leave_the_main_activity_idle() {
+    let f = fixture("agent/subagents_main_idle.json");
+    let live: LiveState = exact(&f["live"]);
+    assert_eq!(live.activity.state, ActivityState::Idle);
+    assert_eq!(live.activity.label, None);
+    let states: Vec<&TaskState> = live.tasks.iter().map(|t| &t.state).collect();
+    assert_eq!(
+        states,
+        [&TaskState::WaitingBackground, &TaskState::WaitingBackground, &TaskState::NoFollowUp, &TaskState::Completed]
+    );
+    assert!(states.iter().all(|s| s.is_known()));
+    assert_eq!(live.tasks.iter().filter(|t| t.state.is_running()).count(), 2);
+    assert_eq!(live.tasks.iter().filter(|t| t.state.is_final()).count(), 1);
+    let quiet = live.task("task-a3").unwrap();
+    assert!(!quiet.state.is_running() && !quiet.state.is_final());
+    assert!(live.tasks.iter().all(|t| matches!(t.kind, TaskKind::Subagent | TaskKind::BackgroundAgent)));
+    // Every other word is running, `unknown` and words not known included.
+    for w in ["pending", "running", "waiting", "unknown", "exited"] {
+        assert!(TaskState::from(w).is_running(), "{w}");
+    }
+    for w in ["completed", "failed", "stopped", "interrupted", "no_follow_up"] {
+        assert!(!TaskState::from(w).is_running(), "{w}");
+    }
+
+    let caps: Capabilities = exact(&f["capabilities"]);
+    assert!(caps.allows("prompt.submit"));
+    assert!(!caps.allows("agent.interrupt"));
+    assert_eq!(caps.unavailable.get("agent.interrupt"), Some(&UnavailableReason::NotWorking));
+
+    let notices: Vec<Item> = exact(&f["notices"]);
+    let ItemBody::TaskNotice(n) = &notices[0].body else { panic!() };
+    assert_eq!(n.state, TaskState::WaitingBackground);
+}
+
 #[test]
 fn skill_display_and_shell_origin_round_trip() {
     let d: ToolDisplay = exact(&json!({"type": "skill", "name": "release-notes", "args": "--since v1.2"}));

@@ -189,9 +189,25 @@ fn notification(text: &str) -> Option<Notification> {
     Some(Notification {
         task: tag(head, "task-id").unwrap_or_default().to_owned(),
         call: tag(head, "tool-use-id").filter(|c| !c.is_empty()).map(str::to_owned),
-        state: tag(head, "status").map(task_state),
+        state: notice_state(head),
         summary: tag(head, "summary").map(str::to_owned),
     })
+}
+
+/// The state a notification's tags give (`head`: its text before
+/// `<result>`). A sub-agent's interim report is `waiting_background`:
+/// Claude Code (2.1.332, observed) writes it `<status>completed</status>`
+/// like the final one, and says only in words that the agent stopped with
+/// background work of its own still running: its `<note>` ("This agent
+/// stopped with background work of its own still running. … the result
+/// below may be interim.") and its `<summary>` ("Agent "…" is waiting on
+/// its own background work"). No structured field was seen to tell the two
+/// apart; either sentence marks it (03.04 R83).
+fn notice_state(head: &str) -> Option<TaskState> {
+    let s = tag(head, "status").map(task_state)?;
+    let interim = tag(head, "note").is_some_and(|n| n.contains("background work of its own still running"))
+        || tag(head, "summary").is_some_and(|x| x.trim_end().ends_with("is waiting on its own background work"));
+    Some(if s == TaskState::Completed && interim { TaskState::WaitingBackground } else { s })
 }
 
 /// Another agent's message as Claude Code queues it for the model:
@@ -844,14 +860,21 @@ impl Claude {
     /// times: queued, then taken into a turn or delivered as one). `block`:
     /// the notification's text (none for a `task_status`); a block that
     /// already ended its task is not counted again, so a copy of an earlier
-    /// end does not end an agent resumed since. Returns
+    /// end does not end an agent resumed since. An interim report
+    /// (`waiting_background`) is counted once the same way, never takes a
+    /// final state back (a late copy of it after the final report), and
+    /// keeps its time in `waiting_since` while the task waits. Returns
     /// whether the task changed and the call that launched it.
     fn end_task(&mut self, p: &mut Projection, n: &Notification, block: Option<&str>, ts: Option<&str>) -> (bool, Option<ItemId>) {
         let f = p.facts();
         let Some(key) = self.task_key(f, n.call.as_deref(), &n.task) else { return (false, None) };
         let launched = f.tasks.get(&key).and_then(|t| t.launched_by.clone());
         let Some(s) = n.state.clone() else { return (false, launched) };
-        if let Some(b) = block.filter(|_| s.is_final()) {
+        let interim = s == TaskState::WaitingBackground;
+        if interim && f.tasks.get(&key).is_some_and(|t| t.state.is_final()) {
+            return (false, launched);
+        }
+        if let Some(b) = block.filter(|_| s.is_final() || interim) {
             let mut h = std::collections::hash_map::DefaultHasher::new();
             (key.as_str(), b.trim()).hash(&mut h);
             if !self.ends_seen.insert(h.finish()) {
@@ -865,6 +888,14 @@ impl Claude {
             if let Some(t) = f.tasks.get_mut(&key) {
                 t.ended_at = if s.is_final() { ts.map(str::to_owned) } else { None };
                 t.state = s;
+                match ts.filter(|_| interim) {
+                    Some(at) => {
+                        f.waiting_since.insert(key.clone(), at.to_owned());
+                    }
+                    None => {
+                        f.waiting_since.remove(&key);
+                    }
+                }
             }
         });
         (true, launched)
@@ -1307,40 +1338,10 @@ impl Claude {
             enrich(t, tur, name.as_deref(), &mut child);
         });
         // A command moved to the background (`Bash` `run_in_background`, or
-        // backgrounded by the user): the call returned at once with its
-        // `backgroundTaskId` and the command runs on; its end comes as a
-        // `<task-notification>` (or a `task_status` attachment) naming it.
-        // Until then it is running work.
-        let bg = p.item(&item).and_then(|it| match &it.body {
-            ItemBody::ToolCall(tc) => match &tc.display {
-                Some(ToolDisplay::Shell { task_id: Some(t), command, .. }) if tc.state == ToolState::Succeeded => Some((t.clone(), first_line(command))),
-                _ => None,
-            },
-            _ => None,
-        });
-        if let Some((task_id, title)) = bg {
-            p.set_facts(|f| {
-                f.tasks.entry(id.to_owned()).or_insert(Task {
-                    id: task_id,
-                    kind: TaskKind::BackgroundShell,
-                    state: TaskState::Running,
-                    title,
-                    agent: None,
-                    model: None,
-                    launched_by: Some(item.clone()),
-                    parent_task_id: None,
-                    child_conversation: None,
-                    background: Some(true),
-                    started_at: ts.map(str::to_owned),
-                    ended_at: None,
-                    duration_ms: None,
-                    progress: None,
-                    summary: None,
-                    output: None,
-                    last_event: None,
-                });
-            });
-        }
+        // backgrounded by the user) is no task: Claude Code lists its
+        // sub-agents only (03.03 §7.1). The call keeps its
+        // `backgroundTaskId` (`display.task_id`) and its end's notice stays
+        // in the timeline.
         if let Some((agent_id, state, background)) = child {
             let path = self.dir.join("subagents").join(format!("agent-{agent_id}.jsonl"));
             self.children.entry(agent_id.clone()).or_insert(Child {
@@ -1385,11 +1386,10 @@ impl Claude {
             }
         }
         // `TaskStop` stopped the background task its result names
-        // (`toolUseResult {message, task_id, task_type, command}`). A
-        // background command stopped so gets no `<task-notification>`: this
-        // result is its end's only record. A task that
-        // already ended (an agent's `killed` notification is queued before
-        // this result) keeps its end.
+        // (`toolUseResult {message, task_id, task_type, command}`): a
+        // sub-agent's task stops (a background command is no task). A task
+        // that already ended (an agent's `killed` notification is queued
+        // before this result) keeps its end.
         if name.as_deref() == Some("TaskStop") && !is_error && !denied && !interrupted {
             if let Some(key) = tur.get("task_id").and_then(Value::as_str).and_then(|t| self.task_key(p.facts(), None, t)) {
                 let at = ts.map(str::to_owned);
@@ -1401,7 +1401,8 @@ impl Claude {
                 });
             }
         }
-        // `SendMessage` to an agent that had ended resumes it: the result
+        // `SendMessage` to an agent that had ended (or whose turn ended
+        // while it waits on its background work) resumes it: the result
         // names it (`toolUseResult.resumedAgentId`, with `revivedAgentId`
         // the same id; "Resuming agent …"). Its task runs again, the same
         // entry, from the result's time until its next end. A message to an
@@ -1412,7 +1413,7 @@ impl Claude {
             if let Some(key) = agent.and_then(|a| self.task_key(p.facts(), None, a)) {
                 let at = ts.map(str::to_owned);
                 p.set_facts(|f| {
-                    if let Some(t) = f.tasks.get_mut(&key).filter(|t| t.state.is_final()) {
+                    if let Some(t) = f.tasks.get_mut(&key).filter(|t| t.state.is_final() || t.state == TaskState::WaitingBackground) {
                         t.state = TaskState::Running;
                         t.started_at = at;
                         t.ended_at = None;
@@ -1707,7 +1708,7 @@ impl Claude {
         let n = notification(&text).unwrap_or_else(|| Notification {
             task: tag(&text, "task-id").unwrap_or_default().to_owned(),
             call: tag(&text, "tool-use-id").map(str::to_owned),
-            state: tag(&text, "status").map(task_state),
+            state: notice_state(&text),
             summary: tag(&text, "summary").map(str::to_owned),
         });
         self.forget_private(&text);
@@ -3007,6 +3008,14 @@ impl Format for Claude {
 
     fn settle(&mut self, p: &mut Projection) {
         self.scan_subagents();
+        // A report's time is kept only while its task waits (a stop or a
+        // resume moves it on).
+        if !p.facts().waiting_since.is_empty() {
+            p.set_facts(|f| {
+                let tasks = &f.tasks;
+                f.waiting_since.retain(|k, _| tasks.get(k).is_some_and(|t| t.state == TaskState::WaitingBackground));
+            });
+        }
         Self::sync_schedules(p);
         Self::sync_limit(p);
     }
@@ -3142,5 +3151,148 @@ mod tests {
         // Taken back out by its text.
         let (f, _dir) = read(&[working, held("enqueue"), held("remove")]);
         assert!(f.projection().facts().queue.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod sub_agent_report_tests {
+    //! A background sub-agent's reports in the parent's records, and the
+    //! background shells Claude Code lists no task for (03.03 §7.1). The
+    //! shapes follow Claude Code 2.1.332 as observed on a synthetic test
+    //! session (structure only): the parent's two notifications carry the
+    //! agent's id and `<status>completed</status>`; the first, interim one
+    //! says in its `<summary>` that the agent "is waiting on its own
+    //! background work" and in its `<note>` that it "stopped with background
+    //! work of its own still running". Every record here is CONSTRUCTED,
+    //! with invented ids and text.
+
+    use serde_json::{json, Value};
+    use yahui_protocol::agent::*;
+
+    fn rec(uuid: &str, ts: &str, extra: Value) -> Value {
+        let mut v = json!({"uuid": uuid, "parentUuid": null, "isSidechain": false, "sessionId": "s1",
+            "timestamp": ts, "cwd": "/w", "version": "2.1.0", "userType": "external"});
+        for (k, x) in extra.as_object().unwrap() {
+            v[k] = x.clone();
+        }
+        v
+    }
+
+    fn read(lines: &[Value]) -> (crate::Follower, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s1.jsonl");
+        std::fs::write(&path, lines.iter().map(|v| format!("{v}\n")).collect::<String>()).unwrap();
+        (crate::read_all(&path, super::factory).unwrap(), dir)
+    }
+
+    fn launch() -> Vec<Value> {
+        vec![
+            rec("u1", "2026-01-01T00:00:00.000Z", json!({"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "run the slow check in a sub-agent"}})),
+            rec("a1", "2026-01-01T00:00:01.000Z", json!({"type": "assistant", "message": {"id": "m1", "model": "x", "role": "assistant", "stop_reason": "tool_use",
+                "content": [{"type": "tool_use", "id": "toolu_agent", "name": "Agent", "input": {"description": "Run the slow check", "prompt": "run it", "subagent_type": "general-purpose", "run_in_background": true}}]}})),
+            rec("r1", "2026-01-01T00:00:01.020Z", json!({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_agent", "content": "Async agent launched"}]},
+                "toolUseResult": {"isAsync": true, "status": "async_launched", "agentId": "ag-1", "description": "Run the slow check", "resolvedModel": "x", "outputFile": "/tmp/example/ag-1.output"}})),
+        ]
+    }
+
+    const INTERIM_NOTE: &str = "This agent stopped with background work of its own still running. It may resume on its own when that work completes or reports, and the same task-id notifies again if it does; the result below may be interim.";
+
+    fn note(uuid: &str, ts: &str, call: Option<&str>, summary: &str, note: &str) -> Value {
+        let call = call.map(|c| format!("<tool-use-id>{c}</tool-use-id>\n")).unwrap_or_default();
+        let text = format!("<task-notification>\n<task-id>ag-1</task-id>\n{call}<output-file>/tmp/example/ag-1.output</output-file>\n<status>completed</status>\n<summary>Agent \"Run the slow check\" {summary}</summary>\n<note>{note}</note>\n<result>Invented result.</result>\n</task-notification>");
+        rec(uuid, ts, json!({"type": "user", "origin": {"kind": "task-notification", "producer": "session-task"}, "message": {"role": "user", "content": text}}))
+    }
+
+    fn interim(uuid: &str, ts: &str) -> Value {
+        note(uuid, ts, Some("toolu_agent"), "is waiting on its own background work", INTERIM_NOTE)
+    }
+
+    fn last(uuid: &str, ts: &str) -> Value {
+        note(uuid, ts, None, "finished", "A task-notification fires each time this agent stops with no live background children of its own.")
+    }
+
+    fn agent(f: &crate::Follower) -> Task {
+        f.projection().facts().tasks.get("toolu_agent").cloned().expect("the agent's task")
+    }
+
+    fn notices(f: &crate::Follower) -> Vec<TaskState> {
+        f.projection()
+            .items_in_order()
+            .iter()
+            .filter_map(|it| match &it.body {
+                ItemBody::TaskNotice(n) => Some(n.state.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Running from its launch until its first report; the interim report
+    /// makes it `waiting_background` (not ended, its time kept for the
+    /// source's hour), the final one `completed`.
+    #[test]
+    fn an_interim_report_waits_on_background_work_and_the_final_one_completes() {
+        let mut lines = launch();
+        let (f, _d) = read(&lines);
+        assert_eq!(agent(&f).state, TaskState::Running);
+
+        lines.push(interim("n1", "2026-01-01T00:00:05.000Z"));
+        let (f, _d) = read(&lines);
+        let t = agent(&f);
+        assert_eq!(t.state, TaskState::WaitingBackground);
+        assert_eq!((t.ended_at, t.duration_ms), (None, None));
+        assert_eq!(f.projection().facts().waiting_since.get("toolu_agent").map(String::as_str), Some("2026-01-01T00:00:05.000Z"));
+        assert_eq!(notices(&f), [TaskState::WaitingBackground]);
+
+        lines.push(last("n2", "2026-01-01T00:01:05.000Z"));
+        let (f, _d) = read(&lines);
+        let t = agent(&f);
+        assert_eq!(t.state, TaskState::Completed);
+        assert_eq!(t.ended_at.as_deref(), Some("2026-01-01T00:01:05.000Z"));
+        assert!(f.projection().facts().waiting_since.is_empty());
+        assert_eq!(notices(&f), [TaskState::WaitingBackground, TaskState::Completed]);
+
+        // A copy of the interim report after the final one (a queued copy
+        // delivered late) does not take the end back.
+        lines.push(interim("n3", "2026-01-01T00:01:06.000Z"));
+        let (f, _d) = read(&lines);
+        assert_eq!(agent(&f).state, TaskState::Completed);
+    }
+
+    /// The note alone marks the report as interim (the summary's words may
+    /// change); a completed report without either marker is final.
+    #[test]
+    fn the_note_alone_marks_an_interim_report() {
+        let mut lines = launch();
+        lines.push(note("n1", "2026-01-01T00:00:05.000Z", Some("toolu_agent"), "paused", INTERIM_NOTE));
+        let (f, _d) = read(&lines);
+        assert_eq!(agent(&f).state, TaskState::WaitingBackground);
+        let mut lines = launch();
+        lines.push(note("n1", "2026-01-01T00:00:05.000Z", Some("toolu_agent"), "completed", "Invented note."));
+        let (f, _d) = read(&lines);
+        assert_eq!(agent(&f).state, TaskState::Completed);
+    }
+
+    /// A background shell, the main session's, is no task: its launch call
+    /// and its end's notice stay in the timeline.
+    #[test]
+    fn a_background_shell_is_no_task() {
+        let lines = [
+            rec("u1", "2026-01-01T00:00:00.000Z", json!({"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "run it in the background"}})),
+            rec("a1", "2026-01-01T00:00:01.000Z", json!({"type": "assistant", "message": {"id": "m1", "model": "x", "role": "assistant", "stop_reason": "tool_use",
+                "content": [{"type": "tool_use", "id": "toolu_shell", "name": "Bash", "input": {"command": "sleep 60", "description": "Slow check", "run_in_background": true}}]}})),
+            rec("r1", "2026-01-01T00:00:01.050Z", json!({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_shell", "is_error": false, "content": "Command running in background with ID: bsh-1."}]},
+                "toolUseResult": {"stdout": "", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false, "backgroundTaskId": "bsh-1"}})),
+        ];
+        let (f, _d) = read(&lines);
+        assert!(f.projection().facts().tasks.is_empty(), "{:?}", f.projection().facts().tasks);
+        let call = f.projection().item("t:toolu_shell").expect("the launch call");
+        assert!(matches!(&call.body, ItemBody::ToolCall(t) if matches!(&t.display, Some(ToolDisplay::Shell { task_id: Some(id), .. }) if id.as_str() == "bsh-1")));
+
+        let mut lines = lines.to_vec();
+        lines.push(rec("n1", "2026-01-01T00:01:01.000Z", json!({"type": "user", "origin": {"kind": "task-notification", "producer": "session-task"},
+            "message": {"role": "user", "content": "<task-notification>\n<task-id>bsh-1</task-id>\n<tool-use-id>toolu_shell</tool-use-id>\n<output-file>/tmp/example/bsh-1.output</output-file>\n<status>completed</status>\n<summary>Background command \"Slow check\" completed (exit code 0)</summary>\n</task-notification>"}})));
+        let (f, _d) = read(&lines);
+        assert!(f.projection().facts().tasks.is_empty());
+        assert_eq!(notices(&f), [TaskState::Completed]);
     }
 }

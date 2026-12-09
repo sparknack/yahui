@@ -1,0 +1,66 @@
+{
+  "about": "A Claude Code pane whose main session is idle while four sub-agents are listed: two waiting on their own background work, one with no follow-up, one finished (03.03 §7.1). Synthetic.",
+  "live": {
+    "activity": {"state": "idle", "since": "2026-12-10T08:40:12Z", "observed_at": "2026-12-10T10:05:00Z", "freshness": "live", "source": "backend_detected"},
+    "tasks": [
+      {
+        "id": "task-a1",
+        "kind": "background_agent",
+        "state": "waiting_background",
+        "title": "Run the integration suite",
+        "agent": {"task_id": "task-a1", "name": "Run the integration suite", "agent_type": "general-purpose"},
+        "launched_by": "i020",
+        "child_conversation": "conv-sub-a1",
+        "background": true,
+        "started_at": "2026-12-10T09:30:00Z",
+        "progress": {"tool_calls": 14, "tokens": 31000}
+      },
+      {
+        "id": "task-a2",
+        "kind": "background_agent",
+        "state": "waiting_background",
+        "title": "Benchmark the reader",
+        "agent": {"task_id": "task-a2", "name": "Benchmark the reader", "agent_type": "general-purpose"},
+        "launched_by": "i021",
+        "child_conversation": "conv-sub-a2",
+        "background": true,
+        "started_at": "2026-12-10T09:31:00Z",
+        "progress": {"tool_calls": 6, "tokens": 12000}
+      },
+      {
+        "id": "task-a3",
+        "kind": "background_agent",
+        "state": "no_follow_up",
+        "title": "Watch the release build",
+        "agent": {"task_id": "task-a3", "name": "Watch the release build", "agent_type": "general-purpose"},
+        "launched_by": "i008",
+        "child_conversation": "conv-sub-a3",
+        "background": true,
+        "started_at": "2026-12-10T07:50:00Z",
+        "progress": {"tool_calls": 9, "tokens": 20000}
+      },
+      {
+        "id": "task-a4",
+        "kind": "subagent",
+        "state": "completed",
+        "title": "Explore the cache code",
+        "agent": {"task_id": "task-a4", "name": "Explore the cache code", "agent_type": "Explore"},
+        "launched_by": "i015",
+        "child_conversation": "conv-sub-a4",
+        "started_at": "2026-12-10T08:30:00Z",
+        "ended_at": "2026-12-10T08:38:00Z",
+        "duration_ms": 480000,
+        "summary": {"text": "The cache is keyed by path and revision."}
+      }
+    ]
+  },
+  "capabilities": {
+    "available": ["prompt.submit", "setting.set", "agent.reread"],
+    "unavailable": {"agent.edit_queued": "not_working", "agent.interrupt": "not_working", "agent.steer": "not_working"},
+    "attachments": {"mime_types": ["*/*"], "max_bytes": 20971520, "max_count": 10}
+  },
+  "notices": [
+    {"id": "i030", "position": "30000", "revision": "1", "kind": "task_notice", "task_id": "task-a1", "state": "waiting_background", "title": "Run the integration suite", "launched_by": "i020", "summary": {"text": "Started the suite in the background; waiting on it."}},
+    {"id": "i031", "position": "31000", "revision": "1", "kind": "task_notice", "task_id": "task-a4", "state": "completed", "title": "Explore the cache code", "launched_by": "i015", "duration_ms": 480000}
+  ]
+}

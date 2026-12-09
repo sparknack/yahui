@@ -349,6 +349,31 @@ import Testing
                       "Monitor · Starting"])
     }
 
+    /// The protocol's contract (subagents_main_idle.json) as the page sends it: two sub-agents waiting on their
+    /// own background work (running), one with no follow-up (its own section, not counted), one finished.
+    @Test func noFollowUpHasItsOwnSectionAndIsNotCounted() throws {
+        let rows = [
+            Self.task("a1", kind: "background_agent", label: "Background agent", state: "waiting_background", done: false, since: "2026-12-10T09:30:00Z", child: "conv-sub-a1"),
+            Self.task("a2", kind: "background_agent", label: "Background agent", state: "waiting_background", done: false, since: "2026-12-10T09:31:00Z", child: "conv-sub-a2"),
+            Self.task("a3", kind: "background_agent", label: "Background agent", state: "no_follow_up", done: false, child: "conv-sub-a3"),
+            Self.task("a4", kind: "subagent", label: "Sub-agent", state: "completed", done: true, duration: "8m 00s", child: "conv-sub-a4"),
+        ]
+        let s = Self.state { $0["tasks"] = ["running": 2, "rows": rows] as [String: Any] }
+        #expect(s.tasksButton == 2)
+        let t = try #require(s.tasks)
+        #expect(t.runningRows.map(\.id) == ["a1", "a2"])
+        #expect(t.quietRows.map(\.id) == ["a3"])
+        #expect(t.finishedRows.map(\.id) == ["a4"])
+        // The section says "may have ended"; the row says its kind only. A waiting one says it waits.
+        let now = try #require(ComposerBox.Tasks.Row.date("2026-12-10T10:05:00Z"))
+        #expect(t.rows.map { $0.detail(now: now) } == ["Background agent · Waiting on background work · 35m 00s",
+                                                         "Background agent · Waiting on background work · 34m 00s",
+                                                         "Background agent", "Sub-agent · Done · 8m 00s"])
+        // None with no follow-up: no such section.
+        let none = Self.state { $0["tasks"] = ["running": 3, "rows": Self.someTasks] as [String: Any] }
+        #expect(none.tasks?.quietRows.isEmpty == true)
+    }
+
     @Test func finishedTasksComeAPageAtATime() {
         let rows = (0..<45).map { Self.task("f\($0)", kind: "background_shell", label: "Background shell", state: "completed", done: true) }
         let s = Self.state { $0["tasks"] = ["running": 0, "rows": rows] as [String: Any] }

@@ -634,6 +634,9 @@
     switch (task.state) {
       case 'pending': case 'running': return { state: 'running', cls: '', w: 'Running', rest: '', since: task.started_at };
       case 'waiting': return { state: 'running', cls: 'warn', w: 'Waiting for you', rest: '' };
+      case 'waiting_background': return { state: 'running', cls: '', w: 'Waiting on background work', rest: '', since: task.started_at };
+      // Not live: nothing says whether it ended.
+      case 'no_follow_up': return { state: 'unknown', cls: 'mute', w: 'No further messages · may have ended', rest: '' };
       case 'completed': return { state: 'succeeded', cls: '', w: '', rest: dur };
       case 'failed': return { state: 'failed', cls: 'bad', w: 'Failed', rest: dur };
       case 'interrupted': return { state: 'interrupted', cls: 'mute', w: 'Interrupted', rest: '' };
@@ -1422,12 +1425,14 @@
         const s = it.summary ? bodyText(it.summary, ctx) : null;
         const task = taskById(ctx, it.task_id, it.launched_by);
         const running = it.state === 'running' || it.state === 'pending';
-        const word = ok ? 'finished' : bad ? 'failed' : it.state === 'stopped' ? 'stopped' : running ? 'started' : it.state;
+        // A sub-agent's interim report: its own turn ended, it waits on background work it started.
+        const waits = it.state === 'waiting_background';
+        const word = ok ? 'finished' : bad ? 'failed' : it.state === 'stopped' ? 'stopped' : running ? 'started' : waits ? '' : it.state;
         const title = it.title || (task && task.title) || (task && task.kind === 'subagent' ? 'Subagent' : 'Background task');
         const link = openChildLink(task, title);
         // Its circle draws the symbol (chat.css: ✓ ✕ ■ ▸ as masks, centred).
-        const mark = `<span class="st-ic ${running ? 'st-int st-run' : ok ? 'st-ok' : bad ? 'st-fail' : 'st-int'}" aria-hidden="true"></span>`;
-        return `<div class="nl" role="note"><span class="ic">${mark}</span><span class="tx"><b>${esc(title)} ${esc(word)}</b> <span>${s ? '· ' + esc(firstLine(s)) : ''}${it.duration_ms != null ? ' · ' + P.fmtDur(it.duration_ms) : ''}${link ? ' ' + link : ''}</span></span><span class="t">${esc(fmtTime(it.created_at))}</span></div>`;
+        const mark = `<span class="st-ic ${running || waits ? 'st-int st-run' : ok ? 'st-ok' : bad ? 'st-fail' : 'st-int'}" aria-hidden="true"></span>`;
+        return `<div class="nl" role="note"><span class="ic">${mark}</span><span class="tx"><b>${esc(word ? title + ' ' + word : title)}</b> <span>${waits ? '· Waiting on background work ' : ''}${s ? '· ' + esc(firstLine(s)) : ''}${it.duration_ms != null ? ' · ' + P.fmtDur(it.duration_ms) : ''}${link ? ' ' + link : ''}</span></span><span class="t">${esc(fmtTime(it.created_at))}</span></div>`;
       }
       case 'request_record': {
         const words = { allowed: 'Allowed', denied: 'Denied', answered: 'Answered', skipped: 'Skipped', declined: 'Declined', cancelled: 'Cancelled', replaced: 'Replaced', timed_out: 'Timed out', auto_selected: 'Chosen automatically', answered_with_message: 'Answered with a message', completed: 'Completed', expired: 'Expired' };
@@ -1494,7 +1499,7 @@
 
   /** A sub-agent with nothing recorded (the iPhone's sheet, the side view): working, or ended without a record. */
   function subagentEmpty(state) {
-    const working = ['pending', 'running', 'waiting'].includes(state);
+    const working = ['pending', 'running', 'waiting', 'waiting_background'].includes(state);
     return working
       ? `<div class="empty sa-empty" role="note"><b>Working…</b><div class="wait1" style="justify-content:center"><span class="dots"><i></i><i></i><i></i></span></div><div>Nothing recorded yet.</div></div>`
       : `<div class="empty sa-empty" role="note"><div>Nothing was recorded for this sub-agent.</div></div>`;

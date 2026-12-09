@@ -394,8 +394,11 @@ fn cc(uuid: &str, parent: Option<&str>, extra: Value) -> Value {
     v
 }
 
+/// Claude Code lists its sub-agents only (03.03 §7.1): a background
+/// command is no task and no running work; its launch call returned, its
+/// end is a notice in the timeline.
 #[test]
-fn claude_a_background_command_runs_after_end_turn() {
+fn claude_a_background_command_is_no_task() {
     let recs = vec![
         cc("u1", None, json!({"type":"user","origin":{"kind":"human"},"message":{"role":"user","content":"start the watcher"}})),
         cc("a1", Some("u1"), json!({"type":"assistant","message":{"id":"m1","model":"x","role":"assistant","stop_reason":"tool_use",
@@ -410,21 +413,21 @@ fn claude_a_background_command_runs_after_end_turn() {
     let mut f = Follower::new(&path, claude::factory);
     f.poll().unwrap();
     assert_eq!(f.projection().turns_in_order()[0].state, TurnState::Ended);
-    // The call itself returned (the launch succeeded); the command runs.
+    // The call itself returned (the launch succeeded).
     assert_eq!(tool(&f, "t:toolu_bg").state, ToolState::Succeeded);
-    let t = task(&f, "t:toolu_bg");
-    assert_eq!((t.kind.clone(), t.state.clone(), t.id.as_str()), (TaskKind::BackgroundShell, TaskState::Running, "bash_1"));
-    assert!(f.projection().running_work());
+    assert!(f.projection().facts().tasks.is_empty(), "{:?}", f.projection().facts().tasks);
+    assert!(!f.projection().running_work());
 
     append(&path, &[cc("n1", Some("a2"), json!({"type":"user","origin":{"kind":"task-notification"},"message":{"role":"user",
         "content":"<task-notification>\n<task-id>bash_1</task-id>\n<tool-use-id>toolu_bg</tool-use-id>\n<status>completed</status>\n<summary>Background command \"npm run watch\" completed (exit code 0)</summary>\n</task-notification>"}}))]);
     f.poll().unwrap();
-    assert_eq!(task(&f, "t:toolu_bg").state, TaskState::Completed);
+    assert!(f.projection().facts().tasks.is_empty());
+    assert!(f.projection().items_in_order().iter().any(|i| matches!(&i.body, ItemBody::TaskNotice(n) if n.task_id.as_str() == "bash_1" && n.state == TaskState::Completed)));
     assert!(!f.projection().running_work());
 }
 
 #[test]
-fn claude_two_background_commands_of_an_earlier_turn_run_under_two_finished_turns() {
+fn claude_two_background_commands_of_an_earlier_turn_are_no_work_under_two_finished_turns() {
     let mut recs = vec![
         cc("u1", None, json!({"type":"user","origin":{"kind":"human"},"message":{"role":"user","content":"start both"}})),
         cc("a1", Some("u1"), json!({"type":"assistant","message":{"id":"m1","model":"x","role":"assistant","stop_reason":"tool_use",
@@ -456,10 +459,8 @@ fn claude_two_background_commands_of_an_earlier_turn_run_under_two_finished_turn
     std::fs::write(&path, lines(&recs)).unwrap();
     let f = read_all(&path, claude::factory).unwrap();
     assert_eq!(f.projection().turns_in_order().len(), 3);
-    for c in ["t:toolu_a", "t:toolu_b"] {
-        assert_eq!(task(&f, c).state, TaskState::Running, "{c} of the first turn runs on");
-    }
-    assert!(f.projection().running_work(), "work of an earlier turn runs");
+    assert!(f.projection().facts().tasks.is_empty(), "background commands are no tasks");
+    assert!(!f.projection().running_work());
 }
 
 #[test]

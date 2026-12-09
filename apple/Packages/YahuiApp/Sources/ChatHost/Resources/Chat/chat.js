@@ -1139,11 +1139,14 @@
   // apart by): a reset of the same conversation keeps the card; another one shows its own, none if never seen.
   // In memory only, the most recent DOCK_KEEP.
   const dockOpen = { card: null }, dockByKey = new Map();
+  // The work card's fold of tasks with no follow-up: collapsed until opened, again in another conversation.
+  let quietOpen = false;
   const DOCK_KEEP = 64;
   function switchDock(from, to) {
     dockByKey.delete(from);
     if (dockOpen.card) { dockByKey.set(from, dockOpen.card); if (dockByKey.size > DOCK_KEEP) dockByKey.delete(dockByKey.keys().next().value); }
     dockOpen.card = dockByKey.get(to) || null;
+    quietOpen = false;
   }
   // The iPhone's native composer (`meta.nativeComposer`): the page keeps the
   // composer's state and logic (the draft, its own send, receipts, chips, the `/` menu, the breakdown)
@@ -1479,8 +1482,8 @@
     const dis = dismissHtml(s);
     return `<div class="tb${s.kind === 'work' ? ' work' : ''}${fin ? ' fin' : ''}${dis ? ' can-dismiss' : ''}" data-strip="${e(s.key)}" data-act="strip" data-target="${e(s.key)}" role="button" tabindex="0" aria-expanded="false">${mark}<span class="ki ${icon}" style="width:13px;height:13px"></span><b>${titleHtml || e(title)}</b>${count}<span class="dt">${e(detail)}</span>${since}${dis || '<span class="sp"></span>'}${stripButton(s, false)}</div>`;
   }
-  /** A task strip's finished tasks dismissed at once (running ones stay; `dismiss-tasks`): "Dismiss All"
-   *  when every one has finished, else "Dismiss Completed"; nothing while none has. On the collapsed row
+  /** A task strip's finished tasks and those with no follow-up dismissed at once (running ones stay;
+   *  `dismiss-tasks`): "Dismiss All" when none runs, else "Dismiss Completed"; nothing while all run. On the collapsed row
    *  and on the open card's head. A narrow dock draws it as ✕ (chat.css), its label kept for screen readers. */
   function dismissHtml(s) {
     if (s.kind === 'plan' || s.running === s.tasks.length) return '';
@@ -1501,18 +1504,20 @@
       // The agent's note on its plan (`explanation`) above the steps.
       return `<div class="yx-card dockc" data-strip="plan" role="group" aria-label="Plan"><div class="yx-kicker" data-act="strip" data-target="plan" role="button" tabindex="0" aria-expanded="true"><span class="ki k-plan" style="width:13px;height:13px"></span><b>${s.plan.kind === 'tasks' ? 'Tasks' : 'Plan'}</b> · ${s.s.done} of ${s.s.total} done<span class="yx-meter"><i style="width:${pct}%"></i></span><span class="sp"></span><span class="note">${e(upd)}</span>${stripButton(s, true)}</div>${R.planNote(s.plan.explanation)}${R.stepList(s.plan.entries)}</div>`;
     }
-    const rows = s.tasks.map(t => {
-      const fin = P.taskDone(t);
-      const mark = !fin ? '<span class="yx-spin" style="width:10px;height:10px"></span>' : `<span class="st-ic ${t.state === 'completed' ? 'st-ok' : t.state === 'failed' ? 'st-fail' : 'st-int'}" style="width:13px;height:13px" aria-hidden="true"></span>`;
+    const row = t => {
+      const fin = P.taskDone(t), quiet = P.taskQuiet(t);
+      const mark = quiet ? '<span class="st-ic st-quiet" style="width:13px;height:13px" aria-hidden="true"></span>'
+        : !fin ? '<span class="yx-spin" style="width:10px;height:10px"></span>' : `<span class="st-ic ${t.state === 'completed' ? 'st-ok' : t.state === 'failed' ? 'st-fail' : 'st-int'}" style="width:13px;height:13px" aria-hidden="true"></span>`;
       // Under the title: its kind (`Task.kind`), then what it does now, else a monitor's last event (`last_event`),
-      // else its state or type.
+      // else its state or type. A sub-agent waiting on its own background work, or with no follow-up, says so.
       const kind = P.taskKind(t);
-      const sub = [t.progress && t.progress.current ? 'now: ' + t.progress.current : t.last_event || (fin ? t.state : t.agent && t.agent.agent_type), t.model].filter(Boolean).join(' · ');
+      const word = quiet ? 'No further messages · may have ended' : t.state === 'waiting_background' ? 'Waiting on background work' : null;
+      const sub = [t.progress && t.progress.current ? 'now: ' + t.progress.current : word || t.last_event || (fin ? t.state : t.agent && t.agent.agent_type), t.model].filter(Boolean).join(' · ');
       const name = taskName(t);
       const facts = [t.progress && t.progress.tool_calls != null ? t.progress.tool_calls + ' tools' : null, t.progress && t.progress.tokens ? R.fmtTokens(t.progress.tokens) : null, t.duration_ms != null ? P.fmtDur(t.duration_ms) : null].filter(Boolean).join(' · ');
       const openable = !!t.child_conversation;
-      // A finished task can be dismissed (it leaves the strip for this conversation).
-      const x = fin ? `<span class="sa-x" data-act="dismiss-task" data-target="${e(t.id)}" role="button" tabindex="0" aria-label="Dismiss ${e(name)}">✕</span>` : '';
+      // A finished task, or one with no follow-up, can be dismissed (it leaves the strip for this conversation).
+      const x = fin || quiet ? `<span class="sa-x" data-act="dismiss-task" data-target="${e(t.id)}" role="button" tabindex="0" aria-label="Dismiss ${e(name)}">✕</span>` : '';
       // Its output file (`output`, a background command's): read on demand into the viewer.
       const out = t.output ? `<a class="lnk sa-out" data-act="viewer" data-target="task:${e(t.id)}:out" role="button" tabindex="0" aria-label="Output of ${e(name)}">Output</a>` : '';
       // The call that launched it, where the transcript has it: ↑ goes there.
@@ -1521,7 +1526,12 @@
       const acts = out || go || x ? `<span class="sa-acts">${out}${go}${x}</span>` : '';
       const subHtml = `<span class="sa-kind">${e(kind)}</span>${sub ? ' · ' + e(sub) : ''}`;
       return `<div class="sarow" data-task="${e(t.id)}"${openable ? ` data-act="open-child" data-target="${e(t.child_conversation)}" data-title="${e(t.title || kind)}" role="button" tabindex="0"` : ''}>${mark}<span><b>${e(name)}</b><small title="${e(kind + (sub ? ' · ' + sub : ''))}">${subHtml}</small></span><span class="meta2">${e(facts)}</span>${acts}</div>`;
-    }).join('');
+    };
+    // The running ones first, then those with no follow-up in one fold (collapsed), then the finished ones;
+    // each group in the source's order.
+    const quiet = s.tasks.filter(P.taskQuiet);
+    const fold = quiet.length ? `<div class="sarow sa-fold" data-act="task-fold" data-target="${e(s.key)}" role="button" tabindex="0" aria-expanded="${quietOpen}"><i aria-hidden="true">${quietOpen ? '▾' : '▸'}</i><span>${quiet.length} with no further messages · may have ended</span></div>` + (quietOpen ? quiet.map(row).join('') : '') : '';
+    const rows = s.tasks.filter(P.taskRuns).map(row).join('') + fold + s.tasks.filter(P.taskDone).map(row).join('');
     return `<div class="yx-card dockc" data-strip="${e(s.key)}" role="group" aria-label="${e(stripLabel(s))}"><div class="yx-kicker" data-act="strip" data-target="${e(s.key)}" role="button" tabindex="0" aria-expanded="true"><span class="ki k-execute" style="width:13px;height:13px"></span><b>Work</b> · ${s.tasks.length}${s.running ? ' · ' + s.running + ' running' : ''}<span class="sp"></span>${dismissHtml(s)}${stripButton(s, true)}</div><div class="sa-list">${rows}</div></div>`;
   }
   function bannerHtml(b) {
@@ -2401,9 +2411,9 @@
   function nativeTasks(w) {
     if (!w || !w.tasks.length) return null;
     return { running: w.running, rows: w.tasks.map(t => {
-      const done = P.taskDone(t), call = !done && !t.started_at && t.launched_by ? store.byId.get(t.launched_by) : null;
+      const done = P.taskDone(t), runs = P.taskRuns(t), call = runs && !t.started_at && t.launched_by ? store.byId.get(t.launched_by) : null;
       return { id: t.id, name: taskName(t), kind: t.kind || null, kindLabel: P.taskKind(t), state: t.state || null, done,
-        since: done ? null : t.started_at || (call && call.started_at) || null,
+        since: runs ? t.started_at || (call && call.started_at) || null : null,
         duration: done && t.duration_ms != null ? P.fmtDur(t.duration_ms) : null,
         child: t.child_conversation || null };
     }) };
@@ -2800,9 +2810,13 @@
   document.addEventListener('pointerdown', ev => { if (ctxPop.el && !ctxPop.el.contains(ev.target) && !(ctxPop.ring && ctxPop.ring.contains(ev.target))) closeCtxPop(); }, true);
   window.addEventListener('resize', () => placeCtxPop());
 
+  /** Stop can be sent: the capabilities list `agent.interrupt` (03.03 §7.3), never decided by the activity. */
+  function canInterrupt() {
+    return !launch && composer.mode === 'send' && ((store.header.capabilities || {}).available || []).includes('agent.interrupt');
+  }
+  /** With an empty draft and no attachment the button is Stop only while Stop can be sent; otherwise Send. */
   function sendIsStop() {
-    const working = store.header.live && store.header.live.activity && ['working', 'compacting'].includes(store.header.live.activity.state);
-    return !draft.trim() && !atts.chips.length && working;
+    return !draft.trim() && !atts.chips.length && canInterrupt();
   }
   /** Send as it is now (the web composer's button and the native box's): {kind: 'send' | 'stop', busy (its own
    *  send on its way: the spinner), halting (a stop on its way: Stop dimmed), uploading, progress
@@ -2816,7 +2830,7 @@
     // it next to the box, as the tray's line); `why` is the button's tooltip.
     let disabled, why, off = null, up = false;
     if (c.mode !== 'send') { disabled = true; why = c.reason; }
-    else if (stopping) { disabled = !c.canStop; why = c.canStop ? (halting ? 'Stopping…' : 'Interrupt (esc)') : reasonText(c.stopReason); if (!c.canStop) off = why; }
+    else if (stopping) { disabled = false; why = halting ? 'Stopping…' : 'Interrupt (esc)'; }
     else if (locked()) { disabled = true; why = busy ? 'Sending…' : 'Its result is not known yet'; }
     else if (dialogOpen()) { disabled = true; why = reasonText('request_pending'); }
     else if (holdsForLaunch()) {
@@ -3096,7 +3110,7 @@
     post(m);
     if (meta.scrollToBottomOnSend) jumpToLatest();
   }
-  function stop() { if (composer.canStop) { paintWait.stop = tracing; post({ type: 'stop' }); } }
+  function stop() { if (canInterrupt()) { paintWait.stop = tracing; post({ type: 'stop' }); } }
 
   // ----------------------------------------------------------------
   // Attachments (docs/01-overview/01.07): the chips row above the text. The host
@@ -4299,12 +4313,12 @@
         if (el.matches(':focus-visible')) { const f = pop.querySelector('[data-link]'); if (f) f.focus(); }
         break;
       }
-      // Dismiss Completed / Dismiss All: the strip's finished tasks (its running ones stay).
+      // Dismiss Completed / Dismiss All: the strip's finished tasks and those with no follow-up (its running ones stay).
       case 'dismiss-task': dismissTasks([target]); break;
       // A goal no longer pursued: dismissed with the conversation's finished tasks.
       case 'dismiss-goal': dismissTasks([target]); break;
       case 'dismiss-tasks':
-        dismissTasks(((store.header.live && store.header.live.tasks) || []).filter(t => P.taskDone(t)).map(t => t.id));
+        dismissTasks(((store.header.live && store.header.live.tasks) || []).filter(P.taskDismissable).map(t => t.id));
         break;
       case 'copy-body': { const t = bodyString(findBody(target)); if (t != null) { post({ type: 'copy', text: t }); flashCopied(el); } break; }
       case 'copy-answer': {
@@ -4363,6 +4377,7 @@
       case 'close-child': closeChild(); break;
       case 'retry-child': if (child.open) { child.error = null; child.loaded = false; child.store = new Store(); renderChild(); post({ type: 'openChild', conversationId: child.id }); } break;
       case 'strip': dockOpen.card = dockOpen.card === target ? null : target; lastDock = null; schedule(true); break;
+      case 'task-fold': quietOpen = !quietOpen; lastDock = null; schedule(true); break;
       case 'check': post({ type: 'check', commandId: target }); break;
       // Let go here: drawn nowhere again (the composer's own send: its text is the user's again, not sent).
       case 'resolve': letGo.add(target); unblocked = hostComposer.sendReason === 'outcome_unknown'; gateLetGo = target; post({ type: 'resolve', commandId: target }); break;

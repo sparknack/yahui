@@ -154,14 +154,16 @@ for (const engine of ['chromium', 'webkit']) {
       s = await t.state();
       assert.deepEqual([s.send.enabled, s.send.why, s.hint], [false, 'Remove or retry the attachment that failed', null]);
       await t.page.evaluate(() => yahuiChat.setAttachments({policy: {mimeTypes: ['*/*'], maxBytes: 20 << 20, maxCount: 10}, chips: []}));
-      // The agent works, the box is empty: Stop; Stop unavailable (its status unknown): why.
+      // The agent works, the box is empty, Stop unavailable (its status unknown): Send, off with nothing to explain,
+      // never a greyed Stop (03.03 §7.3).
       await t.call('input', '');
       await t.page.evaluate(() => {
-        yahuiChat.apply({header: {live: {activity: {state: 'working'}, requests: [], queue: [], schedules: [], settings: [], tasks: []}}});
+        yahuiChat.apply({header: {live: {activity: {state: 'working'}, requests: [], queue: [], schedules: [], settings: [], tasks: []},
+          capabilities: {available: ['prompt.submit'], unavailable: {'agent.interrupt': 'status_unknown'}}}});
         yahuiChat.setComposer({mode: 'send', canSend: true, sendReason: null, canStop: false, stopReason: 'status_unknown'});
       });
       s = await t.state();
-      assert.deepEqual([s.send.kind, s.send.enabled, s.send.why], ['stop', false, "Codex's status is unknown"]);
+      assert.deepEqual([s.send.kind, s.send.enabled, s.send.why], ['send', false, null]);
       assert.deepEqual(t.errors, []);
     } finally { await t.browser.close(); }
   });

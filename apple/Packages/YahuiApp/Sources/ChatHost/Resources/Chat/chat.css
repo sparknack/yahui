@@ -397,6 +397,10 @@ body:not(.sa-beside) #child .sa-panel:not(.v-body.phone *) { background: color-m
    takes the spacer's place (chat.js dismissHtml). */
 .sarow .sa-x { display: grid; place-items: center; width: 20px; height: 20px; margin-left: 4px; border-radius: 50%; font-size: 10px; color: var(--secondary); cursor: pointer; }
 .sarow .sa-x:hover { background: var(--neutral-hover); color: var(--text); }
+/* A task with no follow-up: an empty ring (it may have ended). Their fold: one quiet row, ▸ / ▾ in the mark's column. */
+.st-ic.st-quiet { background: none; box-shadow: inset 0 0 0 1.5px var(--secondary); }
+.sarow.sa-fold { color: var(--secondary); cursor: pointer; }
+.sarow.sa-fold > i { font-style: normal; font-size: 10px; text-align: center; }
 .yx-kicker .sa-all { margin-right: 8px; font-size: 11.5px; white-space: nowrap; }
 .tb > .sa-all { margin-left: auto; font-size: 11.5px; }
 /* How many of the work strip's tasks run ("· 1 running"), after its title, a space's width from it: kept whole. */

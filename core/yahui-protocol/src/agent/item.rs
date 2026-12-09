@@ -397,7 +397,9 @@ pub struct PeerMessage {
 }
 
 /// A background task or sub-agent finished (or was launched) as the record
-/// tells it; links to the launching call.
+/// tells it; links to the launching call. A sub-agent's interim report (its
+/// turn ended, it waits on its own background work) is a notice with
+/// `state: waiting_background`, not `completed`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskNotice {
     pub task_id: TaskId,

@@ -4,9 +4,9 @@ import DesignSystem
 import PhoneState
 import SwiftUI
 
-/// The message box's tasks sheet (its tasks button): every task of the conversation, in two sections that
-/// open and close on their own, Running (open) and Finished (closed; the latest first, a page at a time
-/// with Load more). Each row has its kind's mark, its name, and its kind, state and time under it. A
+/// The message box's tasks sheet (its tasks button): every task of the conversation, in sections that open
+/// and close on their own, Running (open), No Further Messages (closed, only while there is one; "may have
+/// ended") and Finished (closed; the latest first, a page at a time with Load more). Each row has its kind's mark, its name, and its kind, state and time under it. A
 /// sub-agent's row pushes its conversation inside this sheet (the native back returns to the list); a
 /// command's or a shell's row only says what it is. No row offers to stop a task. The sheet's own glass
 /// shows through the list.
@@ -17,6 +17,7 @@ struct TaskSheet: View {
     @State private var path: [String] = []
     @State private var detent: PresentationDetent = .medium
     @State private var runningOpen = true
+    @State private var quietOpen = false
     @State private var finishedOpen = false
     @State private var finishedShown = ComposerBox.Tasks.pageSize
     @Environment(\.dismiss) private var dismiss
@@ -63,6 +64,7 @@ struct TaskSheet: View {
 
     private var list: some View {
         let running = tasks.runningRows
+        let quiet = tasks.quietRows
         let finished = tasks.finished(shown: finishedShown)
         let finishedCount = tasks.finishedRows.count
         return List {
@@ -71,6 +73,13 @@ struct TaskSheet: View {
                     if runningOpen { ForEach(running) { row($0) } }
                 } header: {
                     header(PL10n.t("tasks.running"), count: running.count, open: $runningOpen, id: "taskSheet.running")
+                }
+            }
+            if !quiet.isEmpty {
+                Section {
+                    if quietOpen { ForEach(quiet) { row($0) } }
+                } header: {
+                    header(PL10n.t("tasks.quiet"), count: quiet.count, open: $quietOpen, id: "taskSheet.quiet", note: PL10n.t("tasks.quietNote"))
                 }
             }
             if finishedCount > 0 {
@@ -95,18 +104,24 @@ struct TaskSheet: View {
         .scrollContentBackground(.hidden)
     }
 
-    /// "Running 6 ⌄": the section's name and count; a tap opens or closes it. A tap gesture, not a Button: a
+    /// "Running 6 ⌄": the section's name and count, and under them `note` where the name needs one; a tap opens
+    /// or closes it. A tap gesture, not a Button: a
     /// Button in a section header of this sheet's list got no tap (iOS 26.3).
-    private func header(_ title: String, count: Int, open: Binding<Bool>, id: String) -> some View {
+    private func header(_ title: String, count: Int, open: Binding<Bool>, id: String, note: String? = nil) -> some View {
         let toggle = {
             withAnimation(reduceMotion ? nil : .default) { open.wrappedValue.toggle() }
         }
         return HStack(spacing: 6) {
-            Text(title)
-            Text(verbatim: "\(count)").monospacedDigit()
-            Image(systemName: open.wrappedValue ? "chevron.down" : "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Text(title)
+                    Text(verbatim: "\(count)").monospacedDigit()
+                    Image(systemName: open.wrappedValue ? "chevron.down" : "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+                if let note { Text(note).font(.footnote).foregroundStyle(.tertiary) }
+            }
             Spacer(minLength: 0)
         }
         .font(.subheadline)

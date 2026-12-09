@@ -141,7 +141,9 @@ for (const engine of ['chromium', 'webkit']) {
       await t.frame();
       await t.page.click('#dock-activity .tb.work');
       await t.frame();
-      assert.deepEqual(await t.page.$$eval('#dock-activity .sarow .sa-kind', ks => ks.map(k => k.textContent)), KINDS.map(k => k[1]));
+      // The running ones (odd) first, then the finished ones.
+      const order = [1, 3, 5, 0, 2, 4];
+      assert.deepEqual(await t.page.$$eval('#dock-activity .sarow .sa-kind', ks => ks.map(k => k.textContent)), order.map(i => KINDS[i][1]));
       assert.equal(await t.page.locator('#dock-activity .sarow .sa-go').count(), 0, 'no launch on record: no ↑');
       assert.deepEqual(t.errors, []);
     } finally { await t.browser.close(); }

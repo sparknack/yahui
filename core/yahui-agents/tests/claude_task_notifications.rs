@@ -230,7 +230,7 @@ fn a_delivered_notification_is_never_a_prompt() {
         let n = notices(&f);
         assert_eq!(n.len(), 1, "{name}: {n:?}");
         assert_eq!((n[0].task_id.as_str(), n[0].state.clone()), ("bash_9", TaskState::Failed), "{name}");
-        assert_eq!(task(&f, "t:toolu_bg").state, TaskState::Failed, "{name}");
+        assert!(f.projection().facts().tasks.is_empty(), "{name}: a background command is no task");
     }
 }
 
@@ -252,7 +252,6 @@ fn a_held_prompt_stays_held_while_a_notification_goes_first() {
     append(&path, &[delivered("n1", "a2", &note)]);
     f.poll().unwrap();
     assert_eq!(queued(&f), vec!["and then tidy the notes".to_owned()], "it was the notification's");
-    assert_eq!(task(&f, "t:toolu_bg").state, TaskState::Completed);
 
     // Its own turn: the next dequeue and the prompt.
     append(&path, &[answer("a3", "n1", "m3", "Noted."), queue("dequeue", None, json!({})), prompt("u2", Some("a3"), "and then tidy the notes")]);
@@ -269,20 +268,19 @@ fn a_held_prompt_stays_held_while_a_notification_goes_first() {
     recs.push(queue("remove", Some(&note), json!({"reason":"delivered_to_agent"})));
     let (_dir, _path, f) = read(&recs);
     assert_eq!(queued(&f), vec!["and then tidy the notes".to_owned()]);
-    assert_eq!(task(&f, "t:toolu_bg").state, TaskState::Completed);
 }
 
 #[test]
 fn a_monitor_event_ends_nothing() {
     // An event carries no status: the task it names runs on.
-    let mut recs = launched_command();
-    recs.push(queue("enqueue", Some(&monitor_event("bash_9")), json!({})));
+    let mut recs = launched_agent();
+    recs.push(queue("enqueue", Some(&monitor_event("ag-71")), json!({})));
     let (_dir, path, mut f) = read(&recs);
     assert!(queued(&f).is_empty(), "{:?}", queued(&f));
-    assert_eq!(task(&f, "t:toolu_bg").state, TaskState::Running);
-    append(&path, &[queue("dequeue", None, json!({})), delivered("n1", "a2", &monitor_event("bash_9"))]);
+    assert_eq!(task(&f, "t:toolu_agent").state, TaskState::Running);
+    append(&path, &[queue("dequeue", None, json!({})), delivered("n1", "d1", &monitor_event("ag-71"))]);
     f.poll().unwrap();
-    assert_eq!(task(&f, "t:toolu_bg").state, TaskState::Running);
+    assert_eq!(task(&f, "t:toolu_agent").state, TaskState::Running);
     assert!(user_texts(&f).iter().all(|t| !t.contains("<task-notification>")));
     assert!(f.projection().running_work());
 }
@@ -543,7 +541,7 @@ fn claude_codes_line_that_it_stopped_an_agent_is_no_held_message() {
     let (_dir, _path, f) = read(&recs);
     assert!(queued(&f).is_empty(), "{:?}", queued(&f));
     assert_eq!(notice_texts(&f), vec![STOP_LINE.to_owned()]);
-    assert_eq!(task(&f, "t:toolu_bg").state, TaskState::Running);
+    assert!(f.projection().facts().tasks.is_empty());
 
     // A message the user typed while the turn runs that merely mentions it
     // stays held.

@@ -153,6 +153,8 @@ public enum PL10n {
         "composer.tasks": "Background tasks, %d running",
         "tasks.title": "Background tasks",
         "tasks.running": "Running",
+        "tasks.quiet": "No Further Messages",
+        "tasks.quietNote": "may have ended",
         "tasks.finished": "Finished",
         "tasks.more": "Load more",
     ]

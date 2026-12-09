@@ -415,7 +415,10 @@ impl UnavailableReason {
     }
 }
 
-/// What can be done on a conversation now, and why not.
+/// What can be done on a conversation now, and why not. The composer's
+/// button is Stop only while `agent.interrupt` is in `available` (and the
+/// draft is empty); otherwise it is Send, with `prompt.submit`'s
+/// availability. `activity` never decides it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Capabilities {
     /// Intent kinds that may be sent now ("prompt.submit", "request.answer"),

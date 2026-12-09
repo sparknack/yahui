@@ -25,6 +25,10 @@ open_enum! {
     }
 }
 
+/// What the agent's main session is doing. It never describes its tasks:
+/// `working` only while the main session runs a turn, whatever sub-agents
+/// or background work still run (those are `LiveState::tasks`). Clients
+/// decide Stop by the `agent.interrupt` capability, not by this state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Activity {
     pub state: ActivityState,
@@ -124,11 +128,24 @@ open_enum! {
 }
 
 open_enum! {
+    /// A task's state. Three groups (03.03 §7.1): final (`is_final`), not
+    /// running and not final (`no_follow_up`), and running (every other
+    /// word, `unknown` and words this version does not know included).
     pub enum TaskState {
         Pending => "pending",
         Running => "running",
         /// Waiting for the user (one of its requests is pending).
         Waiting => "waiting",
+        /// A sub-agent's own turn has ended, and it said it waits on
+        /// background work it started (Claude Code's interim completion).
+        /// Running: it reports again when that work ends.
+        WaitingBackground => "waiting_background",
+        /// It was `waiting_background`, and its own record has had nothing
+        /// new for an hour while its parent went on (or the agent showed
+        /// that no background work is left): no further messages are
+        /// expected, it may have ended. Not running and not final; a new
+        /// record of its own makes it running again.
+        NoFollowUp => "no_follow_up",
         Completed => "completed",
         Failed => "failed",
         Stopped => "stopped",
@@ -143,6 +160,12 @@ impl TaskState {
             self,
             TaskState::Completed | TaskState::Failed | TaskState::Stopped | TaskState::Interrupted
         )
+    }
+
+    /// Whether it counts as running ("M running"): neither final nor
+    /// `no_follow_up`. An unknown word counts as running.
+    pub fn is_running(&self) -> bool {
+        !self.is_final() && *self != TaskState::NoFollowUp
     }
 }
 
@@ -159,7 +182,9 @@ pub struct TaskProgress {
 
 /// A sub-agent, background agent, background shell, monitor or workflow.
 /// One representation for all: a launch item in the parent timeline
-/// (`launched_by`) and, for agents, a read-only child conversation.
+/// (`launched_by`) and, for agents, a read-only child conversation. Which
+/// kinds an agent lists is the agent's (03.04): Claude Code lists its
+/// sub-agents only (`subagent`, `background_agent`), never a shell.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Task {
     pub id: TaskId,
@@ -350,6 +375,7 @@ pub struct LiveState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<Plan>,
     /// Tasks still running, and finished ones until the agent drops them.
+    /// They never make `activity` working.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tasks: Vec<Task>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -186,6 +186,8 @@ pub struct Follower {
     cache: Option<(String, Arc<Vec<u8>>)>,
     /// Generation prefix; the generation is `<base>.<resets>`.
     base: String,
+    /// The latest `timestamp` of a record read (Unix ms).
+    last_at: Option<i64>,
 }
 
 /// A short stable hash (generation prefixes).
@@ -225,6 +227,7 @@ impl Follower {
             gap: None,
             exists: false,
             cache: None,
+            last_at: None,
         }
     }
 
@@ -265,6 +268,12 @@ impl Follower {
         self.tail.read_bytes()
     }
 
+    /// When the latest record read was written, by its own `timestamp`
+    /// (Unix ms; none while no record read has one).
+    pub fn last_at(&self) -> Option<i64> {
+        self.last_at
+    }
+
     fn restart(&mut self) {
         self.resets += 1;
         self.tail = self.tail.fresh(&self.path);
@@ -273,6 +282,7 @@ impl Follower {
         self.stats = Stats::default();
         self.gap = None;
         self.cache = None;
+        self.last_at = None;
     }
 
     fn line(&mut self, offset: u64, bytes: &[u8]) {
@@ -315,6 +325,9 @@ impl Follower {
             }
         };
         self.gap = None;
+        if let Some(at) = v.get("timestamp").and_then(Value::as_str).and_then(crate::agents::unix_ms_from_rfc3339) {
+            self.last_at = self.last_at.max(Some(at));
+        }
         *self.stats.labels.entry(self.format.label(&v)).or_default() += 1;
         let rec = Rec::new(offset, bytes.len() as u32, &v);
         match self.format.record(&mut self.proj, &rec) {
@@ -385,6 +398,7 @@ impl Follower {
             gap: None,
             exists: false,
             cache: None,
+            last_at: None,
         };
         // Everything there is now (a format's own reset starts it over).
         for _ in 0..8 {

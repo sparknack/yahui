@@ -221,7 +221,8 @@ public struct ComposerBox: Decodable, Equatable, Sendable {
             /// `Task.kind` as the source gives it (`subagent`, `background_shell`, …), and in words.
             public var kind: String?
             public var kindLabel: String
-            /// `Task.state`: pending, running, waiting, completed, failed, stopped, interrupted.
+            /// `Task.state`: pending, running, waiting, waiting_background, no_follow_up, completed, failed, stopped,
+            /// interrupted, or a word this app does not know (running).
             public var state: String?
             /// It has ended (the Finished section).
             public var done: Bool
@@ -232,7 +233,7 @@ public struct ComposerBox: Decodable, Equatable, Sendable {
             /// The sub-agent conversation it opens (`child_conversation`); nil: the row only says what it is.
             public var child: String?
         }
-        /// How many run (the button's number); finished ones are not counted.
+        /// How many run (the button's number); finished ones and those with no follow-up are not counted.
         public var running: Int
         public var rows: [Row]
     }
@@ -457,7 +458,9 @@ extension ComposerBox.Tasks {
     public static let empty = ComposerBox.Tasks(running: 0, rows: [])
 
     /// The Running section: in the source's order.
-    public var runningRows: [Row] { rows.filter { !$0.done } }
+    public var runningRows: [Row] { rows.filter { !$0.done && !$0.quiet } }
+    /// The No Further Messages section: in the source's order.
+    public var quietRows: [Row] { rows.filter(\.quiet) }
     /// The Finished section: the latest first.
     public var finishedRows: [Row] { rows.filter(\.done).reversed() }
     /// The first `shown` finished ones, and whether there are more (Load more).
@@ -470,6 +473,10 @@ extension ComposerBox.Tasks {
 extension ComposerBox.Tasks.Row {
     /// A sub-agent's row opens its conversation in the sheet; a command's or a shell's only says what it is.
     public var opensConversation: Bool { child != nil }
+
+    /// No follow-up (`no_follow_up`): it waited on its own background work and has said nothing since; it may
+    /// have ended. Neither running nor finished.
+    public var quiet: Bool { !done && state == "no_follow_up" }
 
     /// The row's mark, by its kind (never by the agent).
     public var symbol: String {
@@ -487,6 +494,7 @@ extension ComposerBox.Tasks.Row {
         switch state {
         case "pending": "Starting"
         case "waiting": "Waiting for you"
+        case "waiting_background": "Waiting on background work"
         case "completed": "Done"
         case "failed": "Failed"
         case "stopped": "Stopped"
@@ -501,6 +509,7 @@ extension ComposerBox.Tasks.Row {
         var parts = [kindLabel]
         if let s = stateText { parts.append(s) }
         if done { if let d = duration { parts.append(d) } }
+        else if quiet {}
         else if let since, let start = Self.date(since) { parts.append(Self.duration(ms: max(0, now.timeIntervalSince(start) * 1000))) }
         return parts.joined(separator: " · ")
     }

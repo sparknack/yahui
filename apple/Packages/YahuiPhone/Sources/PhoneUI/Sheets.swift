@@ -78,13 +78,14 @@ struct SettingsView: View {
                     }
                 }
                 Section {
-                    // The build: its version and the commit it is made from (builds of one version told apart).
+                    // The build: its version, its build number (when it was made) and the commit it is made from.
                     let info = Bundle.main.infoDictionary ?? [:]
                     LabeledContent(L10n.t("settings.version"), value: info["CFBundleShortVersionString"] as? String ?? "?")
                         .contentShape(Rectangle())
                         .onTapGesture { env.model.debug.versionTapped() }
                         .accessibilityIdentifier("settings.version")
-                    LabeledContent(L10n.t("settings.build"), value: info["YahuiCommit"] as? String ?? "unknown")
+                    LabeledContent(L10n.t("settings.build"),
+                                   value: "\(info["CFBundleVersion"] as? String ?? "?") (\(info["YahuiCommit"] as? String ?? "unknown"))")
                         .textSelection(.enabled)
                         .accessibilityIdentifier("settings.commit")
                 } header: { Text(L10n.t("settings.about")) }

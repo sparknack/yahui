@@ -1006,13 +1006,13 @@ fn host_v(w: &World, name: &str, machine: &str, version: Option<&str>) -> Mac {
 }
 
 /// A gateway in `dir` that reports `version` (and `manage`), as another Mac's would.
-fn other_build(dir: &Path, version: &str, commit_time: u64, manage: Option<&str>) {
+fn other_build(dir: &Path, version: &str, build_number: &str, manage: Option<&str>) {
     std::fs::create_dir_all(dir).unwrap();
     let m = manage
         .map(|m| format!(" YAHUI_GATEWAY_TEST_MANAGE='{m}'"))
         .unwrap_or_default();
     let script = format!(
-        "#!/bin/sh\nexec env YAHUI_GATEWAY_TEST_VERSION='{version}' YAHUI_GATEWAY_TEST_COMMIT_TIME={commit_time}{m} '{}' \"$@\"\n",
+        "#!/bin/sh\nexec env YAHUI_GATEWAY_TEST_VERSION='{version}' YAHUI_GATEWAY_TEST_BUILD_NUMBER={build_number}{m} '{}' \"$@\"\n",
         gateway().display()
     );
     let p = dir.join("yahui-gateway");
@@ -1072,7 +1072,7 @@ fn an_older_apps_this_mac_and_an_older_shared_source_become_one_upgraded_source(
     let b = host_v(&w, "b", "macb", None);
     let d = w.yahui_dir("macb");
     // Another Mac installed an older gateway in ~/.yahui and its source runs.
-    other_build(&d, "0.0.0 (000000000000)", 1, None);
+    other_build(&d, "0.0.0 (000000000000)", "19700101.0000", None);
     let old_shared = start_source(
         &d.join("yahui-gateway"),
         &w.world("macb"),
@@ -1150,7 +1150,7 @@ fn a_newer_gateway_in_the_shared_source_that_refuses_this_app_is_left_alone() {
     let w = World::new();
     let b = host_v(&w, "b", "macb", None);
     let d = w.yahui_dir("macb");
-    other_build(&d, "9.9.9 (fffffffffff0)", 4_000_000_000, Some("99-99"));
+    other_build(&d, "9.9.9 (fffffffffff0)", "99991231.2359", Some("99-99"));
     let before = std::fs::read(d.join("yahui-gateway")).unwrap();
     this_mac_with_fake(&b, &w, "macb");
     b.start();

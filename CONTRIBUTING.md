@@ -16,6 +16,7 @@ Run the checks for what you changed:
 | Swift (Mac and shared modules) | `swift test --package-path apple/Packages/YahuiApp` (needs the two xcframeworks, see [apple/README.md](apple/README.md#building-and-testing)) |
 | Chat and file viewer pages | `cd apple/Packages/YahuiApp && node --test Tests/chat/*.test.mjs Tests/viewer/*.test.mjs` with Playwright, in Chromium and WebKit ([apple/README.md](apple/README.md#building-and-testing)) |
 | Field claims of the agent protocol | `node scripts/check-agent-field-claims.mjs` |
+| Packaging scripts | `python3 -m unittest discover -s scripts -p 'test_*.py'` |
 | Cloudflare relay Worker | `cd relay/cloudflare && node --test` (no install needed) |
 | Design tokens | after editing `tokens.json`: `node scripts/generate-design-tokens.mjs` and `python3 apple/Packages/YahuiApp/Scripts/chat_assets.py`, and commit the generated files |
 

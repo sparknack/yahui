@@ -2,7 +2,7 @@
 """Assemble YahuiMac.app from apple/Packages/YahuiApp (macOS only).
 
   scripts/apple-mac-package.py [--out DIR/YahuiMac.app] [--scratch-path DIR] [-c debug|release]
-      [--gateway PATH] [--remote-payloads DIR] [--version V] [--commit SHA]
+      [--gateway PATH] [--remote-payloads DIR] [--version V] [--commit SHA] [--build-number N]
 
 Builds the YahuiMac product with SwiftPM (GhosttyKit.xcframework must already
 be in apple/Packages/YahuiApp and YahuiFFI.xcframework in
@@ -21,9 +21,12 @@ Contents/Helpers/yahui-gateway (the app starts it: BuiltInHub);
 to Linux machines into Contents/Resources/remote/. The relay Worker project
 (relay/cloudflare, without node_modules) always goes into
 Contents/Resources/relay/cloudflare. Without --gateway the app
-can only be started with --invites (or --gateway=PATH). --version and
---commit go into Info.plist (CFBundleShortVersionString, YahuiCommit:
-About Yahui shows both). Release packaging: apple/scripts/package-mac-release.sh.
+can only be started with --invites (or --gateway=PATH). --version,
+--build-number and --commit go into Info.plist (CFBundleShortVersionString,
+CFBundleVersion, YahuiCommit: About Yahui shows them). The build number is
+when the build was made, UTC YYYYMMDD.HHMM, the same as the gateway's
+(`yahui-gateway build-info`) when both are built together: --build-number,
+else YAHUI_BUILD_NUMBER, else now. Release packaging: apple/scripts/package-mac-release.sh.
 
 The default output apple/build/YahuiMac.app is replaced (removed by that literal
 path from the repository root); an --out that exists is refused, never deleted.
@@ -33,9 +36,30 @@ import os
 import plistlib
 import shutil
 import subprocess
+import re
 import sys
 import time
 from pathlib import Path
+
+
+def build_number(given=None):
+    """The build number: `given`, else YAHUI_BUILD_NUMBER, else now (UTC YYYYMMDD.HHMM)."""
+    n = given or os.environ.get("YAHUI_BUILD_NUMBER", "").strip() or time.strftime("%Y%m%d.%H%M", time.gmtime())
+    if not re.fullmatch(r"\d{8}\.\d{4}", n):
+        raise SystemExit(f"the build number must be UTC YYYYMMDD.HHMM, not {n!r}")
+    return n
+
+
+def info_plist(bundle_id, version, build, commit, icon_keys):
+    """The app's Info.plist."""
+    return {
+        "CFBundleExecutable": "YahuiMac", "CFBundleIdentifier": bundle_id,
+        "CFBundleName": "Yahui", "CFBundleDisplayName": "Yahui",
+        "CFBundlePackageType": "APPL", "CFBundleShortVersionString": version, "CFBundleVersion": build,
+        "YahuiCommit": commit, **icon_keys,
+        "LSMinimumSystemVersion": "26.0", "NSHighResolutionCapable": True,
+        "NSPrincipalClass": "NSApplication", "LSApplicationCategoryType": "public.app-category.developer-tools",
+    }
 
 
 def main():
@@ -49,12 +73,14 @@ def main():
                    help="local.yahui.mac: test builds (the default); dev.yahui.mac: releases (package-mac-release.sh)")
     p.add_argument("--version", default=None, help="default: apple/VERSION")
     p.add_argument("--commit", default="unknown")
+    p.add_argument("--build-number", help="UTC YYYYMMDD.HHMM; default: YAHUI_BUILD_NUMBER, else now")
     p.add_argument("--gateway", type=Path)
     p.add_argument("--remote-payloads", type=Path)
     a = p.parse_args()
     root = Path(__file__).resolve().parents[1]
     package = root / "apple/Packages/YahuiApp"
     version = a.version or (root / "apple/VERSION").read_text().strip()
+    build = build_number(a.build_number)
     out = (a.out or root / "apple/build/YahuiMac.app").absolute()
     if a.out and out.exists():
         raise SystemExit(f"{out} exists: remove it or choose another --out")
@@ -112,14 +138,7 @@ def main():
         # The asset catalog's icon, with the dark design (Assets.car).
         icon_keys["CFBundleIconName"] = "AppIcon"
     with (contents / "Info.plist").open("wb") as f:
-        plistlib.dump({
-            "CFBundleExecutable": "YahuiMac", "CFBundleIdentifier": a.bundle_id,
-            "CFBundleName": "Yahui", "CFBundleDisplayName": "Yahui",
-            "CFBundlePackageType": "APPL", "CFBundleShortVersionString": version, "CFBundleVersion": "1",
-            "YahuiCommit": a.commit, **icon_keys,
-            "LSMinimumSystemVersion": "26.0", "NSHighResolutionCapable": True,
-            "NSPrincipalClass": "NSApplication", "LSApplicationCategoryType": "public.app-category.developer-tools",
-        }, f)
+        plistlib.dump(info_plist(a.bundle_id, version, build, a.commit, icon_keys), f)
     # Ad-hoc signatures (no developer account): the helper first, then the app.
     if a.gateway:
         subprocess.run(["codesign", "--force", "--sign", "-", str(contents / "Helpers/yahui-gateway")], check=True)
@@ -131,7 +150,7 @@ def main():
         print("unexpected dylibs:", *foreign, sep="\n  ", file=sys.stderr)
         sys.exit(1)
     size = (contents / "MacOS/YahuiMac").stat().st_size
-    print(f"{out}  ({size / 1e6:.1f} MB executable, {len(libs)} system libraries, build {t_build:.0f} s)")
+    print(f"{out}  {version} ({build})  ({size / 1e6:.1f} MB executable, {len(libs)} system libraries, build {t_build:.0f} s)")
 
 
 if __name__ == "__main__":

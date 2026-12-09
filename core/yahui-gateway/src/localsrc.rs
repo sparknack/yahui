@@ -37,7 +37,7 @@ use std::time::Duration;
 const TEST_VARS: [&str; 3] = [
     "YAHUI_GATEWAY_TEST_VERSION",
     "YAHUI_GATEWAY_TEST_MANAGE",
-    "YAHUI_GATEWAY_TEST_COMMIT_TIME",
+    "YAHUI_GATEWAY_TEST_BUILD_NUMBER",
 ];
 
 /// What the gateway in `dir` says it is (`None`: no gateway there).

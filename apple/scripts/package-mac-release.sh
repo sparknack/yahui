@@ -5,9 +5,10 @@
 #
 #   apple/scripts/package-mac-release.sh --linux-gateways DIR [--out DIR] [--config FILE] [--app-only]
 #
-# DIR holds yahui-gateway-linux-x86_64, yahui-gateway-linux-aarch64 and
-# SHA256SUMS from scripts/build-linux-gateways.sh, built from the same
-# commit (checked: their version line must be this build's).
+# DIR holds yahui-gateway-linux-x86_64, yahui-gateway-linux-aarch64,
+# SHA256SUMS and BUILD_NUMBER from scripts/build-linux-gateways.sh, built from
+# the same commit (checked: their version line and build number must be this
+# build's).
 # Needs GhosttyKit.xcframework in apple/Packages/YahuiApp (apple/scripts/build-ghosttykit.sh
 # builds it into apple/build/; copy it there), YahuiFFI.xcframework in apple/Packages/YahuiKit
 # (apple/scripts/build-rust-apple.sh), Xcode (DEVELOPER_DIR) and Rust.
@@ -20,7 +21,9 @@
 # login's own HOME (the keychain search list); a test environment's HOME builds ad hoc only.
 #
 # Version: apple/VERSION. Commit: YAHUI_COMMIT, else git rev-parse (a source
-# tarball has no .git: pass it). Output: <out>/Yahui-<version>.dmg and
+# tarball has no .git: pass it). Build number (the app's CFBundleVersion and
+# every gateway's, UTC YYYYMMDD.HHMM): YAHUI_BUILD_NUMBER, else DIR/BUILD_NUMBER
+# (when the Linux gateways were built). Output: <out>/Yahui-<version>.dmg and
 # <out>/Yahui-<version>.dmg.sha256 (default out: the current directory); a dmg of the same
 # version there is overwritten (hdiutil -ov). Nothing in <out> is deleted: --app-only refuses
 # to start while <out>/Yahui.app exists. Scratch: the fixed /tmp/yahui-package-mac-release,
@@ -47,22 +50,26 @@ done
 version="$(cat "$root/apple/VERSION")"
 commit="${YAHUI_COMMIT:-$(git -C "$root" rev-parse --short=12 HEAD 2>/dev/null || echo unknown)}"
 line="$version ($commit)"
-echo "Yahui $line"
+build="${YAHUI_BUILD_NUMBER:-$(cat "$linux/BUILD_NUMBER" 2>/dev/null || true)}"
+[[ "$build" =~ ^[0-9]{8}\.[0-9]{4}$ ]] || { echo "no build number: set YAHUI_BUILD_NUMBER or rebuild the Linux gateways ($linux/BUILD_NUMBER)" >&2; exit 1; }
+echo "Yahui $line build $build"
 
 # The Linux gateways: present, intact, of this build.
 for arch in x86_64 aarch64; do
   f="$linux/yahui-gateway-linux-$arch"
   [ -f "$f" ] || { echo "missing $f (scripts/build-linux-gateways.sh)" >&2; exit 1; }
   grep -aqF "$line" "$f" || { echo "$f is not of $line" >&2; exit 1; }
+  grep -aqF "yahui-build-number=$build" "$f" || { echo "$f is not of build $build" >&2; exit 1; }
 done
 (cd "$linux" && shasum -a 256 -c SHA256SUMS)
 
 # The Mac's own gateway (the app's hub), release, this version.
 export CARGO_PROFILE_RELEASE_STRIP=true CARGO_INCREMENTAL=0
 target="${CARGO_TARGET_DIR:-$root/core/target}"
-(cd "$root/core" && YAHUI_VERSION="$version" YAHUI_COMMIT="$commit" cargo build --release --locked -p yahui-gateway --bin yahui-gateway)
+(cd "$root/core" && YAHUI_VERSION="$version" YAHUI_COMMIT="$commit" YAHUI_BUILD_NUMBER="$build" cargo build --release --locked -p yahui-gateway --bin yahui-gateway)
 gw="$target/release/yahui-gateway"
 "$gw" --version | grep -qF "$line" || { echo "the macOS gateway is not of $line" >&2; exit 1; }
+"$gw" build-info | grep -qF "\"build_number\":\"$build\"" || { echo "the macOS gateway is not of build $build" >&2; exit 1; }
 
 rm -rf /tmp/yahui-package-mac-release
 mkdir /tmp/yahui-package-mac-release
@@ -71,7 +78,7 @@ stage=/tmp/yahui-package-mac-release
 mkdir -p "$stage/root"
 python3 "$root/scripts/apple-mac-package.py" -c release --out "$stage/root/Yahui.app" --bundle-id dev.yahui.mac \
   --scratch-path "${YAHUI_SWIFT_SCRATCH:-$root/apple/build/swift-release}" \
-  --version "$version" --commit "$commit" --gateway "$gw" --remote-payloads "$linux"
+  --version "$version" --commit "$commit" --build-number "$build" --gateway "$gw" --remote-payloads "$linux"
 # Readable and runnable by every user of the Mac (each OS user runs their
 # own Yahui), whatever the umask of the build was (a umask of 077
 # once made the image's app 0700).

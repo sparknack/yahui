@@ -133,7 +133,7 @@ enum Cmd {
     },
     /// Whether this OS user's Herdr (default session) runs; one JSON object.
     HerdrStatus,
-    /// What this gateway is (version, commit time, the managers it
+    /// What this gateway is (version, build number, the managers it
     /// accepts); one JSON line. A managing Mac reads it over ssh.
     BuildInfo,
     /// The Mac app's hub in the foreground: the owner's local socket, the

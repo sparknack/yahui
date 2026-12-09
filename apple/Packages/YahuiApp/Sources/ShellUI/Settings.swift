@@ -888,7 +888,7 @@ private struct ConnectionPage: View {
             // Network Debug menu item, shortcut and status-popover entry with them.
             if model.debug.unlocked { DebugSection(model: model) }
             Section(L10n.t("settings.about")) {
-                // The build: its version and the commit it is made from.
+                // The build: its version, its build number (when it was made) and the commit it is made from.
                 let info = Bundle.main.infoDictionary ?? [:]
                 LabeledContent(L10n.t("settings.version"), value: info["CFBundleShortVersionString"] as? String ?? "?")
                     .contentShape(Rectangle())
@@ -896,7 +896,8 @@ private struct ConnectionPage: View {
                     .accessibilityIdentifier("settings.version")
                     .debugFrame("settings-version")
                 if let commit = info["YahuiCommit"] as? String {
-                    LabeledContent(L10n.t("settings.build"), value: commit).textSelection(.enabled)
+                    LabeledContent(L10n.t("settings.build"),
+                                   value: "\(info["CFBundleVersion"] as? String ?? "?") (\(commit))").textSelection(.enabled)
                 }
             }
         }

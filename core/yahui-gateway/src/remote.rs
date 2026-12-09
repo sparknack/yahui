@@ -44,14 +44,21 @@ use std::time::{Duration, Instant};
 /// incompatibly raises this and its range's minimum.
 pub const MANAGE_VERSION: u32 = 1;
 
+/// The build number as a marker in the executable, `yahui-build-number=YYYYMMDD.HHMM`: the
+/// packaging scripts check the Linux gateways, which they cannot run, by it (a plain use of
+/// the number is folded into the code and leaves no string to find).
+#[used]
+static BUILD_NUMBER_MARK: &str = concat!("yahui-build-number=", env!("YAHUI_BUILD_NUMBER"));
+
 /// What a gateway says of itself (`yahui-gateway build-info`, one JSON line).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub struct Build {
     /// The product version and commit (`0.0.3 (1a2b3c4d5e6f)`).
     pub version: String,
-    /// When the commit was made (Unix seconds; 0 unknown).
+    /// The build number: when this build was made, UTC `YYYYMMDD.HHMM`
+    /// (the Mac app's CFBundleVersion of the same build); empty unknown.
     #[serde(default)]
-    pub commit_time: u64,
+    pub build_number: String,
     /// The managing gateways it accepts ([`MANAGE_VERSION`]s, inclusive);
     /// `[0, 0]` for a gateway that predates `build-info`.
     #[serde(default)]
@@ -60,22 +67,19 @@ pub struct Build {
 
 impl Build {
     /// This build (debug builds: `YAHUI_GATEWAY_TEST_VERSION`,
-    /// `YAHUI_GATEWAY_TEST_COMMIT_TIME`, `YAHUI_GATEWAY_TEST_MANAGE` "min-max",
+    /// `YAHUI_GATEWAY_TEST_BUILD_NUMBER`, `YAHUI_GATEWAY_TEST_MANAGE` "min-max",
     /// so tests can play other versions).
     pub fn this() -> Build {
         #[allow(unused_mut)]
         let mut b = Build {
             version: crate::version(),
-            commit_time: env!("YAHUI_BUILD_COMMIT_TIME").parse().unwrap_or(0),
+            build_number: env!("YAHUI_BUILD_NUMBER").to_owned(),
             manage: [MANAGE_VERSION, MANAGE_VERSION],
         };
         #[cfg(debug_assertions)]
         {
-            if let Some(t) = std::env::var("YAHUI_GATEWAY_TEST_COMMIT_TIME")
-                .ok()
-                .and_then(|v| v.parse().ok())
-            {
-                b.commit_time = t;
+            if let Ok(n) = std::env::var("YAHUI_GATEWAY_TEST_BUILD_NUMBER") {
+                b.build_number = n;
             }
             if let Some((lo, hi)) = std::env::var("YAHUI_GATEWAY_TEST_MANAGE")
                 .ok()
@@ -98,7 +102,7 @@ impl Build {
                 .strip_prefix("yahui-gateway ")
                 .unwrap_or(line)
                 .to_owned(),
-            commit_time: 0,
+            build_number: String::new(),
             manage: [0, 0],
         }
     }
@@ -114,7 +118,8 @@ impl Build {
 }
 
 /// Orders two builds: the product version (numbers, then a release above
-/// its pre-releases), then the commit time.
+/// its pre-releases), then the build number (when the build was made; an
+/// unknown one is the oldest).
 pub fn compare(a: &Build, b: &Build) -> std::cmp::Ordering {
     fn key(v: &str) -> (Vec<u64>, bool, String) {
         let (core, pre) = match v.split_once('-') {
@@ -135,7 +140,14 @@ pub fn compare(a: &Build, b: &Build) -> std::cmp::Ordering {
     an.cmp(&bn)
         .then(ar.cmp(&br))
         .then(ap.cmp(&bp))
-        .then(a.commit_time.cmp(&b.commit_time))
+        .then(build_key(&a.build_number).cmp(&build_key(&b.build_number)))
+}
+
+/// A build number `YYYYMMDD.HHMM` as (date, time); `(0, 0)` unknown.
+fn build_key(n: &str) -> (u64, u64) {
+    n.split_once('.')
+        .and_then(|(d, t)| Some((d.parse().ok()?, t.parse().ok()?)))
+        .unwrap_or((0, 0))
 }
 
 /// What a managing gateway does with the gateway it finds on a machine.
@@ -1050,10 +1062,10 @@ mod tests {
         assert!(p.message.contains("Connection reset"), "{p:?}");
     }
 
-    fn b(version: &str, t: u64, manage: [u32; 2]) -> Build {
+    fn b(version: &str, n: &str, manage: [u32; 2]) -> Build {
         Build {
             version: version.into(),
-            commit_time: t,
+            build_number: n.into(),
             manage,
         }
     }
@@ -1061,42 +1073,49 @@ mod tests {
     #[test]
     fn a_machine_gateway_only_moves_up() {
         let m = [MANAGE_VERSION, MANAGE_VERSION];
-        let ours = b("0.0.3 (aaa)", 100, m);
+        let ours = b("0.0.3 (aaa)", "20261210.1000", m);
         assert_eq!(decide(None, &ours), Decision::Install);
         assert_eq!(decide(Some(&ours.clone()), &ours), Decision::Current);
         assert_eq!(
-            decide(Some(&b("0.0.2 (bbb)", 900, m)), &ours),
+            decide(Some(&b("0.0.2 (bbb)", "20261210.1900", m)), &ours),
             Decision::Replace
         );
         assert_eq!(
-            decide(Some(&b("0.0.4 (bbb)", 50, m)), &ours),
+            decide(Some(&b("0.0.4 (bbb)", "20261209.0500", m)), &ours),
             Decision::Newer
         );
-        assert_eq!(decide(Some(&b("0.0.10 (b)", 1, m)), &ours), Decision::Newer);
+        assert_eq!(
+            decide(Some(&b("0.0.10 (b)", "20261201.0100", m)), &ours),
+            Decision::Newer
+        );
         assert_eq!(
             decide(
-                Some(&b("0.1.0 (b)", 1, [MANAGE_VERSION + 1, MANAGE_VERSION + 1])),
+                Some(&b(
+                    "0.1.0 (b)",
+                    "20261201.0100",
+                    [MANAGE_VERSION + 1, MANAGE_VERSION + 1]
+                )),
                 &ours
             ),
             Decision::NewerIncompatible
         );
-        // One product version, two commits: the later commit wins; same
+        // One product version, two builds: the later build wins; same
         // rank: kept (two rebuilds never replace each other).
         assert_eq!(
-            decide(Some(&b("0.0.3 (bbb)", 99, m)), &ours),
+            decide(Some(&b("0.0.3 (bbb)", "20261210.0959", m)), &ours),
             Decision::Replace
         );
         assert_eq!(
-            decide(Some(&b("0.0.3 (bbb)", 101, m)), &ours),
+            decide(Some(&b("0.0.3 (bbb)", "20261210.1001", m)), &ours),
             Decision::Newer
         );
         assert_eq!(
-            decide(Some(&b("0.0.3 (bbb)", 100, m)), &ours),
+            decide(Some(&b("0.0.3 (bbb)", "20261210.1000", m)), &ours),
             Decision::Current
         );
         // A release is above its pre-releases.
         assert_eq!(
-            decide(Some(&b("0.0.3-dev (c)", 500, m)), &ours),
+            decide(Some(&b("0.0.3-dev (c)", "20261211.0500", m)), &ours),
             Decision::Replace
         );
         // Before build-info: always older.
@@ -1106,20 +1125,42 @@ mod tests {
         );
         // Two managers of different versions never undo each other: each
         // decides on what the other left.
-        let old = b("0.0.3 (a)", 1, m);
-        let new = b("0.0.4 (b)", 2, m);
+        let old = b("0.0.3 (a)", "20261201.0100", m);
+        let new = b("0.0.4 (b)", "20261202.0100", m);
         assert_eq!(decide(Some(&old), &new), Decision::Replace);
         assert_eq!(decide(Some(&new), &old), Decision::Newer);
         assert_eq!(decide(Some(&new), &new), Decision::Current);
     }
 
     #[test]
+    fn builds_of_one_version_are_ordered_by_build_number_not_commit_time() {
+        // Commit times are rewritten (squashes, moved timestamps): the
+        // installed build's commit looks later, but ours was built later.
+        let parse = |s: &str| serde_json::from_str::<Build>(s).unwrap();
+        let installed = parse(
+            r#"{"version":"0.0.3 (bbb)","commit_time":200,"build_number":"20261210.0959","manage":[1,1]}"#,
+        );
+        let ours = parse(
+            r#"{"version":"0.0.3 (aaa)","commit_time":100,"build_number":"20261210.1000","manage":[1,1]}"#,
+        );
+        assert_eq!(decide(Some(&installed), &ours), Decision::Replace);
+        assert_eq!(decide(Some(&ours), &installed), Decision::Newer);
+        // Across days, and an unknown build number is the oldest.
+        let next_day = parse(
+            r#"{"version":"0.0.3 (ccc)","commit_time":1,"build_number":"20261211.0001","manage":[1,1]}"#,
+        );
+        assert_eq!(decide(Some(&ours), &next_day), Decision::Replace);
+        let unknown = parse(r#"{"version":"0.0.3 (ddd)","commit_time":9999,"manage":[1,1]}"#);
+        assert_eq!(decide(Some(&unknown), &ours), Decision::Replace);
+    }
+
+    #[test]
     fn the_probe_reads_build_info() {
-        let i = parse_probe("yahui-probe-os=Linux\nyahui-probe-arch=x86_64\nyahui-probe-version=yahui-gateway 0.0.4 (b)\nyahui-probe-build={\"version\":\"0.0.4 (b)\",\"commit_time\":7,\"manage\":[1,2]}\n").unwrap();
-        assert_eq!(i.build, Some(b("0.0.4 (b)", 7, [1, 2])));
+        let i = parse_probe("yahui-probe-os=Linux\nyahui-probe-arch=x86_64\nyahui-probe-version=yahui-gateway 0.0.4 (b)\nyahui-probe-build={\"version\":\"0.0.4 (b)\",\"build_number\":\"20261210.0700\",\"manage\":[1,2]}\n").unwrap();
+        assert_eq!(i.build, Some(b("0.0.4 (b)", "20261210.0700", [1, 2])));
         // A gateway before build-info prints its version line (or nothing).
         let i = parse_probe("yahui-probe-os=Linux\nyahui-probe-arch=x86_64\nyahui-probe-version=yahui-gateway 0.0.0 (old)\nyahui-probe-build=yahui-gateway 0.0.0 (old)\n").unwrap();
-        assert_eq!(i.build, Some(b("0.0.0 (old)", 0, [0, 0])));
+        assert_eq!(i.build, Some(b("0.0.0 (old)", "", [0, 0])));
         let i = parse_probe("yahui-probe-os=Linux\nyahui-probe-arch=x86_64\n").unwrap();
         assert_eq!(i.build, None);
     }

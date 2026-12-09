@@ -245,15 +245,16 @@ struct YahuiMacApp: App {
         if panel.runModal() == .OK, let url = panel.url { load(url) }
     }
 
-    /// About: the version and the commit this build was made from.
+    /// About: the version, the build number (when the build was made) and the commit it was made from.
     func showAbout() {
         let info = Bundle.main.infoDictionary ?? [:]
         let version = info["CFBundleShortVersionString"] as? String ?? "dev"
+        let build = info["CFBundleVersion"] as? String ?? "?"
         let commit = info["YahuiCommit"] as? String ?? "unknown"
         NSApp.orderFrontStandardAboutPanel(options: [
             .applicationName: "Yahui",
             .applicationVersion: version,
-            .version: "commit \(commit)"
+            .version: "\(build), commit \(commit)"
         ])
         NSApp.activate()
     }

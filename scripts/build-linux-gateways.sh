@@ -13,10 +13,12 @@
 # apple/scripts/package-mac-release.sh (--linux-gateways OUT_DIR), see
 # docs/06-release/06.01-mac-release.md.
 #
-# Writes OUT_DIR/yahui-gateway-linux-x86_64, OUT_DIR/yahui-gateway-linux-aarch64
-# and OUT_DIR/SHA256SUMS. YAHUI_VERSION (default: apple/VERSION) and
-# YAHUI_COMMIT (default: git rev-parse --short=12 HEAD) go into
-# `yahui-gateway --version`, which the app compares with the remote's.
+# Writes OUT_DIR/yahui-gateway-linux-x86_64, OUT_DIR/yahui-gateway-linux-aarch64,
+# OUT_DIR/SHA256SUMS and OUT_DIR/BUILD_NUMBER. YAHUI_VERSION (default:
+# apple/VERSION) and YAHUI_COMMIT (default: git rev-parse --short=12 HEAD) go
+# into `yahui-gateway --version`; YAHUI_BUILD_NUMBER (default: now, UTC
+# YYYYMMDD.HHMM) into `yahui-gateway build-info`, and into BUILD_NUMBER, which
+# apple/scripts/package-mac-release.sh gives the app and the macOS gateway.
 set -euo pipefail
 
 [ $# -eq 1 ] || { echo "usage: $0 OUT_DIR" >&2; exit 2; }
@@ -55,12 +57,13 @@ fi
 
 export YAHUI_VERSION="${YAHUI_VERSION:-$(cat "$root/apple/VERSION")}"
 export YAHUI_COMMIT="${YAHUI_COMMIT:-$(git -C "$root" rev-parse --short=12 HEAD 2>/dev/null || echo unknown)}"
+export YAHUI_BUILD_NUMBER="${YAHUI_BUILD_NUMBER:-$(date -u +%Y%m%d.%H%M)}"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$cache/target}"
 export CARGO_PROFILE_RELEASE_STRIP=true CARGO_INCREMENTAL=0
 sums=""
 for arch in x86_64 aarch64; do
   t="$arch-unknown-linux-musl"
-  echo "building yahui-gateway $YAHUI_VERSION ($YAHUI_COMMIT) for $t"
+  echo "building yahui-gateway $YAHUI_VERSION ($YAHUI_COMMIT) build $YAHUI_BUILD_NUMBER for $t"
   (cd "$root/core" && cargo zigbuild --release --locked -p yahui-gateway --bin yahui-gateway --target "$t")
   cp "$CARGO_TARGET_DIR/$t/release/yahui-gateway" "$out/yahui-gateway-linux-$arch.part"
   mv -f "$out/yahui-gateway-linux-$arch.part" "$out/yahui-gateway-linux-$arch"
@@ -69,6 +72,7 @@ for arch in x86_64 aarch64; do
 "
 done
 printf '%s' "$sums" > "$out/SHA256SUMS"
+printf '%s\n' "$YAHUI_BUILD_NUMBER" > "$out/BUILD_NUMBER"
 # Static: no program interpreter (musl, static-pie or static).
 if command -v file >/dev/null; then
   for arch in x86_64 aarch64; do

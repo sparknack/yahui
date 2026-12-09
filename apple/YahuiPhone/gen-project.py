@@ -27,8 +27,10 @@ import hashlib, os, subprocess, sys
 here = os.path.dirname(os.path.abspath(__file__))
 out = sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else here
 PKG = os.path.relpath(os.path.join(here, "..", "Packages", "YahuiPhone"), out)
-# The version: the same as the Mac app (apple/VERSION).
-VERSION = open(os.path.join(here, "..", "VERSION")).read().strip()
+# The version (CFBundleShortVersionString): the iPhone/iPad app's own, apple/YahuiPhone/VERSION. It is
+# not the Mac app's (apple/VERSION): each new version on TestFlight waits for a Beta App Review, so it
+# is raised only when a build should go through one.
+VERSION = open(os.path.join(here, "VERSION")).read().strip()
 # The commit the build is made from (Settings shows it): apple/COMMIT when present (optional, for a
 # source copy without .git), else git, else unknown. Into the app's Info.plist as YahuiCommit.
 def commit():

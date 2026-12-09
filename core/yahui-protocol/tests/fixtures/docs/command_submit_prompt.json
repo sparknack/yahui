@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":"req-4","method":"command.submit","params":{"machine_id":"machine-1","command_id":"cmd-unique-1","kind":"prompt.submit","target":{"terminal_id":"term-1"},"preconditions":{"runtime_epoch":"run-1","conversation_id":"conv-1","agent_kind":"codex","pane_binding_token":"binding-1"},"input":{"text":"解释这个模块的职责"}}}

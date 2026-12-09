@@ -1,0 +1,12 @@
+[submodule "third_party/upstream/herdr"]
+	path = third_party/upstream/herdr
+	url = https://github.com/herdrdev/herdr
+	shallow = true
+[submodule "third_party/upstream/herdr-core"]
+	path = third_party/upstream/herdr-core
+	url = https://github.com/herdrdev/herdr-core
+	shallow = true
+[submodule "third_party/upstream/herdr-app"]
+	path = third_party/upstream/herdr-app
+	url = https://github.com/herdrdev/herdr-app
+	shallow = true

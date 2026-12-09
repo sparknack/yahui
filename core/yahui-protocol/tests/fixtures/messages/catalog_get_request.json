@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":"req-11","method":"catalog.get","params":{"machine_id":"machine-1"}}

@@ -1,0 +1,39 @@
+
+
+
+
+
+
+
+
+  Terms of Service & Data Use
+
+  The agent can run commands and change files; check what it does before you rely on it.
+  Using it means you accept the terms and the privacy notice below.
+
+
+
+  [x] Help improve the CLI by sharing interaction data
+
+  Terms of Service: https://example.com/terms
+  Privacy notice: https://example.com/privacy
+
+
+
+
+
+
+
+  [Previous]      [Done]
+
+
+
+
+
+
+
+
+
+
+  ←/→ Switch · enter Confirm
+                                                                                                provider/gpt-6-luna

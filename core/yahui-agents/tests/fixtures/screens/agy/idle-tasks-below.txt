@@ -1,0 +1,19 @@
+────────────────────────────────────────────────────────────
+> Start the build and the watchers.
+
+● Started ten background jobs.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ● [10:01:00] job-1 running
+  ● [10:02:00] job-2 running
+  ● [10:03:00] job-3 running
+  ● [10:04:00] job-4 running
+  ● [10:05:00] job-5 running
+  ● [10:06:00] job-6 running
+  ● [10:07:00] job-7 running
+  ● [10:08:00] job-8 running
+  ● [10:09:00] job-9 running
+  ● [10:10:00] job-10 running
+? for shortcuts                                    router/codex/gpt-6-luna:low · 10 task(s) · /tasks

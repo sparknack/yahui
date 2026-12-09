@@ -1,0 +1,40 @@
+
+x xxx xxxx x xxxxxxxxx xxxxxxx xx xxxx xxxxxx xxxxxxx xx xxxxxxx
+
+xxxxxxx
+  x  xxxx xxxxxxxx xxx xxxx xxxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxx xxxx xxxxxxxxxxxx xxxx xxxx x xxxxx xxxxxxxx xx xxxxxx xxxxxxxxx xxxxxxxxxx xxx xxxxxx xxxxx xx
+
+x xxxxxx x xxxx xxxxxxxxxxx xxxxxxx xx xxxxxxx
+
+  xxxxxxx xxxxxxxxx xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  xxxxxxxxxx xxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxx xxxx xxxxxxxxxxxx xxxx xx xxxxxx xx xx xxxxx xx xxxxxxxxx
+
+x xxxxxx x xxxx xxxxxxxxxxx xxxxxxx xx xxxxxxx
+
+xxxxxxx xxxx
+  x  xxxx xxxxxxxx xxx xxxx xxxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxx xxxx xxxxxxxxxxxx xxxx xx xxx xx xxxxx xxxxxx x xxxxxxx xxxx xxx xxxxxxx xxxx xxxxx xxx xxxxx xxxx xxxxx xxxx xx
+  xxxxxx xxxxx
+
+x xxxxx xxxxxx xx xxx xxxxxxx
+
+Question
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Question 1/1: Which colour do you prefer?
+
+  1. Red
+> 2. Green
+  3. Blue
+  4. Write-in...
+
+  ↑/↓ Navigate · enter Select · esc Skip
+esc to cancel                                                                               router/codex/gpt-6-luna:low

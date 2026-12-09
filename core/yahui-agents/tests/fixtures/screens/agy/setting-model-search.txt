@@ -1,0 +1,33 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.26
+     ▀▀▀▀▀▀       Gemini API key
+    ▀▀▀▀▀▀▀▀      router/codex/gpt-6-luna:low
+   ▄▀▀    ▀▀▄     /private/tmp/yahui-test/yah94/work/agy
+  ▄▀▀      ▀▀▄
+
+> /model
+  ⎿  Exited /model command
+
+> /effort
+  ⎿  Effort isn't adjustable for router/codex/gpt-6-luna:low.
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Switch Model
+
+  Search: gpt-6-luna
+          ────────────────────
+
+> router/codex/gpt-6-luna           router/gpt-6-luna (images, toolCalls, thinking)
+  router/codex/gpt-6-luna:low      (current · 512K)  router/gpt-6-luna (images, toolCalls, thinking)
+  router/codex/gpt-6-luna:high      router/gpt-6-luna (images, toolCalls, thinking)
+  router/codex/gpt-6-luna:medium    router/gpt-6-luna (images, toolCalls, thinking)
+  router/codex/gpt-5.6-luna         router/gpt-5.6-luna (images, toolCalls, thinking)
+  router/codex/gpt-5.6-luna:low     router/gpt-5.6-luna (images, toolCalls, thinking)
+  router/codex/gpt-5.6-luna:high    router/gpt-5.6-luna (images, toolCalls, thinking)
+  router/codex/gpt-5.6-luna:medium  router/gpt-5.6-luna (images, toolCalls, thinking)
+
+Keyboard: ↑/↓ Navigate  enter Select  esc Clear search
+
+                                                                                            router/codex/gpt-6-luna:low

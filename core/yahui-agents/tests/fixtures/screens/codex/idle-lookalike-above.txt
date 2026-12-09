@@ -1,0 +1,17 @@
+› Show me what your input box looks like
+
+  Worked for 4s • 10:12
+
+• It is a row that starts with a chevron, above the status line.
+
+› fix the parser
+
+  Worked for 9s • 10:14
+
+• Fixed the parser; the tests pass.
+
+
+› Ask Codex to do anything
+
+  GPT-6-Luna low · ~/work/demo · main
+  ← for agents · ? for shortcuts

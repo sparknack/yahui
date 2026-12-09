@@ -1,0 +1,41 @@
+
+❯ xxx xxx xxxx xxxx xx xxxxxx xxxxx xx xxxxx xx xxxxx.xxx. xx xxxxxxx xxxx.
+
+⏺ xxxxxx(xxxxx.xxx)
+  ⎿  xxxxxxxx xxxxxx xx xxxxx.xxx
+      x  xxxxx
+      x  xxxx
+      x -xxxxx
+      x +xxxxx
+
+❯ xxxx xxx xx xxxxxx xxxxx.xxx xxxxxxxxxx xxx xxxx xx. xxxx xx xx xxx xxxxx xxxxx, xx xxx xxxxxxx, xxx xxxxxxx xx xxx
+  xxxxxxxx xxxxx xxxx.
+
+  xxxx x xxxx
+
+⏺ xxxxxxx xxxx
+  ⎿  /xxxx xx xxxxxxx
+
+⏺ xxxxxxxx xxxxxx'x xxxx
+  ⎿  xxxx xxxxx xx: ~/.xxxxxx/xxxxx/xxxxxxxxx-xxxxxxx-xxxx.xx · /xxxx xx xxxx
+     xxxxxxx
+
+     xxxxxx xxxxx.xxx xx xxx xxxxxxx xxxxxxxxx xxxx xxx xxxx xx.
+
+     xxxxx
+
+     x. xxxxx xx xx xxxxx.xxx.
+     x. xxxxxx xxx xxxx xxxxxxxx xx.
+
+⏺ xxxxxxxx xxxx:
+
+  x. xxxxx xx xx xxxxx.xxx.
+  x. xxxxxx xxx xxxx xxxxxxxx xx.
+
+✻ xxxxxx xxx xxx · xxxx xx:xx xx
+
+─────────────────────────────────────────────────────────────────────────────────────────────────── xxxxxx-xxxxx-xxxx ─
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
+

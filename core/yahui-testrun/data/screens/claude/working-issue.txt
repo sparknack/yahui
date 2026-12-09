@@ -1,0 +1,36 @@
+
+ ▐▛███▜▌   Claude Code v2.1.332
+▝▜█████▛▘  Model Y · Example plan
+  ▘▘ ▝▝    ~/demo
+
+❯ File an issue for the -vv debug output
+
+⏺ tracker - create_issue (MCP)(title: "Debug output for -vv")
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+✶ Filing… (2s · esc to interrupt)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt

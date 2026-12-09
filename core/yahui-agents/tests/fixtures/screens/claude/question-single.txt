@@ -1,0 +1,41 @@
+
+  xx xxxxxx xxxxxxxx xxx x xxxx
+  ⎿  $ xxxxx xx && xxxxx xxxx.xxx
+  ⎿  xxxxxxxxxxx · xxxx xxxxxx xxxxxx xx xxxxxxx?
+
+❯ /xxxxxx
+  ⎿  xxxxxxxxx
+
+❯ /xxxxx
+  ⎿  xxxx xxxxx xx xxx-x-xxxx · xxxxx
+
+❯ xxx xxx xxxx xxxx xx xxxxxx xxxxx xx xxxxx xx xxxxx.xxx. xx xxxxxxx xxxx.
+
+  xxxx x xxxx
+
+⏺ xxxxxx(xxxxx.xxx)
+  ⎿  xxxxxxxx xxxxxx xx xxxxx.xxx
+      x -xxxxx
+      x +xxxxx
+      x  xxxx
+      x  xxxxx
+
+❯ xxx xxx xxxxxxxxxxxxxxx xxxx xx xxx xx xxx xxxxxx-xxxxxx xxxxxxxx: xx xxxxxxxxx xxxxxx, xxxx xxx xxxxxxx xxx, xxxxx
+  xxx xxxx. xxxx xxxxx xxxx xx xxxxxx.
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ☐ Favourite colour
+
+What is your favourite colour?
+
+❯ 1. Red
+     Red
+  2. Green
+     Green
+  3. Blue
+     Blue
+  4. Type something.
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to cancel
+

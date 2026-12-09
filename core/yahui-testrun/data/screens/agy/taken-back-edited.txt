@@ -1,0 +1,30 @@
+  ⎿  12 passed in 1.4s
+
+  Added `-v` / `--verbose` to notes/cli.py; the 12 tests pass.
+────────────────────────────────────────────────────────────
+> When --verbose is on, log each saved note. Ask me where the log should go.
+● Asked: Where should the verbose log go?
+  ⎿  Standard error
+● Asked: Start each log line with a timestamp?
+  ⎿  Yes
+● Created notes/vlog.py (+9)
+
+  notes/vlog.py logs each saved note to standard error, with a timestamp, when --verbose is on.
+────────────────────────────────────────────────────────────
+> Prepare the release notes. Ask me the version and the format in one go.
+● Asked 2 questions
+  ⎿  0.4.0 · Short list
+
+  Release notes for the next version:
+  - `-v` / `--verbose` prints each step
+  - verbose mode logs each saved note (notes/vlog.py)
+────────────────────────────────────────────────────────────
+> Run make check and tell me what fails.
+
+○ Running (make check) (ctrl+o to expand)
+
+⣽  Running command... 7s
+────────────────────────────────────────────────────────────────────────────────────────────────────
+> Also list the three slowest tests.
+────────────────────────────────────────────────────────────────────────────────────────────────────
+esc to cancel                                                                       model-alpha:high

@@ -1,0 +1,24 @@
+
+
+
+
+
+
+
+
+
+  Setup step 1 of 6
+
+  Sign in to your providers
+
+  Pick a provider to sign in to; Esc skips this step.
+
+  ╭──────────────────────────────────────────╮
+  │ Search providers…                        │
+  │ ❯ ChatGPT Plus/Pro                       │
+  │   Anthropic                              │
+  │   Z.AI                                   │
+  │   OpenRouter                             │
+  ╰──────────────────────────────────────────╯
+
+  ↑/↓ select · enter confirm · esc skip · ctrl+c exit setup

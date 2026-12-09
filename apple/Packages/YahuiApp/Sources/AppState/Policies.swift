@@ -1,0 +1,481 @@
+import Foundation
+
+// Pure rules of the management flows (selection, validation, closing, the connection slot,
+// sidebar grouping and status marks), tested on their own.
+
+// MARK: - Validation
+
+public enum Validation {
+    /// A folder on the target machine: `~`, `~/…` or an absolute path (the
+    /// machine expands `~`). nil when valid, else the caption.
+    public static func folder(_ text: String, machineLabel: String) -> String? {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        if t == "~" || t.hasPrefix("~/") || t.hasPrefix("/") { return nil }
+        return L10n.t("sheet.newWorkspace.folderInvalid", machineLabel)
+    }
+
+    /// A branch name: not empty, no whitespace, no "..".
+    public static func branch(_ text: String) -> String? {
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return L10n.t("sheet.newWorktree.branchEmpty") }
+        if text.contains(where: \.isWhitespace) || text.contains("..") { return L10n.t("sheet.newWorktree.branchInvalid") }
+        return nil
+    }
+
+    /// The automatic workspace name for a folder (its last component).
+    public static func derivedName(_ folder: String) -> String {
+        let t = folder.trimmingCharacters(in: .whitespaces)
+        let trimmed = t.hasSuffix("/") && t.count > 1 ? String(t.dropLast()) : t
+        if trimmed.isEmpty || trimmed == "/" { return trimmed.isEmpty ? "~" : "/" }
+        return trimmed.split(separator: "/").last.map(String.init) ?? trimmed
+    }
+
+    /// What a field shows: nothing until it was edited once or a submit was attempted.
+    public static func caption(_ reason: String?, touched: Bool, submitted: Bool) -> String? {
+        touched || submitted ? reason : nil
+    }
+}
+
+/// One step of a folder's path (New Workspace's breadcrumb chips): its name and the path up to it.
+public struct FolderCrumb: Equatable, Sendable, Identifiable {
+    public var label: String
+    public var path: String
+    public var id: String { path }
+
+    public init(label: String, path: String) { self.label = label; self.path = path }
+
+    /// `~/src/kingfish` → `~`, `src`, `kingfish`; `/opt/x` → `/`, `opt`, `x`.
+    /// Anything else (empty, relative) has no crumbs.
+    public static func crumbs(_ folder: String) -> [FolderCrumb] {
+        var t = folder.trimmingCharacters(in: .whitespaces)
+        while t.count > 1 && t.hasSuffix("/") { t.removeLast() }
+        let root: String
+        if t == "~" || t.hasPrefix("~/") { root = "~" } else if t.hasPrefix("/") { root = "/" } else { return [] }
+        var out = [FolderCrumb(label: root, path: root)]
+        var path = root
+        for part in t.dropFirst(root.count).split(separator: "/") {
+            path = path.hasSuffix("/") ? path + part : path + "/" + part
+            out.append(FolderCrumb(label: String(part), path: path))
+        }
+        return out
+    }
+
+    /// The same folder written two ways (`~/a/` and `~/a`) compares equal.
+    public static func normalized(_ folder: String) -> String {
+        var t = folder.trimmingCharacters(in: .whitespaces)
+        while t.count > 1 && t.hasSuffix("/") { t.removeLast() }
+        return t
+    }
+}
+
+// MARK: - Selection after an action
+
+public enum SelectionPolicy {
+    /// The neighbour to select when `removed` leaves `ordered`: the next one,
+    /// else the previous, else nil. Entries in `stillThere` count only.
+    public static func neighbour(of removed: String, in ordered: [String], stillThere: Set<String>? = nil) -> String? {
+        guard let i = ordered.firstIndex(of: removed) else { return nil }
+        let alive: (String) -> Bool = { id in id != removed && (stillThere?.contains(id) ?? true) }
+        if let next = ordered[(i + 1)...].first(where: alive) { return next }
+        return ordered[..<i].last(where: alive)
+    }
+}
+
+// MARK: - Close decisions
+
+public enum ClosePlan: Equatable, Sendable {
+    /// Closing it closes the workspace: the workspace alert.
+    case closeWorkspace(String)
+    /// An alert because agents work there; `keep` offers Keep Terminals Running.
+    case confirm(agents: [String], keep: Bool)
+    /// Close now, ending its terminals.
+    case direct
+    /// Close now, keeping the terminal running (`pane.close:keep`); toast with Show.
+    case keep
+}
+
+public enum ClosePlanner {
+    /// The agents (kinds) working or blocked in these panes.
+    public static func busyAgents(panes: [String], in c: CatalogSnapshot) -> [String] {
+        panes.compactMap { c.pane($0)?.terminalId }.compactMap { c.terminal($0) }.filter(\.stopsWork).map { $0.agentBusy ? ($0.agentKind ?? "") : "process" }
+    }
+
+    /// A tab: the workspace's only tab → the workspace alert; working agents → alert; else direct.
+    public static func closeTab(_ tabId: String, in c: CatalogSnapshot, keepCapable: Bool) -> ClosePlan {
+        guard let tab = c.tab(tabId) else { return .direct }
+        if c.tabs(of: tab.workspaceId).count <= 1 { return .closeWorkspace(tab.workspaceId) }
+        let agents = busyAgents(panes: tab.paneIds, in: c)
+        return agents.isEmpty ? .direct : .confirm(agents: agents, keep: keepCapable)
+    }
+
+    /// A pane: last pane of the last tab → the workspace alert; last pane of a tab → the tab
+    /// rule; `pane.close:keep` (unless ⌥ asked to end it) → keep; working
+    /// agent → alert; else direct.
+    public static func closePane(_ paneId: String, in c: CatalogSnapshot, keepCapable: Bool, tabKeepCapable: Bool,
+                                 forceEnd: Bool) -> ClosePlan {
+        guard let pane = c.pane(paneId), let tab = c.tab(pane.tabId) else { return .direct }
+        if tab.paneIds.count <= 1 { return closeTab(tab.id, in: c, keepCapable: tabKeepCapable) }
+        if keepCapable && !forceEnd { return .keep }
+        let agents = busyAgents(panes: [paneId], in: c)
+        return agents.isEmpty ? .direct : .confirm(agents: agents, keep: false)
+    }
+
+    /// "Close Other Tabs": confirm only when one of them has a working agent.
+    public static func closeOthers(keeping tabId: String, in c: CatalogSnapshot) -> (tabs: [String], agents: [String]) {
+        guard let tab = c.tab(tabId) else { return ([], []) }
+        let others = c.tabs(of: tab.workspaceId).filter { $0.id != tabId }
+        let agents = others.flatMap { busyAgents(panes: $0.paneIds, in: c) }
+        return (others.map(\.id), agents)
+    }
+
+    /// The working-agent sentence of an alert ("Claude is working in it…").
+    public static func agentSentence(_ agents: [String]) -> String? {
+        if agents.isEmpty { return nil }
+        if agents.count == 1 { return L10n.t("alert.common.agentWorking", L10n.agentName(agents[0])) }
+        return L10n.t("alert.common.agentsWorking", agents.count)
+    }
+}
+
+// MARK: - Status marks (sidebar, tabs, plate headers)
+
+/// The aggregated terminal status of a row, tab or pane.
+public struct StatusMark: Equatable, Sendable {
+    public enum State: String, Equatable, Sendable { case blocked, error, done, working, idle }
+    public var state: State
+    /// How many terminals ask for the user.
+    public var attention: Int
+    public var reason: String?
+    /// What a pending request asks for ("Needs approval", "Needs an answer").
+    public var need: RequestNeed?
+
+    public init(state: State, attention: Int, reason: String? = nil, need: RequestNeed? = nil) {
+        self.state = state; self.attention = attention; self.reason = reason; self.need = need
+    }
+
+    public var needsAttention: Bool { attention > 0 }
+
+    /// Words for help tags and accessibility.
+    public var text: String {
+        if let need { return need.text }
+        return switch state {
+        case .blocked: L10n.t("status.blocked")
+        case .error: L10n.t("status.error")
+        case .done: L10n.t("status.done")
+        case .working: L10n.t("status.working")
+        case .idle: L10n.t("status.idle")
+        }
+    }
+
+    /// The most urgent status of these terminals (blocked > error > done >
+    /// working > idle); nil when none reports a status.
+    public static func aggregate(_ terminals: [TerminalInfo]) -> StatusMark? {
+        // A pending request outranks every status word (Herdr may say done or working while a dialog is open).
+        if let asking = terminals.first(where: { $0.request != nil }), let need = asking.request {
+            return StatusMark(state: .blocked, attention: terminals.filter(\.needsAttention).count, reason: asking.statusReason, need: need)
+        }
+        let ranked: [(StatusMark.State, Int)] = [(.blocked, 0), (.error, 1), (.done, 2), (.working, 3), (.idle, 4)]
+        var best: (State, Int, String?)?
+        for t in terminals {
+            guard let word = t.status, let s = State(rawValue: word), let rank = ranked.first(where: { $0.0 == s })?.1 else { continue }
+            if best == nil || rank < best!.1 { best = (s, rank, t.statusReason) }
+        }
+        guard let best else { return nil }
+        return StatusMark(state: best.0, attention: terminals.filter(\.needsAttention).count, reason: best.2)
+    }
+
+    /// The terminals shown in these panes.
+    public static func terminals(panes: [String], in c: CatalogSnapshot?) -> [TerminalInfo] {
+        guard let c else { return [] }
+        return panes.compactMap { c.pane($0)?.terminalId }.compactMap { c.terminal($0) }
+    }
+}
+
+// MARK: - Sidebar grouping
+
+/// The rows under a machine, grouped by runtime when the machine runs more
+/// than one (Herdr and herdr-core may both have `tb-alpha`): a small
+/// subheader names the backend and session. With one runtime, no header.
+public struct SidebarGroup: Equatable, Identifiable, Sendable {
+    public var id: String
+    /// nil: no subheader.
+    public var header: String?
+    public var runtimeId: String?
+    public var rows: [SidebarRow]
+}
+
+public enum SidebarGrouping {
+    public static func groups(of machine: SidebarRow, runtimes: [RuntimeInfo]) -> [SidebarGroup] {
+        let ids = runtimes.map(\.id)
+        let used = Set(machine.children.compactMap(\.runtimeId))
+        let known = Set(ids)
+        let distinct = known.union(used)
+        guard distinct.count > 1 else {
+            return machine.children.isEmpty ? [] : [SidebarGroup(id: "\(machine.id)#all", header: nil, runtimeId: nil, rows: machine.children)]
+        }
+        var out: [SidebarGroup] = []
+        let loose = machine.children.filter { $0.runtimeId == nil }
+        if !loose.isEmpty { out.append(SidebarGroup(id: "\(machine.id)#none", header: nil, runtimeId: nil, rows: loose)) }
+        var order = ids
+        for r in machine.children.compactMap(\.runtimeId) where !order.contains(r) { order.append(r) }
+        for rid in order {
+            let rows = machine.children.filter { $0.runtimeId == rid }
+            guard !rows.isEmpty else { continue }
+            let rt = runtimes.first { $0.id == rid }
+            let header = rt?.displayName ?? rows.first?.backend ?? rid
+            out.append(SidebarGroup(id: "\(machine.id)#\(rid)", header: header, runtimeId: rid, rows: rows))
+        }
+        return out
+    }
+}
+
+// MARK: - Pane drops
+
+/// Where a dragged pane header would land.
+public enum PaneDrop: Equatable, Sendable {
+    /// The centre of another plate: swap.
+    case swap(String)
+    /// An edge of another plate: move beside it.
+    case beside(String, PaneDirection)
+    /// A tab capsule: move to that tab.
+    case tab(String)
+
+    /// Which part of a plate a point (relative 0…1) falls in: the inner
+    /// third swaps, otherwise the nearest edge.
+    public static func zone(x: Double, y: Double, plate: String) -> PaneDrop {
+        if abs(x - 0.5) < 1.0 / 6 && abs(y - 0.5) < 1.0 / 6 { return .swap(plate) }
+        let edges: [(Double, PaneDirection)] = [(x, .left), (1 - x, .right), (y, .up), (1 - y, .down)]
+        return .beside(plate, edges.min { $0.0 < $1.0 }!.1)
+    }
+}
+
+// MARK: - Connection slot
+
+public enum ConnectionSlot: Equatable, Sendable {
+    case healthy
+    case reconnecting(String)
+    case offline
+    case notConnected
+
+    public var text: String? {
+        switch self {
+        case .healthy: nil
+        case .reconnecting(let m): L10n.t("connection.reconnecting", m)
+        case .offline: L10n.t("connection.offline")
+        case .notConnected: L10n.t("common.notConnected")
+        }
+    }
+
+    /// The footer pill: nothing when healthy; reconnecting while a hub or a
+    /// machine's route is reconnecting; offline when no hub is connected.
+    public static func of(phase: ConnectionStore.Phase, hubs: [HubInfo], machines: [MachineInfo], settled: Bool) -> ConnectionSlot {
+        switch phase {
+        case .noInvite, .failed: return .notConnected
+        case .connecting: return .reconnecting(hubs.first?.gatewayId ?? "")
+        case .ready: break
+        }
+        if settled, !hubs.isEmpty, !hubs.contains(where: \.connected) { return .offline }
+        if let m = machines.first(where: { $0.link == "reconnecting" || $0.link == "connecting" }) { return .reconnecting(m.label) }
+        return .healthy
+    }
+}
+
+// MARK: - Titles the user gave by hand
+
+/// The title the user gave an agent's place by hand, if any: a tab named by
+/// hand (Herdr's default label is a plain number) and a pane with a title (a
+/// pane has none by default). Both: "pane · tab"; one: that one; none: nil.
+/// The same rule as the core's sidebar (`yahui_client::sidebar::manual_title`).
+public enum ManualTitle {
+    public static func of(paneTitle: String?, tabLabel: String?) -> String? {
+        let pane = paneTitle?.trimmingCharacters(in: .whitespaces).nilIfEmpty
+        let t = tabLabel?.trimmingCharacters(in: .whitespaces) ?? ""
+        let tab = t.isEmpty || t.allSatisfy({ $0.isASCII && $0.isNumber }) ? nil : t
+        switch (pane, tab) {
+        case let (p?, t?): return "\(p) · \(t)"
+        case let (p?, nil): return p
+        case let (nil, t?): return t
+        default: return nil
+        }
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
+}
+
+// MARK: - Row captions ("Show agent status")
+
+public enum SidebarCaption {
+    /// The caption under a row's title. Only agent rows have one in the spec
+    /// ("workspace · status", status in lower case, the status only while
+    /// Show agent status is on); workspace rows have none (their branch is in
+    /// the inspector). Other rows keep the library's subtitle.
+    public static func of(_ row: SidebarRow, showAgentStatus: Bool, need: RequestNeed? = nil) -> String? {
+        switch row.kind {
+        case .workspace:
+            return nil
+        case .agent:
+            var parts: [String] = []
+            if let s = row.subtitle, !s.isEmpty { parts.append(s) }
+            if showAgentStatus, let need {
+                parts.append(need.caption)
+            } else if showAgentStatus, let st = row.status {
+                parts.append(st.attention ? L10n.t("status.caption.blocked") : statusWord(st.state))
+            }
+            return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        case .machine, .project, .home:
+            return row.subtitle.flatMap { $0.isEmpty ? nil : $0 }
+        }
+    }
+
+    public static func statusWord(_ state: String) -> String {
+        StatusMark.State(rawValue: state).map { L10n.t("status.caption.\($0.rawValue)") } ?? state.lowercased()
+    }
+}
+
+// MARK: - Maximize in two layers
+
+/// What a tab shows alone in one window.
+public struct TabMaximize: Equatable, Sendable {
+    /// The pane shown alone in this window (nil: the whole layout).
+    public var shown: String?
+    /// This window's own maximize, in effect (a chat pane).
+    public var local: String?
+    /// Herdr's zoomed pane (shared: every client of the runtime sees it).
+    public var shared: String?
+
+    public init(shown: String? = nil, local: String? = nil, shared: String? = nil) {
+        self.shown = shown; self.local = local; self.shared = shared
+    }
+
+    /// Herdr's zoom on a pane this window does not show alone (the tab's
+    /// quiet note: what the window shows once its own maximize is dropped).
+    public var sharedElsewhere: String? { shared.flatMap { $0 == shown ? nil : $0 } }
+}
+
+/// Maximize has two layers. A pane showing its terminal zooms in Herdr
+/// (`pane.zoom`, shared by every client, Herdr's own TUI included); a pane
+/// showing its chat, or any pane of a runtime without zoom (herdr-core),
+/// maximizes in this window only. This window's maximize wins on its screen.
+public enum MaximizePolicy {
+    /// - `localHandedOver`: the local pane shows its terminal and the runtime
+    ///   zooms; when Herdr zooms that same pane, the zoom has taken it over.
+    public static func resolve(paneIds: [String], local: String?, shared: String?, localHandedOver: Bool) -> TabMaximize {
+        func valid(_ id: String?) -> String? {
+            guard paneIds.count > 1, let id, paneIds.contains(id) else { return nil }
+            return id
+        }
+        let s = valid(shared)
+        var l = valid(local)
+        if l != nil, l == s, localHandedOver { l = nil }
+        return TabMaximize(shown: l ?? s, local: l, shared: s)
+    }
+
+    public enum Action: Equatable, Sendable {
+        case none
+        /// Drop this window's maximize (Restore).
+        case dropLocal
+        /// Maximize in this window only.
+        case setLocal(String)
+        /// Zoom in Herdr (shared).
+        case zoom(String)
+        /// Unzoom in Herdr (shared).
+        case unzoom(String)
+    }
+
+    /// What Maximize / Restore on `pane` does. Restore drops this window's
+    /// maximize first, so the window then shows Herdr's state; a pane shown
+    /// only through Herdr's zoom is unzoomed there, whatever its view.
+    public static func toggle(_ pane: String, state: TabMaximize, terminalView: Bool, canZoom: Bool) -> Action {
+        if state.shown == pane {
+            if state.local == pane { return .dropLocal }
+            return state.shared == pane && canZoom ? .unzoom(pane) : .none
+        }
+        return terminalView && canZoom ? .zoom(pane) : .setLocal(pane)
+    }
+}
+
+// MARK: - Tab subtitle
+
+public enum TabSubtitle {
+    /// The secondary text after a tab's title: the focused pane's title when
+    /// it differs from the tab's, else its working directory (already
+    /// abbreviated by the caller); with a maximized pane, the hidden panes
+    /// are counted ("+2 panes"); while this window maximizes a pane and Herdr
+    /// zooms another, that pane is named ("Herdr: build"). nil when there is
+    /// nothing to add.
+    public static func of(tabLabel: String, paneTitle: String?, directory: String?, hiddenPanes: Int,
+                          herdrZoom: String? = nil) -> String? {
+        var parts: [String] = []
+        let title = paneTitle?.trimmingCharacters(in: .whitespaces) ?? ""
+        if !title.isEmpty, title != tabLabel {
+            parts.append(title)
+        } else if let d = directory, !d.isEmpty {
+            parts.append(d)
+        }
+        if hiddenPanes > 0 { parts.append(L10n.count("hiddenPanes", hiddenPanes)) }
+        if let z = herdrZoom { parts.append(L10n.t("tab.herdrZoom", z)) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+// MARK: - Status popover
+
+/// One machine line of the footer's status popover: its name and how it is reached.
+public struct MachineRouteLine: Equatable, Sendable, Identifiable {
+    public var id: String
+    public var label: String
+    public var route: String
+    public var reachable: Bool
+    public var reconnecting: Bool
+
+    public static func lines(_ machines: [MachineInfo]) -> [MachineRouteLine] {
+        machines.map { m in
+            let link = m.link ?? (m.reachable ? "online" : "offline")
+            let route: String
+            if link == "reconnecting" {
+                route = L10n.t("sidebar.route.reconnecting")
+            } else if link == "connecting" {
+                route = L10n.t("sidebar.route.connecting")
+            } else if !m.reachable {
+                route = L10n.t("sidebar.route.offline")
+            } else if let kind = m.route, let a = m.routeAddress, !a.hasPrefix("unix:") {
+                // A device on the network: how (direct, via the Mac) and where.
+                route = kind.text(address: a)
+            } else {
+                route = L10n.t("sidebar.route.online")
+            }
+            return MachineRouteLine(id: m.id, label: m.label, route: route, reachable: m.reachable,
+                                    reconnecting: link == "reconnecting" || link == "connecting")
+        }
+    }
+}
+
+// MARK: - Dock badge (backlog platform note)
+
+public enum NeedsYouBadge {
+    /// The Dock badge: how many terminals across the catalogs wait on the user; nil for none.
+    /// `asking`: terminals (machine/terminal) whose watched conversation has a pending request.
+    public static func label(_ catalogs: [CatalogSnapshot], asking: Set<String> = []) -> String? {
+        let n = catalogs.reduce(0) { n, c in
+            n + c.terminals.filter { $0.needsAttention || asking.contains("\(c.machineId)/\($0.id)") }.count
+        }
+        return n > 0 ? "\(n)" : nil
+    }
+}
+
+// MARK: - Pending requests (Permission request, Questions, "Needs you")
+
+/// What a pending request asks of the user, for status words: approval
+/// (a permission, an auto-review) or an answer (a question, a plan, anything else).
+public enum RequestNeed: String, Equatable, Hashable, Sendable {
+    case approval, answer
+
+    /// From the kinds of a conversation's pending requests (`live.requests[].kind`); nil for none.
+    public static func of(kinds: [String]) -> RequestNeed? {
+        guard !kinds.isEmpty else { return nil }
+        return kinds.contains { ["permission", "auto_review"].contains($0) } ? .approval : .answer
+    }
+
+    public var text: String { L10n.t(self == .approval ? "status.needsApproval" : "status.needsAnswer") }
+    public var caption: String { L10n.t(self == .approval ? "status.caption.needsApproval" : "status.caption.needsAnswer") }
+}

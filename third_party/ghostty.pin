@@ -1,0 +1,17 @@
+# Upstream Ghostty that apple/ghostty/patches/ apply to (shell syntax: sourced
+# by apple/scripts/build-ghosttykit.sh). Bump GHOSTTY_COMMIT and ZIG_* together
+# with the patches.
+GHOSTTY_URL=https://github.com/ghostty-org/ghostty
+GHOSTTY_COMMIT=7a8ff4d992edd2aad7537e5bef73ec911aa126bf
+GHOSTTY_COMMIT_DATE=2026-11-17
+
+# build.zig.zon minimum_zig_version. Tarballs from https://ziglang.org/download/index.json.
+ZIG_VERSION=0.17.1
+ZIG_URL_AARCH64_MACOS=https://ziglang.org/download/0.17.1/zig-aarch64-macos-0.17.1.tar.xz
+ZIG_SHA256_AARCH64_MACOS=75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d
+ZIG_URL_X86_64_MACOS=https://ziglang.org/download/0.17.1/zig-x86_64-macos-0.17.1.tar.xz
+ZIG_SHA256_X86_64_MACOS=9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7
+ZIG_URL_X86_64_LINUX=https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz
+ZIG_SHA256_X86_64_LINUX=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+ZIG_URL_AARCH64_LINUX=https://ziglang.org/download/0.17.1/zig-aarch64-linux-0.17.1.tar.xz
+ZIG_SHA256_AARCH64_LINUX=a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795

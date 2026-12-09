@@ -1,0 +1,40 @@
+ 
+  [0m[38;2;99;168;248m>_ [0m[1mOpenAI Codex[0m[2m (v0.175.0)[0m
+     [0m[2m~/work/demo[0m
+ 
+[0m[2m• [0mModel changed to gpt-6-luna medium for Plan mode.
+ 
+[0m[38;2;238;238;238m[48;2;68;68;68m                                                                                                                       [0m
+[0m[1m[2m[38;2;238;238;238m[48;2;68;68;68m› [0m[38;2;238;238;238m[48;2;68;68;68mThis is a synthetic question-editor UI test. Before any answer or other tool, use request_user_input to ask one      [0m
+[0m[38;2;238;238;238m[48;2;68;68;68m  question with id color, header Color, text "Which test color?", and two options Red and Blue with short              [0m
+[0m[38;2;238;238;238m[48;2;68;68;68m  descriptions. I will choose the built-in custom answer. Use the tool, not chat prose. After the tool returns, reply  [0m
+[0m[38;2;238;238;238m[48;2;68;68;68m  only DONE.                                                                                                           [0m
+[0m[38;2;238;238;238m[48;2;68;68;68m                                                                                                                       [0m
+ 
+[0m[2m• [0m[1mQuestions[0m[2m 1/1 answered[0m
+  • Which test color?
+[0m[2m    answer: [0m[38;2;99;168;248mNone of the above[0m
+[0m[2m    note: [0m[38;2;99;168;248mviolet café / #2[0m
+ 
+[0m[2m• [0mDONE
+ 
+[0m[2m  Worked for 27s • 20:03                                                                                               [0m
+ 
+[0m[38;2;238;238;238m[48;2;68;68;68m                                                                                                                       [0m
+[0m[1m[2m[38;2;238;238;238m[48;2;68;68;68m› [0m[38;2;238;238;238m[48;2;68;68;68mUse request_user_input once for a synthetic two-question form. Give the first question id snack, header Snack, text  [0m
+[0m[38;2;238;238;238m[48;2;68;68;68m  "Which test snack?", options Apple and Pear with short descriptions. Give the second id drink, header Drink, text    [0m
+[0m[38;2;238;238;238m[48;2;68;68;68m  "Which test drink?", options Tea and Water with short descriptions. Wait for the tool, then reply only FORM-DONE.    [0m
+[0m[38;2;238;238;238m[48;2;68;68;68m                                                                                                                       [0m
+ 
+ 
+ 
+ 
+  [0m[2mQuestion 1/2 (2 unanswered)[0m
+  [0m[38;2;99;168;248mWhich test snack?[0m
+ 
+  [0m[1m[7m› 1. Apple              [0m[7mChoose an apple for the test.[0m[1m[7m                                                              [0m
+    2. Pear               [0m[2mChoose a pear for the test.[0m
+    3. None of the above  [0m[2mOptionally, add details in notes (tab)[0m
+ 
+  [0m[1mtab[0m to add notes[0m[2m | [0m[1menter [0mto submit answer[0m[2m | [0m[1m←/→ [0mto navigate questions[0m[2m | [0m[1mesc [0mto interrupt
+ 

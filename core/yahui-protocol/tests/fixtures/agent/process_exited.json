@@ -1,0 +1,24 @@
+[
+ {
+  "conversation_id": "conv-s",
+  "generation": "g1",
+  "base_revision": "40",
+  "revision": "41",
+  "live": null,
+  "capabilities": {
+   "unavailable": {
+    "prompt.submit": "not_bound",
+    "request.answer": "not_bound"
+   }
+  },
+  "conversation": {
+   "id": "conv-s",
+   "machine_id": "machine-1",
+   "agent": {
+    "kind": "codex",
+    "name": "Codex"
+   },
+   "generation": "g1"
+  }
+ }
+]

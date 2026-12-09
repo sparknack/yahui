@@ -1,0 +1,4469 @@
+{
+ "id": "agy",
+ "agent": "agy",
+ "name": "Antigravity CLI: one conversation",
+ "about": "A session on a small notes CLI: agy's message types in the order they come up.",
+ "shapes": "Record shapes as core/yahui-agents/src/agy.rs reads them (its tests/agy.rs and tests/running_work.rs); screens drawn after core/yahui-agents/tests/fixtures/screens/agy and read by src/screen/agy.rs. Text, ids and paths invented.",
+ "terminal": {
+  "argv": [
+   "agy"
+  ],
+  "title": "Antigravity CLI",
+  "cwd": "demo",
+  "report": {
+   "file": "main"
+  }
+ },
+ "files": {
+  "main": {
+   "path": ".gemini/antigravity-cli/brain/5b1e2c3d-7a4f-4e21-9c8d-1f2a3b4c5d6e/.system_generated/logs/transcript_full.jsonl",
+   "base": {
+    "status": "DONE",
+    "source": "MODEL"
+   },
+   "clock": {
+    "field": "created_at",
+    "format": "iso"
+   }
+  }
+ },
+ "screens": {
+  "idle-start": {
+   "file": "screens/agy/idle-start.txt"
+  },
+  "w-t1": {
+   "file": "screens/agy/w-t1.txt"
+  },
+  "w-t1b": {
+   "file": "screens/agy/w-t1b.txt"
+  },
+  "edit-0": {
+   "file": "screens/agy/edit-0.txt"
+  },
+  "edit-1": {
+   "file": "screens/agy/edit-1.txt"
+  },
+  "w-t1c": {
+   "file": "screens/agy/w-t1c.txt"
+  },
+  "cmd-0": {
+   "file": "screens/agy/cmd-0.txt"
+  },
+  "cmd-1": {
+   "file": "screens/agy/cmd-1.txt"
+  },
+  "cmd-2": {
+   "file": "screens/agy/cmd-2.txt"
+  },
+  "cmd-3": {
+   "file": "screens/agy/cmd-3.txt"
+  },
+  "w-t1d": {
+   "file": "screens/agy/w-t1d.txt"
+  },
+  "idle-t1": {
+   "file": "screens/agy/idle-t1.txt"
+  },
+  "denied-edit": {
+   "file": "screens/agy/denied-edit.txt"
+  },
+  "w-retry": {
+   "file": "screens/agy/w-retry.txt"
+  },
+  "denied-cmd": {
+   "file": "screens/agy/denied-cmd.txt"
+  },
+  "w-cmd-denied": {
+   "file": "screens/agy/w-cmd-denied.txt"
+  },
+  "idle-giveup": {
+   "file": "screens/agy/idle-giveup.txt"
+  },
+  "idle-cmd-skip": {
+   "file": "screens/agy/idle-cmd-skip.txt"
+  },
+  "w-t2": {
+   "file": "screens/agy/w-t2.txt"
+  },
+  "q1-0": {
+   "file": "screens/agy/q1-0.txt"
+  },
+  "q1-1": {
+   "file": "screens/agy/q1-1.txt"
+  },
+  "q1-2": {
+   "file": "screens/agy/q1-2.txt"
+  },
+  "q1-3": {
+   "file": "screens/agy/q1-3.txt"
+  },
+  "w-t2b": {
+   "file": "screens/agy/w-t2b.txt"
+  },
+  "q2-0": {
+   "file": "screens/agy/q2-0.txt"
+  },
+  "q2-1": {
+   "file": "screens/agy/q2-1.txt"
+  },
+  "q2-2": {
+   "file": "screens/agy/q2-2.txt"
+  },
+  "w-t2c": {
+   "file": "screens/agy/w-t2c.txt"
+  },
+  "create-0": {
+   "file": "screens/agy/create-0.txt"
+  },
+  "create-1": {
+   "file": "screens/agy/create-1.txt"
+  },
+  "w-t2d": {
+   "file": "screens/agy/w-t2d.txt"
+  },
+  "idle-t2": {
+   "file": "screens/agy/idle-t2.txt"
+  },
+  "qf-0": {
+   "file": "screens/agy/qf-0.txt"
+  },
+  "qf-1": {
+   "file": "screens/agy/qf-1.txt"
+  },
+  "qf-2": {
+   "file": "screens/agy/qf-2.txt"
+  },
+  "denied-create": {
+   "file": "screens/agy/denied-create.txt"
+  },
+  "w-create-denied": {
+   "file": "screens/agy/w-create-denied.txt"
+  },
+  "idle-create-skip": {
+   "file": "screens/agy/idle-create-skip.txt"
+  },
+  "w-t3": {
+   "file": "screens/agy/w-t3.txt"
+  },
+  "mq1-0": {
+   "file": "screens/agy/mq1-0.txt"
+  },
+  "mq2-0": {
+   "file": "screens/agy/mq2-0.txt"
+  },
+  "mq1-1": {
+   "file": "screens/agy/mq1-1.txt"
+  },
+  "mq2-1": {
+   "file": "screens/agy/mq2-1.txt"
+  },
+  "mq1-2": {
+   "file": "screens/agy/mq1-2.txt"
+  },
+  "mq2-2": {
+   "file": "screens/agy/mq2-2.txt"
+  },
+  "w-t3b": {
+   "file": "screens/agy/w-t3b.txt"
+  },
+  "idle-t3": {
+   "file": "screens/agy/idle-t3.txt"
+  },
+  "w-t4": {
+   "file": "screens/agy/w-t4.txt"
+  },
+  "check-running": {
+   "file": "screens/agy/check-running.txt"
+  },
+  "held": {
+   "file": "screens/agy/held.txt"
+  },
+  "sending": {
+   "file": "screens/agy/sending.txt"
+  },
+  "taken-back": {
+   "file": "screens/agy/taken-back.txt"
+  },
+  "held-edited": {
+   "file": "screens/agy/held-edited.txt"
+  },
+  "sending-edited": {
+   "file": "screens/agy/sending-edited.txt"
+  },
+  "taken-back-edited": {
+   "file": "screens/agy/taken-back-edited.txt"
+  },
+  "w-t4b": {
+   "file": "screens/agy/w-t4b.txt"
+  },
+  "w-t4b-edited": {
+   "file": "screens/agy/w-t4b-edited.txt"
+  },
+  "w-t4c": {
+   "file": "screens/agy/w-t4c.txt"
+  },
+  "held2": {
+   "file": "screens/agy/held2.txt"
+  },
+  "w-t5": {
+   "file": "screens/agy/w-t5.txt"
+  },
+  "w-t5b": {
+   "file": "screens/agy/w-t5b.txt"
+  },
+  "fix-0": {
+   "file": "screens/agy/fix-0.txt"
+  },
+  "fix-1": {
+   "file": "screens/agy/fix-1.txt"
+  },
+  "w-t5c": {
+   "file": "screens/agy/w-t5c.txt"
+  },
+  "idle-t5": {
+   "file": "screens/agy/idle-t5.txt"
+  },
+  "denied-fix": {
+   "file": "screens/agy/denied-fix.txt"
+  },
+  "w-fix-denied": {
+   "file": "screens/agy/w-fix-denied.txt"
+  },
+  "idle-fix-skip": {
+   "file": "screens/agy/idle-fix-skip.txt"
+  },
+  "w-t6": {
+   "file": "screens/agy/w-t6.txt"
+  },
+  "idle-tasks2": {
+   "file": "screens/agy/idle-tasks2.txt"
+  },
+  "w-t6b": {
+   "file": "screens/agy/w-t6b.txt"
+  },
+  "idle-tasks1": {
+   "file": "screens/agy/idle-tasks1.txt"
+  },
+  "w-t6c": {
+   "file": "screens/agy/w-t6c.txt"
+  },
+  "idle-t6": {
+   "file": "screens/agy/idle-t6.txt"
+  },
+  "w-t7": {
+   "file": "screens/agy/w-t7.txt"
+  },
+  "int-running": {
+   "file": "screens/agy/int-running.txt"
+  },
+  "interrupted": {
+   "file": "screens/agy/interrupted.txt"
+  },
+  "w-t7b": {
+   "file": "screens/agy/w-t7b.txt"
+  },
+  "w-t7b-other": {
+   "file": "screens/agy/w-t7b-other.txt"
+  },
+  "idle-t7": {
+   "file": "screens/agy/idle-t7.txt"
+  },
+  "w-t8": {
+   "file": "screens/agy/w-t8.txt"
+  },
+  "idle-error": {
+   "file": "screens/agy/idle-error.txt"
+  },
+  "w-t8b": {
+   "file": "screens/agy/w-t8b.txt"
+  },
+  "idle-t8": {
+   "file": "screens/agy/idle-t8.txt"
+  },
+  "w-err-other": {
+   "file": "screens/agy/w-err-other.txt"
+  },
+  "idle-error2": {
+   "file": "screens/agy/idle-error2.txt"
+  },
+  "idle-err-ok": {
+   "file": "screens/agy/idle-err-ok.txt"
+  },
+  "picker": {
+   "file": "screens/agy/picker.txt"
+  },
+  "idle-beta": {
+   "file": "screens/agy/idle-beta.txt"
+  },
+  "w-t9": {
+   "file": "screens/agy/w-t9.txt"
+  },
+  "w-t9-other": {
+   "file": "screens/agy/w-t9-other.txt"
+  },
+  "idle-t9": {
+   "file": "screens/agy/idle-t9.txt"
+  },
+  "w-compact": {
+   "file": "screens/agy/w-compact.txt"
+  },
+  "idle-final": {
+   "file": "screens/agy/idle-final.txt"
+  },
+  "w-free": {
+   "file": "screens/agy/w-free.txt"
+  },
+  "idle-free": {
+   "file": "screens/agy/idle-free.txt"
+  }
+ },
+ "start": "2026-11-20T09:00:00.000Z",
+ "initial": {
+  "screen": "idle-start",
+  "status": "idle"
+ },
+ "timeline": [
+  {
+   "id": "hello",
+   "kind": "user message",
+   "covers": [
+    "agy-01",
+    "agy-22"
+   ],
+   "gap_ms": 1500,
+   "records": [
+    {
+     "step_index": 0,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\nAdd a --verbose flag to the notes CLI.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:00:01+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "w-t1",
+   "status": "working"
+  },
+  {
+   "id": "look",
+   "kind": "thinking, commentary, two tool calls",
+   "covers": [
+    "agy-06",
+    "agy-19"
+   ],
+   "needs": [
+    "hello"
+   ],
+   "gap_ms": 1800,
+   "records": [
+    {
+     "step_index": 1,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "thinking": "The flag belongs to the option parser. Find where the options are declared before editing anything.",
+     "content": "I'll find the option parser first.",
+     "tool_calls": [
+      {
+       "name": "find_by_name",
+       "args": {
+        "Pattern": "*.py",
+        "SearchDirectory": "/Users/example/demo",
+        "Type": "file",
+        "toolSummary": "Find the source files"
+       }
+      },
+      {
+       "name": "view_file",
+       "args": {
+        "AbsolutePath": "/Users/example/demo/notes/cli.py",
+        "StartLine": 1,
+        "EndLine": 40,
+        "toolSummary": "Read the CLI"
+       }
+      }
+     ],
+     "input_tokens": 5400,
+     "cache_read_tokens": 12000,
+     "output_tokens": 180
+    }
+   ]
+  },
+  {
+   "id": "found",
+   "kind": "tool result (find_by_name)",
+   "covers": [
+    "agy-08"
+   ],
+   "needs": [
+    "look"
+   ],
+   "gap_ms": 900,
+   "records": [
+    {
+     "step_index": 2,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:03+01:00\nCompleted At: 2026-11-20T10:00:04+01:00\nFound 4 results\n/Users/example/demo/notes/__init__.py\n/Users/example/demo/notes/cli.py\n/Users/example/demo/notes/store.py\n/Users/example/demo/tests/test_cli.py"
+    }
+   ]
+  },
+  {
+   "id": "viewed",
+   "kind": "tool result (view_file)",
+   "needs": [
+    "look"
+   ],
+   "records": [
+    {
+     "step_index": 3,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:03+01:00\nCompleted At: 2026-11-20T10:00:04+01:00\nFile Path: `file:///Users/example/demo/notes/cli.py`\nTotal Lines: 40\nShowing lines 1 to 40\n1: from notes.options import Parser\n2: from notes.store import Store\n3: \n4: \n5: def main(argv=None):\n6:     parser = Parser(prog=\"notes\")\n7:     parser.add_option(\"--store\", default=\"~/.notes\")\n8:     parser.add_option(\"--limit\", type=int)\n9:     args = parser.parse(argv)"
+    }
+   ]
+  },
+  {
+   "id": "grep",
+   "kind": "tool call (grep_search)",
+   "needs": [
+    "viewed"
+   ],
+   "gap_ms": 1500,
+   "records": [
+    {
+     "step_index": 4,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "tool_calls": [
+      {
+       "name": "grep_search",
+       "args": {
+        "Query": "add_option",
+        "SearchPath": "/Users/example/demo/notes",
+        "MatchPerLine": true,
+        "toolSummary": "Find the options"
+       }
+      }
+     ],
+     "input_tokens": 6100,
+     "cache_read_tokens": 17400,
+     "output_tokens": 60
+    }
+   ],
+   "screen": "w-t1b"
+  },
+  {
+   "id": "grepped",
+   "kind": "tool result (grep_search)",
+   "needs": [
+    "grep"
+   ],
+   "gap_ms": 800,
+   "records": [
+    {
+     "step_index": 5,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:06+01:00\nCompleted At: 2026-11-20T10:00:07+01:00\n/Users/example/demo/notes/cli.py:7:    parser.add_option(\"--store\", default=\"~/.notes\")\n/Users/example/demo/notes/cli.py:8:    parser.add_option(\"--limit\", type=int)"
+    }
+   ]
+  },
+  {
+   "id": "edit",
+   "kind": "permission request (file edit)",
+   "covers": [
+    "agy-13"
+   ],
+   "needs": [
+    "grepped"
+   ],
+   "gap_ms": 1800,
+   "records": [
+    {
+     "step_index": 6,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "Adding the flag after --limit.",
+     "tool_calls": [
+      {
+       "name": "replace_file_content",
+       "args": {
+        "TargetFile": "/Users/example/demo/notes/cli.py",
+        "TargetContent": "    parser.add_option(\"--limit\", type=int)\n",
+        "ReplacementContent": "    parser.add_option(\"--limit\", type=int)\n    parser.add_option(\"-v\", \"--verbose\", flag=True, help=\"print each step\")\n",
+        "Instruction": "Add the --verbose flag after --limit",
+        "toolSummary": "Add --verbose"
+       }
+      }
+     ],
+     "input_tokens": 6300,
+     "cache_read_tokens": 17400,
+     "output_tokens": 140
+    }
+   ],
+   "status": "blocked",
+   "wait": true,
+   "hint": "Accept or reject the edit (reject: agy stops; a message makes it try again)",
+   "dialog": {
+    "screens": [
+     "edit-0",
+     "edit-1"
+    ],
+    "selected": 0
+   },
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "note": "accept: the recorded path"
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "edit-denied"
+     ],
+     "note": "reject: agy stops and waits for a message"
+    }
+   ]
+  },
+  {
+   "id": "edited",
+   "kind": "tool result (file edit)",
+   "needs": [
+    "edit"
+   ],
+   "gap_ms": 900,
+   "records": [
+    {
+     "step_index": 7,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:09+01:00\nCompleted At: 2026-11-20T10:00:11+01:00\nThe following changes were made by the replace_file_content tool to: /Users/example/demo/notes/cli.py.\n@@ -8,1 +8,2 @@\n     parser.add_option(\"--limit\", type=int)\n+    parser.add_option(\"-v\", \"--verbose\", flag=True, help=\"print each step\")"
+    }
+   ],
+   "screen": "w-t1c",
+   "status": "working"
+  },
+  {
+   "id": "test",
+   "kind": "permission request (command)",
+   "needs": [
+    "edited"
+   ],
+   "gap_ms": 1500,
+   "records": [
+    {
+     "step_index": 17,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "Now the tests.",
+     "tool_calls": [
+      {
+       "name": "run_command",
+       "args": {
+        "CommandLine": "make test",
+        "Cwd": "/Users/example/demo",
+        "WaitMsBeforeAsync": 60000,
+        "SafeToAutoRun": false,
+        "toolSummary": "Run the tests"
+       }
+      }
+     ],
+     "input_tokens": 6600,
+     "cache_read_tokens": 17400,
+     "output_tokens": 50
+    }
+   ],
+   "status": "blocked",
+   "wait": true,
+   "hint": "Allow the command (option 2, the recorded answer, allows make for this conversation) or cancel it",
+   "dialog": {
+    "screens": [
+     "cmd-0",
+     "cmd-1",
+     "cmd-2",
+     "cmd-3"
+    ],
+    "selected": 0
+   },
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "note": "allow once"
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "note": "allow make for this conversation: the recorded answer"
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "note": "allow make and save it to settings.json"
+    },
+    {
+     "match": {
+      "answer": 3
+     },
+     "play": [
+      "cmd-denied"
+     ],
+     "note": "cancel: agy stops and waits for a message"
+    }
+   ]
+  },
+  {
+   "id": "tested",
+   "kind": "tool result (command)",
+   "needs": [
+    "test"
+   ],
+   "gap_ms": 2500,
+   "records": [
+    {
+     "step_index": 18,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:11+01:00\nCompleted At: 2026-11-20T10:00:14+01:00\nCommand exited with code 0.\n\nCommand output:\nrunning 12 tests\n............\n12 passed in 1.4s"
+    }
+   ],
+   "screen": "w-t1d",
+   "status": "working"
+  },
+  {
+   "id": "answer1",
+   "kind": "answer",
+   "covers": [
+    "agy-05"
+   ],
+   "needs": [
+    "tested"
+   ],
+   "gap_ms": 1500,
+   "records": [
+    {
+     "step_index": 19,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "Added `-v` / `--verbose` to notes/cli.py; the 12 tests pass.",
+     "input_tokens": 7100,
+     "cache_read_tokens": 17400,
+     "output_tokens": 40
+    }
+   ],
+   "screen": "idle-t1",
+   "status": "idle"
+  },
+  {
+   "id": "ask",
+   "kind": "user message",
+   "needs": [
+    "answer1"
+   ],
+   "gap_ms": 2500,
+   "records": [
+    {
+     "step_index": 30,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\nWhen --verbose is on, log each saved note. Ask me where the log should go.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:00:17+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "w-t2",
+   "status": "working"
+  },
+  {
+   "id": "q1",
+   "kind": "question",
+   "covers": [
+    "agy-14"
+   ],
+   "needs": [
+    "ask"
+   ],
+   "gap_ms": 1800,
+   "records": [
+    {
+     "step_index": 31,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "One question first.",
+     "tool_calls": [
+      {
+       "name": "ask_question",
+       "args": {
+        "questions": [
+         {
+          "question": "Where should the verbose log go?",
+          "options": [
+           "Standard error",
+           "Standard output",
+           "A log file"
+          ]
+         }
+        ]
+       }
+      }
+     ],
+     "input_tokens": 7600,
+     "cache_read_tokens": 17400,
+     "output_tokens": 90
+    }
+   ],
+   "status": "blocked",
+   "wait": true,
+   "hint": "Answer from the chat ('A log file' leads to one more question; Write-in is typed in the terminal)",
+   "dialog": {
+    "screens": [
+     "q1-0",
+     "q1-1",
+     "q1-2",
+     "q1-3"
+    ],
+    "selected": 0
+   },
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "note": "standard error: the recorded answer"
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "q1-stdout"
+     ],
+     "then": "q2",
+     "note": "standard output"
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "q1-file",
+      "q1-which"
+     ],
+     "note": "a log file: agy asks which one"
+    }
+   ]
+  },
+  {
+   "id": "q1-answer",
+   "kind": "question answer",
+   "needs": [
+    "q1"
+   ],
+   "gap_ms": 4000,
+   "records": [
+    {
+     "step_index": 32,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:19+01:00\nCompleted At: 2026-11-20T10:00:23+01:00\nA1: Standard error"
+    }
+   ],
+   "screen": "w-t2b",
+   "status": "working"
+  },
+  {
+   "id": "q2",
+   "kind": "follow-up question",
+   "covers": [
+    "agy-14"
+   ],
+   "needs": [
+    "q1-answer"
+   ],
+   "gap_ms": 1500,
+   "records": [
+    {
+     "step_index": 33,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "tool_calls": [
+      {
+       "name": "ask_question",
+       "args": {
+        "questions": [
+         {
+          "question": "Start each log line with a timestamp?",
+          "options": [
+           "Yes",
+           "No"
+          ]
+         }
+        ]
+       }
+      }
+     ],
+     "input_tokens": 7800,
+     "cache_read_tokens": 17400,
+     "output_tokens": 50
+    }
+   ],
+   "status": "blocked",
+   "wait": true,
+   "hint": "Answer the follow-up question",
+   "dialog": {
+    "screens": [
+     "q2-0",
+     "q2-1",
+     "q2-2"
+    ],
+    "selected": 0
+   },
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "note": "yes: the recorded answer"
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "q2-no"
+     ],
+     "then": "create",
+     "note": "no"
+    }
+   ]
+  },
+  {
+   "id": "q2-answer",
+   "kind": "question answer",
+   "needs": [
+    "q2"
+   ],
+   "gap_ms": 3000,
+   "records": [
+    {
+     "step_index": 34,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:25+01:00\nCompleted At: 2026-11-20T10:00:28+01:00\nA1: Yes"
+    }
+   ],
+   "screen": "w-t2c",
+   "status": "working"
+  },
+  {
+   "id": "create",
+   "kind": "permission request (file creation)",
+   "needs": [
+    "q2-answer"
+   ],
+   "gap_ms": 2000,
+   "records": [
+    {
+     "step_index": 35,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "I'll put the logging in a small module.",
+     "tool_calls": [
+      {
+       "name": "write_to_file",
+       "args": {
+        "TargetFile": "/Users/example/demo/notes/vlog.py",
+        "CodeContent": "import sys\nimport time\n\nENABLED = False\n\n\ndef vlog(message):\n    if ENABLED:\n        print(time.strftime(\"%H:%M:%S\"), message, file=sys.stderr)\n",
+        "Overwrite": false,
+        "toolSummary": "Create notes/vlog.py"
+       }
+      }
+     ],
+     "input_tokens": 8000,
+     "cache_read_tokens": 17400,
+     "output_tokens": 210
+    }
+   ],
+   "status": "blocked",
+   "wait": true,
+   "hint": "Allow or deny the new file (Esc denies too)",
+   "dialog": {
+    "screens": [
+     "create-0",
+     "create-1"
+    ],
+    "selected": 0
+   },
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "note": "allow: the recorded path"
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "create-denied"
+     ],
+     "note": "deny: agy stops and waits for a message"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "create-denied"
+     ],
+     "note": "Esc denies a file creation"
+    }
+   ]
+  },
+  {
+   "id": "created",
+   "kind": "tool result (file creation)",
+   "needs": [
+    "create"
+   ],
+   "gap_ms": 900,
+   "records": [
+    {
+     "step_index": 36,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:30+01:00\nCompleted At: 2026-11-20T10:00:31+01:00\nCreated file /Users/example/demo/notes/vlog.py with 9 lines."
+    }
+   ],
+   "screen": "w-t2d",
+   "status": "working"
+  },
+  {
+   "id": "answer2",
+   "kind": "answer",
+   "needs": [
+    "created"
+   ],
+   "gap_ms": 1500,
+   "records": [
+    {
+     "step_index": 37,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "notes/vlog.py logs each saved note to standard error, with a timestamp, when --verbose is on.",
+     "input_tokens": 8400,
+     "cache_read_tokens": 17400,
+     "output_tokens": 40
+    }
+   ],
+   "screen": "idle-t2",
+   "status": "idle"
+  },
+  {
+   "id": "release",
+   "kind": "user message",
+   "needs": [
+    "answer2"
+   ],
+   "gap_ms": 2500,
+   "records": [
+    {
+     "step_index": 40,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\nPrepare the release notes. Ask me the version and the format in one go.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:00:35+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "w-t3",
+   "status": "working"
+  },
+  {
+   "id": "mq1",
+   "kind": "two questions (answered in the terminal)",
+   "covers": [
+    "agy-14"
+   ],
+   "needs": [
+    "release"
+   ],
+   "gap_ms": 1800,
+   "records": [
+    {
+     "step_index": 41,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "Two questions.",
+     "tool_calls": [
+      {
+       "name": "ask_question",
+       "args": {
+        "questions": [
+         {
+          "question": "Which version is this release?",
+          "options": [
+           "0.4.0",
+           "1.0.0"
+          ]
+         },
+         {
+          "question": "Which format for the notes?",
+          "options": [
+           "Short list",
+           "Full changelog"
+          ]
+         }
+        ]
+       }
+      }
+     ],
+     "input_tokens": 8800,
+     "cache_read_tokens": 17400,
+     "output_tokens": 80
+    }
+   ],
+   "status": "blocked",
+   "wait": true,
+   "hint": "Two questions in one call: Yahui sends you to the terminal (arrows, Enter)",
+   "dialog": {
+    "screens": [
+     "mq1-0",
+     "mq1-1",
+     "mq1-2"
+    ],
+    "selected": 0
+   },
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "note": "0.4.0: the recorded answer"
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "mq2-b"
+     ],
+     "note": "1.0.0"
+    }
+   ]
+  },
+  {
+   "id": "mq2",
+   "kind": "second of the two questions",
+   "needs": [
+    "mq1"
+   ],
+   "gap_ms": 2500,
+   "wait": true,
+   "hint": "The second question (terminal)",
+   "dialog": {
+    "screens": [
+     "mq2-0",
+     "mq2-1",
+     "mq2-2"
+    ],
+    "selected": 0
+   },
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "note": "short list: the recorded answer"
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "mq-ans-01"
+     ],
+     "then": "release-notes",
+     "note": "full changelog"
+    }
+   ]
+  },
+  {
+   "id": "mq-answer",
+   "kind": "answers to both questions",
+   "needs": [
+    "mq2"
+   ],
+   "gap_ms": 2500,
+   "records": [
+    {
+     "step_index": 42,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:36+01:00\nCompleted At: 2026-11-20T10:00:41+01:00\nA1: 0.4.0\nA2: Short list"
+    }
+   ],
+   "screen": "w-t3b",
+   "status": "working"
+  },
+  {
+   "id": "release-notes",
+   "kind": "answer",
+   "needs": [
+    "mq-answer"
+   ],
+   "gap_ms": 1800,
+   "records": [
+    {
+     "step_index": 43,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "Release notes for the next version:\n- `-v` / `--verbose` prints each step\n- verbose mode logs each saved note (notes/vlog.py)",
+     "input_tokens": 9100,
+     "cache_read_tokens": 17400,
+     "output_tokens": 70
+    }
+   ],
+   "screen": "idle-t3",
+   "status": "idle"
+  },
+  {
+   "id": "check",
+   "kind": "user message",
+   "needs": [
+    "release-notes"
+   ],
+   "gap_ms": 2500,
+   "records": [
+    {
+     "step_index": 50,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\nRun make check and tell me what fails.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:00:46+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "w-t4",
+   "status": "working"
+  },
+  {
+   "id": "check-run",
+   "kind": "long command (agy works)",
+   "needs": [
+    "check"
+   ],
+   "gap_ms": 1500,
+   "records": [
+    {
+     "step_index": 51,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "Running the full check.",
+     "tool_calls": [
+      {
+       "name": "run_command",
+       "args": {
+        "CommandLine": "make check",
+        "Cwd": "/Users/example/demo",
+        "WaitMsBeforeAsync": 120000,
+        "toolSummary": "Run lint and all tests"
+       }
+      }
+     ],
+     "input_tokens": 9600,
+     "cache_read_tokens": 17400,
+     "output_tokens": 40
+    }
+   ],
+   "screen": "check-running",
+   "status": "working",
+   "wait": true,
+   "hint": "While it runs, send 'Also list the slowest test.': agy holds it above the box",
+   "on": [
+    {
+     "match": {
+      "contains": "slowest"
+     },
+     "note": "the message is held: the recorded path"
+    }
+   ]
+  },
+  {
+   "id": "held",
+   "kind": "queued message",
+   "covers": [
+    "agy-03"
+   ],
+   "needs": [
+    "check-run"
+   ],
+   "gap_ms": 1200,
+   "screen": "held",
+   "wait": true,
+   "hint": "Steer sends it at the turn's next opening (alt+m); Edit takes it back (Up, then the box is emptied)",
+   "on": [
+    {
+     "match": {
+      "key": "alt+m"
+     },
+     "note": "steer: the recorded path"
+    },
+    {
+     "match": {
+      "key": "up"
+     },
+     "play": [
+      "q-back"
+     ],
+     "note": "take it back into the box"
+    }
+   ]
+  },
+  {
+   "id": "sending",
+   "kind": "queued message, steered",
+   "needs": [
+    "held"
+   ],
+   "gap_ms": 1500,
+   "screen": "sending"
+  },
+  {
+   "id": "check-result",
+   "kind": "tool result (command, exit code 2)",
+   "needs": [
+    "check-run"
+   ],
+   "gap_ms": 2500,
+   "records": [
+    {
+     "step_index": 52,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:47+01:00\nCompleted At: 2026-11-20T10:00:57+01:00\nCommand exited with code 2.\n\nCommand output:\nlint: ok\nrunning 14 tests\n.............F\nFAILED tests/test_store.py::test_save_twice - the note file already exists\n13 passed, 1 failed in 9.8s"
+    }
+   ]
+  },
+  {
+   "id": "steer",
+   "kind": "steered message, recorded mid-turn",
+   "covers": [
+    "agy-03"
+   ],
+   "needs": [
+    "sending",
+    "check-result"
+   ],
+   "records": [
+    {
+     "step_index": 53,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\nAlso list the slowest test.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:00:53+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "w-t4b",
+   "status": "working"
+  },
+  {
+   "id": "durations",
+   "kind": "thinking, commentary, command",
+   "needs": [
+    "steer"
+   ],
+   "gap_ms": 1800,
+   "records": [
+    {
+     "step_index": 54,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "thinking": "test_save_twice fails because save() opens the note file in exclusive mode. The timings need a second run with durations.",
+     "content": "One test fails. Getting the timings.",
+     "tool_calls": [
+      {
+       "name": "run_command",
+       "args": {
+        "CommandLine": "make test ARGS=--durations=3",
+        "Cwd": "/Users/example/demo",
+        "WaitMsBeforeAsync": 60000,
+        "toolSummary": "Time the slowest tests"
+       }
+      }
+     ],
+     "input_tokens": 10400,
+     "cache_read_tokens": 17400,
+     "output_tokens": 160
+    }
+   ],
+   "screen": "w-t4c"
+  },
+  {
+   "id": "held2",
+   "kind": "queued message (not steered)",
+   "needs": [
+    "durations"
+   ],
+   "gap_ms": 1200,
+   "screen": "held2"
+  },
+  {
+   "id": "durations-result",
+   "kind": "tool result (command)",
+   "needs": [
+    "durations"
+   ],
+   "gap_ms": 2000,
+   "records": [
+    {
+     "step_index": 55,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:55+01:00\nCompleted At: 2026-11-20T10:00:59+01:00\nCommand exited with code 2.\n\nCommand output:\nslowest 3 durations:\n4.12s tests/test_sync.py::test_full_sync\n0.85s tests/test_store.py::test_many_notes\n0.31s tests/test_cli.py::test_list\n13 passed, 1 failed in 9.6s"
+    }
+   ]
+  },
+  {
+   "id": "answer4",
+   "kind": "answer (the held message goes next)",
+   "needs": [
+    "durations-result"
+   ],
+   "gap_ms": 1500,
+   "records": [
+    {
+     "step_index": 56,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "One failure: tests/test_store.py::test_save_twice (save() refuses a note file that exists). Slowest: tests/test_sync.py::test_full_sync, 4.1 s.",
+     "input_tokens": 10900,
+     "cache_read_tokens": 17400,
+     "output_tokens": 60
+    }
+   ],
+   "screen": "w-t5"
+  },
+  {
+   "id": "queued-delivered",
+   "kind": "queued message, recorded after the turn",
+   "covers": [
+    "agy-03"
+   ],
+   "needs": [
+    "held2",
+    "answer4"
+   ],
+   "gap_ms": 500,
+   "records": [
+    {
+     "step_index": 57,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\nThen propose a fix for the failing test.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:01:00+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "status": "working"
+  },
+  {
+   "id": "search",
+   "kind": "tool call (search_web)",
+   "needs": [
+    "queued-delivered"
+   ],
+   "gap_ms": 1500,
+   "records": [
+    {
+     "step_index": 58,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "tool_calls": [
+      {
+       "name": "search_web",
+       "args": {
+        "query": "open file for writing fails when the file exists exclusive mode"
+       }
+      }
+     ],
+     "input_tokens": 11300,
+     "cache_read_tokens": 17400,
+     "output_tokens": 40
+    }
+   ]
+  },
+  {
+   "id": "searched",
+   "kind": "tool result (search_web)",
+   "needs": [
+    "search"
+   ],
+   "gap_ms": 2000,
+   "records": [
+    {
+     "step_index": 59,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:01:02+01:00\nCompleted At: 2026-11-20T10:01:04+01:00\n1. Open modes - docs.example.org/io/open-modes\n   'x' creates a new file and fails if it exists.\n2. Replacing files safely - docs.example.org/io/replace"
+    }
+   ]
+  },
+  {
+   "id": "fetch",
+   "kind": "tool call (read_url_content)",
+   "needs": [
+    "searched"
+   ],
+   "gap_ms": 1200,
+   "records": [
+    {
+     "step_index": 60,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "tool_calls": [
+      {
+       "name": "read_url_content",
+       "args": {
+        "Url": "https://docs.example.org/io/open-modes"
+       }
+      }
+     ],
+     "input_tokens": 11800,
+     "cache_read_tokens": 17400,
+     "output_tokens": 30
+    }
+   ]
+  },
+  {
+   "id": "fetched",
+   "kind": "tool result (read_url_content)",
+   "needs": [
+    "fetch"
+   ],
+   "gap_ms": 1200,
+   "records": [
+    {
+     "step_index": 61,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:01:05+01:00\nCompleted At: 2026-11-20T10:01:06+01:00\nOpen modes\n\n'x'  create a new file; fail if it exists\n'w'  create, or truncate an existing file\n'a'  append"
+    }
+   ]
+  },
+  {
+   "id": "subagent",
+   "kind": "sub-agent call",
+   "needs": [
+    "fetched"
+   ],
+   "gap_ms": 1500,
+   "records": [
+    {
+     "step_index": 62,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "I'll have a reviewer look for other writers that use 'x'.",
+     "tool_calls": [
+      {
+       "name": "invoke_subagent",
+       "args": {
+        "Name": "reviewer",
+        "Prompt": "Find every place in notes/ that opens a file in 'x' mode. Report file and line."
+       }
+      }
+     ],
+     "input_tokens": 12400,
+     "cache_read_tokens": 17400,
+     "output_tokens": 70
+    }
+   ],
+   "screen": "w-t5b"
+  },
+  {
+   "id": "subagent-result",
+   "kind": "sub-agent result",
+   "covers": [
+    "agy-12"
+   ],
+   "needs": [
+    "subagent"
+   ],
+   "gap_ms": 3000,
+   "records": [
+    {
+     "step_index": 63,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:01:08+01:00\nCompleted At: 2026-11-20T10:01:14+01:00\nThe reviewer subagent finished:\nnotes/store.py:31 open(path, \"x\")\nnotes/sync.py:58 open(tmp, \"x\") (a fresh temporary file; fine)"
+    }
+   ]
+  },
+  {
+   "id": "fix",
+   "kind": "permission request (multi-replace edit)",
+   "needs": [
+    "subagent-result"
+   ],
+   "gap_ms": 1800,
+   "records": [
+    {
+     "step_index": 64,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "The fix: save() should overwrite.",
+     "tool_calls": [
+      {
+       "name": "multi_replace_file_content",
+       "args": {
+        "TargetFile": "/Users/example/demo/notes/store.py",
+        "Instruction": "Overwrite an existing note file",
+        "ReplacementChunks": [
+         {
+          "TargetContent": "        with open(path, \"x\") as f:",
+          "ReplacementContent": "        with open(path, \"w\") as f:",
+          "StartLine": 31,
+          "EndLine": 31,
+          "AllowMultiple": false
+         }
+        ],
+        "toolSummary": "Overwrite in save()"
+       }
+      }
+     ],
+     "input_tokens": 12900,
+     "cache_read_tokens": 17400,
+     "output_tokens": 120
+    }
+   ],
+   "status": "blocked",
+   "wait": true,
+   "hint": "Accept or reject the fix",
+   "dialog": {
+    "screens": [
+     "fix-0",
+     "fix-1"
+    ],
+    "selected": 0
+   },
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "note": "accept: the recorded path"
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "fix-denied"
+     ],
+     "note": "reject: agy stops and waits for a message"
+    }
+   ]
+  },
+  {
+   "id": "fixed",
+   "kind": "tool result (multi-replace edit)",
+   "needs": [
+    "fix"
+   ],
+   "gap_ms": 900,
+   "records": [
+    {
+     "step_index": 65,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:01:12+01:00\nCompleted At: 2026-11-20T10:01:14+01:00\nThe following changes were made by the multi_replace_file_content tool to: /Users/example/demo/notes/store.py.\n@@ -31,1 +31,1 @@\n-        with open(path, \"x\") as f:\n+        with open(path, \"w\") as f:"
+    }
+   ],
+   "screen": "w-t5c",
+   "status": "working"
+  },
+  {
+   "id": "answer5",
+   "kind": "answer",
+   "needs": [
+    "fixed"
+   ],
+   "gap_ms": 1500,
+   "records": [
+    {
+     "step_index": 66,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "Fixed: save() now overwrites (notes/store.py:31). notes/sync.py:58 writes a fresh temporary file, so it stays.",
+     "input_tokens": 13300,
+     "cache_read_tokens": 17400,
+     "output_tokens": 50
+    }
+   ],
+   "screen": "idle-t5",
+   "status": "idle"
+  },
+  {
+   "id": "serve",
+   "kind": "user message",
+   "needs": [
+    "answer5"
+   ],
+   "gap_ms": 2500,
+   "records": [
+    {
+     "step_index": 70,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\nStart the dev server in the background and check it in 30 seconds.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:01:17+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "w-t6",
+   "status": "working"
+  },
+  {
+   "id": "serve-run",
+   "kind": "command started in the background",
+   "needs": [
+    "serve"
+   ],
+   "gap_ms": 1500,
+   "records": [
+    {
+     "step_index": 71,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "Starting the server.",
+     "tool_calls": [
+      {
+       "name": "run_command",
+       "args": {
+        "CommandLine": "make serve",
+        "Cwd": "/Users/example/demo",
+        "WaitMsBeforeAsync": 3000,
+        "toolSummary": "Start the dev server"
+       }
+      }
+     ],
+     "input_tokens": 13900,
+     "cache_read_tokens": 17400,
+     "output_tokens": 40
+    }
+   ]
+  },
+  {
+   "id": "serve-bg",
+   "kind": "background task (RUNNING with a task id)",
+   "covers": [
+    "agy-10"
+   ],
+   "needs": [
+    "serve-run"
+   ],
+   "gap_ms": 3000,
+   "records": [
+    {
+     "step_index": 72,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:01:19+01:00\nCompleted At: 2026-11-20T10:01:22+01:00\nTool is running as a background task with task id: 5b1e2c3d-7a4f-4e21-9c8d-1f2a3b4c5d6e/task-72\nTask Description: make serve\nOutput so far:\nServing on http://localhost:8000",
+     "status": "RUNNING"
+    }
+   ]
+  },
+  {
+   "id": "timer",
+   "kind": "timer (schedule)",
+   "needs": [
+    "serve-bg"
+   ],
+   "gap_ms": 1200,
+   "records": [
+    {
+     "step_index": 73,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "tool_calls": [
+      {
+       "name": "schedule",
+       "args": {
+        "DurationSeconds": 30,
+        "Prompt": "Check that the dev server answers on http://localhost:8000/health.",
+        "toolSummary": "Check the server in 30 s"
+       }
+      }
+     ],
+     "input_tokens": 14300,
+     "cache_read_tokens": 17400,
+     "output_tokens": 50
+    }
+   ]
+  },
+  {
+   "id": "timer-set",
+   "kind": "timer running (RUNNING with a task id)",
+   "needs": [
+    "timer"
+   ],
+   "gap_ms": 900,
+   "records": [
+    {
+     "step_index": 74,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:01:23+01:00\nCompleted At: 2026-11-20T10:01:24+01:00\nTimer is running as a background task with task id: 5b1e2c3d-7a4f-4e21-9c8d-1f2a3b4c5d6e/task-74\nTask Description: wake up in 30s",
+     "status": "RUNNING"
+    }
+   ]
+  },
+  {
+   "id": "serve-answer",
+   "kind": "answer (tasks still run)",
+   "needs": [
+    "timer-set"
+   ],
+   "gap_ms": 1500,
+   "records": [
+    {
+     "step_index": 75,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "The dev server runs in the background; I'll check it when the 30-second timer fires.",
+     "input_tokens": 14600,
+     "cache_read_tokens": 17400,
+     "output_tokens": 40
+    }
+   ],
+   "screen": "idle-tasks2",
+   "status": "idle"
+  },
+  {
+   "id": "timer-fired",
+   "kind": "the timer's message (SYSTEM_MESSAGE)",
+   "covers": [
+    "agy-10"
+   ],
+   "needs": [
+    "serve-answer"
+   ],
+   "gap_ms": 3000,
+   "records": [
+    {
+     "step_index": 76,
+     "source": "SYSTEM",
+     "type": "SYSTEM_MESSAGE",
+     "content": "A background task sent a message.\n\n<SYSTEM_MESSAGE>\n[Message] timestamp=2026-11-20T09:01:28Z sender=5b1e2c3d-7a4f-4e21-9c8d-1f2a3b4c5d6e/task-74 priority=MESSAGE_PRIORITY_HIGH content=Check that the dev server answers on http://localhost:8000/health.\n</SYSTEM_MESSAGE>"
+    }
+   ],
+   "screen": "w-t6b",
+   "status": "working"
+  },
+  {
+   "id": "health",
+   "kind": "command",
+   "needs": [
+    "timer-fired"
+   ],
+   "gap_ms": 1500,
+   "records": [
+    {
+     "step_index": 77,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "tool_calls": [
+      {
+       "name": "run_command",
+       "args": {
+        "CommandLine": "./scripts/health.sh http://localhost:8000/health",
+        "Cwd": "/Users/example/demo",
+        "WaitMsBeforeAsync": 5000,
+        "toolSummary": "Ask the server for its health"
+       }
+      }
+     ],
+     "input_tokens": 15000,
+     "cache_read_tokens": 17400,
+     "output_tokens": 40
+    }
+   ]
+  },
+  {
+   "id": "health-result",
+   "kind": "tool result (command)",
+   "needs": [
+    "health"
+   ],
+   "gap_ms": 1000,
+   "records": [
+    {
+     "step_index": 78,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:01:30+01:00\nCompleted At: 2026-11-20T10:01:31+01:00\nCommand exited with code 0.\n\nCommand output:\n200 {\"status\": \"ok\"}"
+    }
+   ]
+  },
+  {
+   "id": "health-answer",
+   "kind": "answer",
+   "needs": [
+    "health-result"
+   ],
+   "gap_ms": 1200,
+   "records": [
+    {
+     "step_index": 79,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "The dev server answers: 200, status ok.",
+     "input_tokens": 15300,
+     "cache_read_tokens": 17400,
+     "output_tokens": 20
+    }
+   ],
+   "screen": "idle-tasks1",
+   "status": "idle"
+  },
+  {
+   "id": "stop-server",
+   "kind": "user message",
+   "needs": [
+    "health-answer"
+   ],
+   "gap_ms": 2500,
+   "records": [
+    {
+     "step_index": 80,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\nStop the dev server.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:01:35+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "w-t6c",
+   "status": "working"
+  },
+  {
+   "id": "kill",
+   "kind": "task kill (manage_task)",
+   "needs": [
+    "stop-server"
+   ],
+   "gap_ms": 1200,
+   "records": [
+    {
+     "step_index": 81,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "tool_calls": [
+      {
+       "name": "manage_task",
+       "args": {
+        "Action": "kill",
+        "TaskId": "5b1e2c3d-7a4f-4e21-9c8d-1f2a3b4c5d6e/task-72"
+       }
+      }
+     ],
+     "input_tokens": 15700,
+     "cache_read_tokens": 17400,
+     "output_tokens": 30
+    }
+   ]
+  },
+  {
+   "id": "killed",
+   "kind": "tool result (manage_task)",
+   "needs": [
+    "kill"
+   ],
+   "gap_ms": 800,
+   "records": [
+    {
+     "step_index": 82,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:01:36+01:00\nCompleted At: 2026-11-20T10:01:37+01:00\nTask \"5b1e2c3d-7a4f-4e21-9c8d-1f2a3b4c5d6e/task-72\" cancelled."
+    }
+   ]
+  },
+  {
+   "id": "kill-report",
+   "kind": "the killed task's report (SYSTEM_MESSAGE)",
+   "needs": [
+    "killed"
+   ],
+   "gap_ms": 1000,
+   "records": [
+    {
+     "step_index": 83,
+     "source": "SYSTEM",
+     "type": "SYSTEM_MESSAGE",
+     "content": "A background task sent a message.\n\n<SYSTEM_MESSAGE>\n[Message] timestamp=2026-11-20T09:01:38Z sender=5b1e2c3d-7a4f-4e21-9c8d-1f2a3b4c5d6e/task-72 priority=MESSAGE_PRIORITY_LOW content=Task id \"5b1e2c3d-7a4f-4e21-9c8d-1f2a3b4c5d6e/task-72\" was canceled with result:\nServing on http://localhost:8000\nGET /health 200\n</SYSTEM_MESSAGE>"
+    }
+   ]
+  },
+  {
+   "id": "stopped-answer",
+   "kind": "answer",
+   "needs": [
+    "kill-report"
+   ],
+   "gap_ms": 1200,
+   "records": [
+    {
+     "step_index": 84,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "Stopped the dev server.",
+     "input_tokens": 16000,
+     "cache_read_tokens": 17400,
+     "output_tokens": 10
+    }
+   ],
+   "screen": "idle-t6",
+   "status": "idle"
+  },
+  {
+   "id": "integration",
+   "kind": "user message",
+   "needs": [
+    "stopped-answer"
+   ],
+   "gap_ms": 2500,
+   "records": [
+    {
+     "step_index": 90,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\nRun the integration tests.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:01:41+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "w-t7",
+   "status": "working"
+  },
+  {
+   "id": "integration-run",
+   "kind": "long command (agy works)",
+   "needs": [
+    "integration"
+   ],
+   "gap_ms": 1500,
+   "records": [
+    {
+     "step_index": 91,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "Running them; they take a few minutes.",
+     "tool_calls": [
+      {
+       "name": "run_command",
+       "args": {
+        "CommandLine": "make integration",
+        "Cwd": "/Users/example/demo",
+        "WaitMsBeforeAsync": 600000,
+        "toolSummary": "Run the integration tests"
+       }
+      }
+     ],
+     "input_tokens": 16500,
+     "cache_read_tokens": 17400,
+     "output_tokens": 40
+    }
+   ],
+   "screen": "int-running",
+   "wait": true,
+   "hint": "Stop it from the chat (Esc)",
+   "on": [
+    {
+     "match": {
+      "key": "esc"
+     },
+     "note": "stop: the recorded path"
+    }
+   ]
+  },
+  {
+   "id": "interrupted",
+   "kind": "interrupted (Esc; nothing recorded)",
+   "covers": [
+    "agy-04"
+   ],
+   "needs": [
+    "integration-run"
+   ],
+   "gap_ms": 1500,
+   "screen": "interrupted",
+   "status": "idle",
+   "wait": true,
+   "hint": "Tell agy what to do instead",
+   "on": [
+    {
+     "match": {
+      "contains": "skip"
+     },
+     "note": "the recorded follow-up"
+    },
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "int-user"
+     ],
+     "then": "int-answer",
+     "note": "another follow-up"
+    }
+   ]
+  },
+  {
+   "id": "int-follow",
+   "kind": "follow-up (a skipped step number ends the turn as interrupted)",
+   "covers": [
+    "agy-04"
+   ],
+   "needs": [
+    "interrupted"
+   ],
+   "gap_ms": 2500,
+   "records": [
+    {
+     "step_index": 93,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\nSkip the integration tests; summarise the session instead.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:01:47+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "w-t7b",
+   "status": "working"
+  },
+  {
+   "id": "int-answer",
+   "kind": "answer",
+   "needs": [
+    "int-follow"
+   ],
+   "gap_ms": 1800,
+   "records": [
+    {
+     "step_index": 94,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "This session: `-v` / `--verbose` (notes/cli.py), a verbose log of saved notes (notes/vlog.py), save() overwrites an existing note (notes/store.py). The integration tests did not run.",
+     "input_tokens": 16900,
+     "cache_read_tokens": 17400,
+     "output_tokens": 90
+    }
+   ],
+   "screen": "idle-t7",
+   "status": "idle"
+  },
+  {
+   "id": "notes-cmd",
+   "kind": "user message",
+   "needs": [
+    "int-answer"
+   ],
+   "gap_ms": 2500,
+   "records": [
+    {
+     "step_index": 100,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\nDraft the changelog entry from the last ten commits.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:01:51+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "w-t8",
+   "status": "working"
+  },
+  {
+   "id": "log",
+   "kind": "command",
+   "needs": [
+    "notes-cmd"
+   ],
+   "gap_ms": 1500,
+   "records": [
+    {
+     "step_index": 101,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "tool_calls": [
+      {
+       "name": "run_command",
+       "args": {
+        "CommandLine": "make changelog N=10",
+        "Cwd": "/Users/example/demo",
+        "WaitMsBeforeAsync": 10000,
+        "toolSummary": "List the last ten commits"
+       }
+      }
+     ],
+     "input_tokens": 17300,
+     "cache_read_tokens": 17400,
+     "output_tokens": 30
+    }
+   ]
+  },
+  {
+   "id": "log-result",
+   "kind": "tool result (command)",
+   "needs": [
+    "log"
+   ],
+   "gap_ms": 1000,
+   "records": [
+    {
+     "step_index": 102,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:01:53+01:00\nCompleted At: 2026-11-20T10:01:54+01:00\nCommand exited with code 0.\n\nCommand output:\nadd -v/--verbose\nlog saved notes in verbose mode\nfix saving over an existing note\nbump version"
+    }
+   ]
+  },
+  {
+   "id": "error",
+   "kind": "error (ERROR_MESSAGE)",
+   "covers": [
+    "agy-17"
+   ],
+   "needs": [
+    "log-result"
+   ],
+   "gap_ms": 2500,
+   "records": [
+    {
+     "step_index": 103,
+     "source": "SYSTEM",
+     "type": "ERROR_MESSAGE",
+     "status": "ERROR",
+     "error": "The model is overloaded (503). Try again later."
+    }
+   ],
+   "screen": "idle-error",
+   "status": "idle",
+   "wait": true,
+   "hint": "Send 'Try again.' (it works) or anything else (it fails once more, then works)",
+   "on": [
+    {
+     "match": {
+      "contains": "again"
+     },
+     "note": "the recorded retry"
+    },
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "err-user",
+      "err-again"
+     ],
+     "note": "another message: the model fails once more"
+    }
+   ]
+  },
+  {
+   "id": "retry",
+   "kind": "user message (retry)",
+   "needs": [
+    "error"
+   ],
+   "gap_ms": 2500,
+   "records": [
+    {
+     "step_index": 104,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\nTry again.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:01:59+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "w-t8b",
+   "status": "working"
+  },
+  {
+   "id": "changelog",
+   "kind": "answer",
+   "needs": [
+    "retry"
+   ],
+   "gap_ms": 1800,
+   "records": [
+    {
+     "step_index": 105,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "Changelog entry:\n- Added `-v` / `--verbose`\n- Verbose mode logs each saved note\n- Saving over an existing note works again",
+     "input_tokens": 17800,
+     "cache_read_tokens": 17400,
+     "output_tokens": 60
+    }
+   ],
+   "screen": "idle-t8",
+   "status": "idle",
+   "wait": true,
+   "hint": "Type /model: agy changes its model in its own picker",
+   "on": [
+    {
+     "match": {
+      "prompt": "/model"
+     },
+     "note": "the picker opens: the recorded path"
+    }
+   ]
+  },
+  {
+   "id": "picker",
+   "kind": "/model picker (answered in the terminal)",
+   "needs": [
+    "changelog"
+   ],
+   "gap_ms": 1500,
+   "screen": "picker",
+   "wait": true,
+   "hint": "Pick the model in the terminal: Enter takes the highlighted one, Esc closes",
+   "on": [
+    {
+     "match": {
+      "key": "enter"
+     },
+     "note": "Model Beta (Low): the recorded path"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "picker-closed"
+     ],
+     "note": "closed without a change"
+    }
+   ]
+  },
+  {
+   "id": "model-set",
+   "kind": "model changed (status line)",
+   "needs": [
+    "picker"
+   ],
+   "gap_ms": 1200,
+   "screen": "idle-beta",
+   "status": "idle",
+   "wait": true,
+   "hint": "Attach an image and send it (or step on: the recorded message has a screenshot path)",
+   "on": [
+    {
+     "match": {
+      "contains": ".png"
+     },
+     "play": [
+      "img-user"
+     ],
+     "then": "img-view",
+     "note": "a message with an image"
+    },
+    {
+     "match": {
+      "contains": ".jpg"
+     },
+     "play": [
+      "img-user"
+     ],
+     "then": "img-view",
+     "note": "a message with an image"
+    }
+   ]
+  },
+  {
+   "id": "img-prompt",
+   "kind": "user message with an image path and a settings change",
+   "covers": [
+    "agy-02",
+    "agy-07"
+   ],
+   "needs": [
+    "model-set"
+   ],
+   "gap_ms": 2500,
+   "records": [
+    {
+     "step_index": 110,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\nThe help output looks cramped in this screenshot; tidy it up.\n\n/Users/example/Desktop/help-output.png\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:02:06+01:00.\n</ADDITIONAL_METADATA>\n<USER_SETTINGS_CHANGE>\nThe user changed setting `Model Selection` from Model Alpha (High) to Model Beta (Low). No need to comment on this change.\n</USER_SETTINGS_CHANGE>"
+    }
+   ],
+   "screen": "w-t9",
+   "status": "working"
+  },
+  {
+   "id": "img-view",
+   "kind": "tool call (view_file on the image)",
+   "needs": [
+    "img-prompt"
+   ],
+   "gap_ms": 1500,
+   "records": [
+    {
+     "step_index": 111,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_BETA_LOW",
+     "tool_calls": [
+      {
+       "name": "view_file",
+       "args": {
+        "AbsolutePath": "/Users/example/Desktop/help-output.png",
+        "toolSummary": "Look at the screenshot"
+       }
+      }
+     ],
+     "input_tokens": 19200,
+     "cache_read_tokens": 17400,
+     "output_tokens": 30
+    }
+   ]
+  },
+  {
+   "id": "img-viewed",
+   "kind": "tool result (image viewed)",
+   "needs": [
+    "img-view"
+   ],
+   "gap_ms": 900,
+   "records": [
+    {
+     "step_index": 112,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:02:07+01:00\nCompleted At: 2026-11-20T10:02:08+01:00\nImage /Users/example/Desktop/help-output.png, 1280×640, PNG."
+    }
+   ]
+  },
+  {
+   "id": "banner",
+   "kind": "tool call (generate_image)",
+   "needs": [
+    "img-viewed"
+   ],
+   "gap_ms": 1500,
+   "records": [
+    {
+     "step_index": 113,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_BETA_LOW",
+     "content": "The option names run into their help text. I'll also make a README banner in the same look.",
+     "tool_calls": [
+      {
+       "name": "generate_image",
+       "args": {
+        "Prompt": "A flat banner for a command-line notes tool: dark background, the word notes in a monospace font",
+        "ImageName": "readme_banner",
+        "toolSummary": "Generate a README banner"
+       }
+      }
+     ],
+     "input_tokens": 20800,
+     "cache_read_tokens": 17400,
+     "output_tokens": 70
+    }
+   ]
+  },
+  {
+   "id": "banner-done",
+   "kind": "generated image",
+   "covers": [
+    "agy-09"
+   ],
+   "needs": [
+    "banner"
+   ],
+   "gap_ms": 4000,
+   "records": [
+    {
+     "step_index": 114,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:02:09+01:00\nCompleted At: 2026-11-20T10:02:17+01:00\nGenerated image saved to /Users/example/.gemini/antigravity-cli/brain/5b1e2c3d-7a4f-4e21-9c8d-1f2a3b4c5d6e/readme_banner.png"
+    }
+   ]
+  },
+  {
+   "id": "img-answer",
+   "kind": "answer",
+   "needs": [
+    "banner-done"
+   ],
+   "gap_ms": 1800,
+   "records": [
+    {
+     "step_index": 115,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_BETA_LOW",
+     "content": "Widen the option column to 24 characters (HELP_WIDTH in notes/options.py) and the help lines up. The README banner is at /Users/example/.gemini/antigravity-cli/brain/5b1e2c3d-7a4f-4e21-9c8d-1f2a3b4c5d6e/readme_banner.png.",
+     "input_tokens": 21300,
+     "cache_read_tokens": 17400,
+     "output_tokens": 60
+    }
+   ],
+   "screen": "idle-t9",
+   "status": "idle",
+   "wait": true,
+   "hint": "Send /compact",
+   "on": [
+    {
+     "match": {
+      "contains": "/compact"
+     },
+     "note": "compaction: the recorded path"
+    }
+   ]
+  },
+  {
+   "id": "compact",
+   "kind": "user message (/compact)",
+   "needs": [
+    "img-answer"
+   ],
+   "gap_ms": 2000,
+   "records": [
+    {
+     "step_index": 120,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\n/compact\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:02:17+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "w-compact",
+   "status": "working"
+  },
+  {
+   "id": "checkpoint",
+   "kind": "compaction (CHECKPOINT)",
+   "covers": [
+    "agy-16"
+   ],
+   "needs": [
+    "compact"
+   ],
+   "gap_ms": 3000,
+   "records": [
+    {
+     "step_index": 121,
+     "source": "SYSTEM",
+     "type": "CHECKPOINT",
+     "content": "# Conversation summary\n\n- Added `-v` / `--verbose` to notes/cli.py; tests pass.\n- notes/vlog.py logs saved notes to standard error with a timestamp.\n- save() overwrites an existing note (notes/store.py:31).\n- Release notes and a changelog entry drafted.\n- Next: widen the help column (HELP_WIDTH = 24).",
+     "input_tokens": 41000,
+     "cache_read_tokens": 0,
+     "output_tokens": 620
+    }
+   ],
+   "screen": "idle-final",
+   "status": "idle"
+  }
+ ],
+ "nodes": {
+  "edit-denied": {
+   "id": "edit-denied",
+   "kind": "permission denied",
+   "records": [
+    {
+     "step_index": 7,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:09+01:00\nCompleted At: 2026-11-20T10:00:11+01:00\nEncountered error in step execution: permission check failed",
+     "status": "ERROR",
+     "error": "permission check failed for replace_file_content \"/Users/example/demo/notes/cli.py\": user denied permission for replace_file_content(/Users/example/demo/notes/cli.py)"
+    }
+   ],
+   "screen": "denied-edit",
+   "status": "idle",
+   "wait": true,
+   "hint": "Tell agy what to do instead: it tries the edit again",
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "edit-retry-user",
+      "edit-retry"
+     ],
+     "note": "agy tries the edit again"
+    }
+   ]
+  },
+  "edit-retry-user": {
+   "id": "edit-retry-user",
+   "kind": "user message",
+   "records": [
+    {
+     "step_index": 8,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\n{{text}}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:00:29+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "w-retry",
+   "status": "working"
+  },
+  "edit-retry": {
+   "id": "edit-retry",
+   "kind": "permission request (file edit)",
+   "records": [
+    {
+     "step_index": 9,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "Trying the edit again.",
+     "tool_calls": [
+      {
+       "name": "replace_file_content",
+       "args": {
+        "TargetFile": "/Users/example/demo/notes/cli.py",
+        "TargetContent": "    parser.add_option(\"--limit\", type=int)\n",
+        "ReplacementContent": "    parser.add_option(\"--limit\", type=int)\n    parser.add_option(\"-v\", \"--verbose\", flag=True, help=\"print each step\")\n",
+        "Instruction": "Add the --verbose flag after --limit",
+        "toolSummary": "Add --verbose"
+       }
+      }
+     ],
+     "input_tokens": 6500,
+     "cache_read_tokens": 17400,
+     "output_tokens": 120
+    }
+   ],
+   "status": "blocked",
+   "wait": true,
+   "hint": "The edit again: accept it (reject: once more)",
+   "dialog": {
+    "screens": [
+     "edit-0",
+     "edit-1"
+    ],
+    "selected": 0
+   },
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "edit-retry-ok"
+     ],
+     "then": "test",
+     "note": "accept"
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "edit-retry-denied"
+     ],
+     "note": "reject again"
+    }
+   ]
+  },
+  "edit-retry-ok": {
+   "id": "edit-retry-ok",
+   "kind": "tool result (file edit)",
+   "records": [
+    {
+     "step_index": 10,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:31+01:00\nCompleted At: 2026-11-20T10:00:33+01:00\nThe following changes were made by the replace_file_content tool to: /Users/example/demo/notes/cli.py.\n@@ -8,1 +8,2 @@\n     parser.add_option(\"--limit\", type=int)\n+    parser.add_option(\"-v\", \"--verbose\", flag=True, help=\"print each step\")"
+    }
+   ],
+   "screen": "w-t1c",
+   "status": "working"
+  },
+  "edit-retry-denied": {
+   "id": "edit-retry-denied",
+   "kind": "permission denied",
+   "records": [
+    {
+     "step_index": 10,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:31+01:00\nCompleted At: 2026-11-20T10:00:33+01:00\nEncountered error in step execution: permission check failed",
+     "status": "ERROR",
+     "error": "permission check failed for replace_file_content \"/Users/example/demo/notes/cli.py\": user denied permission for replace_file_content(/Users/example/demo/notes/cli.py)"
+    }
+   ],
+   "screen": "denied-edit",
+   "status": "idle",
+   "wait": true,
+   "hint": "Tell agy what to do instead: it tries the edit once more",
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "edit-retry2-user",
+      "edit-retry2"
+     ],
+     "note": "agy tries the edit once more"
+    }
+   ]
+  },
+  "edit-retry2-user": {
+   "id": "edit-retry2-user",
+   "kind": "user message",
+   "records": [
+    {
+     "step_index": 11,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\n{{text}}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:00:49+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "w-retry",
+   "status": "working"
+  },
+  "edit-retry2": {
+   "id": "edit-retry2",
+   "kind": "permission request (file edit)",
+   "records": [
+    {
+     "step_index": 12,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "Here is the edit once more.",
+     "tool_calls": [
+      {
+       "name": "replace_file_content",
+       "args": {
+        "TargetFile": "/Users/example/demo/notes/cli.py",
+        "TargetContent": "    parser.add_option(\"--limit\", type=int)\n",
+        "ReplacementContent": "    parser.add_option(\"--limit\", type=int)\n    parser.add_option(\"-v\", \"--verbose\", flag=True, help=\"print each step\")\n",
+        "Instruction": "Add the --verbose flag after --limit",
+        "toolSummary": "Add --verbose"
+       }
+      }
+     ],
+     "input_tokens": 6700,
+     "cache_read_tokens": 17400,
+     "output_tokens": 110
+    }
+   ],
+   "status": "blocked",
+   "wait": true,
+   "hint": "The last try: accept it, or reject it and agy gives up",
+   "dialog": {
+    "screens": [
+     "edit-0",
+     "edit-1"
+    ],
+    "selected": 0
+   },
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "edit-retry2-ok"
+     ],
+     "then": "test",
+     "note": "accept"
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "edit-retry2-denied"
+     ],
+     "note": "reject a third time"
+    }
+   ]
+  },
+  "edit-retry2-ok": {
+   "id": "edit-retry2-ok",
+   "kind": "tool result (file edit)",
+   "records": [
+    {
+     "step_index": 13,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:51+01:00\nCompleted At: 2026-11-20T10:00:53+01:00\nThe following changes were made by the replace_file_content tool to: /Users/example/demo/notes/cli.py.\n@@ -8,1 +8,2 @@\n     parser.add_option(\"--limit\", type=int)\n+    parser.add_option(\"-v\", \"--verbose\", flag=True, help=\"print each step\")"
+    }
+   ],
+   "screen": "w-t1c",
+   "status": "working"
+  },
+  "edit-retry2-denied": {
+   "id": "edit-retry2-denied",
+   "kind": "permission denied",
+   "records": [
+    {
+     "step_index": 13,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:51+01:00\nCompleted At: 2026-11-20T10:00:53+01:00\nEncountered error in step execution: permission check failed",
+     "status": "ERROR",
+     "error": "permission check failed for replace_file_content \"/Users/example/demo/notes/cli.py\": user denied permission for replace_file_content(/Users/example/demo/notes/cli.py)"
+    }
+   ],
+   "screen": "denied-edit",
+   "status": "idle",
+   "wait": true,
+   "hint": "Send a message: agy leaves the file alone",
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "edit-giveup-user",
+      "edit-giveup"
+     ],
+     "then": "ask",
+     "note": "agy gives up on the edit"
+    }
+   ]
+  },
+  "edit-giveup-user": {
+   "id": "edit-giveup-user",
+   "kind": "user message",
+   "records": [
+    {
+     "step_index": 14,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\n{{text}}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:01:09+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "w-retry",
+   "status": "working"
+  },
+  "edit-giveup": {
+   "id": "edit-giveup",
+   "kind": "answer",
+   "records": [
+    {
+     "step_index": 15,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "Understood: notes/cli.py stays as it is. Tell me when you want the flag.",
+     "input_tokens": 6900,
+     "cache_read_tokens": 17400,
+     "output_tokens": 30
+    }
+   ],
+   "screen": "idle-giveup",
+   "status": "idle"
+  },
+  "cmd-denied": {
+   "id": "cmd-denied",
+   "kind": "permission denied",
+   "records": [
+    {
+     "step_index": 18,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:11+01:00\nCompleted At: 2026-11-20T10:00:12+01:00\nEncountered error in step execution: permission check failed",
+     "status": "ERROR",
+     "error": "permission check failed for command \"make test\": user denied permission to run command:\nmake test"
+    }
+   ],
+   "screen": "denied-cmd",
+   "status": "idle",
+   "wait": true,
+   "hint": "Tell agy what to do instead",
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "cmd-denied-user",
+      "cmd-denied-answer"
+     ],
+     "then": "ask",
+     "note": "agy goes on without the tests"
+    }
+   ]
+  },
+  "cmd-denied-user": {
+   "id": "cmd-denied-user",
+   "kind": "user message",
+   "records": [
+    {
+     "step_index": 19,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\n{{text}}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:00:31+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "w-cmd-denied",
+   "status": "working"
+  },
+  "cmd-denied-answer": {
+   "id": "cmd-denied-answer",
+   "kind": "answer",
+   "records": [
+    {
+     "step_index": 20,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "OK, I left the tests alone. The flag is in notes/cli.py.",
+     "input_tokens": 6800,
+     "cache_read_tokens": 17400,
+     "output_tokens": 30
+    }
+   ],
+   "screen": "idle-cmd-skip",
+   "status": "idle"
+  },
+  "q1-stdout": {
+   "id": "q1-stdout",
+   "kind": "question answer",
+   "records": [
+    {
+     "step_index": 32,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:19+01:00\nCompleted At: 2026-11-20T10:00:23+01:00\nA1: Standard output"
+    }
+   ],
+   "screen": "w-t2b",
+   "status": "working"
+  },
+  "q1-file": {
+   "id": "q1-file",
+   "kind": "question answer",
+   "records": [
+    {
+     "step_index": 32,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:19+01:00\nCompleted At: 2026-11-20T10:00:23+01:00\nA1: A log file"
+    }
+   ],
+   "screen": "w-t2b",
+   "status": "working"
+  },
+  "q1-which": {
+   "id": "q1-which",
+   "kind": "follow-up question",
+   "records": [
+    {
+     "step_index": 33,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "Which file, then?",
+     "tool_calls": [
+      {
+       "name": "ask_question",
+       "args": {
+        "questions": [
+         {
+          "question": "Which log file?",
+          "options": [
+           ".notes/verbose.log",
+           "/tmp/notes-verbose.log"
+          ]
+         }
+        ]
+       }
+      }
+     ],
+     "input_tokens": 7800,
+     "cache_read_tokens": 17400,
+     "output_tokens": 50
+    }
+   ],
+   "status": "blocked",
+   "wait": true,
+   "hint": "Pick the file",
+   "dialog": {
+    "screens": [
+     "qf-0",
+     "qf-1",
+     "qf-2"
+    ],
+    "selected": 0
+   },
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "qf-a0"
+     ],
+     "then": "create",
+     "note": ".notes/verbose.log"
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "qf-a1"
+     ],
+     "then": "create",
+     "note": "/tmp/notes-verbose.log"
+    }
+   ]
+  },
+  "qf-a0": {
+   "id": "qf-a0",
+   "kind": "question answer",
+   "records": [
+    {
+     "step_index": 34,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:25+01:00\nCompleted At: 2026-11-20T10:00:28+01:00\nA1: .notes/verbose.log"
+    }
+   ],
+   "screen": "w-t2c",
+   "status": "working"
+  },
+  "qf-a1": {
+   "id": "qf-a1",
+   "kind": "question answer",
+   "records": [
+    {
+     "step_index": 34,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:25+01:00\nCompleted At: 2026-11-20T10:00:28+01:00\nA1: /tmp/notes-verbose.log"
+    }
+   ],
+   "screen": "w-t2c",
+   "status": "working"
+  },
+  "q2-no": {
+   "id": "q2-no",
+   "kind": "question answer",
+   "records": [
+    {
+     "step_index": 34,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:25+01:00\nCompleted At: 2026-11-20T10:00:28+01:00\nA1: No"
+    }
+   ],
+   "screen": "w-t2c",
+   "status": "working"
+  },
+  "create-denied": {
+   "id": "create-denied",
+   "kind": "permission denied",
+   "records": [
+    {
+     "step_index": 36,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:30+01:00\nCompleted At: 2026-11-20T10:00:31+01:00\nEncountered error in step execution: permission check failed",
+     "status": "ERROR",
+     "error": "permission check failed for write_to_file \"/Users/example/demo/notes/vlog.py\": user denied permission for write_to_file(/Users/example/demo/notes/vlog.py)"
+    }
+   ],
+   "screen": "denied-create",
+   "status": "idle",
+   "wait": true,
+   "hint": "Tell agy what to do instead",
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "create-denied-user",
+      "create-denied-answer"
+     ],
+     "then": "release",
+     "note": "agy goes on without the file"
+    }
+   ]
+  },
+  "create-denied-user": {
+   "id": "create-denied-user",
+   "kind": "user message",
+   "records": [
+    {
+     "step_index": 37,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\n{{text}}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:00:50+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "w-create-denied",
+   "status": "working"
+  },
+  "create-denied-answer": {
+   "id": "create-denied-answer",
+   "kind": "answer",
+   "records": [
+    {
+     "step_index": 38,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "OK, no new file. I can put the logging into notes/cli.py instead when you want.",
+     "input_tokens": 8200,
+     "cache_read_tokens": 17400,
+     "output_tokens": 30
+    }
+   ],
+   "screen": "idle-create-skip",
+   "status": "idle"
+  },
+  "mq2-b": {
+   "id": "mq2-b",
+   "kind": "second of the two questions",
+   "status": "blocked",
+   "wait": true,
+   "hint": "The second question (terminal)",
+   "dialog": {
+    "screens": [
+     "mq2-0",
+     "mq2-1",
+     "mq2-2"
+    ],
+    "selected": 0
+   },
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "mq-ans-10"
+     ],
+     "then": "release-notes",
+     "note": "short list"
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "mq-ans-11"
+     ],
+     "then": "release-notes",
+     "note": "full changelog"
+    }
+   ]
+  },
+  "mq-ans-01": {
+   "id": "mq-ans-01",
+   "kind": "answers to both questions",
+   "records": [
+    {
+     "step_index": 42,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:36+01:00\nCompleted At: 2026-11-20T10:00:41+01:00\nA1: 0.4.0\nA2: Full changelog"
+    }
+   ],
+   "screen": "w-t3b",
+   "status": "working"
+  },
+  "mq-ans-10": {
+   "id": "mq-ans-10",
+   "kind": "answers to both questions",
+   "records": [
+    {
+     "step_index": 42,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:36+01:00\nCompleted At: 2026-11-20T10:00:41+01:00\nA1: 1.0.0\nA2: Short list"
+    }
+   ],
+   "screen": "w-t3b",
+   "status": "working"
+  },
+  "mq-ans-11": {
+   "id": "mq-ans-11",
+   "kind": "answers to both questions",
+   "records": [
+    {
+     "step_index": 42,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:36+01:00\nCompleted At: 2026-11-20T10:00:41+01:00\nA1: 1.0.0\nA2: Full changelog"
+    }
+   ],
+   "screen": "w-t3b",
+   "status": "working"
+  },
+  "q-back": {
+   "id": "q-back",
+   "kind": "queued message taken back",
+   "screen": "taken-back",
+   "status": "working",
+   "wait": true,
+   "hint": "The source empties the box (ctrl+u, backspace) and puts the text in the chat's composer",
+   "on": [
+    {
+     "match": {
+      "key": "ctrl+u"
+     },
+     "play": [
+      "q-cleared"
+     ],
+     "note": "the box is emptied"
+    }
+   ]
+  },
+  "q-cleared": {
+   "id": "q-cleared",
+   "kind": "queued message taken back, box empty",
+   "screen": "check-running",
+   "status": "working",
+   "wait": true,
+   "hint": "Send the edited message (e.g. 'Also list the three slowest tests.')",
+   "on": [
+    {
+     "match": {
+      "contains": "three slowest"
+     },
+     "play": [
+      "q-held-edited"
+     ],
+     "note": "the edited message is held"
+    },
+    {
+     "match": {
+      "contains": "slowest"
+     },
+     "play": [
+      "q-held-again"
+     ],
+     "note": "the same message is held again"
+    }
+   ]
+  },
+  "q-held-again": {
+   "id": "q-held-again",
+   "kind": "queued message",
+   "screen": "held",
+   "status": "working",
+   "wait": true,
+   "hint": "Steer it (alt+m) or take it back (Up)",
+   "on": [
+    {
+     "match": {
+      "key": "alt+m"
+     },
+     "note": "steer: back on the recorded path"
+    },
+    {
+     "match": {
+      "key": "up"
+     },
+     "play": [
+      "q-back"
+     ],
+     "note": "take it back"
+    }
+   ]
+  },
+  "q-held-edited": {
+   "id": "q-held-edited",
+   "kind": "queued message (edited)",
+   "screen": "held-edited",
+   "status": "working",
+   "wait": true,
+   "hint": "Steer it (alt+m) or take it back (Up)",
+   "on": [
+    {
+     "match": {
+      "key": "alt+m"
+     },
+     "play": [
+      "q-sending-edited",
+      "q-edited-result",
+      "q-edited-steer"
+     ],
+     "then": "durations",
+     "note": "steer the edited message"
+    },
+    {
+     "match": {
+      "key": "up"
+     },
+     "play": [
+      "q-back-edited"
+     ],
+     "note": "take it back"
+    }
+   ]
+  },
+  "q-back-edited": {
+   "id": "q-back-edited",
+   "kind": "queued message taken back",
+   "screen": "taken-back-edited",
+   "status": "working",
+   "wait": true,
+   "hint": "The source empties the box (ctrl+u, backspace)",
+   "on": [
+    {
+     "match": {
+      "key": "ctrl+u"
+     },
+     "play": [
+      "q-cleared"
+     ],
+     "note": "the box is emptied"
+    }
+   ]
+  },
+  "q-sending-edited": {
+   "id": "q-sending-edited",
+   "kind": "queued message, steered",
+   "screen": "sending-edited",
+   "status": "working",
+   "gap_ms": 1500
+  },
+  "q-edited-result": {
+   "id": "q-edited-result",
+   "kind": "tool result (command, exit code 2)",
+   "records": [
+    {
+     "step_index": 52,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:47+01:00\nCompleted At: 2026-11-20T10:00:57+01:00\nCommand exited with code 2.\n\nCommand output:\nlint: ok\nrunning 14 tests\n.............F\nFAILED tests/test_store.py::test_save_twice - the note file already exists\n13 passed, 1 failed in 9.8s"
+    }
+   ],
+   "gap_ms": 2500
+  },
+  "q-edited-steer": {
+   "id": "q-edited-steer",
+   "kind": "steered message, recorded mid-turn",
+   "records": [
+    {
+     "step_index": 53,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\nAlso list the three slowest tests.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:00:58+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "w-t4b-edited",
+   "status": "working"
+  },
+  "fix-denied": {
+   "id": "fix-denied",
+   "kind": "permission denied",
+   "records": [
+    {
+     "step_index": 65,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:01:12+01:00\nCompleted At: 2026-11-20T10:01:13+01:00\nEncountered error in step execution: permission check failed",
+     "status": "ERROR",
+     "error": "permission check failed for multi_replace_file_content \"/Users/example/demo/notes/store.py\": user denied permission for multi_replace_file_content(/Users/example/demo/notes/store.py)"
+    }
+   ],
+   "screen": "denied-fix",
+   "status": "idle",
+   "wait": true,
+   "hint": "Tell agy what to do instead",
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "fix-denied-user",
+      "fix-denied-answer"
+     ],
+     "then": "serve",
+     "note": "agy leaves the file as it is"
+    }
+   ]
+  },
+  "fix-denied-user": {
+   "id": "fix-denied-user",
+   "kind": "user message",
+   "records": [
+    {
+     "step_index": 66,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\n{{text}}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:01:32+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "w-fix-denied",
+   "status": "working"
+  },
+  "fix-denied-answer": {
+   "id": "fix-denied-answer",
+   "kind": "answer",
+   "records": [
+    {
+     "step_index": 67,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "Left notes/store.py as it is. The fix is the one line at notes/store.py:31.",
+     "input_tokens": 13100,
+     "cache_read_tokens": 17400,
+     "output_tokens": 30
+    }
+   ],
+   "screen": "idle-fix-skip",
+   "status": "idle"
+  },
+  "int-user": {
+   "id": "int-user",
+   "kind": "follow-up",
+   "records": [
+    {
+     "step_index": 93,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\n{{text}}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:02:04+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "w-t7b-other",
+   "status": "working"
+  },
+  "err-user": {
+   "id": "err-user",
+   "kind": "user message",
+   "records": [
+    {
+     "step_index": 104,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\n{{text}}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:02:16+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "w-err-other",
+   "status": "working"
+  },
+  "err-again": {
+   "id": "err-again",
+   "kind": "error (ERROR_MESSAGE)",
+   "records": [
+    {
+     "step_index": 105,
+     "source": "SYSTEM",
+     "type": "ERROR_MESSAGE",
+     "status": "ERROR",
+     "error": "The model is overloaded (503). Try again later."
+    }
+   ],
+   "screen": "idle-error2",
+   "status": "idle",
+   "wait": true,
+   "hint": "Send another message: this time it works",
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "err-user2",
+      "err-ok"
+     ],
+     "note": "it works"
+    }
+   ]
+  },
+  "err-user2": {
+   "id": "err-user2",
+   "kind": "user message",
+   "records": [
+    {
+     "step_index": 106,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\n{{text}}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:02:36+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "w-err-other",
+   "status": "working"
+  },
+  "err-ok": {
+   "id": "err-ok",
+   "kind": "answer",
+   "records": [
+    {
+     "step_index": 107,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "Changelog entry:\n- Added `-v` / `--verbose`\n- Verbose mode logs each saved note\n- Saving over an existing note works again",
+     "input_tokens": 17800,
+     "cache_read_tokens": 17400,
+     "output_tokens": 60
+    }
+   ],
+   "screen": "idle-err-ok",
+   "status": "idle",
+   "wait": true,
+   "hint": "Type /model: agy changes its model in its own picker",
+   "on": [
+    {
+     "match": {
+      "prompt": "/model"
+     },
+     "then": "picker",
+     "note": "the picker opens"
+    }
+   ]
+  },
+  "picker-closed": {
+   "id": "picker-closed",
+   "kind": "picker closed",
+   "screen": "idle-t8",
+   "status": "idle",
+   "wait": true,
+   "hint": "Type /model again",
+   "on": [
+    {
+     "match": {
+      "prompt": "/model"
+     },
+     "then": "picker",
+     "note": "the picker opens again"
+    }
+   ]
+  },
+  "img-user": {
+   "id": "img-user",
+   "kind": "user message with an image",
+   "records": [
+    {
+     "step_index": 110,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\n{{text}}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:02:23+01:00.\n</ADDITIONAL_METADATA>\n<USER_SETTINGS_CHANGE>\nThe user changed setting `Model Selection` from Model Alpha (High) to Model Beta (Low). No need to comment on this change.\n</USER_SETTINGS_CHANGE>"
+    }
+   ],
+   "screen": "w-t9-other",
+   "status": "working"
+  },
+  "free-user": {
+   "id": "free-user",
+   "kind": "user message",
+   "records": [
+    "{\"step_index\": 9{{n}}00, \"source\": \"USER_EXPLICIT\", \"type\": \"USER_INPUT\", \"status\": \"DONE\", \"created_at\": \"2026-11-20T10:00:00Z\", \"content\": \"<USER_REQUEST>\\n{{text}}\\n</USER_REQUEST>\"}"
+   ],
+   "screen": "w-free",
+   "status": "working"
+  },
+  "free-reply": {
+   "id": "free-reply",
+   "kind": "assistant text",
+   "records": [
+    "{\"step_index\": 9{{n}}01, \"source\": \"MODEL\", \"type\": \"PLANNER_RESPONSE\", \"status\": \"DONE\", \"created_at\": \"2026-11-20T10:00:01Z\", \"model\": \"MODEL_ALPHA_HIGH\", \"content\": \"(Test Run has no script for this message; the recording goes on from where it was.)\"}"
+   ],
+   "screen": "idle-free",
+   "status": "idle"
+  }
+ },
+ "unscripted": [
+  "free-user",
+  "free-reply"
+ ],
+ "paths": [
+  {
+   "name": "edit permission: reject, retry, reject, retry, accept",
+   "from": "edit",
+   "steps": [
+    {
+     "do": {
+      "answer": 1
+     },
+     "reaction": "rule",
+     "at": "edit-denied",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "send": "Keep the short form -v too"
+     },
+     "reaction": "rule",
+     "at": "edit-retry",
+     "waiting": true,
+     "screen": "dialog"
+    },
+    {
+     "do": {
+      "answer": 1
+     },
+     "reaction": "rule",
+     "at": "edit-retry-denied",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "send": "Fine, go ahead"
+     },
+     "reaction": "rule",
+     "at": "edit-retry2",
+     "waiting": true,
+     "screen": "dialog"
+    },
+    {
+     "do": {
+      "answer": 0
+     },
+     "reaction": "rule",
+     "at": "edit-retry2-ok"
+    },
+    {
+     "do": "run",
+     "at": "test",
+     "waiting": true,
+     "screen": "dialog",
+     "shows": [
+      "Keep the short form -v too",
+      "Fine, go ahead"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "edit permission: rejected three times, agy gives up",
+   "from": "edit",
+   "steps": [
+    {
+     "do": {
+      "answer": 1
+     },
+     "reaction": "rule",
+     "at": "edit-denied"
+    },
+    {
+     "do": {
+      "send": "Use a short help text"
+     },
+     "reaction": "rule",
+     "at": "edit-retry"
+    },
+    {
+     "do": {
+      "answer": 1
+     },
+     "reaction": "rule",
+     "at": "edit-retry-denied"
+    },
+    {
+     "do": {
+      "send": "Still not right"
+     },
+     "reaction": "rule",
+     "at": "edit-retry2"
+    },
+    {
+     "do": {
+      "answer": 1
+     },
+     "reaction": "rule",
+     "at": "edit-retry2-denied",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "send": "Leave it then"
+     },
+     "reaction": "rule",
+     "at": "edit-giveup",
+     "shows": [
+      "Understood: notes/cli.py stays as it is."
+     ]
+    },
+    {
+     "do": "run",
+     "at": "q1",
+     "waiting": true,
+     "screen": "dialog"
+    }
+   ]
+  },
+  {
+   "name": "edit permission: Esc does not dismiss an edit",
+   "from": "edit",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "key": "esc"
+     },
+     "reaction": "ignored",
+     "at": "edit",
+     "waiting": true,
+     "screen": "dialog"
+    }
+   ]
+  },
+  {
+   "name": "command permission: allow make for this conversation",
+   "from": "test",
+   "steps": [
+    {
+     "do": {
+      "answer": 1
+     },
+     "reaction": "rule",
+     "at": "test"
+    },
+    {
+     "do": "run",
+     "at": "q1",
+     "waiting": true,
+     "screen": "dialog",
+     "shows": [
+      "the 12 tests pass"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "command permission: cancel, then a message",
+   "from": "test",
+   "steps": [
+    {
+     "do": {
+      "answer": 3
+     },
+     "reaction": "rule",
+     "at": "cmd-denied",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "send": "Skip the tests for now"
+     },
+     "reaction": "rule",
+     "at": "cmd-denied-answer",
+     "shows": [
+      "Skip the tests for now",
+      "I left the tests alone"
+     ]
+    },
+    {
+     "do": "run",
+     "at": "q1",
+     "waiting": true,
+     "screen": "dialog"
+    }
+   ]
+  },
+  {
+   "name": "command permission: tab (amend) has no script",
+   "from": "test",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "key": "tab"
+     },
+     "reaction": "ignored",
+     "at": "test",
+     "waiting": true,
+     "screen": "dialog"
+    }
+   ]
+  },
+  {
+   "name": "question: the recorded answers",
+   "from": "q1",
+   "steps": [
+    {
+     "do": {
+      "answer": 0
+     },
+     "reaction": "rule",
+     "at": "q1"
+    },
+    {
+     "do": "run",
+     "at": "q2",
+     "waiting": true,
+     "screen": "dialog"
+    },
+    {
+     "do": {
+      "answer": 0
+     },
+     "reaction": "rule",
+     "at": "q2"
+    },
+    {
+     "do": "run",
+     "at": "create",
+     "waiting": true,
+     "screen": "dialog",
+     "shows": [
+      "[\"Standard error\"]",
+      "[\"Yes\"]"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "question: a log file, then which file",
+   "from": "q1",
+   "steps": [
+    {
+     "do": {
+      "answer": 2
+     },
+     "reaction": "rule",
+     "at": "q1-which",
+     "waiting": true,
+     "screen": "dialog"
+    },
+    {
+     "do": {
+      "answer": 1
+     },
+     "reaction": "rule",
+     "at": "qf-a1"
+    },
+    {
+     "do": "run",
+     "at": "create",
+     "waiting": true,
+     "screen": "dialog",
+     "shows": [
+      "[\"/tmp/notes-verbose.log\"]"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "question: standard output, then no timestamp",
+   "from": "q1",
+   "steps": [
+    {
+     "do": {
+      "answer": 1
+     },
+     "reaction": "rule",
+     "at": "q1-stdout"
+    },
+    {
+     "do": "run",
+     "at": "q2",
+     "waiting": true,
+     "screen": "dialog"
+    },
+    {
+     "do": {
+      "answer": 1
+     },
+     "reaction": "rule",
+     "at": "q2-no"
+    },
+    {
+     "do": "run",
+     "at": "create",
+     "waiting": true,
+     "screen": "dialog",
+     "shows": [
+      "[\"Standard output\"]",
+      "[\"No\"]"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "question: Write-in has no script (typed in the terminal)",
+   "from": "q1",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "answer": 3
+     },
+     "reaction": "ignored",
+     "at": "q1",
+     "waiting": true,
+     "screen": "dialog"
+    }
+   ]
+  },
+  {
+   "name": "file creation: deny, then a message",
+   "from": "create",
+   "steps": [
+    {
+     "do": {
+      "answer": 1
+     },
+     "reaction": "rule",
+     "at": "create-denied",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "send": "Put it in cli.py instead"
+     },
+     "reaction": "rule",
+     "at": "create-denied-answer",
+     "shows": [
+      "Put it in cli.py instead"
+     ]
+    },
+    {
+     "do": "run",
+     "at": "mq1",
+     "waiting": true,
+     "screen": "dialog"
+    }
+   ]
+  },
+  {
+   "name": "file creation: Esc denies",
+   "from": "create",
+   "steps": [
+    {
+     "do": {
+      "key": "esc"
+     },
+     "reaction": "rule",
+     "at": "create-denied",
+     "waiting": true,
+     "screen": "input_empty"
+    }
+   ]
+  },
+  {
+   "name": "file creation: a message while the dialog shows",
+   "from": "create",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "send": "hello"
+     },
+     "reaction": "ignored",
+     "at": "create",
+     "waiting": true,
+     "screen": "dialog"
+    }
+   ]
+  },
+  {
+   "name": "two questions: the recorded answers",
+   "from": "mq1",
+   "steps": [
+    {
+     "do": {
+      "answer": 0
+     },
+     "reaction": "rule",
+     "at": "mq1"
+    },
+    {
+     "do": "run",
+     "at": "mq2",
+     "waiting": true,
+     "screen": "dialog"
+    },
+    {
+     "do": {
+      "answer": 0
+     },
+     "reaction": "rule",
+     "at": "mq2"
+    },
+    {
+     "do": "run",
+     "at": "check-run",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "[\"0.4.0\"]",
+      "[\"Short list\"]"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "two questions: 1.0.0, full changelog",
+   "from": "mq1",
+   "steps": [
+    {
+     "do": {
+      "answer": 1
+     },
+     "reaction": "rule",
+     "at": "mq2-b",
+     "waiting": true,
+     "screen": "dialog"
+    },
+    {
+     "do": {
+      "answer": 1
+     },
+     "reaction": "rule",
+     "at": "mq-ans-11"
+    },
+    {
+     "do": "run",
+     "at": "check-run",
+     "waiting": true,
+     "shows": [
+      "[\"1.0.0\"]",
+      "[\"Full changelog\"]"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "two questions: Esc (skip) has no script",
+   "from": "mq1",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "key": "esc"
+     },
+     "reaction": "ignored",
+     "at": "mq1",
+     "waiting": true,
+     "screen": "dialog"
+    }
+   ]
+  },
+  {
+   "name": "queue: held, steered, recorded mid-turn",
+   "from": "check-run",
+   "steps": [
+    {
+     "do": {
+      "send": "Also list the slowest test."
+     },
+     "reaction": "rule",
+     "at": "check-run"
+    },
+    {
+     "do": "run",
+     "at": "held",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "key": "alt+m"
+     },
+     "reaction": "rule",
+     "at": "held"
+    },
+    {
+     "do": "run",
+     "at": "fix",
+     "waiting": true,
+     "screen": "dialog",
+     "shows": [
+      "Also list the slowest test.",
+      "Then propose a fix for the failing test."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "queue: held, taken back, edited, held again, steered",
+   "from": "held",
+   "steps": [
+    {
+     "do": {
+      "key": "up"
+     },
+     "reaction": "rule",
+     "at": "q-back",
+     "waiting": true,
+     "screen": "draft"
+    },
+    {
+     "do": {
+      "key": "ctrl+u"
+     },
+     "reaction": "rule",
+     "at": "q-cleared",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "key": "backspace"
+     },
+     "reaction": "ignored",
+     "at": "q-cleared",
+     "waiting": true
+    },
+    {
+     "do": {
+      "send": "Also list the three slowest tests."
+     },
+     "reaction": "rule",
+     "at": "q-held-edited",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "key": "up"
+     },
+     "reaction": "rule",
+     "at": "q-back-edited",
+     "waiting": true,
+     "screen": "draft"
+    },
+    {
+     "do": {
+      "key": "ctrl+u"
+     },
+     "reaction": "rule",
+     "at": "q-cleared",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "send": "Also list the three slowest tests."
+     },
+     "reaction": "rule",
+     "at": "q-held-edited",
+     "waiting": true
+    },
+    {
+     "do": {
+      "key": "alt+m"
+     },
+     "reaction": "rule",
+     "at": "q-edited-steer"
+    },
+    {
+     "do": "run",
+     "at": "fix",
+     "waiting": true,
+     "screen": "dialog",
+     "shows": [
+      "Also list the three slowest tests."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "queue: taken back, the same text sent again, steered",
+   "from": "held",
+   "steps": [
+    {
+     "do": {
+      "key": "up"
+     },
+     "reaction": "rule",
+     "at": "q-back"
+    },
+    {
+     "do": {
+      "key": "ctrl+u"
+     },
+     "reaction": "rule",
+     "at": "q-cleared"
+    },
+    {
+     "do": {
+      "send": "Also list the slowest test."
+     },
+     "reaction": "rule",
+     "at": "q-held-again",
+     "waiting": true
+    },
+    {
+     "do": {
+      "key": "alt+m"
+     },
+     "reaction": "rule",
+     "at": "q-held-again"
+    },
+    {
+     "do": "run",
+     "at": "fix",
+     "waiting": true,
+     "shows": [
+      "Also list the slowest test."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "queue: alt+m with nothing held",
+   "from": "check-run",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "key": "alt+m"
+     },
+     "reaction": "ignored",
+     "at": "check-run",
+     "waiting": true,
+     "screen": "input_empty"
+    }
+   ]
+  },
+  {
+   "name": "multi-replace edit: reject, then a message",
+   "from": "fix",
+   "steps": [
+    {
+     "do": {
+      "answer": 1
+     },
+     "reaction": "rule",
+     "at": "fix-denied",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "send": "Leave it for now"
+     },
+     "reaction": "rule",
+     "at": "fix-denied-answer",
+     "shows": [
+      "Leave it for now"
+     ]
+    },
+    {
+     "do": "run",
+     "at": "integration-run",
+     "waiting": true,
+     "screen": "input_empty"
+    }
+   ]
+  },
+  {
+   "name": "multi-replace edit: f (full diff) has no script",
+   "from": "fix",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "key": "f"
+     },
+     "reaction": "ignored",
+     "at": "fix",
+     "waiting": true,
+     "screen": "dialog"
+    }
+   ]
+  },
+  {
+   "name": "background tasks: start, timer fires, kill",
+   "from": "fix",
+   "steps": [
+    {
+     "do": {
+      "answer": 0
+     },
+     "reaction": "rule",
+     "at": "fix"
+    },
+    {
+     "do": "run",
+     "at": "integration-run",
+     "waiting": true,
+     "shows": [
+      "Stopped the dev server.",
+      "task-74"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "interrupt: Esc, then another follow-up",
+   "from": "integration-run",
+   "steps": [
+    {
+     "do": "stop",
+     "reaction": "rule",
+     "at": "integration-run"
+    },
+    {
+     "do": "run",
+     "at": "interrupted",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "send": "Just list what changed today."
+     },
+     "reaction": "rule",
+     "at": "int-user"
+    },
+    {
+     "do": "run",
+     "at": "error",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "Just list what changed today."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "interrupt: the recorded follow-up",
+   "from": "interrupted",
+   "steps": [
+    {
+     "do": {
+      "send": "Skip the integration tests; summarise the session instead."
+     },
+     "reaction": "rule",
+     "at": "interrupted"
+    },
+    {
+     "do": "run",
+     "at": "error",
+     "waiting": true,
+     "shows": [
+      "Skip the integration tests; summarise the session instead."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "interrupt: Esc while agy is idle",
+   "from": "interrupted",
+   "off": true,
+   "steps": [
+    {
+     "do": "stop",
+     "reaction": "ignored",
+     "at": "interrupted",
+     "waiting": true,
+     "screen": "input_empty"
+    }
+   ]
+  },
+  {
+   "name": "error: try again",
+   "from": "error",
+   "steps": [
+    {
+     "do": {
+      "send": "Try again."
+     },
+     "reaction": "rule",
+     "at": "error"
+    },
+    {
+     "do": "run",
+     "at": "changelog",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "Changelog entry"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "error: fails once more, then works; /model",
+   "from": "error",
+   "steps": [
+    {
+     "do": {
+      "send": "Retry with a shorter log"
+     },
+     "reaction": "rule",
+     "at": "err-again",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "send": "Once more, please"
+     },
+     "reaction": "rule",
+     "at": "err-ok",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "Once more, please"
+     ]
+    },
+    {
+     "do": {
+      "send": "/model"
+     },
+     "reaction": "rule",
+     "at": "err-ok"
+    },
+    {
+     "do": "run",
+     "at": "picker",
+     "waiting": true,
+     "screen": "menu"
+    }
+   ]
+  },
+  {
+   "name": "error: Esc at the prompt does nothing",
+   "from": "error",
+   "off": true,
+   "steps": [
+    {
+     "do": "stop",
+     "reaction": "ignored",
+     "at": "error",
+     "waiting": true,
+     "screen": "input_empty"
+    }
+   ]
+  },
+  {
+   "name": "model: /model, pick in the terminal",
+   "from": "changelog",
+   "steps": [
+    {
+     "do": {
+      "send": "/model"
+     },
+     "reaction": "rule",
+     "at": "changelog"
+    },
+    {
+     "do": "run",
+     "at": "picker",
+     "waiting": true,
+     "screen": "menu"
+    },
+    {
+     "do": {
+      "key": "enter"
+     },
+     "reaction": "rule",
+     "at": "picker"
+    },
+    {
+     "do": "run",
+     "at": "model-set",
+     "waiting": true,
+     "screen": "input_empty"
+    }
+   ]
+  },
+  {
+   "name": "model: Esc closes the picker, /model again",
+   "from": "picker",
+   "steps": [
+    {
+     "do": {
+      "key": "esc"
+     },
+     "reaction": "rule",
+     "at": "picker-closed",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "send": "/model"
+     },
+     "reaction": "rule",
+     "at": "picker-closed"
+    },
+    {
+     "do": "run",
+     "at": "picker",
+     "waiting": true,
+     "screen": "menu"
+    }
+   ]
+  },
+  {
+   "name": "model: arrows in the picker have no script",
+   "from": "picker",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "key": "down"
+     },
+     "reaction": "ignored",
+     "at": "picker",
+     "waiting": true,
+     "screen": "menu"
+    }
+   ]
+  },
+  {
+   "name": "image: a message with an attached image",
+   "from": "model-set",
+   "steps": [
+    {
+     "do": {
+      "send": "Why is this cramped?\n\n/Users/example/Pictures/cramped.png"
+     },
+     "reaction": "rule",
+     "at": "img-user",
+     "shows": [
+      "/Users/example/Pictures/cramped.png"
+     ]
+    },
+    {
+     "do": "run",
+     "at": "img-answer",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "HELP_WIDTH"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "image: a message without an image",
+   "from": "model-set",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "send": "What now?"
+     },
+     "reaction": "unscripted",
+     "at": "free-reply",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "What now?"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "compaction: /compact",
+   "from": "img-answer",
+   "steps": [
+    {
+     "do": {
+      "send": "/compact"
+     },
+     "reaction": "rule",
+     "at": "img-answer"
+    },
+    {
+     "do": "run",
+     "at": "checkpoint",
+     "waiting": false,
+     "screen": "input_empty",
+     "shows": [
+      "Conversation summary"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "compaction: Esc at the prompt does nothing",
+   "from": "img-answer",
+   "off": true,
+   "steps": [
+    {
+     "do": "stop",
+     "reaction": "ignored",
+     "at": "img-answer",
+     "waiting": true
+    }
+   ]
+  },
+  {
+   "name": "after the end: two messages without a script",
+   "from": "checkpoint",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "send": "Thanks"
+     },
+     "reaction": "unscripted",
+     "at": "free-reply",
+     "screen": "input_empty",
+     "shows": [
+      "Thanks"
+     ]
+    },
+    {
+     "do": {
+      "send": "Bye for now"
+     },
+     "reaction": "unscripted",
+     "at": "free-reply",
+     "screen": "input_empty",
+     "shows": [
+      "Thanks",
+      "Bye for now"
+     ]
+    }
+   ]
+  }
+ ]
+}

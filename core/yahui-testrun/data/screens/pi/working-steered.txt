@@ -1,0 +1,40 @@
+ Read image file [image/png]
+ [image 1x1]
+
+ Adding the flag and a JSON printer next to the table.
+
+ edit ~/demo/src/list.rs
+
+  2 
+ -3 pub fn run(notes: &[Note]) {
+ +3 pub fn run(notes: &[Note], json: bool) {
+ +4     if json {
+ +5         println!("{}", json::pretty(notes));
+ +6         return;
+ +7     }
+
+ write ~/demo/tests/json.rs
+
+ use notes::list;
+ 
+ #[test]
+ fn prints_json() {
+ … (3 more lines)
+
+ $ make test
+ $ make test
+
+ running 9 tests
+ .........
+ test result: ok. 9 passed; 0 failed; 0 ignored
+
+ Took 8.4s
+
+
+ Also cover an empty notes list
+
+── ⠙ Working ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/demo (main)
+↑2.1k ↓310 R18k $0.006 6.8%/272k (auto)                                                      (example) model-x • medium

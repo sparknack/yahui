@@ -1,0 +1,41 @@
+
+⏺ xx
+
+✻ xxxxx xxx xx · xxxx xx:xx xx
+
+❯ xxx xxx xxxx xxxxxxx: xxxxx xx; xxxx xxxxxxxx. xxxx xxxxx xxxx.
+
+  xxx x xxxxx xxxxxxx · x xxxxxx
+
+⏺ x xxxxxx’x xxx xx: xxx xxxxxxx xxx xxxxxxx xx xxx xxxxx xxxx.
+
+✻ xxxxxxx xxx xx · xxxx xx:xx xx
+
+❯ xxxxx xxx xxxxxxx xxxx x xx xxx xx xxxxx, xxx xxx xxxx, xxxxxxx xxxx.
+
+⏺ x xxx’x xxx xxx xxxxxx xxxxx xx x xxxxxx xxxxxxxx.
+
+✻ xxxxx xxx xx · xxxx xx:xx xx
+
+❯ xxx xxx xxxx xxxxxxx: xxxxx xx; xxxx xxxxxxxx. xxxx xxxxx xxxx.
+
+  xxx x xxxxx xxxxxxx
+
+⏺ xxxx
+
+✻ xxxxxxxxx xxx xxx · xxxx xx:xx xx
+
+❯ xxx xxxxxxx xxxx xxx xxxx xxxxxxx: xxxxx xx && xxxxx xxxx.xxx . xxxx xxxxx xxxx.
+
+⏺ xxxxxxx xxxxxx xxxxxxx xxx xxxxxxxx xxxx.xxx · xx
+  ⎿  $ xxxxx xx && xxxxx xxxx.xxx (xx)
+     (xxxx+x xx xxx xx xxxxxxxxxx)
+
+✶ xxxxxxxxxxxxxx… (xx · ↓ xx xxxxxx)
+  ⎿  xxx: xxx /xxxxxx xx xxxxxx xxxx xxxxxxx xxxxxxxxxx xxxx (xxxxxxxxx xxxx xxxx)
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt
+

@@ -1,0 +1,45 @@
+> Y104OK survey warmup 1
+
+  Synthetic response complete.
+
+────────────────────────────────────────────────────────────
+> Y104OK survey warmup 2
+
+  Synthetic response complete.
+
+────────────────────────────────────────────────────────────
+> Y104OK survey warmup 3
+
+  Synthetic response complete.
+
+────────────────────────────────────────────────────────────
+> Y104OK survey warmup 4
+
+  Synthetic response complete.
+
+────────────────────────────────────────────────────────────
+> Y104OK survey warmup 5
+
+  Synthetic response complete.
+
+────────────────────────────────────────────────────────────
+> Y104OK survey warmup 6
+
+  Synthetic response complete.
+
+────────────────────────────────────────────────────────────
+> Y104QUOTA synthetic quota after warmup
+
+⚠ agent executor error: generating and executing: Error 429, Message: Synthetic quota denial., Status:
+RESOURCE_EXHAUSTED, Details: [map[@type:type.googleapis.com/google.rpc.ErrorInfo domain:router/       
+metadata:map[errorId:<provider-id>                          quotaResetDelay:5184s quotaResetTime:2030-01-02T03:04:05Z]
+reason:INDIVIDUAL_QUOTA_REACHED] map[@type:type.googleapis.com/google.rpc.QuotaFailure
+violations:[map[description:Individual quota reached subject:synthetic-account]]]
+map[@type:type.googleapis.com/google.rpc.RetryInfo retryDelay:2s]]
+Error ID: <local-error-id>                       
+
+ How's the CLI experience so far? Help us improve:
+ [1] Good  [2] Fine  [3] Bad  [0] Skip
+
+? for shortcuts                                                                             router/codex/gpt-6-luna:low
+router/gpt-6-luna low | test status

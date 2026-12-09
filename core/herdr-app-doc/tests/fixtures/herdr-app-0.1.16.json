@@ -1,0 +1,158 @@
+{
+  "about": "Documents the official herdr-app 0.1.16 release (Linux x86_64) wrote into herdr-core 0.1.21, captured verbatim (doc.get value) from a headless run: after space.new + pane.split right + pane.split down (nested column), and after tab.new, an unnamed space.new, renames, moves, pane.swap, terminal.park and terminal.keep.",
+  "documents": [
+    {
+      "spaces": [
+        {
+          "folder": "/home/dev/demo",
+          "id": "sp183c93c9493e90d8c73d5112ff3a1bb6",
+          "name": "app-a",
+          "tabs": [
+            {
+              "id": "tbd102a3cb577f578f84b437d48096ba29",
+              "name": "main",
+              "root": {
+                "children": [
+                  {
+                    "content": {
+                      "terminal": "t26"
+                    },
+                    "id": "pdbe2c4136c5313e51c2c4fec2e675879",
+                    "size": {
+                      "weight": 0.5
+                    },
+                    "type": "block"
+                  },
+                  {
+                    "children": [
+                      {
+                        "content": {
+                          "terminal": "t27"
+                        },
+                        "id": "p3252c4db31ae8dd7d96ab6ed2d7fea5c",
+                        "type": "block"
+                      },
+                      {
+                        "content": {
+                          "terminal": "t28"
+                        },
+                        "id": "p9eb74ca79cc5f6903e4812e87fd5c1bb",
+                        "type": "block"
+                      }
+                    ],
+                    "id": "sf9f9d67b67987d90f0b761e45949135b",
+                    "size": {
+                      "weight": 0.5
+                    },
+                    "type": "column"
+                  }
+                ],
+                "id": "tbd102a3cb577f578f84b437d48096ba29",
+                "type": "row"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "spaces": [
+        {
+          "folder": "/home/dev",
+          "id": "spf5448902dd8b901ec927e0aa16c53fb9",
+          "name": "app-b",
+          "tabs": [
+            {
+              "id": "tb34409bd6e6e01c63698c2fc6d59e159b",
+              "name": "",
+              "root": {
+                "children": [
+                  {
+                    "content": {
+                      "terminal": "t2b"
+                    },
+                    "id": "pcf07a9e6352bc781248c0a0f4361c398",
+                    "type": "block"
+                  }
+                ],
+                "id": "tb34409bd6e6e01c63698c2fc6d59e159b",
+                "type": "row"
+              }
+            }
+          ]
+        },
+        {
+          "folder": "/home/dev/demo",
+          "id": "sp183c93c9493e90d8c73d5112ff3a1bb6",
+          "name": "app-a",
+          "tabs": [
+            {
+              "id": "tb049f231cac1ce3199aaa21627622a218",
+              "name": "side-r",
+              "root": {
+                "children": [
+                  {
+                    "content": {
+                      "terminal": "t29"
+                    },
+                    "id": "p0dc25a6a7c58b99f3fa0918f0c17a851",
+                    "type": "block"
+                  }
+                ],
+                "id": "tb049f231cac1ce3199aaa21627622a218",
+                "type": "row"
+              }
+            },
+            {
+              "id": "tbd102a3cb577f578f84b437d48096ba29",
+              "name": "main",
+              "root": {
+                "children": [
+                  {
+                    "content": {
+                      "terminal": "t28"
+                    },
+                    "id": "p9eb74ca79cc5f6903e4812e87fd5c1bb",
+                    "size": {
+                      "weight": 0.5
+                    },
+                    "type": "block"
+                  },
+                  {
+                    "content": {
+                      "terminal": "t26"
+                    },
+                    "id": "pdbe2c4136c5313e51c2c4fec2e675879",
+                    "size": {
+                      "weight": 0.5
+                    },
+                    "type": "block"
+                  }
+                ],
+                "id": "tbd102a3cb577f578f84b437d48096ba29",
+                "type": "row"
+              }
+            },
+            {
+              "id": "tb35bd10aedc6c411a44cbe0378ca9fc56",
+              "name": "t27",
+              "root": {
+                "children": [
+                  {
+                    "content": {
+                      "terminal": "t27"
+                    },
+                    "id": "pa7ce692eb05b84fd325cb0a0c353c057",
+                    "type": "block"
+                  }
+                ],
+                "id": "tb35bd10aedc6c411a44cbe0378ca9fc56",
+                "type": "row"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

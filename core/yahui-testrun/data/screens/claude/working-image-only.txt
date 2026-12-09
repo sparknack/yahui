@@ -1,0 +1,36 @@
+
+ ▐▛███▜▌   Claude Code v2.1.332
+▝▜█████▛▘  Model Y · Example plan
+  ▘▘ ▝▝    ~/demo
+
+❯ Explain how @src/log.rs prints messages
+  ⎿  Read src/log.rs (20 lines)
+
+⏺ log() writes every message to stderr with eprintln!, with no level and no timestamp.
+
+❯ [Image #1]
+  ⎿  [Image #1]
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+✶ Looking… (2s · esc to interrupt)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · esc to interrupt

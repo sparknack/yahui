@@ -1,0 +1,36 @@
+
+ ▐▛███▜▌   Claude Code v2.1.332
+▝▜█████▛▘  Model Y · Example plan
+  ▘▘ ▝▝    ~/demo
+
+❯ Look up how other command-line tools describe a verbose flag, then run the tests and the linter
+
+✻ Thought for 3s
+
+⏺ Search(pattern: "src/**/*.rs")
+  ⎿  Found 4 files
+
+⏺ Search(pattern: "eprintln!", path: "src")
+  ⎿  Found 3 lines
+
+⏺ Web Search("command line verbose flag convention")
+  ⎿  Did 1 search in 2s
+
+
+
+
+
+
+
+
+
+
+
+
+
+✶ Searching… (9s · esc to interrupt)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · esc to interrupt

@@ -1,0 +1,36 @@
+
+ ▐▛███▜▌   Claude Code v2.1.332
+▝▜█████▛▘  Model Y · Example plan
+  ▘▘ ▝▝    ~/demo
+
+❯ /login
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ Claude Code can be used with your Claude subscription or billed based on API usage.
+
+ Browser didn't open? Use the url below to sign in:
+
+ https://auth.example.com/oauth/authorize?code=true&client_id=example&state=4f1c
+
+ Paste code here if prompted >

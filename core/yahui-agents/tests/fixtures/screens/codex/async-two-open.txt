@@ -1,0 +1,43 @@
+
+
+↪ xx: xxxxx xxxxx xxx xxx xxxxx?
+
+  xxxxx
+
+
+• xxx xxxxx xxx
+  └ (xx xxxxxx)
+
+• xxx xxxxx xx
+  └ (xx xxxxxx)
+
+• xxxx
+
+  xxxxxx xxx xx xxx • xx:xx
+
+
+› xxx xxxx. xxxx x: xxxx xxxxxxxxxxxxxxxxxxxxxxxx xxxx xxxx xxx xxxxxxxxx: "xxxxx xxxx xxx xxx xxxxxx?" xxxx xxxxxxx xxxxx,
+  xxxxx; xxx "xxxx xxxxx xxxxxx xxx xxxxxx xxxx?" xxxx xx xxxxxxx. xxxx x: xxxxxxx xxxxxxx xxx xx xxxxxxx, xxx xxxxx xx xxx
+  xxxx xxxxx xx xxxxxxxx. xxxx x: xxxxx "xxxx".
+
+
+? xxxxx xxxx xxx xxx xxxxxx?
+
+  • xxxxx
+  • xxxxx
+
+? xxxx xxxxx xxxxxx xxx xxxxxx xxxx?
+
+• Working (11s • esc to interrupt) · 1 background terminal running · /ps to view · /stop to close
+
+• Queued follow-up inputs
+
+
+  1 of 2
+  Which size for the poster?
+
+  › 1. Small
+    2. Large
+    3. Other
+
+  enter submit   ⌃] skip   ⇧→ main prompt   ⇧← next question

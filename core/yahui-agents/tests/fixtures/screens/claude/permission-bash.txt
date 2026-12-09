@@ -1,0 +1,41 @@
+
+
+⏺ x xxxxxx’x xxx xx: xxx xxxxxxx xxx xxxxxxx xx xxx xxxxx xxxx.
+
+✻ xxxxxxx xxx xx · xxxx xx:xx xx
+
+❯ xxxxx xxx xxxxxxx xxxx x xx xxx xx xxxxx, xxx xxx xxxx, xxxxxxx xxxx.
+
+⏺ x xxx’x xxx xxx xxxxxx xxxxx xx x xxxxxx xxxxxxxx.
+
+✻ xxxxx xxx xx · xxxx xx:xx xx
+
+❯ xxx xxx xxxx xxxxxxx: xxxxx xx; xxxx xxxxxxxx. xxxx xxxxx xxxx.
+
+  xxx x xxxxx xxxxxxx
+
+⏺ xxxx
+
+✻ xxxxxxxxx xxx xxx · xxxx xx:xx xx
+
+❯ xxx xxxxxxx xxxx xxx xxxx xxxxxxx: xxxxx xx && xxxxx xxxx.xxx . xxxx xxxxx xxxx.
+
+  xxxxxxx xxxxxx xxxxxxx xxx xxxxxxxx xxxx.xxx
+  ⎿  $ xxxxx xx && xxxxx xxxx.xxx
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Tip: auto mode handles these prompts for you — choose "switch to auto mode" below
+ Wait twenty seconds and create done.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ sleep 20 && touch done.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and always allow access to
+      /Users/user/work/demo from this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ Esc to cancel · Tab to amend
+

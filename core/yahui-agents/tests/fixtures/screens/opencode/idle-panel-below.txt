@@ -1,0 +1,35 @@
+
+
+
+
+  ┃
+  ┃  Start the build and watch it.
+  ┃
+
+     Started the build; the jobs are listed under the box.
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · GPT-6-Luna · Codex router · low
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  …/work/demo:main  15.9K (6%) · $0.00  ctrl+p commands
+
+  job  1  make target-1  running
+  job  2  make target-2  running
+  job  3  make target-3  running
+  job  4  make target-4  running
+  job  5  make target-5  running
+  job  6  make target-6  running
+  job  7  make target-7  running
+  job  8  make target-8  running
+  job  9  make target-9  running
+  job 10  make target-10  running
+  job 11  make target-11  running
+  job 12  make target-12  running
+  job 13  make target-13  running
+  job 14  make target-14  running
+  job 15  make target-15  running
+  job 16  make target-16  running
+  job 17  make target-17  running
+  17 jobs · ctrl+x j to hide

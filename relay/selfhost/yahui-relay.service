@@ -1,0 +1,45 @@
+# The Yahui relay without Docker (README.md "Without Docker"). @DIR@ is
+# the kit's folder on the server, @USER@ the account that owns it; the
+# install command in the README fills both in. Behind Caddy (or another
+# TLS proxy) on the same host, the relay listens on loopback only.
+[Unit]
+Description=Yahui relay (self-hosted)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=@USER@
+ExecStart=@DIR@/yahui-gateway relay serve --listen 127.0.0.1:8787 --credentials-file @DIR@/config/credentials --trust-proxy
+# HTTPS by the relay itself, no proxy (certificate from your ACME client,
+# publicly trusted; reloaded when the files change):
+# ExecStart=@DIR@/yahui-gateway relay serve --listen [::]:443 --tls-cert /etc/yahui-relay/fullchain.pem --tls-key /etc/yahui-relay/privkey.pem --credentials-file @DIR@/config/credentials
+# AmbientCapabilities=CAP_NET_BIND_SERVICE
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=10
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+LimitNOFILE=8192
+MemoryMax=1G
+
+[Install]
+WantedBy=multi-user.target

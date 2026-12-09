@@ -1,0 +1,125 @@
+{
+  "configure_params": {
+    "machine_id": "mach_a",
+    "settings": {
+      "revision": "1796811000000",
+      "tool_version": "4.25.0",
+      "agents": [
+        {"agent": "claude", "machine_id": "mach_b", "interval_s": 600},
+        {"agent": "codex", "machine_id": "mach_b", "interval_s": 300},
+        {"agent": "agy", "machine_id": "mach_b", "interval_s": 600},
+        {"agent": "grok", "machine_id": "mach_c", "interval_s": 1800}
+      ]
+    }
+  },
+  "watch_result": {
+    "watch_id": "w9",
+    "cache_epoch": "c4",
+    "seq": "0",
+    "state": {
+      "settings": {
+        "revision": "1796811000000",
+        "tool_version": "4.25.0",
+        "agents": [
+          {"agent": "claude", "machine_id": "mach_b", "interval_s": 600},
+          {"agent": "codex", "machine_id": "mach_b", "interval_s": 300},
+          {"agent": "agy", "machine_id": "mach_b", "interval_s": 600},
+          {"agent": "grok", "machine_id": "mach_c", "interval_s": 1800}
+        ]
+      },
+      "agents": [
+        {"kind": "claude", "name": "Claude Code"},
+        {"kind": "codex", "name": "Codex"},
+        {"kind": "agy", "name": "Antigravity CLI"},
+        {"kind": "grok", "name": "Grok Build"}
+      ],
+      "tool": {
+        "state": "ready",
+        "version": "4.25.0",
+        "latest": "4.26.1",
+        "checked_at": "2026-12-09T08:00:00Z"
+      },
+      "readings": [
+        {
+          "agent": "claude",
+          "status": "ok",
+          "attempted_at": "2026-12-09T08:10:00Z",
+          "read_at": "2026-12-09T08:10:00Z",
+          "accounts": [
+            {
+              "label": "user@example.com",
+              "plan": "Max 5x",
+              "windows": [
+                {"window": "five_hour", "used_percent": 12.0, "resets_at": "2026-12-09T10:00:00Z", "observed_at": "2026-12-09T08:10:00Z"},
+                {"window": "seven_day", "used_percent": 41.5, "resets_at": "2026-12-12T00:00:00Z", "observed_at": "2026-12-09T08:10:00Z"},
+                {"window": "Opus", "used_percent": 3.0, "resets_at": "2026-12-12T00:00:00Z", "observed_at": "2026-12-09T08:10:00Z"}
+              ]
+            }
+          ]
+        },
+        {
+          "agent": "agy",
+          "status": "ok",
+          "attempted_at": "2026-12-09T08:10:00Z",
+          "read_at": "2026-12-09T08:10:00Z",
+          "accounts": [
+            {
+              "label": "first@example.com",
+              "windows": [
+                {"window": "five_hour", "used_percent": 70.0, "resets_at": "2026-12-09T09:30:00Z", "observed_at": "2026-12-09T08:10:00Z"},
+                {"window": "seven_day", "used_percent": 22.0, "observed_at": "2026-12-09T08:10:00Z"}
+              ]
+            },
+            {
+              "label": "second@example.com",
+              "windows": [
+                {"window": "five_hour", "used_percent": 0.0, "observed_at": "2026-12-09T08:10:00Z"}
+              ]
+            }
+          ]
+        },
+        {
+          "agent": "codex",
+          "status": "provider_error",
+          "attempted_at": "2026-12-09T08:10:00Z",
+          "read_at": "2026-12-09T08:05:00Z",
+          "message": "usage endpoint answered 503",
+          "accounts": [
+            {
+              "plan": "Pro",
+              "windows": [
+                {"window": "seven_day", "used_percent": 64.0, "resets_at": "2026-12-14T06:00:00Z", "observed_at": "2026-12-09T08:05:00Z"}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "changed_event": {
+    "watch_id": "w9",
+    "cache_epoch": "c4",
+    "seq": "3",
+    "type": "account_usage.changed",
+    "data": {
+      "settings": {
+        "revision": "1796811000000",
+        "tool_version": "4.25.0",
+        "agents": [
+          {"agent": "claude", "machine_id": "mach_b", "interval_s": 600},
+          {"agent": "codex", "machine_id": "mach_b", "interval_s": 300},
+          {"agent": "agy", "machine_id": "mach_b", "interval_s": 600},
+          {"agent": "grok", "machine_id": "mach_c", "interval_s": 1800}
+        ]
+      },
+      "agents": [{"kind": "grok", "name": "Grok Build"}],
+      "tool": {
+        "state": "failed",
+        "error": {"code": "proxy_failed", "message": "the system proxy 192.0.2.7:8080 refused the connection"}
+      },
+      "readings": [
+        {"agent": "grok", "status": "tool_failed", "accounts": []}
+      ]
+    }
+  }
+}

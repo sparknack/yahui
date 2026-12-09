@@ -1,0 +1,25 @@
+
+⏺ xxxx xxx xxxxx xxxxxxx xxx xxxxxxx xx xxx xxxxxxxxxx
+  xxxxx xxx xxxxxx xxxx xxxx xxxxxx.
+
+  - xxxxx xxx xxxxxx xxxxx xxx xxxx
+  - xxxx xxx xxxxxxx xxxxxxx xxxx xx xxxxxx
+  - xxxxxx xxx xxxx xxxxx xxxx xxx xxxxx
+
+  xxxx xxxxx xxx xxxxxxx xxxxx xxxxxx xx xxx xxxx.
+
+✻ Waiting for 4 background agents to finish
+                              3% until auto-compact
+────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────
+  machine-a:project | ⎇ main(+12,-3) | Model
+  ⏵⏵ bypass permissions on · 6 background tasks · ⧉
+  
+  ⏺ main
+  ◯ general-purpose  waiting on 1 shell · Check th…
+  ◯ general-purpose  waiting on 2 shells · Build t…
+  ◯ general-purpose  Rea…  21m 7s · ↓ 120.4k tokens
+  ◯ general-purpose  Fix…  9m 42s · ↓ 88.1k tokens
+  ◯ Explore  Fin…  3m 15s · ↓ 31.0k tokens
+  ↓ 1 more

@@ -1,0 +1,25 @@
+
+[0m[38;2;255;255;255m⏺[0m xxxx xxx xxxxx xxxxxxx xxx xxxxxxx xx xxx xxxxxxxxxx
+  xxxxx xxx xxxxxx xxxx xxxx xxxxxx.
+
+  - xxxxx xxx xxxxxx xxxxx xxx xxxx
+  - xxxx xxx xxxxxxx xxxxxxx xxxx xx xxxxxx
+  - xxxxxx xxx xxxx xxxxx xxxx xxx xxxxx
+
+  xxxx xxxxx xxx xxxxxxx xxxxx xxxxxx xx xxx xxxx.
+
+[0m[38;2;215;119;87m✻[0m[0m[38;2;153;153;153m Waiting for 4 background agents to finish[0m
+                              [0m[38;2;153;153;153m3% until auto-compact[0m
+[0m[38;2;136;136;136m────────────────────────────────────────────────────────[0m
+❯ [0m[7m [0m
+[0m[38;2;136;136;136m────────────────────────────────────────────────────────[0m
+  [0m[38;5;30mmachine-a:project[0m[38;5;59m | [0m[38;5;96m⎇ main[0m[38;5;178m(+12,-3)[0m[38;5;59m | [0m[38;5;30mModel[0m
+  [0m[38;2;255;107;128m⏵⏵ bypass permissions on[0m[0m[38;2;153;153;153m · [0m[38;2;0;204;204m6 background tasks[0m[0m[38;2;153;153;153m · [0m[38;2;215;119;87m⧉[0m
+  
+  [0m[1m⏺ main[0m
+  [0m[38;2;153;153;153m◯ general-purpose  waiting on 1 shell · Check th…[0m
+  [0m[38;2;153;153;153m◯ general-purpose  waiting on 2 shells · Build t…[0m
+  [0m[38;2;153;153;153m◯ general-purpose  Rea…[0m  [0m[38;2;153;153;153m21m 7s · ↓ 120.4k tokens[0m
+  [0m[38;2;153;153;153m◯ general-purpose  Fix…[0m  [0m[38;2;153;153;153m9m 42s · ↓ 88.1k tokens[0m
+  [0m[38;2;153;153;153m◯ Explore  Fin…[0m  [0m[38;2;153;153;153m3m 15s · ↓ 31.0k tokens[0m
+  [0m[38;2;153;153;153m↓ 1 more[0m

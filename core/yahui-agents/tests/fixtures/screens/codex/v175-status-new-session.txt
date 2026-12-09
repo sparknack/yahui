@@ -1,0 +1,39 @@
+
+  >_ OpenAI Codex (v0.175.0)
+     ~/work/demo
+
+
+› Synthetic new session marker. Reply only NEW-THREAD.
+
+
+• NEW-THREAD
+
+  Worked for 1s • 20:05
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  >_ Session status                                                                                          v0.175.0
+
+   Overview   Configuration   Session
+
+  Thread name:         Reply only NEW-THREAD
+  Collaboration mode:  Default
+  Session:             00000000-0000-4000-8000-000000000004
+
+
+
+  ←/→ tabs · ↑/↓/j/k select · c copy all · esc close

@@ -1,0 +1,94 @@
+{
+ "agy-01": {
+  "result": "renders",
+  "note": "USER_INPUT text at agy:hello; the <USER_REQUEST> body is the message, <ADDITIONAL_METADATA> is dropped."
+ },
+ "agy-02": {
+  "result": "renders",
+  "note": "agy:img-prompt: the screenshot is a path line in the message, and the record keeps only that text. A message sent from the GUI shows the image as a chip only while the send is recent (60 s against the record time), so Test Run's recorded times show the path line. agy 1.5.23 lists pasted images in the prompt's media, read as image blocks after the text; this recording's prompt has no media."
+ },
+ "agy-03": {
+  "result": "renders",
+  "note": "agy:held (screen ▸ row, read as queued; Steer = alt+m, Edit = Up then the box emptied), agy:steer (USER_INPUT mid-turn with no step gap: delivery Steer), agy:queued-delivered (the second held message, recorded after the answer: a new turn). Edit then steer: path 'queue: held, taken back, edited, held again, steered'."
+ },
+ "agy-04": {
+  "result": "renders",
+  "note": "Esc stops agy (agy:integration-run → agy:interrupted); agy writes nothing. The follow-up skips a step number (agy:int-follow), which ends the open turn as interrupted."
+ },
+ "agy-05": {
+  "result": "renders",
+  "note": "PLANNER_RESPONSE content with no tool calls ends the turn (agy:answer1 and every answer)."
+ },
+ "agy-06": {
+  "result": "renders",
+  "note": "PLANNER_RESPONSE thinking (agy:look, agy:durations)."
+ },
+ "agy-07": {
+  "result": "renders",
+  "note": "/model is answered in agy's own picker (agy:picker); the change reaches the transcript as <USER_SETTINGS_CHANGE> in the next USER_INPUT (agy:img-prompt) and shows as a model change. The GUI cannot switch agy's model."
+ },
+ "agy-08": {
+  "result": "renders",
+  "note": "find_by_name, view_file, grep_search, run_command, search_web, read_url_content, write_to_file, replace_file_content, multi_replace_file_content, list_dir, with their GENERIC results paired by step (agy:look … agy:img-viewed). multi_replace_file_content (agy:fix) is one file diff with a hunk per chunk, numbered where the chunk's StartLine..EndLine pins its target (@@ -31,1 +31,1 @@); replace_file_content and write_to_file have diffs too."
+ },
+ "agy-09": {
+  "result": "unsupported",
+  "note": "generate_image (agy:banner, agy:banner-done) is a generic tool row with the saved path as text; view_file on an image (agy:img-view) shows no image because this recording's result has no media. A result's media are read into its call's images (measured on read_file); that generated images come the same way is inferred."
+ },
+ "agy-10": {
+  "result": "renders",
+  "note": "run_command left running (RUNNING with 'task id', agy:serve-bg) and a schedule timer (agy:timer-set) are background tasks; the timer is also a wakeup in the schedule panel; its SYSTEM_MESSAGE (agy:timer-fired) ends the task and the wakeup and opens a turn; manage_task kill ends the server task as stopped (agy:kill … agy:kill-report)."
+ },
+ "agy-11": {
+  "result": "na",
+  "note": "Plans and artifacts live in agy's .pb/.db files, which Yahui does not read."
+ },
+ "agy-12": {
+  "result": "unsupported",
+  "note": "invoke_subagent (agy:subagent, agy:subagent-result) is an agent-kind tool row: summary from Prompt, the result as output. No sub-agent task in facts; the sub-agent's own steps are not read."
+ },
+ "agy-13": {
+  "result": "renders",
+  "note": "Edit (agy:edit), command (agy:test) and multi-replace (agy:fix) dialogs are read from the screen and answered from the chat; a denied call (GENERIC ERROR 'user denied permission') ends the turn as declined. Reject → retry → reject → retry → accept: path 'edit permission: reject, retry, reject, retry, accept'."
+ },
+ "agy-14": {
+  "result": "renders",
+  "note": "ask_question with one question (agy:q1, follow-up agy:q2) is answered from the chat; the result 'A1: …' is the answer. Two questions in one call (agy:mq1, agy:mq2) are read as a dialog that sends the user to the terminal."
+ },
+ "agy-15": {
+  "result": "renders",
+  "note": "agy-trust:trust: the trust dialog before the first prompt, answered from the chat; 'No, exit' ends agy and is not offered."
+ },
+ "agy-16": {
+  "result": "renders",
+  "note": "/compact (agy:compact) then a CHECKPOINT record with the summary (agy:checkpoint)."
+ },
+ "agy-17": {
+  "result": "renders",
+  "note": "ERROR_MESSAGE (agy:error) ends the turn with the error text."
+ },
+ "agy-18": {
+  "result": "na",
+  "note": "Quota is not in the transcript; agy shows it only on screen, and the screen reader does not take it."
+ },
+ "agy-19": {
+  "result": "renders",
+  "note": "input_tokens, cache_read_tokens, output_tokens on PLANNER_RESPONSE (agy:look and every response); CHECKPOINT tokens (agy:checkpoint)."
+ },
+ "agy-20": {
+  "result": "not_done",
+  "note": "needs a file rewrite (Test Run only appends), and what agy writes on /rewind was not observed. Appended, a reused step_index of another type is one more record; a reused step of the same type is overwritten in place and the rewound steps after it stay."
+ },
+ "agy-21": {
+  "result": "na",
+  "note": "The /btw answer appears only in agy's screen overlay and its annotations file, not in the transcript; Yahui reads neither."
+ },
+ "agy-22": {
+  "result": "renders",
+  "note": "Terminal status working / blocked / idle per point (agy:hello working, agy:edit blocked, agy:answer1 idle); the footer's model is read from the screen."
+ },
+ "agy-23": {
+  "result": "na",
+  "note": "Early history is in agy's .db, which Yahui does not read; Yahui shows the transcript from the conversation's first record."
+ }
+}

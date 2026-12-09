@@ -1,0 +1,30 @@
+● Task task-74: Check that the dev server answers on http://localhost:8000/health.
+● Ran ./scripts/health.sh http://localhost:8000/health
+
+  The dev server answers: 200, status ok.
+────────────────────────────────────────────────────────────
+> Stop the dev server.
+● Stopped task task-72
+
+  Stopped the dev server.
+────────────────────────────────────────────────────────────
+> Run the integration tests.
+○ Running (make integration)
+  ⎿  Interrupted · What should Antigravity CLI do instead?
+────────────────────────────────────────────────────────────
+> Skip the integration tests; summarise the session instead.
+
+  This session: `-v` / `--verbose` (notes/cli.py), a verbose log of saved notes (notes/vlog.py), save() overwrites an existing note (notes/store.py). The integration tests did not run.
+────────────────────────────────────────────────────────────
+> Draft the changelog entry from the last ten commits.
+● Ran make changelog N=10
+
+✗ The model is overloaded (503). Try again later.
+────────────────────────────────────────────────────────────
+> (your message)
+
+✗ The model is overloaded (503). Try again later.
+────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                                                     model-alpha:high

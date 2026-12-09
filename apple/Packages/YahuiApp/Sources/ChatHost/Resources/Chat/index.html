@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; font-src 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="design.css">
+<link rel="stylesheet" href="shared.css">
+<link rel="stylesheet" href="chat.css">
+</head>
+<body data-follow-bottom="true">
+<main class="kf-pane chat" id="pane">
+  <div id="scroller" class="scroller">
+    <div class="col" role="list" aria-label="Conversation">
+      <div id="top-spacer"></div>
+      <div id="rows"></div>
+      <div id="bottom-spacer"></div>
+    </div>
+  </div>
+  <div id="launch" class="launch" hidden></div>
+  <button class="transcript-latest" id="latest" type="button" aria-label="Jump to latest" title="Jump to latest (⌘↓)" hidden><span class="lbl">Latest</span><span class="n" hidden>0</span></button>
+  <div id="dock" class="dock-wrap">
+    <div class="pdock-col">
+      <div id="dock-activity"></div>
+      <div id="tray"></div>
+      <div id="cmdmenu"></div>
+      <div id="composer" class="mc"></div>
+      <div class="yx-note sa-sheet-note">Read-only. Results return to the main conversation.</div>
+    </div>
+  </div>
+  <div id="child" hidden></div>
+  <div id="viewer" class="viewer" role="dialog" aria-label="Viewer" hidden></div>
+  <div id="announce" class="sr" aria-live="polite"></div>
+</main>
+<script src="vendor/marked.min.js"></script>
+<script src="vendor/katex/katex.min.js"></script>
+<script src="projection.js"></script>
+<script src="requests.js"></script>
+<script src="commands.js"></script>
+<script src="render.js"></script>
+<script src="diagrams.js"></script>
+<script src="copymd.js"></script>
+<script src="chat.js"></script>
+</body>
+</html>

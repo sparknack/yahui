@@ -1,0 +1,16 @@
+
+
+
+
+
+
+
+
+
+  Welcome to Antigravity CLI · You are currently not signed in
+
+  Select login method
+  > Google OAuth
+    Use a Google Cloud project
+
+  ↑/↓ Navigate · enter Select

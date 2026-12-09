@@ -1,0 +1,39 @@
+[package]
+name = "yahui-ffi"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+license.workspace = true
+publish.workspace = true
+description = "UniFFI bindings of yahui-client for the Apple client (Swift)."
+
+[lib]
+crate-type = ["staticlib", "cdylib", "lib"]
+name = "yahui_ffi"
+
+[[bin]]
+# `uniffi-bindgen-swift` for apple/scripts/gen-bindings.sh (library mode).
+name = "uniffi-bindgen-swift"
+path = "src/bin/uniffi-bindgen-swift.rs"
+required-features = ["bindgen-cli"]
+
+[features]
+bindgen-cli = ["uniffi/cli"]
+
+[dependencies]
+yahui-client = { path = "../yahui-client" }
+yahui-protocol = { path = "../yahui-protocol" }
+serde = "1"
+uniffi = { version = "=0.32.2", default-features = false }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+serde_json = "1"
+base64 = "0.22"
+thiserror = "2"
+tracing = "0.1"
+
+[dev-dependencies]
+uniffi = { version = "=0.32.2", features = ["bindgen"] }
+tempfile = "3"
+camino = "1"
+yahui-hub = { path = "../yahui-hub" }
+libc = "0.2"

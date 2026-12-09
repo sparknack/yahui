@@ -1,0 +1,47 @@
+
+[0m[38;2;215;119;87m ▐[0m[38;2;215;119;87m[48;2;0;0;0m▛███▛█   [0m[1mClaude Code [0m[38;2;153;153;153mv2.1.332[0m
+[0m[38;2;215;119;87m▝▜[0m[38;2;215;119;87m[48;2;0;0;0m█████[0m[38;2;215;119;87m█▀  [0m[38;2;153;153;153mrouter/gpt-6-luna with low effort · API Usage Billing[0m
+[0m[38;2;215;119;87m ▝▝   ▝▝   [0m[38;2;153;153;153m/Users/example/test/project[0m
+
+
+[0m[38;2;153;153;153m[48;2;55;55;55m❯ [0m[38;2;255;255;255m[48;2;55;55;55mFor an isolated terminal UI test, make exactly one Bash tool call. Set input.description to "Main permission marker".[0m[48;2;55;55;55m [0m
+[0m[48;2;55;55;55m  [0m[38;2;255;255;255m[48;2;55;55;55mUse this exact command without rewriting it or using another tool:[0m[48;2;55;55;55m                                                    [0m
+[0m[48;2;55;55;55m  [0m[38;2;255;255;255m[48;2;55;55;55mprintf '%s\n' "$(printf '%s' SYNTHETIC_MAIN)" > /Users/example/test/outside/main.txt[0m[48;2;55;55;55m                   [0m
+[0m[48;2;55;55;55m  [0m[38;2;255;255;255m[48;2;55;55;55mThis harmless write is within the disposable test area. Wait for the permission prompt. If it is denied, stop without[0m[48;2;55;55;55m [0m
+[0m[48;2;55;55;55m  [0m[38;2;255;255;255m[48;2;55;55;55mtrying another command.[0m[48;2;55;55;55m                                                                                               [0m
+
+  [0m[38;2;153;153;153mDid not run [0m[1m[38;2;153;153;153m1[0m[38;2;153;153;153m call [0m
+[0m[38;2;153;153;153m  ⎿  $ printf '%s\n' "$(printf '%s' SYNTHETIC_MAIN)" > /Users/example/test/outside/main.txt[0m
+[0m[38;2;153;153;153m  ⎿  Interrupted · What should Claude do instead?[0m
+
+[0m[38;2;153;153;153m[48;2;55;55;55m❯ [0m[38;2;255;255;255m[48;2;55;55;55mRun one native general-purpose subagent with the Agent tool. Keep it in the foreground if the API supports this. [0m[48;2;55;55;55m     [0m
+[0m[48;2;55;55;55m  [0m[38;2;255;255;255m[48;2;55;55;55mInstruct the subagent as follows: make exactly one Bash tool call with description "Child permission marker" and the [0m[48;2;55;55;55m [0m
+[0m[48;2;55;55;55m  [0m[38;2;255;255;255m[48;2;55;55;55mexact command below. Do not rewrite the command, ask for approval in the native tool UI, and use no other tools. If [0m[48;2;55;55;55m  [0m
+[0m[48;2;55;55;55m  [0m[38;2;255;255;255m[48;2;55;55;55mthe request is denied, stop. The parent must not run Bash itself.[0m[48;2;55;55;55m                                                     [0m
+[0m[48;2;55;55;55m  [0m[38;2;255;255;255m[48;2;55;55;55mprintf '%s\n' "$(printf '%s' SYNTHETIC_CHILD)" > /Users/example/test/outside/child.txt[0m[48;2;55;55;55m                 [0m
+
+[0m[38;2;78;186;101m⏺ [0m[1mAgent[0m(Child permission marker)
+[0m[38;2;153;153;153m  ⎿  [0mBackgrounded agent[0m[38;2;153;153;153m (↓ to manage · ctrl+o to expand)[0m
+
+[0m[38;2;255;255;255m⏺ [0mThe subagent was launched and is still running. I haven’t run Bash in the parent session. I’ll report its outcome when
+  it completes.
+
+[0m[38;2;153;153;153m✻ Waiting for [0m[1m[38;2;153;153;153m1[0m[38;2;153;153;153m background agent to finish[0m
+
+
+
+[0m[38;2;177;185;249m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [0m[1m[38;2;177;185;249mBash command [0m[38;2;153;153;153m· [0mfrom the general-purpose agent
+ [0m[1mTip: auto mode handles these prompts for you — choose "switch to auto mode" below[0m
+ [0m[38;2;153;153;153mChild permission marker[0m
+[0m[38;2;80;80;80m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[0m
+ [0m[2m│ [0mprintf '%s\n' "$(printf '%s' SYNTHETIC_CHILD)" > /Users/example/test/outside/child.txt
+[0m[38;2;80;80;80m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[0m
+ Quoted text in this command can't be checked before it runs
+
+ Do you want to proceed?
+ [0m[38;2;177;185;249m❯[0m [0m[38;2;153;153;153m1. [0m[38;2;177;185;249mYes[0m
+   [0m[38;2;153;153;153m2. [0mYes, and switch to auto mode[0m[38;2;153;153;153m · auto mode handles these prompts for you[0m
+   [0m[38;2;153;153;153m3. [0mNo
+  
+ [0m[38;2;153;153;153mEsc to cancel · Tab to amend · ctrl+x ctrl+k twice to stop background agents[0m

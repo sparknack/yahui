@@ -1,0 +1,40 @@
+       2 warnings
+       exit 1
+
+     $ make lint-fix
+       fixed 2 warnings
+
+     # Todos
+     [✓] Read the lint policy
+     [✓] Run the linter
+     [✓] Fix the warnings
+
+     ✓ Task explore: Find docs that describe the output (2 files)
+
+     Lint is clean (2 warnings fixed). README.md and docs/usage.md still describe only the text output; they
+     need a --json section.
+
+     ▣ Build · demo-large · 16.8s
+
+  ┃
+  ┃  Plan a config file for tally's defaults. Don't write code yet.
+  ┃
+
+     → Asking 1 question
+
+  ┃
+  ┃  Questions
+  ┃
+  ┃  Which output format should the config file make the default?
+  ┃
+  ┃  [38;2;128;128;128m1.[0m text
+  ┃     Plain text, as today
+  ┃  [38;2;118;153;254m2.[0m [38;2;118;153;254mjson[0m
+  ┃     JSON unless --text is given
+  ┃  [38;2;128;128;128m3.[0m markdown
+  ┃     A Markdown table
+  ┃  [38;2;128;128;128m4.[0m Type your own answer
+  ┃
+  ┃  ↑↓ select  enter submit  esc dismiss
+  ┃
+

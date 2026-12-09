@@ -1,0 +1,39 @@
+
+  >_ OpenAI Codex (v0.175.0)
+     ~/work/demo
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  >_ Session status                                                                                          v0.175.0
+
+   Overview   Configuration   Session
+
+  Model:               gpt-6-luna (reasoning low, summaries auto)
+  Token usage:         0 total  (0 input + 0 output)
+  Limits:              data not available yet
+
+
+
+  ←/→ tabs · ↑/↓/j/k select · c copy all · esc close

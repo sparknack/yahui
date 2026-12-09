@@ -1,0 +1,40 @@
+
+x xxx xxx xxx xxxxxxx xx xxxxxxx
+
+  x
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxxxxx x xxxx xxxxxxxxx xx xxx xxxxxxx xxxxxx xxxxxxxxxx xxx xxxxxx xxxxx xx
+
+x xxx xxxx x xxxxxxxxx xxxxxxx xx xxxx xxxxxx xxxxxxx xx xxxxxxx
+
+xxxxxxx
+  x  xxxx xxxxxxxx xxx xxxx xxxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxx xxxx xxxxxxxxxxxx xxxx xxxx x xxxxx xxxxxxxx xx xxxxxx xxxxxxxxx xxxxxxxxxx xxx xxxxxx xxxxx xx
+
+x xxxxxx x xxxx xxxxxxxxxxx xxxxxxx xx xxxxxxx
+
+  xxxxxxx xxxxxxxxx xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  xxxxxxxxxx xxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxx xxxx xxxxxxxxxxxx xxxx xx xxxxxx xx xx xxxxx xx xxxxxxxxx
+
+x xxxxxx x xxxx xxxxxxxxxxx xxxxxxx xx xxxxxxx
+
+Pending edit
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/Users/me/work/agy/hello.txt  +1 -1
+  1  -  hi
+  1  +  hello
+
+  shift+tab to auto-approve file edits
+Accept this file edit?
+> 1. Yes, accept this change
+  2. No, reject this change
+
+  ↑/↓ Navigate · f full diff
+esc to cancel                                                                               router/codex/gpt-6-luna:low

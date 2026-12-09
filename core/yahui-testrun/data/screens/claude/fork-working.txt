@@ -1,0 +1,36 @@
+
+ ▐▛███▜▌   Claude Code v2.1.332
+▝▜█████▛▘  Model Y · Example plan
+  ▘▘ ▝▝    ~/demo
+
+❯ /branch
+  ⎿  Branched conversation. You are now in the branch.
+
+❯ Try a --silent alias for -q in this branch
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+✶ Editing… (3s · esc to interrupt)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  esc to interrupt

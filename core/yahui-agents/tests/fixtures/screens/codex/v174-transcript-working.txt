@@ -1,0 +1,43 @@
+  >_ OpenAI Codex (v0.174.0)
+     /xxxxxxx/xxx/xxxxx-xxxx/xxxxxxxx/xxxxxxx
+
+
+› xxx xxx xxxxx xxxxxxx xxxxx xx xxxx, xxxxx default xxxxxxx xxxxxxxxxxx, xxxx xxxxxx xxxx xxxx xxx xxxx xxxxxxxx.
+
+
+▸ Worked for 12s • 12:00
+
+• xxxxxxxx
+
+
+› xxxxxxx xxxxxxx xxxxx
+
+
+• xxxxx xxx xxxxxxx xxxx xxx xxxx xx xxxxxxxx xxxxxxx xxxxxx?
+
+  Worked for 1s • 12:00
+
+
+› xxx xxxxx xx xxxx xxxx xxx xxxxx xxxx xxx default xxxxxxxxxxx, xxxx xxx xx xx xxxx, xxxx xxxxx xxxx xxxx xxxxxxxx.
+
+
+▸ Worked for 12s • 12:00
+
+• xxxxxxxx
+
+
+› xxxxxxx xxxxx xxxxxx xxxx
+
+
+• Working (1s • esc to interrupt)
+
+• Messages to be submitted after next tool call (press esc to interrupt and send immediately)
+  ↳ xxxx xxx xxxxx xxxx xxx xxxx xxx xxxxxxx xxxxxx xxxxxxx, xxxxx xxxxxxx_xxxxxxxxxxx xxxxxxx_escxxxxxx xxx
+    xxxxxxxxxxxxx xxxx x xxx xxxx xxxxxxxx xxxx xxxxxxx xxxxxxx xxx xxxxxxx?x. xxxx xxx xxx xxxxxxxx xx. xx xxx xxx
+    default xxxxxxxxxxx.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-6-Luna low · /xxxxxxx/xxx/xxxxx-xxxx/xxxxxxxx/xxxxxxx · xxx xxxxx xxxxxxx
+  ← for agents · ? for shortcuts                                                              ⚠ 2 warnings · f2 to view

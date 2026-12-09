@@ -1,0 +1,24 @@
+
+
+
+
+
+
+› Add an export command that writes the summary to a file.
+
+• Explored
+  └ Read cli.py, stats.py
+
+• Asked 1 question
+  └ Which format should the export write? CSV (Recommended)
+
+
+
+  Question 1/1 (1 unanswered)
+  Where should the export go when --out is not given?
+
+  › 1. Current folder     summary.csv next to the data file
+    2. Ask each time      Require --out
+    3. None of the above  Optionally, add details in notes (tab)
+
+  tab to add notes | enter to submit answer | esc to interrupt

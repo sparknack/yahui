@@ -1,0 +1,40 @@
+
+     $ make test-unit
+       12 passed (0.8s)
+
+     The 12 unit tests pass.
+
+     ▣ Build · demo-large · 1.1s
+
+  ┃
+  ┃  Lint the project and fix what you can. Check the docs server for our lint policy first.
+  ┃
+
+     # Todos
+     [•] Read the lint policy
+     [ ] Run the linter
+     [ ] Fix the warnings
+
+     ⚙ docs_search {"query":"lint policy","limit":3}
+
+     $ make lint
+       src/format.ts:14  prefer-template  warning
+       src/cli.ts:22  no-unused-vars  warning
+       2 warnings
+       exit 1
+
+     $ make lint-fix
+       fixed 2 warnings
+
+     # Todos
+     [✓] Read the lint policy
+     [✓] Run the linter
+     [✓] Fix the warnings
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Demo Large · Example · medium
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ⬝⬝⬝■■■■■ esc interrupt                                                         18.4K (7%) · $0.05  ctrl+p commands
+

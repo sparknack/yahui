@@ -1,0 +1,24 @@
+
+
+
+
+
+
+
+
+
+
+› Have a helper check every sample CSV with the new export while you
+  update the README.
+
+• Spawned Wren [explorer] (model-y)
+  └ Run the export on every CSV under samples/ and list the files that
+    fail.
+
+• Working (19s • esc to interrupt)
+
+
+[0m[1m› [0m[2mAsk Codex to do anything[0m
+
+  Model-Y high · Context 77% left · ~/tasklog · main
+  ← for agents · ? for shortcuts

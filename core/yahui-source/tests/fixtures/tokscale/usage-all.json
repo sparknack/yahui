@@ -1,0 +1,62 @@
+[
+  {
+    "provider": "Claude",
+    "plan": "Max 5x",
+    "email": "user@example.com",
+    "metrics": [
+      {"label": "Session", "used_percent": 12.0, "remaining_percent": 88.0, "remaining_label": "88% left", "resets_at": "2026-12-09T10:00:00Z"},
+      {"label": "Weekly", "used_percent": 41.5, "remaining_percent": 58.5, "remaining_label": "58.5% left", "resets_at": "2026-12-12T00:00:00Z"},
+      {"label": "Opus", "used_percent": 3.0, "remaining_percent": 97.0, "remaining_label": "97% left", "resets_at": "2026-12-12T00:00:00Z"}
+    ],
+    "freshness": {"state": "fresh", "age_seconds": 4}
+  },
+  {
+    "provider": "Codex",
+    "plan": null,
+    "email": null,
+    "metrics": [
+      {"label": "Weekly", "remaining_percent": 75.0, "remaining_label": "75% left", "resets_at": "2026-12-14T03:00:00Z"}
+    ],
+    "credit_status": {"balance": 0},
+    "reset_credits": [],
+    "spend_control": {"enabled": false},
+    "freshness": {"state": "fresh"}
+  },
+  {
+    "provider": "Antigravity",
+    "plan": "Pro",
+    "account": {"email": "first@example.com", "id": "acct-1"},
+    "metrics": [
+      {"label": "weekly", "used_percent": 20.0, "resets_at": "2026-12-15T00:00:00Z"},
+      {"label": "5h", "used_percent": 70.0, "resets_at": "2026-12-09T09:30:00Z"}
+    ]
+  },
+  {
+    "provider": "Antigravity",
+    "plan": null,
+    "account": {"email": "second@example.com", "id": "acct-2"},
+    "metrics": [
+      {"label": "weekly", "used_percent": 5.0},
+      {"label": "5h", "used_percent": 0.0}
+    ]
+  },
+  {
+    "provider": "Amp",
+    "plan": "Free",
+    "email": "user@example.com",
+    "metrics": [{"label": "Credits", "used_percent": 50.0}]
+  },
+  {
+    "provider": "SomethingNew",
+    "metrics": [{"label": "Weekly", "used_percent": 1.0}]
+  },
+  {
+    "provider": "Grok",
+    "plan": "SuperGrok",
+    "email": "user@example.com",
+    "metrics": [
+      {"label": "Weekly", "used_percent": 130.0, "resets_at": "2026-12-16T00:00:00Z"},
+      {"label": "Daily", "remaining_label": "unknown"}
+    ]
+  }
+]

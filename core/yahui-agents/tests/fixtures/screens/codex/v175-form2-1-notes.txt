@@ -1,0 +1,39 @@
+
+  >_ OpenAI Codex (v0.175.0)
+     ~/work/demo
+
+• Model changed to gpt-6-luna medium for Plan mode.
+
+
+› This is a synthetic question-editor UI test. Before any answer or other tool, use request_user_input to ask one
+  question with id color, header Color, text "Which test color?", and two options Red and Blue with short
+  descriptions. I will choose the built-in custom answer. Use the tool, not chat prose. After the tool returns, reply
+  only DONE.
+
+
+• Questions 1/1 answered
+  • Which test color?
+    answer: None of the above
+    note: violet café / #2
+
+• DONE
+
+  Worked for 27s • 20:03
+
+
+› Use request_user_input once for a synthetic two-question form. Give the first question id snack, header Snack, text
+  "Which test snack?", options Apple and Pear with short descriptions. Give the second id drink, header Drink, text
+  "Which test drink?", options Tea and Water with short descriptions. Wait for the tool, then reply only FORM-DONE.
+
+
+
+  Question 1/2 (2 unanswered)
+  Which test snack?
+
+    1. Apple              Choose an apple for the test.
+    2. Pear               Choose a pear for the test.
+  › 3. None of the above  Optionally, add details in notes (tab)
+  ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  › Add notes
+  ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  tab or esc to clear notes | enter to submit answer

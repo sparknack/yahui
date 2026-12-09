@@ -1,0 +1,874 @@
+import AppState
+import Foundation
+import Observation
+
+/// What a terminal surface (a `TerminalSurfaceView` in the app, a fake in
+/// tests) does for a session. Calls come in output order on the main actor;
+/// the surface keeps that order on its own queue.
+@MainActor public protocol TerminalSurface: AnyObject {
+    /// Full reset before a complete new screen.
+    func reset()
+    func feed(_ data: Data)
+    /// Pins the emulator grid to the size the server reports.
+    func pinGrid(cols: Int, rows: Int)
+    func close()
+    /// The session closed its view while the terminal lives on (another tab
+    /// shown): the app may keep the surface and its screen for the next
+    /// session of the terminal. Default: `close()`.
+    func release()
+    /// Rendered views: the program enabled mouse reporting (send semantic
+    /// mouse events) or not (select locally). Stream views encode mouse
+    /// reports in Ghostty and never get this.
+    func setMouseReporting(_ on: Bool)
+    /// The session's view was hidden (its tab is not shown; the view stays
+    /// connected) or shown again: a hidden surface keeps taking output but
+    /// is not drawn.
+    func setHidden(_ hidden: Bool)
+    /// Rendered views: where the frame fed next stands in its terminal
+    /// (called before its `feed`); nil after a reset (the facts of the old
+    /// epoch name nothing).
+    func noteFrame(_ facts: TerminalFrameFacts?)
+    /// How a copy asks the view for a selection's text (rendered views; the
+    /// reader answers nil when the view does not read selections).
+    func setSelectionReader(_ reader: TerminalSelectionReader?)
+}
+
+extension TerminalSurface {
+    public func noteFrame(_ facts: TerminalFrameFacts?) {}
+    public func setSelectionReader(_ reader: TerminalSelectionReader?) {}
+    public func setMouseReporting(_ on: Bool) {}
+    public func release() { close() }
+    public func setHidden(_ hidden: Bool) {}
+}
+
+/// Input a surface produces, by mode (architecture §11.5).
+public enum SurfaceInput: Equatable, Sendable {
+    /// Rendered: a semantic key.
+    case key(SemanticKey)
+    /// Rendered: committed text (IME commits).
+    case text(String)
+    /// Rendered: a paste (one-shot: a failure is shown).
+    case paste(String)
+    /// Rendered: a mouse event while the program reports the mouse (a click is one-shot).
+    case mouse(SemanticMouse)
+    /// Stream: bytes Ghostty encoded from human input.
+    case bytes(Data)
+    /// Stream: Ghostty's automatic replies.
+    case automatic(Data)
+}
+
+/// Makes the surface of a member terminal; `send` takes its input on the main actor.
+public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: ViewMode,
+                                              _ send: @escaping @MainActor (SurfaceInput) -> Void) -> any TerminalSurface
+
+/// One `terminal.view` of a displayed tab, routed to one surface per member
+/// terminal. The view opens with the size of the whole tab area in cells and
+/// heals itself in the library (a reopen is one `reset` and a repaint here);
+/// it ends only when this session closes it or for a final reason, shown
+/// with a Retry. Input goes through the view's ordered queue from the main
+/// actor; refusals while it recovers are dropped for keystrokes.
+@MainActor @Observable public final class TabTerminalSession {
+    public enum Phase: Equatable, Sendable {
+        case idle
+        case opening
+        case open
+        /// A final end (`target_gone`, `forbidden`, …) or a failed open: show the reason and Retry.
+        case ended(code: String, message: String)
+    }
+
+    public let machineId: String
+    public let tabId: String
+    public private(set) var phase: Phase = .idle
+    public private(set) var mode: ViewMode?
+    public private(set) var members: [ViewMemberSize] = []
+    public private(set) var viewId: String?
+    public private(set) var recoveries = 0
+    public private(set) var connected = true
+    /// Member terminals that have a surface (the UI hosts these).
+    public private(set) var surfaceIds: [String] = []
+    /// The size last asked for (the whole tab area, in cells).
+    public private(set) var size: (cols: Int, rows: Int)?
+
+    // Diagnostics (the app's state dump, tests).
+    public private(set) var opens = 0
+    public private(set) var resets = 0
+    public private(set) var outputs: [String: Int] = [:]
+    public private(set) var inputsSent = 0
+    public private(set) var inputsDropped = 0
+    public private(set) var resizesSent: [String] = []
+
+    /// A failed one-shot action (title, message): a small non-blocking notice.
+    @ObservationIgnored public var onNotice: (@MainActor (String, String) -> Void)?
+
+    /// The view is hidden (its tab is not shown): still connected and taking
+    /// output, but it acts on nothing in the backend (no size, focus or
+    /// input) until shown again.
+    public private(set) var hidden = false
+    /// Hidden views and shows (diagnostics).
+    public private(set) var hides = 0
+    public private(set) var shows = 0
+    /// A hidden session ended by itself (its tab closed, its connection
+    /// lost): the pool forgets it.
+    @ObservationIgnored public var onEnded: (@MainActor (TabTerminalSession) -> Void)?
+    /// Opening was refused for the number of views (an older hub or source
+    /// allows 8): true when the pool closed a hidden view to make room.
+    @ObservationIgnored public var onLimit: (@MainActor () -> Bool)?
+    /// The view opened (the pool hides a warmed session then).
+    @ObservationIgnored public var onOpen: (@MainActor (TabTerminalSession) -> Void)?
+    /// A member terminal's first output was drawn (latency traces: the pane's first screen).
+    @ObservationIgnored public var onPainted: (@MainActor (String) -> Void)?
+    /// The trace the view's open carries (latency traces: the pane opened or created), read at the open.
+    @ObservationIgnored public var trace: (@MainActor () -> String?)?
+    /// The view takes `visibility` (from its description).
+    @ObservationIgnored private var visibilitySupported = false
+    /// The view reads selections from the terminal (from its description).
+    public private(set) var readSelectionSupported = false
+    /// Shown again; the view is told with the tab area's size.
+    @ObservationIgnored private var showPending = false
+    /// The item id of the last visibility input (its failure is handled).
+    @ObservationIgnored private var visibilityItem: UInt64?
+
+    @ObservationIgnored private let client: any ClientAPI
+    @ObservationIgnored private let makeSurface: SurfaceFactory
+    @ObservationIgnored private var surfaces: [String: any TerminalSurface] = [:]
+    @ObservationIgnored private var view: (any TerminalViewHandle)?
+    @ObservationIgnored private var pump: Task<Void, Never>?
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var sentSize: (cols: Int, rows: Int)?
+    @ObservationIgnored private var oneShot: [UInt64: String] = [:]
+    /// Terminals whose program enabled mouse reporting (rendered views).
+    public private(set) var mouseReporting: Set<String> = []
+    @ObservationIgnored private var theme: TerminalThemeValue?
+
+    /// Where a program's clipboard writes go (Settings › Terminal decides whether they apply).
+    @ObservationIgnored private let clipboard: ProgramClipboard
+
+    public init(client: any ClientAPI, machineId: String, tabId: String, makeSurface: @escaping SurfaceFactory,
+                clipboard: ProgramClipboard = .shared) {
+        self.client = client
+        self.clipboard = clipboard
+        self.machineId = machineId
+        self.tabId = tabId
+        self.makeSurface = makeSurface
+    }
+
+    public func surface(_ terminalId: String) -> (any TerminalSurface)? { surfaces[terminalId] }
+
+    public func member(_ terminalId: String) -> ViewMemberSize? { members.first { $0.terminalId == terminalId } }
+
+    // MARK: - Lifecycle
+
+    /// Opens the view at `cols` × `rows` (the whole tab area) unless open or opening.
+    public func open(cols: Int, rows: Int) {
+        size = Self.clamp(cols, rows)
+        switch phase {
+        case .open, .opening: return
+        case .idle, .ended: break
+        }
+        phase = .opening
+        generation += 1
+        let gen = generation
+        let (c, r) = size!
+        opens += 1
+        let trace = self.trace?()
+        pump = Task { [weak self, client, machineId, tabId] in
+            let view: any TerminalViewHandle
+            do {
+                view = try await TraceScope.$id.withValue(trace) {
+                    try await client.openView(machineId: machineId, tabId: tabId, cols: UInt16(c), rows: UInt16(r))
+                }
+            } catch {
+                guard let self, self.generation == gen else { return }
+                if case .closed(code: "resource_limit")? = error as? ViewInputError, self.onLimit?() == true {
+                    // A hidden view was closed to make room: open again (the
+                    // grid opens an idle session) once its close went out.
+                    try? await Task.sleep(for: .milliseconds(300))
+                    guard self.generation == gen else { return }
+                    self.phase = .idle
+                    return
+                }
+                self.phase = .ended(code: "open_failed", message: Self.openFailure(error))
+                return
+            }
+            guard let self, self.generation == gen else {
+                await view.close()
+                return
+            }
+            self.attach(view, sentSize: (c, r))
+            while let batch = await view.nextEvents() {
+                guard self.generation == gen else { break }
+                for e in batch { self.handle(e) }
+            }
+            if self.generation == gen, self.phase == .open { self.phase = .idle }
+        }
+    }
+
+    /// Why the view did not open, in words (no code, no error dump).
+    public nonisolated static func openFailure(_ error: any Error) -> String {
+        if case .closed(let code)? = error as? ViewInputError {
+            switch code {
+            case "forbidden", "unauthorized", "unauthenticated": return L10n.t("plate.forbidden")
+            case "runtime_offline", "machine_offline", "unreachable", "no_route", "route_changed": return L10n.t("reason.offline")
+            case "not_found", "target_gone", "target_stale": return L10n.t("reason.notFound")
+            default: break
+            }
+        }
+        return L10n.t("plate.openFailed")
+    }
+
+    /// Opens again after a final end (the placeholder's Retry).
+    public func retry() {
+        guard case .ended = phase, let s = size else { return }
+        phase = .idle
+        open(cols: s.cols, rows: s.rows)
+    }
+
+    /// Closes the view (tab changed, window hidden, app in the background).
+    public func close() {
+        if let v = detach() { Task { await v.close() } }
+    }
+
+    /// Closes the view and waits until the library closed it (quitting).
+    public func closeAndWait() async {
+        if let v = detach() { await v.close() }
+    }
+
+    /// Ends the session here and hands over its view for the caller to close
+    /// (quitting, where the caller waits outside the main actor).
+    public func detachView() -> (any TerminalViewHandle)? { detach() }
+
+    private func detach() -> (any TerminalViewHandle)? {
+        let v = view
+        generation += 1
+        pump?.cancel()
+        pump = nil
+        view = nil
+        // The terminals live on: their surfaces may be kept with their screens.
+        for s in surfaces.values { s.release() }
+        surfaces = [:]
+        surfaceIds = []
+        members = []
+        mode = nil
+        focusSent = nil
+        viewId = nil
+        sentSize = nil
+        oneShot = [:]
+        mouseReporting = []
+        hidden = false
+        showPending = false
+        visibilityItem = nil
+        visibilitySupported = false
+        readSelectionSupported = false
+        if case .ended = phase {} else { phase = .idle }
+        return v
+    }
+
+    // MARK: - Hidden
+
+    /// The view can stay connected while its tab is not shown.
+    public var canHide: Bool { phase == .open && view != nil && visibilitySupported && !hidden }
+
+    /// Hides the view instead of closing it (another tab shown, the window
+    /// hidden): it stays connected and its surfaces keep taking output
+    /// without being drawn. False when the view cannot be hidden (not open,
+    /// or a backend, hub or source without it): the caller closes it.
+    public func hide() -> Bool {
+        if hidden && showPending {
+            // Shown and left again before the view was told: it never left.
+            showPending = false
+            for s in surfaces.values { s.setHidden(true) }
+            return true
+        }
+        guard canHide, let view else { return false }
+        do {
+            visibilityItem = try view.enqueueVisibility(false)
+        } catch {
+            return false
+        }
+        hidden = true
+        showPending = false
+        hides += 1
+        // The backend told the native terminal the focus was lost.
+        focusSent = nil
+        for s in surfaces.values { s.setHidden(true) }
+        return true
+    }
+
+    /// Shown again: the surfaces are drawn at once with what they took
+    /// while hidden. The view itself is told on the tab area's next size
+    /// report (`resize`), at the latest shortly after, with that size, so a
+    /// changed area is one claim, not two.
+    public func prepareShow() {
+        guard hidden, !showPending else { return }
+        showPending = true
+        for s in surfaces.values { s.setHidden(false) }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            self?.completeShow()
+        }
+    }
+
+    private func completeShow() {
+        guard hidden, showPending, let view else { return }
+        showPending = false
+        // While hidden the backend keeps a size and applies it on showing.
+        if let s = size, sentSize.map({ $0 != s }) ?? true { sendResize(s) }
+        do {
+            visibilityItem = try view.enqueueVisibility(true)
+        } catch {
+            reopenFresh()
+            return
+        }
+        hidden = false
+        shows += 1
+        sendFocusedTerminal()
+    }
+
+    /// The view could not be shown: a new one, as opening a tab. The
+    /// surfaces are released (kept with their screens) for it.
+    private func reopenFresh() {
+        let s = size
+        if let v = detach() { Task { await v.close() } }
+        if let s { open(cols: s.cols, rows: s.rows) }
+    }
+
+    private func attach(_ view: any TerminalViewHandle, sentSize: (cols: Int, rows: Int)) {
+        self.view = view
+        self.sentSize = sentSize
+        let d = view.describe()
+        mode = d.mode
+        viewId = d.viewId
+        recoveries = d.recoveries
+        visibilitySupported = d.visibility
+        readSelectionSupported = d.readSelection
+        phase = .open
+        applyMembers(d.members)
+        if let s = size, s != sentSize { sendResize(s) }
+        if d.mode == .rendered, let theme { Task { await view.setTheme(theme) } }
+        sendFocusedTerminal()
+        onOpen?(self)
+    }
+
+    // MARK: - Size, focus, theme
+
+    /// The tab area changed (cells); the library coalesces resizes.
+    public func resize(cols: Int, rows: Int) {
+        let s = Self.clamp(cols, rows)
+        size = s
+        if showPending {
+            completeShow()
+            return
+        }
+        // Hidden: the size is sent when shown (the grid reports only the
+        // shown tab, so this is rare).
+        guard phase == .open, !hidden, sentSize.map({ $0 != s }) ?? true else { return }
+        sendResize(s)
+    }
+
+    private func sendResize(_ s: (cols: Int, rows: Int)) {
+        guard let view else { return }
+        do {
+            _ = try view.enqueueResize(cols: UInt16(s.cols), rows: UInt16(s.rows))
+            sentSize = s
+            resizesSent.append("\(s.cols)x\(s.rows)")
+        } catch {
+            // Recovering: the reopen uses the library's latest size; try again on the next change.
+            inputsDropped += 1
+        }
+    }
+
+    /// A pane of this tab was clicked or the window became key: this client
+    /// takes the tab (Herdr's focus rule); false when the window resigns.
+    public func setFocused(_ focused: Bool) {
+        guard phase == .open, !hidden, let view else { return }
+        do {
+            // Focus follows the user's clicks and the window by itself: a focus
+            // that did not arrive is never reported (the next click focuses again).
+            _ = try view.enqueueFocus(focused, terminalId: nil)
+            inputsSent += 1
+        } catch {
+            // Refused while recovering: the reopened view starts focused by the next click.
+            inputsDropped += 1
+        }
+    }
+
+    /// The member terminal that has this window's focus (the focused pane's).
+    /// Sent with a focus whenever it changes, on every (re)open and when the
+    /// terminal joins the view: Herdr makes its pane the tab's focused pane,
+    /// where it draws the tab's one cursor.
+    public private(set) var focusedTerminal: String?
+    /// The focused terminal last sent in this view's current epoch.
+    @ObservationIgnored private var focusSent: String?
+
+    public func focusTerminal(_ terminalId: String?) {
+        focusedTerminal = terminalId
+        sendFocusedTerminal()
+    }
+
+    private func sendFocusedTerminal() {
+        guard phase == .open, !hidden, let view, let tid = focusedTerminal, tid != focusSent,
+              members.contains(where: { $0.terminalId == tid }) else { return }
+        do {
+            _ = try view.enqueueFocus(true, terminalId: tid)
+            focusSent = tid
+            inputsSent += 1
+        } catch {
+            // Recovering: sent again after the reopen.
+            inputsDropped += 1
+        }
+    }
+
+    /// The terminal theme for rendered views (sent now and on every open).
+    public func setTheme(_ theme: TerminalThemeValue) {
+        guard theme != self.theme else { return }
+        self.theme = theme
+        if phase == .open, mode == .rendered, let view { Task { await view.setTheme(theme) } }
+    }
+
+    // MARK: - Events
+
+    func handle(_ e: ViewEventValue) {
+        switch e {
+        case let .output(tid, full, cols, rows, data, topRow, contentRevision):
+            let s = surfaces[tid] ?? addSurface(tid)
+            let first = outputs[tid] == nil
+            outputs[tid, default: 0] += 1
+            defer { if first { onPainted?(tid) } }
+            if mode == .rendered {
+                // Every rendered frame is a complete, synchronized repaint at the
+                // frame's own size (Herdr's full redraw: it clears the screen and
+                // draws every cell inside one synchronized update). No reset
+                // before it: a reset is applied on its own and Ghostty drew the
+                // blank screen in between, a flash on every keystroke.
+                if let cols, let rows { s.pinGrid(cols: cols, rows: rows) }
+                if topRow != nil || contentRevision != nil {
+                    s.noteFrame(TerminalFrameFacts(topRow: topRow, contentRevision: contentRevision))
+                }
+            } else if full {
+                s.reset()
+                if member(tid)?.cols == nil, let cols, let rows { s.pinGrid(cols: cols, rows: rows) }
+            }
+            s.feed(data)
+        case let .members(_, ms):
+            applyMembers(ms)
+            sendFocusedTerminal()
+        case .reset:
+            resets += 1
+            // The surfaces keep their screens until the reopened view's first
+            // frames repaint them (rendered: a full redraw; stream: a `full`
+            // output resets first). Clearing them here left the plates blank
+            // while the view recovered.
+            focusSent = nil
+            // Input modes come again with the new baseline.
+            for id in mouseReporting { surfaces[id]?.setMouseReporting(false) }
+            mouseReporting = []
+            // Rows of the old epoch name nothing in the new one.
+            for s in surfaces.values { s.noteFrame(nil) }
+            if let view {
+                let d = view.describe()
+                viewId = d.viewId
+                recoveries = d.recoveries
+                readSelectionSupported = d.readSelection
+            }
+            sendFocusedTerminal()
+        case let .inputFailed(item, _, _) where item == visibilityItem:
+            // Hiding or showing did not apply: a hidden view is closed (as
+            // without hidden views), a shown one is opened again.
+            visibilityItem = nil
+            if hidden {
+                if let v = detach() { Task { await v.close() } }
+                onEnded?(self)
+            } else {
+                reopenFresh()
+            }
+        case let .inputFailed(item, reason, message):
+            if let title = oneShot.removeValue(forKey: item) {
+                onNotice?(title, Self.describe(reason, message))
+            }
+        case let .connection(c):
+            connected = c
+        case let .inputMode(tid, mouse, _, _):
+            guard let mouse else { break }
+            let ids = tid.map { [$0] } ?? Array(surfaces.keys)
+            for id in ids {
+                if mouse { mouseReporting.insert(id) } else { mouseReporting.remove(id) }
+                surfaces[id]?.setMouseReporting(mouse)
+            }
+        case let .closed(code, message):
+            guard code != "closed" else { return }
+            if hidden || code.hasPrefix("hidden_view_") {
+                // A hidden view ended by itself: its tab closed (the surfaces
+                // go), its connection was lost or Herdr moved it (the screens
+                // are kept, and showing the tab opens a new view).
+                let wasHidden = hidden
+                if code == "target_gone" {
+                    for s in surfaces.values { s.close() }
+                    surfaces = [:]
+                }
+                _ = detach()
+                if wasHidden { onEnded?(self) }
+                return
+            }
+            for s in surfaces.values { s.close() }
+            surfaces = [:]
+            surfaceIds = []
+            view = nil
+            phase = .ended(code: code, message: message)
+        case let .clipboard(text):
+            clipboard.programWrote(text)
+        case .other:
+            break
+        }
+    }
+
+    private func applyMembers(_ ms: [ViewMemberSize]) {
+        members = ms
+        for m in ms where surfaces[m.terminalId] == nil { addSurface(m.terminalId) }
+        for (id, s) in surfaces where !ms.contains(where: { $0.terminalId == id }) {
+            s.close()
+            surfaces[id] = nil
+        }
+        surfaceIds = ms.map(\.terminalId).filter { surfaces[$0] != nil }
+        if mode == .stream {
+            for m in ms { if let c = m.cols, let r = m.rows { surfaces[m.terminalId]?.pinGrid(cols: c, rows: r) } }
+        }
+    }
+
+    @discardableResult
+    private func addSurface(_ tid: String) -> any TerminalSurface {
+        let s = makeSurface(tid, mode ?? .stream) { [weak self] input in self?.send(tid, input) }
+        surfaces[tid] = s
+        s.setSelectionReader { [weak self] request in await self?.readSelection(tid, request) }
+        if mouseReporting.contains(tid) { s.setMouseReporting(true) }
+        if hidden && !showPending { s.setHidden(true) }
+        if !surfaceIds.contains(tid) { surfaceIds.append(tid) }
+        return s
+    }
+
+    // MARK: - Copy
+
+    /// The text of a selection as the terminal holds it (wrapped lines
+    /// joined), when the view reads selections; nil: copy the drawn text.
+    public func readSelection(_ terminalId: String, _ request: TerminalSelectionRequest) async -> String? {
+        guard phase == .open, readSelectionSupported, mode == .rendered, let view else { return nil }
+        return await view.readSelection(terminalId: terminalId, request)
+    }
+
+    // MARK: - Input
+
+    /// One input from a surface, in order, through the view's queue.
+    public func send(_ terminalId: String, _ input: SurfaceInput) {
+        let title = Self.oneShotTitle(input)
+        // Typed right after the tab was shown: the view is told first (in
+        // input order), so the input is not refused as hidden.
+        if showPending { completeShow() }
+        guard phase == .open, !hidden, let view, let mode else {
+            inputsDropped += 1
+            if let title { onNotice?(title, L10n.t("input.notReady")) }
+            return
+        }
+        do throws(ViewInputError) {
+            let item: UInt64
+            switch (mode, input) {
+            case (.rendered, .key(let k)): item = try view.enqueueKey(terminalId: terminalId, key: k)
+            case (.rendered, .text(let t)): item = try view.enqueueText(terminalId: terminalId, text: t)
+            case (.rendered, .paste(let t)): item = try view.enqueuePaste(terminalId: terminalId, text: t)
+            case (.rendered, .mouse(let m)):
+                // The wheel always (Herdr scrolls its history, or reports it, or
+                // sends arrows on an alternate screen); buttons, drags and moves
+                // only while the program reports the mouse (otherwise the surface
+                // selects locally).
+                guard m.action.isWheel || mouseReporting.contains(terminalId) else { inputsDropped += 1; return }
+                item = try view.enqueueMouse(terminalId: terminalId, mouse: m)
+            case (.stream, .bytes(let d)): item = try view.enqueueBytes(terminalId: terminalId, data: d)
+            case (.stream, .automatic(let d)): item = try view.enqueueAutomatic(terminalId: terminalId, data: d)
+            default:
+                // Not this mode's input (Ghostty's writes in rendered mode, semantic keys in stream mode).
+                inputsDropped += 1
+                return
+            }
+            if let title { oneShot[item] = title }
+            inputsSent += 1
+        } catch {
+            inputsDropped += 1
+            // Keystrokes refused while the view recovers are dropped silently;
+            // one-shot actions (paste, committed text, a click) are reported.
+            if let title { onNotice?(title, Self.describe(error)) }
+        }
+    }
+
+    /// The title of a one-shot action whose failure is shown (text the user would
+    /// otherwise lose: a paste, committed text); nil for keystrokes, clicks and
+    /// other streamed input, which are dropped silently while the view recovers
+    /// (a click during a reconnect is simply clicked again; reporting each one
+    /// stacked a notice per click).
+    static func oneShotTitle(_ input: SurfaceInput) -> String? {
+        switch input {
+        case .paste: return L10n.t("input.paste")
+        case .text: return L10n.t("input.text")
+        case .key, .mouse, .bytes, .automatic: return nil
+        }
+    }
+
+    // MARK: - Helpers
+
+    static func clamp(_ cols: Int, _ rows: Int) -> (cols: Int, rows: Int) {
+        (min(500, max(2, cols)), min(300, max(2, rows)))
+    }
+
+    /// Words for people: never a code.
+    static func describe(_ e: ViewInputError) -> String {
+        switch e {
+        case .notReady: L10n.t("input.notReady")
+        case .closed: L10n.t("input.viewClosed")
+        case .invalid, .other: L10n.t("input.notDelivered")
+        }
+    }
+
+    static func describe(_ r: InputFailureReason, _ message: String) -> String {
+        switch r {
+        case .notReady: L10n.t("input.notReady")
+        case .outcomeUnknown: L10n.t("input.unknown")
+        case .refused: L10n.t("input.refused")
+        case .viewClosed: L10n.t("input.viewClosed")
+        case .invalid, .other: L10n.t("input.notDelivered")
+        }
+    }
+
+    /// The client this session's view belongs to.
+    public var clientId: ObjectIdentifier { ObjectIdentifier(client as AnyObject) }
+}
+
+/// The sessions of one window: the displayed tab's (`current`) and the
+/// hidden ones of tabs shown recently.
+/// Changing the tab, or hiding the window or the app, hides the
+/// displayed tab's view when the view can stay connected (it keeps taking
+/// output and acts on nothing), and closes it otherwise. Showing a tab
+/// whose view is hidden shows that view. At most `maxHidden` hidden views,
+/// the least recently shown closes first; a hidden view that ends by itself
+/// (its tab closed) is forgotten; `closeAll` closes every view.
+@MainActor @Observable public final class TerminalSessionPool {
+    public private(set) var current: TabTerminalSession?
+    /// Hidden sessions, least recently shown first.
+    public private(set) var hidden: [TabTerminalSession] = []
+    /// How many views stay connected while hidden.
+    @ObservationIgnored public var maxHidden = 16
+    /// Views closed by the pool (diagnostics).
+    public private(set) var closedSessions = 0
+    /// Hidden views closed to stay within `maxHidden` or the view limit (diagnostics).
+    public private(set) var evicted = 0
+    @ObservationIgnored private let makeSurface: SurfaceFactory
+    @ObservationIgnored public var onNotice: (@MainActor (String, String) -> Void)?
+    /// Latency traces: the trace a tab's view opens for (machine, tab), and a terminal's first
+    /// screen drawn (machine, terminal). `follow(_:)` sets both.
+    @ObservationIgnored public var traceFor: (@MainActor (String, String) -> String?)?
+    @ObservationIgnored public var onPainted: (@MainActor (String, String) -> Void)?
+
+    public init(makeSurface: @escaping SurfaceFactory) { self.makeSurface = makeSurface }
+
+    /// The model's traces: the views carry the trace of the pane they open for and say when a
+    /// terminal's first screen was drawn.
+    public func follow(_ traces: TraceBook) {
+        traceFor = { [weak traces] m, t in traces?.viewTrace(machineId: m, tabId: t) }
+        onPainted = { [weak traces] m, t in traces?.terminalPainted(machineId: m, terminalId: t) }
+    }
+
+    /// A tab's terminal has its screen drawn in a session kept here (shown or hidden): showing it waits for nothing.
+    public func drawn(machineId: String, tabId: String, terminalId: String) -> Bool {
+        ([current].compactMap { $0 } + hidden).contains {
+            $0.machineId == machineId && $0.tabId == tabId && $0.phase == .open && ($0.outputs[terminalId] ?? 0) > 0
+        }
+    }
+
+    /// The tab to show now (nil: none, or the window is hidden).
+    @discardableResult
+    public func display(client: (any ClientAPI)?, machineId: String?, tabId: String?) -> TabTerminalSession? {
+        guard let client, let machineId, let tabId else {
+            parkCurrent()
+            return nil
+        }
+        if let c = current, c.machineId == machineId, c.tabId == tabId { return c }
+        parkCurrent()
+        let cid = ObjectIdentifier(client as AnyObject)
+        if let i = hidden.firstIndex(where: { $0.machineId == machineId && $0.tabId == tabId && $0.clientId == cid }) {
+            let s = hidden.remove(at: i)
+            current = s
+            s.prepareShow()
+            return s
+        }
+        if let i = warming.firstIndex(where: { $0.machineId == machineId && $0.tabId == tabId && $0.clientId == cid }) {
+            // Still opening in the background: it is the shown one now.
+            let s = warming.remove(at: i)
+            s.onOpen = nil
+            current = s
+            return s
+        }
+        let s = make(client: client, machineId: machineId, tabId: tabId)
+        current = s
+        return s
+    }
+
+    /// Sessions opening for a tab next to the shown one (the iPhone's tab
+    /// pager draws the neighbour's real terminal while the capsule is
+    /// dragged): hidden as soon as they are open, then like any hidden view.
+    public private(set) var warming: [TabTerminalSession] = []
+    /// How many sessions may be warming at once (the two neighbours).
+    @ObservationIgnored public var maxWarming = 2
+
+    /// Opens a tab's view in the background at `cols` × `rows` (the tab area
+    /// it would have when shown) and hides it once open, unless the tab is
+    /// shown, hidden or warming already. Needs views that can be hidden:
+    /// one that cannot is closed once open (the neighbour then shows the
+    /// terminal's kept screen, if any).
+    public func warm(client: (any ClientAPI)?, machineId: String, tabId: String, cols: Int, rows: Int) {
+        guard let client else { return }
+        let cid = ObjectIdentifier(client as AnyObject)
+        func same(_ s: TabTerminalSession) -> Bool { s.machineId == machineId && s.tabId == tabId && s.clientId == cid }
+        if let c = current, same(c) { return }
+        if hidden.contains(where: same) { return }
+        warming.removeAll { s in
+            if case .ended = s.phase { s.onOpen = nil; return true }
+            return false
+        }
+        if warming.contains(where: same) { return }
+        while warming.count >= maxWarming {
+            let s = warming.removeFirst()
+            s.onOpen = nil
+            s.close()
+            closedSessions += 1
+        }
+        let s = make(client: client, machineId: machineId, tabId: tabId)
+        s.onOpen = { [weak self] s in self?.warmed(s) }
+        warming.append(s)
+        s.open(cols: cols, rows: rows)
+    }
+
+    /// The tab is no longer a neighbour (the pager moved on): a view of it
+    /// still opening stops (closed, also when it opens late); one already
+    /// open stays hidden like any.
+    public func cancelWarm(machineId: String, tabId: String) {
+        let gone = warming.filter { $0.machineId == machineId && $0.tabId == tabId }
+        guard !gone.isEmpty else { return }
+        warming.removeAll { s in gone.contains { $0 === s } }
+        for s in gone {
+            s.onOpen = nil
+            s.close()
+            closedSessions += 1
+        }
+    }
+
+    /// A warming session opened: hidden (kept connected), or closed.
+    private func warmed(_ s: TabTerminalSession) {
+        guard let i = warming.firstIndex(where: { $0 === s }) else { return }
+        warming.remove(at: i)
+        s.onOpen = nil
+        if s.hide() {
+            hidden.append(s)
+            while hidden.count > maxHidden { _ = evictOldest() }
+        } else {
+            s.close()
+            closedSessions += 1
+        }
+    }
+
+    private func make(client: any ClientAPI, machineId: String, tabId: String) -> TabTerminalSession {
+        let s = TabTerminalSession(client: client, machineId: machineId, tabId: tabId, makeSurface: makeSurface)
+        s.onNotice = { [weak self] t, m in self?.onNotice?(t, m) }
+        s.trace = { [weak self] in self?.traceFor?(machineId, tabId) }
+        s.onPainted = { [weak self] tid in self?.onPainted?(machineId, tid) }
+        s.onEnded = { [weak self] s in self?.forget(s) }
+        s.onLimit = { [weak self] in self?.evictOldest() ?? false }
+        return s
+    }
+
+    /// The displayed session leaves the screen: hidden when its view can
+    /// stay connected, else closed.
+    private func parkCurrent() {
+        guard let c = current else { return }
+        current = nil
+        if c.hide() {
+            hidden.append(c)
+            while hidden.count > maxHidden { _ = evictOldest() }
+        } else {
+            c.close()
+            closedSessions += 1
+        }
+    }
+
+    /// Closes the least recently shown hidden view; false when there is none.
+    private func evictOldest() -> Bool {
+        guard !hidden.isEmpty else { return false }
+        let s = hidden.removeFirst()
+        s.close()
+        closedSessions += 1
+        evicted += 1
+        return true
+    }
+
+    /// A hidden session ended by itself.
+    private func forget(_ s: TabTerminalSession) {
+        hidden.removeAll { $0 === s }
+        warming.removeAll { $0 === s }
+    }
+
+    public func closeCurrent() {
+        guard let c = current else { return }
+        c.close()
+        current = nil
+        closedSessions += 1
+    }
+
+    /// Closes every view, shown and hidden (the client changed or went away).
+    public func closeAll() {
+        closeCurrent()
+        closeWarming()
+        let h = hidden
+        hidden = []
+        for s in h {
+            s.close()
+            closedSessions += 1
+        }
+    }
+
+    /// Closes the views still opening in the background.
+    public func closeWarming() {
+        let w = warming
+        warming = []
+        for s in w {
+            s.onOpen = nil
+            s.close()
+            closedSessions += 1
+        }
+    }
+
+    /// Ends the current session and hands over its view to close (quitting).
+    public func detachCurrent() -> (any TerminalViewHandle)? {
+        guard let c = current else { return nil }
+        current = nil
+        closedSessions += 1
+        return c.detachView()
+    }
+
+    /// Ends every session, shown and hidden, and hands over their views to
+    /// close (quitting).
+    public func detachAll() -> [any TerminalViewHandle] {
+        var out: [any TerminalViewHandle] = []
+        if let v = detachCurrent() { out.append(v) }
+        let h = hidden + warming
+        warming = []
+        hidden = []
+        for s in h {
+            closedSessions += 1
+            if let v = s.detachView() { out.append(v) }
+        }
+        return out
+    }
+
+    /// Closes the current view and waits for it.
+    public func closeCurrentAndWait() async {
+        guard let c = current else { return }
+        current = nil
+        closedSessions += 1
+        await c.closeAndWait()
+    }
+}

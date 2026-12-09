@@ -1,0 +1,44 @@
+
+ ▐▛███▛█   xxxxxx xxxx xx.x.xxx
+▝▜██████▀  xxx-x-xxxx · xxxxx xxxx xxx xxxxxx · xxx xxxxx xxxxxxx
+ ▝▝   ▝▝   ~/xxxxxxxx/xxxxxxxx/xxxxx/xxxxxxx/xxxxx/xxxxx-xxx/xxxxxxx-xxx-xxxxxx/xxxx
+
+
+❯ xxxx xxx xxxxxxxxxxxxxxx xxxx xxxx xxxx xxxxxxx xxxxx xxxxx xxxxxxxxx xxx xxxxxxx xxxx. xxxxxxxx x: xxxxxx "xxxxxx",
+  xxxxxxxx "xxxxx xxxxxx xxxxxx xxxxxx?", xxxxxxxxxxx xxxx, xxxxxxx "xxxxxxx" (xxxxxxxxxxx "xxxxxx xxxxxx xxx xxxx"),
+  "xxxxxxxx" (xxxxxxxxxxx "xxxxxx xxx xxxxxxx"), "xxxx" (xxxxxxxxxxx "xxx xxxxxxxx xxxx"). xxxxxxxx x: xxxxxx
+  "xxxxx", xxxxxxxx "xxxxx xxxxx xxxx xxxxx?", xxxxxxxxxxx xxxxx, xxxxxxx "xxxxx" (xxxxxxxxxxx "xxx xxxxx xxx"),
+  "xxxx" (xxxxxxxxxxx "xxx xxxxxx xxx"). xxxxxxxx x: xxxxxx "xxxxxx", xxxxxxxx "xxx xx xx xxxxxxxx?", xxxxxxxxxxx
+  xxxxx, xxxxxxx "xxxx xxxxx" (xxxxxxxxxxx "xxxxxxxx xxxx"), "xx xxxx" (xxxxxxxxxxx "x xxxx xxx"). xxxxx xxx xxxxxxx
+  xxxx xxxx, xxxxx xxxx xxx xxxx xxxxxxxxx xxxx.
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☒ Layers  ☐ Agent  ☐ Checks  ✔ Submit  →
+
+Which agent goes first?
+
+  1. Alpha
+     The first one
+  2. Beta
+     The second one
+❯ 3. Gamma first
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  4. Chat about this
+
+Enter to select · Tab/Arrow keys to navigate · ctrl+g to edit in Vim · Esc to cancel
+
+
+
+

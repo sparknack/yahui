@@ -1,0 +1,783 @@
+/* The chat pane in the app: the transparent page over the plate's native
+ * glass, the scrolling column, the dock above the composer, and what the
+ * design's renderer markup needs around it. Tokens only (tokens.css). */
+:root { color-scheme: light dark; --diff-del-bg: var(--diff-remove-bg); --font-ui: var(--font-sans); --dock-h: 64px; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-provider="claude"] { --agent: var(--agent-claude); }
+:root[data-provider="codex"] { --agent: var(--agent-openai); }
+:root[data-provider="pi"] { --agent: var(--agent-pi); }
+:root:not([data-provider="claude"]):not([data-provider="codex"]):not([data-provider="pi"]) { --agent: var(--agent-generic); }
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+body { color: var(--text); font: 13.5px/1.5 var(--font-sans); -webkit-font-smoothing: antialiased; }
+::selection { background: var(--selection); }
+
+/* The pane: the design's keyframe pane without its own frame (the plate is native glass). */
+.kf-pane.chat { position: absolute; inset: 0; display: block; border: 0; border-radius: 0; background: transparent; padding: 0; overflow: hidden; }
+/* The list ends at the top of what the dock draws (`--list-bottom`, chat.js): the strips and cards,
+ * the tray, the `/` menu, else the composer. Nothing of it is drawn behind or below them, and its
+ * scroll bar ends above them; the list's bottom padding keeps the last message clear of them. Strips and
+ * cards taller than the pane lie over the list instead, which then ends at the composer. */
+.scroller { position: absolute; inset: 0; bottom: var(--list-bottom, 0px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-gutter: stable; }
+/* The list keeps its reading position itself (chat.js, the virtual list's anchor and lead): the engine's
+ * own scroll anchoring (Chromium; WebKit from Safari 27) would move the view a second time. */
+.scroller { overflow-anchor: none; }
+/* The list fades out at its end, so a line is never seen cut by a strip's or the composer's edge.
+ * --dock-over: how far the dock reaches above the list's bottom (its top padding); the fade (14 px) stays
+ * inside the column's bottom padding (--turn-gap, 16 px), so the last line at the bottom is never faded.
+ * The Mac only: on iOS WebKit a mask on the scrolling element stays at the content's top instead of
+ * following the scroll, so a conversation scrolled to its end was drawn fully transparent (on
+ * the iPhone: no messages at all, only the composer). iPhone and iPad have no fade. */
+html:not([data-platform]) .scroller { --dock-over: max(0px, calc(var(--dock-h) - var(--list-bottom, 0px)));
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--dock-over) - 14px), transparent calc(100% - var(--dock-over)));
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--dock-over) - 14px), transparent calc(100% - var(--dock-over))); }
+/* Settings › Chat › Message width: the column's (and the composer's) maximum width, gutters included.
+ * Standard is the default (no attribute: the token). Full: the pane's width. */
+:root[data-msg-width="narrow"] { --chat-content-max-width: 760px; }
+:root[data-msg-width="wide"] { --chat-content-max-width: 1240px; }
+:root[data-msg-width="full"] { --chat-content-max-width: none; }
+.col { max-width: var(--chat-content-max-width); margin: 0 auto; padding: 12px var(--chat-content-gutter) calc(var(--dock-h) - var(--list-bottom, 0px) + var(--turn-gap, 16px)); box-sizing: border-box; }
+/* Rows sliding to their place (chat.js, motion) are cut at the column's top and bottom: a slide never
+ * lengthens the scroll. Sideways the column overflows as before (wide tables). */
+.col { overflow-y: clip; }
+/* A Markdown table too wide for the message may grow into the margins beside the column (shared.css),
+ * centred on it, up to the pane's edges less a gutter. Not where the room beside the column is
+ * something else's or is clipped: a column with the sub-agent panel beside it, the live work roll,
+ * a work message in a fold. */
+.col { --md-tbl-max: calc(100vw - 2 * var(--chat-content-gutter)); }
+body.sa-beside .col, .wk-roll, .ans.wmsg { --md-tbl-max: 100%; }
+/* The text column is WebKit's selection root. WebKit fills a selection's
+   gaps (line end to edge, between blocks) out to the edges of the nearest
+   selection root, an element with non-visible overflow, a transform, a
+   flex or grid item, a table cell…; for the rows that was the scroller,
+   the whole window wide, so a selection across wrapped lines was painted
+   from the window's left edge to its right. An identity
+   transform makes the column the root without changing layout (no fixed or
+   sticky content in rows); the sub-agent panel's rows likewise. */
+#rows, #child .sa-rows { transform: translate(0); }
+/* Every row's gap is its own padding, so a measured height includes it. */
+.row { display: flow-root; padding-bottom: 8px; min-width: 0; }
+.row > .transcript-node.node-user { margin-left: auto; }
+/* The user's text keeps its spaces, but a space ending a wrapped line does not hang past the
+   bubble's text (pre-wrap lets it, and its selection showed outside in Mac Chromium). */
+.node-user .plain-text { white-space: break-spaces; }
+/* A word longer than the column (a path, a URL, a token) breaks anywhere in a message, the user's,
+   the agent's or a sub-agent's: the text never runs past its bubble or the column. Code blocks keep
+   their lines and scroll. */
+.node-user, .ans { overflow-wrap: anywhere; }
+.row.dimc { opacity: var(--opacity-compacted-context); }
+/* Settings › Chat: what came before a compaction in the same colour as the rest (meta.dimCompacted false). */
+:root[data-compacted="plain"] .row.dimc { opacity: 1; }
+.row .chips { display: flex; gap: 6px; justify-content: flex-end; margin-top: 4px; flex-wrap: wrap; }
+.row .dtag { display: block; font-size: 10.5px; color: var(--secondary); margin-bottom: 2px; }
+.acts2 { display: flex; gap: 8px; justify-content: center; margin-top: 6px; }
+.wk-m { padding: 2px 0 2px 19px; }
+/* An agent's message is never dimmed for being in a running turn or in a "Worked" fold:
+ * the final message's text colour; the fold's summary, tool rows and times stay quiet.
+ * An interim message outside the fold (a running turn) starts at the final answer's left edge;
+ * inside an open Worked it and its footer keep the fold's indent. */
+.ans.wmsg { font-size: 12.5px; color: var(--text); padding: 2px 0 4px; }
+.wk-b > .ans.wmsg, .wk-b > .msg-f { padding-left: 19px; }
+.ans.wmsg p { margin: 0 0 4px; }
+.ronote.quiet { margin-top: 6px; font-size: 11.5px; color: var(--secondary); display: flex; align-items: center; gap: 8px; }
+.ronote.quiet .sp { flex: 1; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.lnk { color: var(--link); cursor: pointer; text-decoration: none; }
+.lnk:hover { text-decoration: underline; }
+[role="button"] { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; border-radius: 3px; }
+
+
+/* Bodies (P0-14). */
+.big .bd pre, .gb pre, .yx-tterm pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 11.5px/1.5 var(--font-mono); }
+.big .pv { color: var(--secondary); max-height: 7.5em; overflow: hidden; }
+.big .nm { font-family: var(--font-mono); }
+.yx-tterm pre { max-height: var(--tool-terminal-tail-height, 150px); overflow: auto; padding: 6px 10px; background: var(--code); }
+.yx-diff .note { padding: 8px 10px; color: var(--secondary); font-size: 12px; }
+.yx-thumb img { display: block; max-width: 100%; max-height: var(--transcript-image-max-height, 240px); border-radius: var(--radius-image); }
+/* A message's, a tool result's or a Markdown image, once read: its thumbnail is the image's own
+   shape, at most 160 px high and as wide as the column, never a fixed square with empty space beside
+   the picture. Until it is read, and while it loads, the stand-in keeps the design's 72 px square.
+   An image smaller than that square in both directions (an icon, a few pixels) stays centred in it,
+   at its own size, so its thumbnail is still something to tap; the page marks each image on load
+   (`data-fit`), and one that reaches 72 px in either direction hugs. */
+.yx-thumb:has(> img) { width: auto; height: auto; max-width: 100%; min-width: var(--attachment-thumb, 72px); min-height: var(--attachment-thumb, 72px);
+  display: flex; align-items: center; justify-content: center; }
+.yx-thumb:has(> img[data-fit="hug"]) { min-width: 0; min-height: 0; }
+.yx-thumb > img { max-height: 160px; border-radius: 0; }
+/* A Markdown image in an answer: a local one is a thumbnail as above (the viewer on a click), a
+   remote one a link chip loaded only by a click. */
+.mdimg-l { display: inline-flex; justify-content: flex-start; vertical-align: top; margin: 2px 0; }
+a.mdimg-r { text-decoration: none; cursor: pointer; }
+/* An image whose bytes are gone: a chip-sized line with a red exclamation mark, not a square. */
+.chipx.img-gone { gap: 5px; }
+.chipx.img-gone .ki { width: 12px; height: 12px; color: var(--danger); }
+/* A tool result's images: message-image thumbnails after the result's text; a collapsed image
+   read shows its first one under the row, below the tool's name. */
+.yx-thumbs.timgs { justify-content: flex-start; margin: 0; }
+.gb .sec > .timgs:not(:first-child) { margin-top: 6px; }
+.wk-peek { padding: 0 0 4px 40px; min-width: 0; }
+/* A sub-agent's message (`author`): its name above it, the text set off by a rule. */
+.ans-by { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--secondary); margin: 0 0 2px; }
+.ans-by b { font-weight: 500; color: var(--text); }
+.ans-by .ki { width: 12px; height: 12px; }
+.ans.by-sub { border-left: 2px solid var(--neutral-hairline); padding-left: 10px; }
+
+/* The dock above the composer and the composer (Above the composer, Composer, P0-17). */
+.dock-wrap { position: absolute; left: 0; right: 0; bottom: 0; pointer-events: none; }
+.dock-wrap .pdock-col { max-width: var(--chat-content-max-width); margin: 0 auto; padding: 6px var(--chat-content-gutter) 10px; box-sizing: border-box; pointer-events: auto; }
+#dock-activity:empty, #tray:empty { display: none; }
+#dock-activity { display: flex; flex-direction: column; gap: 6px; }
+.dock-wrap .yx-card.dockc { max-height: 45vh; overflow: auto; }
+#composer { -webkit-backdrop-filter: var(--glass-panel-blur); backdrop-filter: var(--glass-panel-blur); }
+/* The iPhone's native composer (meta.nativeComposer): the page draws none. */
+#composer[hidden] { display: none !important; }
+/* Any character may end a line: a long URL or token wraps and grows the box, never a horizontal scroll. */
+#composer textarea { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: transparent; color: var(--text); font: 13px/1.45 var(--font-sans); padding: 7px 0; margin: 0; box-sizing: border-box; max-height: 200px;
+  white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; overflow-x: hidden; }
+/* One line is 46px (the design's 40px felt cramped). The text takes the box's full
+ * width; the controls sit at the bottom right, on the text's last line while it ends before them,
+ * else on a row of their own (`.below`, set by chat.js autosize). Empty: the placeholder, one line,
+ * stops before them (`.mc-empty`) when it fits there, else they go below it (chat.js autosize). */
+#composer { box-sizing: border-box; }
+#composer:not(.ro) { display: block; position: relative; padding-right: 12px; }
+#composer textarea { display: block; width: 100%; }
+#composer.mc-empty:not(.below) textarea { padding-right: var(--ctl-w, 0px); }
+#composer.mc-empty textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Rows: the controls on a row of their own add one controls row
+ * (--mc-ctl-row) under the text; two or more lines with the controls on the last one get the same
+ * extra beyond that line (`.multi`), so one line + the controls' row and two lines are as tall, and
+ * typing forward never makes the box shorter. The controls keep their insets in every state. */
+#composer { --mc-ctl-row: 26px; }
+#composer.below:not(.ro) { padding-bottom: calc(6px + var(--mc-ctl-row)); }
+#composer.multi:not(.below):not(.ro) { padding-bottom: calc(6px + var(--mc-ctl-row) - 13px * 1.45); }
+#composer .mc-ctl { position: absolute; right: 9px; bottom: 9px; height: 28px; display: flex; align-items: center; gap: 10px; }
+#composer .mc-add { margin-bottom: 1px; }
+#composer .chips-c { height: 28px; align-items: center; }
+#composer textarea::placeholder { color: var(--secondary); }
+#composer textarea:disabled { cursor: default; }
+#composer .chips-c { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, max-content); gap: 2px; }
+#composer button.snd { border: 0; padding: 0; cursor: pointer; }
+#composer button.snd:disabled { opacity: var(--opacity-send-disabled, .35); cursor: default; }
+/* Read-only: the same 42px as one line of text, so the composer does not jump between states. */
+#composer.ro { justify-content: flex-start; min-height: 42px; }
+#composer.ro .ph { color: var(--secondary); }
+#composer:focus-within { border-color: color-mix(in srgb, var(--agent) 55%, transparent); }
+.transcript-latest#latest { position: absolute; bottom: calc(var(--dock-h) + 10px); z-index: 5; }
+.transcript-latest[hidden] { display: none; }
+
+/* The viewer (P0-14). */
+.viewer { position: absolute; inset: 16px; z-index: 20; display: flex; flex-direction: column; border-radius: var(--radius-menu); border: 1px solid var(--neutral-border); background: color-mix(in srgb, Canvas 92%, transparent); -webkit-backdrop-filter: var(--glass-panel-blur); backdrop-filter: var(--glass-panel-blur); box-shadow: var(--shadow-menu); }
+.viewer[hidden] { display: none; }
+.vw-hd { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--secondary); }
+.vw-hd b { color: var(--text); }
+.vw-hd .sp { flex: 1; }
+.vw-hd input { height: 24px; border-radius: var(--radius-option); border: 1px solid var(--neutral-border); background: transparent; color: var(--text); padding: 0 8px; font: 12px var(--font-sans); }
+.vw-bd { position: relative; flex: 1; overflow: auto; }
+.vw-lines { position: absolute; left: 0; right: 0; margin: 0; padding: 0 10px; font: 11.5px/17px var(--font-mono); white-space: pre; }
+.vw-lines .ln { color: var(--secondary); opacity: var(--opacity-diff-line-number, .6); margin-right: 12px; user-select: none; }
+
+/* The subagent panel. */
+#child[hidden] { display: none; }
+/* The iPhone's sub-agent sheet: the page shows the sub-agent itself, read-only (no composer). The sheet
+ * alone decides it, in every state (loading, failed, loaded): no composer rule (the phone's
+ * `#composer:not(.ro)`, shown before a snapshot gives the composer its state) brings it back. */
+.sa-sheet-note { display: none; }
+body.sa-sheet #composer { display: none !important; }
+/* Show or Hide Composer: hidden, the dock keeps its strips and queued rows and the messages take the rest. */
+body.composer-hidden #composer { display: none; }
+body.sa-sheet .sa-sheet-note { display: block; text-align: center; padding: 6px 0 calc(6px + env(safe-area-inset-bottom, 0px)); }
+/* A wide pane: the panel at the column's right, 12 px from it (chat.js layoutChildBeside). The
+ * column (and the dock: strips, composer) keeps its centred place; only when the panel does not fit
+ * there does it move left (sa-shift), as far as needed. */
+body.sa-shift .col, body.sa-shift .dock-wrap .pdock-col { max-width: none; width: var(--sa-col-w); margin-left: var(--sa-col-left); margin-right: 0; }
+body.sa-beside #child .sa-panel { left: var(--sa-left); right: auto; width: var(--sa-w); box-sizing: border-box; box-shadow: none; }
+#child .sa-panel { z-index: 15; }
+/* Over the column (a pane too narrow for both side by side): an opaque plate with its shadow edge, so
+ * the transcript under it reads as covered, not as cut mid-line; the
+ * column keeps its layout under it. Beside the column nothing is behind the panel. */
+body:not(.sa-beside) #child .sa-panel:not(.v-body.phone *) { background: color-mix(in srgb, var(--agent) 5%, Canvas);
+  -webkit-backdrop-filter: none; backdrop-filter: none; }
+#child .sa-panel .bd { overflow: auto; }
+#child .sa-panel .hd .sa-back { white-space: nowrap; }
+#child .sa-panel .hd .sa-state { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--secondary); white-space: nowrap; }
+#child .sa-panel .hd .sa-state[data-state="failed"] { color: var(--danger); }
+/* A narrow panel's head (a pane under about 650 px): the controls (‹ back, ✕) and the sub-agent's state
+ * keep their size, the title gives way, and the two labels that repeat what the panel is ("Subagent";
+ * "Read-only", which the note under the conversation says) are left out; the panel's name has both.
+ * All of it took about 330 px, so ✕ went past the panel's edge. */
+#child .sa-panel { container: sa-panel / inline-size; }
+@container sa-panel (max-width: 399.98px) { #child .sa-panel .hd .tag, #child .sa-panel .hd .yx-badge { display: none; } }
+.sa-open { margin-left: 4px; }
+/* Messages between agents (in the work fold): header fields compact, the payload readable. */
+.wk-r.pm code { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pm-h { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px; }
+.pm-h .pm-f { white-space: nowrap; }
+.pm-h .pm-k { color: var(--secondary); margin-right: 3px; }
+.pm-md { font-size: 12.5px; overflow-wrap: anywhere; }
+.pm-md > :first-child { margin-top: 0; }
+.pm-md > :last-child { margin-bottom: 0; }
+
+/* Request cards (Permission request, Questions, Plan approval): answerable when the source says so. */
+.yx-card.req { margin-bottom: 8px; }
+.yx-card.req .yx-actions { margin-top: 10px; }
+.yx-card.req .rq-msg { white-space: pre-line; }
+.yx-card.req .yx-btn { height: auto; min-height: 28px; padding: 4px 12px; text-align: left; }
+/* A long label wraps inside the card (a narrow pane): the button is never wider than the card's row. */
+.yx-card.req .yx-btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.yx-card.req .yx-btn.desc { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; }
+.yx-card.req .yx-btn small { font-size: 11px; color: var(--secondary); font-weight: 400; }
+.yx-card.req .yx-btn.primary small { color: inherit; opacity: .72; }
+.yx-card.req .yx-btn.term .ki, .yx-card.req .yx-btn.busy .yx-spin { display: inline-block; }
+.yx-card.req .yx-btn:focus-visible, .yx-card.req .yx-choice:focus-visible, .yx-card.req .lnk:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.yx-card.req .yx-choice.off { opacity: .42; cursor: not-allowed; }
+.yx-card.req .term-note { color: var(--secondary); font-size: 12px; }
+/* A choice's words wrap inside the card, a long path too (a fieldset is as wide as its widest word unless told). */
+.yx-card.req .yx-q fieldset { min-width: 0; }
+.yx-card.req .yx-q legend, .yx-card.req .yx-q .legend, .yx-card.req .yx-choice > span, .yx-card.req .yx-choice > small { min-width: 0; overflow-wrap: anywhere; }
+/* Questions answered together: one block each, its header over its text; the line between blocks has room. */
+.yx-card.req[data-by="questions"] .yx-q + .yx-q { margin-top: 8px; }
+/* Past half the pane's height they scroll inside the card: the kicker and the button stay on the screen. The
+ * rows' hover and the focus ring reach into the card's padding, so the scrolling box does too. */
+.yx-card.req .yq-all { max-height: 50vh; overflow-y: auto; overscroll-behavior: contain; margin: 0 -8px; padding: 2px 8px; }
+.yx-card.req .yq-h { display: block; font-size: 12px; font-weight: 600; color: var(--secondary); }
+.yx-card.req .yq-typed { margin: 4px 0 0; }
+/* A typed answer (the design's "Other…" row, a choice's text under its row): an underlined field that grows
+ * with its lines (chat.js fitEntry) up to six, then scrolls. Its mark sits by the first line. */
+.yx-card.req .yq-text { appearance: none; display: block; box-sizing: border-box; min-width: 0; width: 100%; max-height: calc(6 * 1.4em + 3px); resize: none; overflow-y: auto;
+  border: 0; border-bottom: 1px solid var(--neutral-border); border-radius: 0; background: transparent; font: inherit; line-height: 1.4; color: inherit; padding: 1px 0 2px; outline: none; }
+.yx-card.req .yq-text::placeholder { color: var(--secondary); }
+/* Focused: the line in the accent and a little heavier, drawn without moving the box (its height is measured). */
+.yx-card.req .yq-text:focus { border-bottom-color: var(--agent, var(--link)); box-shadow: 0 0.5px 0 var(--agent, var(--link)); }
+.yx-card.req .yx-choice.yq-other { align-items: start; }
+.yx-card.req .yx-choice.yq-other i { margin-top: 2px; }
+.yx-card.req .yx-choice.yq-other.off, .yx-card.req .yq-text:disabled { cursor: not-allowed; }
+.yx-card.req .yq-entry { padding: 0 0 6px 26px; }
+.yx-card.req .yq-entry .yq-text:disabled { opacity: .42; }
+/* A question answered in the terminal: its choices as text to read, not controls (no radio, hover or pointer). */
+.yx-card.req .yx-q.ro .legend { font-weight: 600; margin: 0 0 4px; }
+.yx-card.req .yx-ro-opts { margin: 0; padding: 0 0 0 18px; list-style: disc; color: var(--secondary); cursor: default; }
+.yx-card.req .yx-ro-opts li { padding: 2px 0; }
+.yx-card.req .yx-ro-opts li small { display: block; font-size: 12px; }
+.yx-card.req .ronote .tx small.code { display: block; color: var(--secondary); font-size: 11px; font-family: ui-monospace, monospace; }
+.yx-card.req .ronote.bad { color: var(--text); }
+.yx-card.req .ronote.bad .ki { color: var(--attention); }
+.yx-card.req .plan { margin-top: 6px; border: 1px solid var(--line); border-radius: var(--radius-option); }
+.yx-card.req .plan .bd { max-height: 118px; }
+.yx-card.req .plan .bd :is(h1, h2, h3, h4) { margin: 4px 0 2px; font-size: 12.5px; }
+.yx-card.req .plan.open .bd { max-height: 40vh; overflow: auto; }
+.yx-card.req .plan.open .bd::after { display: none; }
+.st-ic.st-ask { background: var(--attention); }
+/* A status circle's symbol (✓ ✕ ■ ▸) is a mask the circle centres, not a font glyph: the symbols come
+ * from fallback fonts whose ink sits off the middle of the line. */
+.st-ic:is(.st-ok, .st-fail, .st-int)::before { content: ''; width: 54%; height: 54%; background: currentColor;
+  -webkit-mask: var(--st-sym) center/contain no-repeat; mask: var(--st-sym) center/contain no-repeat; }
+.st-ic.st-ok { --st-sym: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5.2 4.2 7.4 8 2.8'/%3E%3C/svg%3E"); }
+.st-ic.st-fail { --st-sym: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M2.5 2.5l5 5M7.5 2.5l-5 5'/%3E%3C/svg%3E"); }
+.st-ic.st-int { --st-sym: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Crect x='2.25' y='2.25' width='5.5' height='5.5' rx='1'/%3E%3C/svg%3E"); }
+.st-ic.st-int.st-run { --st-sym: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M3.2 2v6L8 5z'/%3E%3C/svg%3E"); }
+/* The composer while a dialog is open: it says to answer the request. */
+#composer.asking textarea::placeholder { color: var(--attention); }
+#tray .tb.hint { margin-bottom: 6px; white-space: normal; }
+#tray .tb.hint .ki { flex: none; }
+/* Why Send is off when the terminal is no way out (offline, another send on its way): quiet. */
+#tray .tb.hint:not(.warn) { color: var(--secondary); }
+#tray .tb.hint .lnk + .lnk { margin-left: 10px; }
+/* "Check session" on the session warning (agent.verify_session): the button, its spinner while it runs, and what
+ * a check that bound nothing said, before it. */
+#tray .tb.hint .yx-verify { display: inline-flex; align-items: center; gap: 5px; margin-right: 10px; }
+#tray .tb.hint .yx-verify .yx-spin { width: 10px; height: 10px; }
+#tray .tb.hint .vnote { flex: 0 1 auto; min-width: 0; margin-right: 10px; font-weight: 400; color: var(--secondary); }
+/* Send anyway, asked (03.03 §9): its one sentence and the two buttons. */
+#tray .tb.anyway { margin-bottom: 6px; white-space: normal; border-radius: var(--radius-option); padding: 6px 6px 6px 12px; flex-wrap: wrap; row-gap: 6px; }
+#tray .tb.anyway > span:first-child { flex: 1 1 220px; min-width: 0; }
+#tray .tb.anyway .sp { flex: 0 0 0; }
+/* A refusal's Details: the shape of a screen Yahui did not recognise, and the agent's version. */
+.why-d { flex: 1 0 100%; font-size: 11.5px; color: var(--secondary); text-align: left; }
+.why-d > summary { cursor: pointer; width: max-content; }
+.why-d .why-shape { margin: 4px 0 0; font: 11px/1.45 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.why-d .why-v { margin-top: 2px; user-select: text; -webkit-user-select: text; }
+.unkb:has(> .why-d) { flex-wrap: wrap; }
+.yx-card.lc-term .why-d { margin-top: 6px; }
+.yx-card.lc-term .yx-actions { display: flex; gap: 8px; }
+/* The `/` menu, a chip's menu and the command warning (P1-04, P1-02). */
+#cmdmenu:empty { display: none; }
+#cmdmenu .cmdm { margin: 0 0 6px; max-width: none; max-height: 40vh; overflow: auto; }
+#cmdmenu .cmdm .r { cursor: default; }
+#cmdmenu .cmdm .ft .sp { flex: 1; }
+#cmdmenu .tb.hint { margin-bottom: 6px; white-space: normal; }
+#cmdmenu .tb.hint .ki { flex: none; }
+#cmdmenu .unkb { margin: 0 0 6px; }
+#cmdmenu .chipm .r small { font-family: var(--font-mono); font-size: 11px; }
+#composer button.chip { border: 0; background: transparent; font: inherit; cursor: pointer; }
+#composer button.chip:hover:not(:disabled) { background: var(--neutral-hover); }
+#composer button.chip:disabled { cursor: default; }
+/* The agent moved to another session: the reason in place of the text. */
+#composer.moved textarea::placeholder { color: var(--attention); }
+/* The reason is also in the hint row above (with Open terminal): one line here, never a clipped second one. */
+#composer.moved textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The amber ? of a tool row or a fold head fits their 12 px mark box (at 15 px it hung from the box's
+ * top left corner: low and to the right of the text's line). */
+.wk .lead > .st-ic { width: 12px; height: 12px; font-size: 8.5px; }
+/* The call the pinned "N running" row went to (chat.js showPinned): lit up briefly in the agent's colour. */
+.wk-r.jumped { animation: wk-jumped 1.6s var(--ease-standard, ease-out) 1; border-radius: 6px; }
+@keyframes wk-jumped { 0%, 40% { background: color-mix(in srgb, var(--agent, var(--link)) 22%, transparent); } 100% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .wk-r.jumped { animation-timing-function: steps(1, end); } }
+/* Status marks (tool-kinds): the dashed ring of a tool whose arguments are still streaming in; it turns slowly. */
+.wk .spin.prep { border: 1.5px dashed var(--agent, var(--agent-openai)); animation-duration: 3s; }
+/* A collapsed fold's summary while a request waits: the request's words, then the diff counts, apart
+ * (the gap of a tool row's end). */
+.wk-h .meta > .end:not(:last-child) { margin-inline-end: 6px; }
+/* Work still running under a collapsed fold's summary: the live calls as rows, never folded away. */
+.wk-live { display: flex; flex-direction: column; padding-inline-start: 16px; min-width: 0; }
+.wk-live .wk-more, .wk-b > .wk-more { min-height: 22px; display: flex; align-items: center; padding-inline-start: 19px; color: var(--secondary); font-size: 12px; }
+/* The one live step changed (a call to another, to Thinking and back): the design's roll (.wk-h .tick). */
+.wk-roll { position: relative; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+.wk-roll > :first-child { position: absolute; top: 0; left: 0; right: 0; animation: wf-out calc(var(--ticker-hold) * 2) var(--ease-standard) 1 forwards; }
+.wk-roll > :last-child { animation: wf-in calc(var(--ticker-hold) * 2) var(--ease-standard) 1 forwards; }
+.wk-r.think .n { color: var(--secondary); font-weight: 400; }
+.wk-r.think code { font-family: var(--font-sans); }
+
+/* Menus (the `/` menu, a chip's menu): one highlight for the keyboard and the pointer.
+   The pointer moves the selection (chat.js), so hover and keys never show two rows. */
+#cmdmenu .cmdm .r[data-cmd], #cmdmenu .cmdm .r[data-setting] { cursor: default; }
+
+/* Jump to latest: the glyph is laid over the whole circle, centred on its box, not on a text line. */
+/* Centred on whole pixels (no fractional translate: crisp at 1x). */
+.transcript-latest#latest { display: block; left: round(down, calc(50% - 18px), 1px); right: auto; margin: 0; transform: none; }
+.transcript-latest#latest::before { position: absolute; inset: 0; width: auto; height: auto; margin: 0; -webkit-mask-size: 16px 16px; mask-size: 16px 16px; }
+.transcript-latest#latest .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.transcript-latest#latest[hidden] { display: none; }
+
+/* Scroll bars (macOS overlay scrollers, whatever the system setting): only the thumb, no track,
+   shown while scrolling and fading out shortly after (chat.js sets `.sb-on` while scrolling). */
+@property --sb-thumb { syntax: '<color>'; inherits: true; initial-value: transparent; }
+* { --sb-thumb: transparent; transition: --sb-thumb 450ms var(--ease-exit, ease-in) 250ms; }
+.sb-on { --sb-thumb: color-mix(in srgb, var(--text) 38%, transparent); transition: --sb-thumb 80ms linear; }
+::-webkit-scrollbar { width: 11px; height: 11px; background: transparent; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-track-piece, ::-webkit-scrollbar-corner { background: transparent; border: 0; box-shadow: none; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-thumb { background-color: var(--sb-thumb); border-radius: 6px; border: 3px solid transparent; background-clip: padding-box; min-height: 28px; }
+
+/* A mark with light and dark versions (OpenCode's brand terms: the version for the background, never recoloured). */
+.mk-dark { display: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mk-light { display: none; } :root:not([data-theme="light"]) .mk-dark { display: inline; } }
+:root[data-theme="dark"] .mk-light { display: none; }
+:root[data-theme="dark"] .mk-dark { display: inline; }
+
+/* Reduce Motion: state changes in place. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+/* The tool terminal's header stays on one line: only the command shrinks
+   (with an ellipsis); its label, state and Copy keep their width. */
+.yx-tterm-head > * { flex: none; white-space: nowrap; }
+.yx-tterm-head > code { flex: 0 1 auto; }
+.yx-tterm-head > .sp { flex: 1 1 0; }
+/* Under a message: its time (Settings › Chat › Show message times) and, after
+   the final answer or an interim one, Copy (Copy as Markdown). */
+.msg-f { display: flex; align-items: center; gap: 10px; margin-top: 4px; font-size: 11px; color: var(--secondary); }
+.msg-f.user { justify-content: flex-end; }
+/* With a pointer, a message's footer (its time, Copy after the final answer; user and assistant: the
+ * same footer) shows while the pointer is over the message or its footer, or the keyboard is inside
+ * it, and while Copy shows its check. Hidden by opacity only: it keeps its height (nothing shifts)
+ * and Copy stays reachable by Tab. Touch (no hover) and the phone layout: always shown. */
+@media (hover: hover) {
+  .row > .msg-f, .wk-b > .msg-f { opacity: 0; transition: opacity 120ms ease; }
+  .row:hover > .msg-f, .row:focus-within > .msg-f, .row > .msg-f:has(.cpy.done) { opacity: 1; }
+  /* In an open Worked: the footer of the message under the pointer (the message or its footer). */
+  .wk-b > .ans:hover + .msg-f, .wk-b > .msg-f:hover, .wk-b > .msg-f:focus-within, .wk-b > .msg-f:has(.cpy.done) { opacity: 1; }
+  .v-body.phone .row > .msg-f, .v-body.phone .wk-b > .msg-f { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .row > .msg-f, .wk-b > .msg-f { transition: none; } }
+.msg-f .msg-copy { appearance: none; border: 0; background: none; padding: 0; font: inherit; font-size: 11.5px; color: var(--link); cursor: pointer; }
+/* Dismissing finished tasks (sub-agents, background work) from the work strip above the composer: ✕ on a
+   row of the open card; Dismiss Completed / Dismiss All on its head and on the collapsed row, where it
+   takes the spacer's place (chat.js dismissHtml). */
+.sarow .sa-x { display: grid; place-items: center; width: 20px; height: 20px; margin-left: 4px; border-radius: 50%; font-size: 10px; color: var(--secondary); cursor: pointer; }
+.sarow .sa-x:hover { background: var(--neutral-hover); color: var(--text); }
+.yx-kicker .sa-all { margin-right: 8px; font-size: 11.5px; white-space: nowrap; }
+.tb > .sa-all { margin-left: auto; font-size: 11.5px; }
+/* How many of the work strip's tasks run ("· 1 running"), after its title, a space's width from it: kept whole. */
+.tb > .rn { flex: none; margin-left: -6px; color: var(--secondary); }
+/* The strips' narrow forms follow the dock's width (a narrow pane, the phone, the column beside the
+   sub-agent panel), so the title and the counts stay whole: under 360 px Dismiss is ✕, its label
+   kept for screen readers and the tooltip. */
+#dock-activity { container: dock / inline-size; }
+@container dock (max-width: 439.98px) {
+  .tb.can-dismiss { gap: 8px; }
+  .tb.can-dismiss > .rn { margin-left: -4px; }
+}
+@container dock (max-width: 359.98px) {
+  .tb > .sa-all, .dockc .yx-kicker > .sa-all { position: relative; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: var(--secondary); }
+  .tb > .sa-all::before, .dockc .yx-kicker > .sa-all::before { content: '✕' / ''; font-size: 10px; }
+  .tb > .sa-all > .sa-all-t, .dockc .yx-kicker > .sa-all > .sa-all-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .tb > .sa-all:hover, .dockc .yx-kicker > .sa-all:hover { background: var(--neutral-hover); color: var(--text); text-decoration: none; }
+}
+/* A link's context menu (Copy Link Address first). */
+.cmdm.lkm { position: fixed; z-index: 70; margin: 0; min-width: 180px; }   /* above the image viewer (60): its own menu */
+.cmdm.lkm .r { grid-template-columns: 0 auto; cursor: default; }
+.cmdm.lkm .r b { font-family: inherit; font-size: 12.5px; }
+/* In a section's label row and a tool terminal's header: the row's height. */
+.lab .cpy, .yx-tterm-head .cpy, .vw-hd .cpy { width: 22px; height: 22px; }
+
+/* Attachments (01.07): the chips row above the text, the drop highlight, the send
+ * button's ring while uploads run. The design's attachment-card tokens. */
+#composer .mc-att { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0 2px; }
+#composer .mc-att[hidden] { display: none; }
+#composer .att-c { position: relative; display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: var(--attachment-card-width, 168px);
+  height: var(--attachment-card-height, 46px); padding: 0 24px 0 6px; border-radius: var(--radius-attachment-card, 10px);
+  border: 1px solid var(--neutral-border); background: var(--neutral-hover); color: var(--text); }
+#composer .att-c.fail { border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+/* A very narrow pane (the window's minimum with both sidebars and two panes): never wider than the box;
+ * the name and size give way first, then the thumbnail. */
+#composer .mc-att { min-width: 0; }
+#composer .att-c { max-width: 100%; min-width: 0; }
+#composer .att-c > :not(.att-t):not(.att-x) { min-width: 0; overflow: hidden; }
+#composer .att-t { position: relative; flex: none; width: var(--attachment-card-thumb, 34px); height: var(--attachment-card-thumb, 34px); border-radius: 7px;
+  overflow: hidden; display: grid; place-items: center; background: var(--code); }
+#composer .att-t img { width: 100%; height: 100%; object-fit: cover; }
+#composer .att-g, .chipx .att-g { font: 600 9px var(--font-sans); letter-spacing: .02em; color: var(--secondary); }
+.chipx .att-g { margin-right: 5px; }
+.chipx.att-file { cursor: pointer; }
+.chipx.att-file:hover { background: var(--neutral-hover); }
+#composer .att-ring { position: absolute; inset: var(--attachment-ring-inset, 7px); border-radius: 50%;
+  background: conic-gradient(var(--link) var(--p, 0%), color-mix(in srgb, var(--text) 18%, transparent) 0);
+  -webkit-mask: radial-gradient(circle, transparent 55%, #000 57%); mask: radial-gradient(circle, transparent 55%, #000 57%); }
+#composer .att-c.busy .att-t img { opacity: .5; }
+#composer .att-n { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+#composer .att-n b { font: 500 12px var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#composer .att-n i { font: 11px var(--font-sans); font-style: normal; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#composer .att-c.fail .att-n i { color: var(--danger); }
+#composer .att-r { flex: none; font-size: 11px; }
+#composer .att-x { position: absolute; top: 4px; right: 4px; width: var(--attachment-card-remove, 16px); height: var(--attachment-card-remove, 16px);
+  border: 0; padding: 0; border-radius: 50%; background: transparent; color: var(--secondary); cursor: pointer; }
+#composer .att-x::before { content: ''; position: absolute; inset: 3px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 4l8 8M12 4l-8 8'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 4l8 8M12 4l-8 8'/%3E%3C/svg%3E") center/contain no-repeat; }
+#composer .att-x:hover { background: var(--neutral-hover); color: var(--text); }
+#composer .att-q { flex: 1 0 100%; font-size: 11.5px; color: var(--secondary); }
+#composer.drop { border-color: var(--link); box-shadow: 0 0 0 3px color-mix(in srgb, var(--link) 22%, transparent); }
+#composer button.snd.uploading { background: conic-gradient(var(--agent, var(--link)) var(--p, 0%), color-mix(in srgb, var(--agent, var(--link)) 35%, transparent) 0); }
+#composer .mc-add[hidden] { display: none; }
+#composer button.mc-add { border: 0; padding: 0; background: transparent; }
+.v-body.phone #composer .mc-att { flex: 1 0 100%; order: -2; padding-top: 0; }
+/* Sending: until the receipt is final the text stays, read-only and dimmed, and Send is a
+ * spinner. A result not known yet, or why it was not sent, is a line above the text inside the composer.
+ * A send the record does not show yet is a user message, with what is known of it in a line under it. */
+#composer.locked textarea { color: var(--secondary); cursor: default; }
+#composer button.snd.sending:disabled { opacity: 1; }
+#composer button.snd.sending::before { width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; background: transparent; -webkit-mask: none; mask: none;
+  border: 1.6px solid color-mix(in srgb, var(--on-status) 35%, transparent); border-top-color: var(--on-status); animation: mc-sending 1s linear infinite; }
+@keyframes mc-sending { from { transform: translate(-50%, -50%) rotate(0deg); } to { transform: translate(-50%, -50%) rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #composer button.snd.sending::before { animation: none; } }
+#composer .mc-st { justify-content: flex-start; flex-wrap: wrap; margin: 0; padding: 7px 0 1px; }
+#composer .mc-st[hidden] { display: none; }
+.row > .unkb { margin-top: 4px; flex-wrap: wrap; }
+#composer .mc-st > span, .row > .unkb > span { min-width: 0; overflow-wrap: anywhere; }
+.node-user .sent-att { color: var(--secondary); }
+.v-body.phone #composer .mc-st { flex: 1 0 100%; order: -3; padding: 0; }
+/* Its links: 44 pt targets on the phone. */
+.v-body.phone .mc-st .lnk, .v-body.phone .row > .unkb .lnk { position: relative; }
+.v-body.phone .mc-st .lnk::after, .v-body.phone .row > .unkb .lnk::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+
+/* The image viewer: an image over the pane, fit; zoom and pan; ← → through the conversation's images.
+ * The image's box keeps its natural size (the fit and the zoom are a transform about its centre): the
+ * stage's one cell stays the stage's size and the box overflows it evenly, so its centre is the stage's. */
+.imgv { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: color-mix(in srgb, Canvas 88%, transparent);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); outline: none; }
+.imgv[hidden] { display: none; }
+.imgv-st { position: relative; flex: 1 1 auto; overflow: hidden; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: unsafe center; touch-action: none; }
+.imgv-st img { flex: none; transform-origin: center center; cursor: zoom-in; user-select: none; -webkit-user-drag: none; border-radius: 4px;
+  box-shadow: 0 2px 16px rgba(0, 0, 0, .18); }
+.imgv.zoomed .imgv-st img { cursor: grab; }
+.imgv-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px)); font-size: 12px; color: var(--secondary); }
+.imgv-bar .sp { flex: 1; }
+.imgv-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imgv-b { min-width: 36px; height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font-size: 18px; cursor: pointer; }
+.imgv-b:hover:not(:disabled) { background: var(--neutral-hover); }
+.imgv-b:disabled { opacity: .35; cursor: default; }
+.imgv-b[hidden] { display: none; }
+
+/* Narrow panes (the window's minimum with the right panel open): the controls never leave the box and
+ * keep their size; the setting chips' values give way (an ellipsis). Their columns (.chips-c, a grid)
+ * grow evenly from nothing and stop at each chip's own width, 140 px at most: the longest value gives
+ * way first, a short one ("high") stays whole. */
+#composer .mc-ctl { max-width: calc(100% - 18px); }
+#composer .chips-c { min-width: 0; flex: 0 1 auto; overflow: hidden; }
+#composer .chips-c .chip { min-width: 0; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+
+/* An answered question (request record): the question dimmed, the answer in the text colour. */
+.nl.rq-ans .rq-q { color: var(--secondary); }
+.nl.rq-ans .rq-a { color: var(--text); }
+
+/* Live work above the last turn: one compact row above the composer; the whole row goes to its
+ * fold. On the phone the row itself is the 44 pt target. */
+/* The goal pin in the dock (design goalchip; ok / paused come with design.css's .pin). A stopped
+   goal (blocked, failed, a budget or usage limit) in danger, as .pin.ok is in success. */
+/* The pins (goal, schedules) in the dock's column, as wide as the messages: in its flow, not floated
+   over the pane as design.css's .pins (which also spanned the pane's whole width). */
+.dock-wrap .pins { position: relative; inset: auto; margin: 0; }
+/* A goal no longer pursued: ✕ dismisses it (on the phone a 44 pt touch). */
+.pin .goal-x { appearance: none; border: 0; background: none; padding: 0; font: inherit; font-size: 12px; line-height: 1; }
+.pin .goal-x:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
+.v-body.phone .pin .goal-x { position: relative; width: 28px; height: 28px; }
+.v-body.phone .pin .goal-x::after { content: ''; position: absolute; inset: -8px; }
+.pin.goal.fail { border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+.pin.goal.fail .pi-ic, .pin.goal.fail b { color: var(--danger); }
+.pin.goal.ok b { color: var(--success); }
+.pin.goal.paused b { color: var(--attention); }
+.pin.goal .pwhy { color: var(--danger); }
+/* The work strip (every task, sub-agents and background work; chat.js stripHtml): the first running
+ * task's elapsed time after its name; on the phone the row is 44 pt to tap at every text size. */
+.tb.work b { flex: none; }
+.tb.work > .el { flex: none; color: var(--secondary); font-variant-numeric: tabular-nums; }
+.v-body.phone .tb.work { box-sizing: border-box; min-height: max(44px, calc(44px / var(--view-scale, 1))); }
+/* A task's kind under its name, and ↑ to the call that launched it (a 44 pt touch on the phone). */
+.sarow .sa-kind { color: var(--secondary); }
+.sarow .sa-go { position: relative; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: var(--secondary); cursor: pointer; }
+.sarow .sa-go i { font-style: normal; font-size: 12px; line-height: 1; }
+.sarow .sa-go::after { content: ''; position: absolute; inset: -4px; }
+.sarow .sa-go:hover { background: var(--neutral-hover); color: var(--text); }
+.v-body.phone .sarow .sa-go::after { inset: auto; left: 50%; top: 50%;
+  width: max(44px, calc(44px / var(--view-scale, 1))); height: max(44px, calc(44px / var(--view-scale, 1))); transform: translate(-50%, -50%); }
+/* A strip's leading ✓ keeps its size (its spinner does by the rule in shared.css). design.css lets
+ * every span of a .tb shrink (min-width: 0, overflow: hidden) so a long detail ends in an ellipsis;
+ * the ✓ shrank with it to a green sliver at the pill's edge. */
+.tb > .ok { flex: none; }
+
+/* A strip's expand / collapse control: the design's small disclosure on the Mac, its hit area larger
+ * than its look; on the phone a round plate (28 pt drawn, 44 pt to hit). */
+.strip-x { appearance: none; border: 0; background: none; font: inherit; color: var(--secondary); padding: 0 6px; position: relative; cursor: pointer; }
+.strip-x::after { content: ''; position: absolute; inset: -8px -4px; }
+.v-body.phone .strip-x { width: 28px; height: 28px; padding: 0; margin-right: -2px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--neutral-hover); border: 1px solid var(--neutral-border); color: var(--text); }
+.v-body.phone .strip-x::after { inset: -8px; }
+.v-body.phone .strip-x i { font-style: normal; font-size: 12px; line-height: 1; }
+/* Phone: every control of the page takes a 44 pt touch (the look unchanged). */
+.v-body.phone .sa-x, .v-body.phone .sa-all, .v-body.phone .msg-copy, .v-body.phone .cb-copy,
+.v-body.phone .yx-card.req .yx-btn, .v-body.phone .yx-card.req .yx-choice, .v-body.phone .acts2 .yx-btn, .v-body.phone .lnk[role="button"] { position: relative; }
+.v-body.phone .sa-x::after, .v-body.phone .sa-all::after, .v-body.phone .msg-copy::after, .v-body.phone .cb-copy::after,
+.v-body.phone .lnk[role="button"]::after, .v-body.phone #latest::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+.yx-steer { font: inherit; font-size: 12px; font-weight: 600; color: var(--link); background: none; border: 1px solid var(--neutral-border); border-radius: var(--radius-option, 6px); padding: 2px 8px; cursor: pointer; white-space: nowrap; }
+.yx-steer:disabled { opacity: .5; cursor: default; }
+.yx-steer:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+/* The queued bubble's "Send now": 44 pt on the phone. */
+.v-body.phone .yx-steer { min-height: 44px; min-width: 44px; padding: 0 12px; }
+/* "Edit" (a held message back into the composer): icon + label, beside Send now. */
+.yx-edit { display: inline-flex; align-items: center; gap: 4px; }
+.yx-edit .ki { width: 12px; height: 12px; color: currentColor; }
+.yx-qi:has(> .yx-edit) { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.v-body.phone .yx-card.req .yx-btn, .v-body.phone .yx-card.req .yx-choice, .v-body.phone .acts2 .yx-btn { min-height: 44px; }
+/* A card's typed answer at 16 px on the phone: smaller text makes the web view zoom in when it takes the keyboard. */
+.v-body.phone .yx-card.req .yq-text { font-size: 16px; }
+/* The sign-in card (design `logincard`): docked above the composer; the agent's own line, one line. */
+.yx-card.auth { margin-bottom: 8px; }
+.yx-card.auth .yx-title { margin: 2px 0 0; overflow-wrap: anywhere; }
+.yx-card.auth .auth-detail { margin: 2px 0 0; color: var(--secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yx-card.auth .yx-actions { margin-top: 8px; }
+.v-body.phone .yx-card.auth .yx-btn { min-height: 44px; padding: 0 16px; }
+/* A message held while signed out: its state, the text, then Send (once signed in), Edit, Dismiss. */
+.yx-qi.held { grid-template-columns: auto minmax(0, 1fr) auto; }
+.yx-qi.held .held-acts { display: flex; align-items: center; gap: 6px; }
+/* The phone: the buttons on a row of their own under the text (they never squeeze it away). */
+.v-body.phone .yx-qi.held .held-acts { grid-column: 1 / -1; justify-content: flex-end; flex-wrap: wrap; }
+.yx-qi.held .state.ok { color: var(--success); font-weight: 600; }
+.yx-qi .yx-held-send { height: 24px; padding: 0 10px; font-size: 12px; font-weight: 600; }
+.v-body.phone .yx-qi .yx-held-send { min-height: 44px; min-width: 44px; padding: 0 14px; }
+/* A launch (chat.js launchHtml): in the middle of the pane above the dock, in place of the empty list. Starting:
+ * the agent's mark in a turning ring and one line; an ask or why the terminal is needed: one card. */
+.launch { position: absolute; left: 0; right: 0; top: 0; bottom: var(--list-bottom, 0px); display: flex; padding: 16px var(--chat-content-gutter) 6vh;
+  box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; pointer-events: none; }
+.launch[hidden] { display: none; }
+.launch > * { margin: auto; pointer-events: auto; }
+.lc-start { display: flex; flex-direction: column; align-items: center; gap: 12px; color: var(--secondary); font-size: 13px; text-align: center; }
+.lc-ring { position: relative; width: 44px; height: 44px; display: grid; place-items: center; }
+.lc-ring::before { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 1.8px solid var(--neutral-border); border-top-color: var(--agent, var(--link)); animation: yx-spin 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .lc-ring::before { animation: none; } }
+/* The host's mark (ChatMeta.markHtml) sizes itself inline: the ring's and the kicker's size win. */
+.lc-ring > img, .lc-ring > .mk, .lc-ring > .agm { width: 22px !important; height: 22px !important; }
+.lc-mk { display: inline-grid; place-items: center; width: 13px; height: 13px; flex: none; }
+.lc-mk > img, .lc-mk > .mk, .lc-mk > .agm { width: 13px !important; height: 13px !important; font-size: 8px; border-radius: 3px; }
+.lc-center { width: min(400px, 100%); }
+.lc-center .yx-card { margin: 0; }
+.lc-center .yx-title { margin: 2px 0 6px; overflow-wrap: anywhere; }
+.yx-card.lc-term .lc-detail { margin: 2px 0 0; font: 11.5px/1.45 var(--font-mono); color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.yx-card.lc-term .yx-actions, .yx-card.lc-ask .yx-actions { margin-top: 10px; }
+/* The phone: the card across the pane, larger text, one full-width button per row (44 pt and more). */
+.v-body.phone .launch .lc-center { width: 100%; }
+.v-body.phone .launch .yx-card { font-size: 15px; padding: 16px 18px; border-radius: 24px; }
+.v-body.phone .launch .yx-kicker { font-size: 13px; }
+.v-body.phone .launch .yx-title { font-size: 17px; }
+.v-body.phone .launch .yx-actions { flex-direction: column; align-items: stretch; }
+.v-body.phone .launch .yx-actions > .grow { display: none; }
+.v-body.phone .launch .yx-actions .yx-btn { min-height: 46px; justify-content: center; font-size: 15px; border-radius: 23px; }
+/* The sub-agent's loading state appears after 200 ms (a quick load does not flash). */
+.sa-loading { animation: sa-in 1ms linear 200ms both; }
+@keyframes sa-in { from { opacity: 0; } to { opacity: 1; } }
+.sa-failed { padding: 18px 12px; text-align: center; color: var(--secondary); }
+.sa-failed b { display: block; color: var(--text); margin-bottom: 4px; }
+
+/* Recap (design P1-06): the away summary as small grey text, clamped to three lines until Show more. */
+.recap .rc-t { white-space: pre-line; overflow-wrap: anywhere; }
+.recap:not(.open) .rc-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+
+/* The context ring is a button. Without the agent's breakdown it looks like the design's ring and nothing
+ * else: no pointer, no hover fill. With one (`aria-haspopup`, chat.js) it opens the breakdown: the pointer,
+ * and on hover or while open the round fill of the composer's other round controls (the "+": 26 px), its
+ * hole filled the same; the press area as large as the fill (the phone: 44 pt, the ring moved off its
+ * neighbours so the area covers none of them). Its tooltip is the page's own (chat.js showCtxTip). */
+#composer button.mc-ctx { -webkit-appearance: none; appearance: none; border: 0; padding: 0; font: inherit; cursor: default; }
+#composer button.mc-ctx:focus-visible { border-radius: 50%; }
+#composer button.mc-ctx[hidden] { display: none; }
+#composer button.mc-ctx[aria-haspopup] { cursor: pointer; transition: box-shadow var(--dur-fast) var(--ease-standard); }
+#composer button.mc-ctx[aria-haspopup]::before { content: ''; position: absolute; inset: -5px; border-radius: 50%; }
+#composer button.mc-ctx[aria-expanded="true"] { box-shadow: 0 0 0 5px var(--neutral-hover); }
+#composer button.mc-ctx[aria-expanded="true"]::after { background: color-mix(in srgb, var(--neutral-muted) 13%, Canvas); }
+@media (hover: hover) {
+  #composer button.mc-ctx[aria-haspopup]:hover { box-shadow: 0 0 0 5px var(--neutral-hover); }
+  #composer button.mc-ctx[aria-haspopup]:hover::after { background: color-mix(in srgb, var(--neutral-muted) 13%, Canvas); }
+}
+@media (prefers-reduced-motion: reduce) { #composer button.mc-ctx[aria-haspopup] { transition: none; } }
+html[data-platform="phone"] #composer button.mc-ctx[aria-haspopup] { margin-left: 8px; margin-right: 8px; }
+html[data-platform="phone"] #composer button.mc-ctx[aria-haspopup]::before { inset: auto; left: 50%; top: 50%;
+  width: max(44px, calc(44px / var(--view-scale, 1))); height: max(44px, calc(44px / var(--view-scale, 1))); transform: translate(-50%, -50%); }
+.ctx-tip { position: fixed; z-index: 40; pointer-events: none; }
+
+/* The context breakdown (chat.js openCtxPop): a popover above the composer at the ring; the phone: the
+ * screen's width. Header ("N% used", used / window), one bar, the categories (counted, then room, then
+ * deferred apart), the detail lists folded, "As of" at the foot (stays put while the rest scrolls). Stale:
+ * all but the foot dimmed. Colours by kind, from the tokens (light and dark). */
+.cbd { position: fixed; z-index: 70; box-sizing: border-box; width: 300px; max-width: calc(100vw - 16px); display: flex; flex-direction: column;
+  border-radius: var(--radius-menu); border: 1px solid var(--neutral-border); background: color-mix(in srgb, Canvas 94%, transparent);
+  -webkit-backdrop-filter: blur(30px) saturate(1.4); backdrop-filter: blur(30px) saturate(1.4); box-shadow: var(--shadow-menu);
+  font-size: 12px; line-height: 1.4; color: var(--text); font-variant-numeric: tabular-nums; outline: none; }
+.cbd-body { min-height: 0; overflow: auto; padding: 12px 12px 6px; transition: opacity var(--dur-fast); }
+.cbd.cbd-stale .cbd-body { opacity: var(--opacity-compacted-context); }
+.cbd-ft { flex: none; padding: 7px 12px 8px; border-top: 1px solid var(--neutral-hairline); font-size: 11px; color: var(--secondary); }
+.cbd-ft code { font: 10.5px var(--font-mono); color: var(--text); }
+.cbd-h { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.cbd-h b { flex: 1 1 auto; font-size: 13px; font-weight: 600; }
+.cbd-h span { flex: none; color: var(--secondary); }
+.cbd-bar { display: flex; gap: 2px; height: 8px; margin-bottom: 10px; border-radius: var(--radius-full); overflow: hidden; }
+.cbd-bar i { flex: 1 1 0; min-width: 2px; background: var(--c); }
+.cbd-bar i.rest { min-width: 0; background: var(--neutral-hover); }
+.cbd-cats { list-style: none; margin: 0; padding: 0; }
+.cbd-cats + .cbd-cats { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--neutral-hairline); }
+.cbd-cats li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 3.4em; align-items: center; gap: 8px; padding: 2px 0; }
+.cbd-cats .sw { width: 10px; height: 10px; box-sizing: border-box; border-radius: 3px; background: var(--c); }
+.cbd-cats .l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cbd-cats .n { text-align: right; }
+.cbd-cats .p { text-align: right; color: var(--secondary); }
+.cbd-cats.room .sw { box-shadow: inset 0 0 0 1px var(--neutral-border); }
+.cbd-cats.def .l, .cbd-cats.def .n { color: var(--secondary); }
+.cbd-cats.def .sw { background: none; border: 1.5px solid var(--c); }
+/* Colours by kind: the hues of the token palette (each with its dark value), neutrals for the room. */
+.cbd [data-k="system_prompt"] { --c: var(--secondary); }
+.cbd [data-k="system_tools"] { --c: var(--ansi-06); }
+.cbd [data-k="mcp_tools"] { --c: var(--ansi-04); }
+.cbd [data-k="agents"] { --c: var(--ansi-01); }
+.cbd [data-k="memory"] { --c: var(--ansi-03); }
+.cbd [data-k="skills"] { --c: var(--ansi-02); }
+.cbd [data-k="messages"] { --c: var(--ansi-05); }
+.cbd [data-k="other"] { --c: var(--neutral-muted); }
+.cbd [data-k="free"] { --c: var(--neutral-hover); }
+.cbd [data-k="autocompact_buffer"] { --c: repeating-linear-gradient(135deg, var(--neutral-border) 0 2px, var(--neutral-hover) 2px 4px); }
+.cbd-gs { margin-top: 6px; padding-top: 4px; border-top: 1px solid var(--neutral-hairline); }
+.cbd-gh { appearance: none; -webkit-appearance: none; display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  margin: 0 0 0 -6px; padding: 4px 6px; width: calc(100% + 12px); border: 0; border-radius: var(--radius-option); background: none;
+  font: inherit; color: var(--text); text-align: left; cursor: pointer; }
+.cbd-gh:hover { background: var(--neutral-hover); }
+.cbd-gh:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
+.cbd-gh .dis { width: 9px; height: 9px; color: var(--secondary); }
+.cbd-gh .c { color: var(--secondary); }
+.cbd-gl { list-style: none; margin: 0 0 4px; padding: 0 0 0 18px; }
+.cbd-gl li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; gap: 8px; padding: 2px 0; }
+.cbd-gl .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11.5px var(--font-mono); }
+.cbd-gl .src { color: var(--secondary); font-size: 11px; white-space: nowrap; }
+.cbd-gl .n { text-align: right; min-width: 3.4em; }
+.cbd-st { display: flex; align-items: center; gap: 8px; padding: 4px 0 8px; color: var(--secondary); }
+.cbd-st.cbd-loading { animation: sa-in 1ms linear 200ms both; }
+.cbd-st .yx-spin { width: 10px; height: 10px; }
+.cbd-retry { appearance: none; -webkit-appearance: none; border: 0; background: none; padding: 0; font: inherit; font-weight: 500; color: var(--link); cursor: pointer; }
+.cbd-retry:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 3px; }
+@media (prefers-reduced-motion: reduce) { .cbd-body { transition: none; } }
+/* The phone: the screen's width (the composer's inset), a group's row a 44 pt target. */
+html[data-platform="phone"] .cbd { left: 8px; right: 8px; width: auto; max-width: none; font-size: 13px; }
+html[data-platform="phone"] .cbd-gh { min-height: max(44px, calc(44px / var(--view-scale, 1))); }
+html[data-platform="phone"] .cbd-retry { min-height: max(44px, calc(44px / var(--view-scale, 1))); }
+
+/* Gap retry: in flight, and why it did not recover. */
+.gap .gap-retry.busy{color:var(--secondary);cursor:default;pointer-events:none;text-decoration:none}
+.gap .gap-why{color:var(--attention)}
+
+/* A turn that started without a prompt (`Turn.origin`): one line above it, like the design's
+ * "Scheduled run" note (render.js originRow). */
+.nl.origin { margin: 2px 0 4px; }
+/* One-line rows (`.nl`: a turn's origin, a task's notice, a command, a setting change, a request's
+   record): the words (`.tx`: the head in bold, the rest after it) wrap inside the column, a long path
+   broken anywhere; the mark stays on the first line, the time at the column's right edge with every
+   other row's. A row of one line keeps the design's 24 px, its mark and words centred in it. */
+.nl { align-items: flex-start; box-sizing: border-box; padding: 3px 0; line-height: 18px; }
+.nl > .ic { margin-top: 1.5px; }
+.nl > .tx { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.nl > .tx > b { white-space: normal; }
+/* (A space between the head and the rest, for reading and copying; with this, the design's 8 px gap.) */
+.nl > .tx > b + span:not(:empty) { margin-left: calc(8px - .28em); }
+.nl > .t { flex: none; overflow: visible; white-space: nowrap; }
+/* A status notice (render.js noticeLine): its text wraps the same way; its mark on the first line. */
+.yx-notice { line-height: 1.35; }
+.yx-notice > .mk { flex: none; align-self: flex-start; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 1.35em; }
+.yx-notice > span:not(.mk):not(.src):not(.t) { min-width: 0; overflow-wrap: anywhere; }
+/* Its level chip (16 px) is taller than the line: it does not make the line taller, or the words
+ * sink below the mark on the first line. */
+.yx-notice .lv { margin-block: -2px; }
+/* A question tool call (`display.question.answers`): the answer at the row's end, each question with
+ * its chosen answers when open. */
+.wk-r .end .qa-end { display: inline-block; max-width: min(16em, 40vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.gb .sec.qa .qa-q { color: var(--secondary); }
+.gb .sec.qa .qa-a { margin: 2px 0 0; padding-left: 16px; color: var(--text); }
+.gb .sec.qa .qa-a li + li { margin-top: 2px; }
+.gb .sec.qa .qa-none { color: var(--secondary); list-style: none; margin-left: -16px; }
+/* A plan tool call (`display.plan`): its Markdown, as the plan request card shows it. */
+.plan-md { font-size: 12.5px; overflow-wrap: anywhere; }
+.plan-md > :first-child { margin-top: 0; }
+.plan-md > :last-child { margin-bottom: 0; }
+/* Why the plan is what it is (`explanation`): above its steps. */
+.plan-x { margin: 0 0 6px; font-size: 12px; color: var(--secondary); white-space: pre-line; overflow-wrap: anywhere; }
+.yx-card.dockc > .plan-x { margin-top: 4px; }
+/* A background task's output (`Task.output`) beside its dismiss button. */
+.sarow .sa-acts { display: inline-flex; align-items: center; gap: 4px; }
+.sarow .sa-out { font-size: 11.5px; white-space: nowrap; }
+/* A request's deadline (`deadline`): the time left, on the option chosen then, else in the kicker. */
+.rq-due { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font-size: 11px; font-weight: 400; color: var(--attention); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rq-due .ki { width: 11px; height: 11px; }
+.yx-card.req .yx-btn small code.rule { font: 10.5px var(--font-mono); color: var(--secondary); }
+/* The session's links (`info.links`) before the chips (chat.js renderLinks): kept whole, as every control
+ * (a narrow pane draws a link as its mark alone; a long label ends in an ellipsis past 120 px). */
+#composer .mc-links { display: inline-flex; align-items: center; gap: 8px; flex: none; overflow: hidden; font-size: 12px; }
+#composer .mc-links[hidden] { display: none; }
+#composer .mc-links a.lk { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; overflow-wrap: normal; }
+#composer .mc-links a.lk:hover { text-decoration: underline; }
+/* Two or more links: one chip ("7 PRs"), the globe before it, never cut; its popover (chat.js openLinksPop) lists them. */
+#composer .mc-links .lk-sum { appearance: none; display: inline-flex; align-items: center; border: 0; background: none; padding: 0; font: inherit; color: var(--link); white-space: nowrap; cursor: pointer; }
+#composer .mc-links .lk-sum::before { content: ''; flex: none; width: .85em; height: .85em; margin-right: .2em; background: currentColor;
+  -webkit-mask: var(--lk-ic) center/contain no-repeat; mask: var(--lk-ic) center/contain no-repeat; }
+#composer .mc-links .lk-sum .lt { white-space: pre; }
+#composer .mc-links .lk-sum:hover, #composer .mc-links .lk-sum[aria-expanded="true"] { text-decoration: underline; }
+.cmdm.lkm.lks { overflow: auto; }
+.cmdm.lkm.lks a.r { grid-template-columns: auto minmax(0, 1fr); color: var(--text); text-decoration: none; cursor: pointer; }
+.cmdm.lkm.lks a.r::before { margin-right: 0; color: var(--secondary); }
+.cmdm.lkm.lks a.r b { overflow: hidden; text-overflow: ellipsis; }
+.cmdm.lkm.lks a.r:hover, .cmdm.lkm.lks a.r:focus-visible { background: var(--link); color: var(--on-status); outline: none; }
+.cmdm.lkm.lks a.r:hover::before, .cmdm.lkm.lks a.r:focus-visible::before { color: inherit; }
+html[data-platform="phone"] .cmdm.lkm.lks a.r { min-height: 44px; box-sizing: border-box; }
+/* A narrow pane (not the phone, whose controls have a row of their own): the link's mark only, so the
+ * message keeps its room; the label (the links chip: its count too) stays for screen readers. */
+@media (max-width: 420px) {
+  html:not([data-platform="phone"]) #composer .mc-links .lt, html:not([data-platform="phone"]) #composer .mc-links .lc { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  html:not([data-platform="phone"]) #composer .mc-links a.lk::before, html:not([data-platform="phone"]) #composer .mc-links .lk-sum::before { margin-right: 0; }
+}
+.v-body.phone #composer .mc-links { height: 32px; }
+.v-body.phone #composer .mc-links a.lk, .v-body.phone #composer .mc-links .lk-sum { display: inline-flex; align-items: center; min-height: 32px; }

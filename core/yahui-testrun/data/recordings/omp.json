@@ -1,0 +1,6430 @@
+{
+ "id": "omp",
+ "agent": "omp",
+ "name": "omp: one conversation",
+ "about": "A plan-mode session that adds a --tag filter to a small notes CLI: file mention, phased todos, two asks (one question, then a form), plan review, two task sub-agents, Python, fast service, /btw, a prompt suggestion and an automatic retry.",
+ "shapes": "Record shapes of omp 18.22 as core/yahui-agents/src/pi.rs reads them (shared with pi) and core/yahui-agents/tests/readers.rs (omp_*) constructs them; screens drawn after core/yahui-agents/tests/fixtures/screens/omp.",
+ "terminal": {
+  "argv": [
+   "omp"
+  ],
+  "title": "omp - demo",
+  "cwd": "demo",
+  "report": {
+   "file": "main"
+  }
+ },
+ "files": {
+  "main": {
+   "path": ".omp/agent/sessions/-demo/2026-11-22T14-00-00-000Z_019d4e2a-7c31-7000-8a5b-2f6e9c1d3b40.jsonl",
+   "chain": {
+    "id": "id",
+    "parent": "parentId"
+   },
+   "clock": {
+    "field": "timestamp",
+    "format": "iso_ms"
+   },
+   "times": [
+    "/message/timestamp",
+    "/data/startedAt"
+   ]
+  },
+  "sub1": {
+   "path": ".omp/agent/sessions/-demo/2026-11-22T14-00-00-000Z_019d4e2a-7c31-7000-8a5b-2f6e9c1d3b40/0-Callers.jsonl",
+   "chain": {
+    "id": "id",
+    "parent": "parentId"
+   },
+   "clock": {
+    "field": "timestamp",
+    "format": "iso_ms"
+   },
+   "times": [
+    "/message/timestamp"
+   ]
+  },
+  "sub2": {
+   "path": ".omp/agent/sessions/-demo/2026-11-22T14-00-00-000Z_019d4e2a-7c31-7000-8a5b-2f6e9c1d3b40/1-Fixtures.jsonl",
+   "chain": {
+    "id": "id",
+    "parent": "parentId"
+   },
+   "clock": {
+    "field": "timestamp",
+    "format": "iso_ms"
+   },
+   "times": [
+    "/message/timestamp"
+   ]
+  }
+ },
+ "initial": {
+  "screen": "idle-start",
+  "status": "idle"
+ },
+ "screens": {
+  "idle-start": {
+   "file": "screens/omp/idle-start.txt"
+  },
+  "idle-plan": {
+   "file": "screens/omp/idle-plan.txt"
+  },
+  "working-hello": {
+   "file": "screens/omp/working-hello.txt"
+  },
+  "working-todo": {
+   "file": "screens/omp/working-todo.txt"
+  },
+  "ask-c0-0": {
+   "file": "screens/omp/ask-c0-0.txt"
+  },
+  "ask-c0-1": {
+   "file": "screens/omp/ask-c0-1.txt"
+  },
+  "ask-c0-2": {
+   "file": "screens/omp/ask-c0-2.txt"
+  },
+  "ask-c0-3": {
+   "file": "screens/omp/ask-c0-3.txt"
+  },
+  "ask-c0-S": {
+   "file": "screens/omp/ask-c0-S.txt"
+  },
+  "ask-c1-0": {
+   "file": "screens/omp/ask-c1-0.txt"
+  },
+  "ask-c1-1": {
+   "file": "screens/omp/ask-c1-1.txt"
+  },
+  "ask-c1-2": {
+   "file": "screens/omp/ask-c1-2.txt"
+  },
+  "ask-c1-3": {
+   "file": "screens/omp/ask-c1-3.txt"
+  },
+  "ask-c1-S": {
+   "file": "screens/omp/ask-c1-S.txt"
+  },
+  "ask-c2-0": {
+   "file": "screens/omp/ask-c2-0.txt"
+  },
+  "ask-c2-1": {
+   "file": "screens/omp/ask-c2-1.txt"
+  },
+  "ask-c2-2": {
+   "file": "screens/omp/ask-c2-2.txt"
+  },
+  "ask-c2-3": {
+   "file": "screens/omp/ask-c2-3.txt"
+  },
+  "ask-c2-S": {
+   "file": "screens/omp/ask-c2-S.txt"
+  },
+  "ask-other": {
+   "file": "screens/omp/ask-other.txt"
+  },
+  "idle-ask-cancelled": {
+   "file": "screens/omp/idle-ask-cancelled.txt"
+  },
+  "working-ask-answered": {
+   "file": "screens/omp/working-ask-answered.txt"
+  },
+  "form-00-0": {
+   "file": "screens/omp/form-00-0.txt"
+  },
+  "form-00-1": {
+   "file": "screens/omp/form-00-1.txt"
+  },
+  "form-00-2": {
+   "file": "screens/omp/form-00-2.txt"
+  },
+  "form-00-3": {
+   "file": "screens/omp/form-00-3.txt"
+  },
+  "form-00-S": {
+   "file": "screens/omp/form-00-S.txt"
+  },
+  "form-01-0": {
+   "file": "screens/omp/form-01-0.txt"
+  },
+  "form-01-1": {
+   "file": "screens/omp/form-01-1.txt"
+  },
+  "form-01-2": {
+   "file": "screens/omp/form-01-2.txt"
+  },
+  "form-01-3": {
+   "file": "screens/omp/form-01-3.txt"
+  },
+  "form-01-S": {
+   "file": "screens/omp/form-01-S.txt"
+  },
+  "form-10-0": {
+   "file": "screens/omp/form-10-0.txt"
+  },
+  "form-10-1": {
+   "file": "screens/omp/form-10-1.txt"
+  },
+  "form-10-2": {
+   "file": "screens/omp/form-10-2.txt"
+  },
+  "form-10-3": {
+   "file": "screens/omp/form-10-3.txt"
+  },
+  "form-10-S": {
+   "file": "screens/omp/form-10-S.txt"
+  },
+  "form-11-0": {
+   "file": "screens/omp/form-11-0.txt"
+  },
+  "form-11-1": {
+   "file": "screens/omp/form-11-1.txt"
+  },
+  "form-11-2": {
+   "file": "screens/omp/form-11-2.txt"
+  },
+  "form-11-3": {
+   "file": "screens/omp/form-11-3.txt"
+  },
+  "form-11-S": {
+   "file": "screens/omp/form-11-S.txt"
+  },
+  "idle-form-cancelled": {
+   "file": "screens/omp/idle-form-cancelled.txt"
+  },
+  "working-form-answered": {
+   "file": "screens/omp/working-form-answered.txt"
+  },
+  "plan-review-0": {
+   "file": "screens/omp/plan-review-0.txt"
+  },
+  "plan-review-1": {
+   "file": "screens/omp/plan-review-1.txt"
+  },
+  "plan-review-2": {
+   "file": "screens/omp/plan-review-2.txt"
+  },
+  "plan-review-3": {
+   "file": "screens/omp/plan-review-3.txt"
+  },
+  "plan-review2-0": {
+   "file": "screens/omp/plan-review2-0.txt"
+  },
+  "plan-review2-1": {
+   "file": "screens/omp/plan-review2-1.txt"
+  },
+  "plan-review2-2": {
+   "file": "screens/omp/plan-review2-2.txt"
+  },
+  "plan-review2-3": {
+   "file": "screens/omp/plan-review2-3.txt"
+  },
+  "working-approved": {
+   "file": "screens/omp/working-approved.txt"
+  },
+  "working-tasks": {
+   "file": "screens/omp/working-tasks.txt"
+  },
+  "working-tasks-done": {
+   "file": "screens/omp/working-tasks-done.txt"
+  },
+  "working-edit": {
+   "file": "screens/omp/working-edit.txt"
+  },
+  "working-todo-done": {
+   "file": "screens/omp/working-todo-done.txt"
+  },
+  "idle-final": {
+   "file": "screens/omp/idle-final.txt"
+  },
+  "idle-python": {
+   "file": "screens/omp/idle-python.txt"
+  },
+  "idle-fast": {
+   "file": "screens/omp/idle-fast.txt"
+  },
+  "idle-btw": {
+   "file": "screens/omp/idle-btw.txt"
+  },
+  "idle-suggestion": {
+   "file": "screens/omp/idle-suggestion.ansi"
+  },
+  "draft-suggestion": {
+   "file": "screens/omp/draft-suggestion.txt"
+  },
+  "working-retry": {
+   "file": "screens/omp/working-retry.txt"
+  },
+  "idle-tests": {
+   "file": "screens/omp/idle-tests.txt"
+  },
+  "idle-fast-off": {
+   "file": "screens/omp/idle-fast-off.txt"
+  },
+  "working-free": {
+   "file": "screens/omp/working-free.txt"
+  },
+  "plan-exit-0": {
+   "file": "screens/omp/plan-exit-0.txt"
+  },
+  "plan-exit-1": {
+   "file": "screens/omp/plan-exit-1.txt"
+  },
+  "idle-plan-off": {
+   "file": "screens/omp/idle-plan-off.txt"
+  },
+  "working-compacting": {
+   "file": "screens/omp/working-compacting.txt"
+  },
+  "idle-plan-saved": {
+   "file": "screens/omp/idle-plan-saved.txt"
+  },
+  "idle-plan-refine": {
+   "file": "screens/omp/idle-plan-refine.txt"
+  },
+  "idle-free": {
+   "file": "screens/omp/idle-free.txt"
+  }
+ },
+ "start": "2026-11-22T14:00:00.000Z",
+ "timeline": [
+  {
+   "id": "start",
+   "kind": "session file: title slot, header, model and effort",
+   "needs": [],
+   "status": "idle",
+   "screen": "idle-start",
+   "wait": true,
+   "hint": "Turn plan mode on: \"/plan\"",
+   "records": [
+    "{\"type\":\"title\",\"v\":1,\"title\":\"\",\"source\":\"auto\",\"updatedAt\":\"2026-11-22T14:00:00.700Z\",\"pad\":\"                                                                                                                                                              \"}",
+    "{\"type\":\"session\",\"version\":3,\"id\":\"019d4e2a-7c31-7000-8a5b-2f6e9c1d3b40\",\"timestamp\":\"2026-11-22T14:00:00.700Z\",\"cwd\":\"/Users/example/demo\"}",
+    {
+     "type": "model_change",
+     "id": "60dc6045",
+     "model": "example/model-o",
+     "role": "default"
+    },
+    {
+     "type": "thinking_level_change",
+     "id": "ca711f2d",
+     "thinkingLevel": "low"
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "/plan"
+     },
+     "note": "the recorded command"
+    },
+    {
+     "match": {
+      "prompt": "Add a --tag filter to `notes list`. Tags are parsed the way @src/store.rs does it."
+     },
+     "then": "hello",
+     "note": "the request without plan mode"
+    },
+    {
+     "match": {
+      "prompt": "/effort off"
+     },
+     "play": [
+      "sw-effort-off"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort minimal"
+     },
+     "play": [
+      "sw-effort-minimal"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort low"
+     },
+     "play": [
+      "sw-effort-low"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort medium"
+     },
+     "play": [
+      "sw-effort-medium"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort high"
+     },
+     "play": [
+      "sw-effort-high"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort xhigh"
+     },
+     "play": [
+      "sw-effort-xhigh"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort max"
+     },
+     "play": [
+      "sw-effort-max"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    }
+   ]
+  },
+  {
+   "id": "plan-on",
+   "kind": "mode change: plan",
+   "covers": [
+    "omp-03"
+   ],
+   "needs": [
+    "start"
+   ],
+   "status": "idle",
+   "screen": "idle-plan",
+   "wait": true,
+   "hint": "Send the request: \"Add a --tag filter to `notes list`. Tags are parsed the way @src/store.rs does it.\"",
+   "records": [
+    {
+     "type": "mode_change",
+     "id": "d1c97e6c",
+     "mode": "plan",
+     "data": {
+      "planFilePath": "/Users/example/.omp/agent/plans/notes-tags.md"
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "Add a --tag filter to `notes list`. Tags are parsed the way @src/store.rs does it."
+     },
+     "note": "the recorded request"
+    },
+    {
+     "match": {
+      "prompt": "/plan"
+     },
+     "play": [
+      "plan-exit"
+     ],
+     "note": "plan mode off again: omp asks first"
+    },
+    {
+     "match": {
+      "prompt": "/effort off"
+     },
+     "play": [
+      "sw-effort-off"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort minimal"
+     },
+     "play": [
+      "sw-effort-minimal"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort low"
+     },
+     "play": [
+      "sw-effort-low"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort medium"
+     },
+     "play": [
+      "sw-effort-medium"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort high"
+     },
+     "play": [
+      "sw-effort-high"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort xhigh"
+     },
+     "play": [
+      "sw-effort-xhigh"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort max"
+     },
+     "play": [
+      "sw-effort-max"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    }
+   ],
+   "gap_ms": 1200
+  },
+  {
+   "id": "hello",
+   "kind": "user message with an @ file mention",
+   "covers": [
+    "omp-02"
+   ],
+   "needs": [
+    "plan-on"
+   ],
+   "status": "working",
+   "screen": "working-hello",
+   "records": [
+    {
+     "type": "message",
+     "id": "36c1285e",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "Add a --tag filter to `notes list`. Tags are parsed the way @src/store.rs does it."
+       }
+      ],
+      "timestamp": 1795356003300
+     }
+    },
+    {
+     "type": "message",
+     "id": "070be7f1",
+     "message": {
+      "role": "fileMention",
+      "files": [
+       {
+        "path": "src/store.rs",
+        "content": "use crate::json::FromJson;\n\n#[derive(FromJson)]\npub struct Note {\n    pub title: String,\n    pub date: String,\n    pub tags: Vec<String>,\n}\n",
+        "lineCount": 42,
+        "byteSize": 1180
+       }
+      ],
+      "timestamp": 1795356003300
+     }
+    }
+   ],
+   "gap_ms": 1400
+  },
+  {
+   "id": "todo",
+   "kind": "todo list in phases",
+   "covers": [
+    "omp-04"
+   ],
+   "needs": [
+    "hello"
+   ],
+   "status": "working",
+   "screen": "working-todo",
+   "records": [
+    {
+     "type": "message",
+     "id": "5c0cb4ac",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "thinking",
+        "thinking": "Plan the change in three phases."
+       },
+       {
+        "type": "toolCall",
+        "id": "call_0c9411957e9b",
+        "name": "todo",
+        "arguments": {
+         "op": "init",
+         "list": [
+          {
+           "phase": "Explore",
+           "items": [
+            "Find where notes are filtered",
+            "Check how tags are parsed"
+           ]
+          },
+          {
+           "phase": "Implement",
+           "items": [
+            "Add --tag to the list command",
+            "Filter by tag"
+           ]
+          },
+          {
+           "phase": "Verify",
+           "items": [
+            "Add tests for --tag",
+            "Run the test suite"
+           ]
+          }
+         ]
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-o",
+      "usage": {
+       "input": 3100,
+       "output": 140,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 3240,
+       "cost": {
+        "input": 0.0031,
+        "output": 0.00056,
+        "cacheRead": 0.0,
+        "cacheWrite": 0,
+        "total": 0.0036
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795356004900
+     }
+    },
+    {
+     "type": "message",
+     "id": "013d16b1",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_0c9411957e9b",
+      "toolName": "todo",
+      "content": [
+       {
+        "type": "text",
+        "text": "Todo list: 3 phases, 6 tasks."
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795356004900,
+      "details": {
+       "phases": [
+        {
+         "name": "Explore",
+         "tasks": [
+          {
+           "content": "Find where notes are filtered",
+           "status": "in_progress"
+          },
+          {
+           "content": "Check how tags are parsed",
+           "status": "pending"
+          }
+         ]
+        },
+        {
+         "name": "Implement",
+         "tasks": [
+          {
+           "content": "Add --tag to the list command",
+           "status": "pending"
+          },
+          {
+           "content": "Filter by tag",
+           "status": "pending"
+          }
+         ]
+        },
+        {
+         "name": "Verify",
+         "tasks": [
+          {
+           "content": "Add tests for --tag",
+           "status": "pending"
+          },
+          {
+           "content": "Run the test suite",
+           "status": "pending"
+          }
+         ]
+        }
+       ],
+       "storage": "session",
+       "op": "init"
+      }
+     }
+    },
+    {
+     "type": "title_change",
+     "id": "f9dbd3b0",
+     "title": "notes list --tag",
+     "source": "auto"
+    }
+   ],
+   "gap_ms": 1600
+  },
+  {
+   "id": "ask",
+   "kind": "ask: one question with radio options",
+   "covers": [
+    "omp-07"
+   ],
+   "needs": [
+    "todo"
+   ],
+   "status": "blocked",
+   "wait": true,
+   "dialog": {
+    "screens": [
+     "ask-c0-0",
+     "ask-c0-1",
+     "ask-c0-2",
+     "ask-c0-3"
+    ],
+    "selected": 0
+   },
+   "hint": "↓ to \"Keep a tags.json index\", Enter to choose it, ↓ to Submit, Enter (the recorded answer)",
+   "records": [
+    {
+     "type": "message",
+     "id": "54f7fd0a",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "One question before the plan."
+       },
+       {
+        "type": "toolCall",
+        "id": "call_1d004b4c86a7",
+        "name": "ask",
+        "arguments": {
+         "html": "<form><fieldset><legend>Where should tag data come from?</legend><label><input type=\"radio\" name=\"source\" value=\"Read the front matter of each note\"> Read the front matter of each note</label><label><input type=\"radio\" name=\"source\" value=\"Keep a tags.json index\"> Keep a tags.json index</label><label><input type=\"radio\" name=\"source\" value=\"Both: an index rebuilt from front matter\"> Both: an index rebuilt from front matter</label></fieldset></form>"
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-o",
+      "usage": {
+       "input": 3400,
+       "output": 90,
+       "cacheRead": 3000,
+       "cacheWrite": 0,
+       "totalTokens": 6490,
+       "cost": {
+        "input": 0.0034,
+        "output": 0.00036,
+        "cacheRead": 0.0003,
+        "cacheWrite": 0,
+        "total": 0.0031
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795356006700
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "ask-0-at-0"
+     ],
+     "note": "choose \"Read the front matter of each note\""
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "ask-1-at-1"
+     ],
+     "note": "choose \"Keep a tags.json index\""
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "ask-2-at-2"
+     ],
+     "note": "choose \"Both: an index rebuilt from front matter\""
+    },
+    {
+     "match": {
+      "answer": 3
+     },
+     "play": [
+      "ask-other"
+     ],
+     "note": "choose Other: a text entry"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "ask-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ],
+   "gap_ms": 1800
+  },
+  {
+   "id": "ask-answer",
+   "kind": "ask answered",
+   "needs": [
+    "ask"
+   ],
+   "status": "working",
+   "screen": "working-ask-answered",
+   "records": [
+    {
+     "type": "message",
+     "id": "a05a27c9",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_1d004b4c86a7",
+      "toolName": "ask",
+      "content": [
+       {
+        "type": "text",
+        "text": "User answers:\n{\"source\": \"Keep a tags.json index\"}"
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795356011900,
+      "details": {
+       "answers": [
+        {
+         "name": "source",
+         "question": "Where should tag data come from?",
+         "answer": "Keep a tags.json index"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "gap_ms": 5200
+  },
+  {
+   "id": "form",
+   "kind": "ask: a form with two questions",
+   "covers": [
+    "omp-07"
+   ],
+   "needs": [
+    "ask-answer"
+   ],
+   "status": "blocked",
+   "wait": true,
+   "dialog": {
+    "screens": [
+     "form-00-0",
+     "form-00-1",
+     "form-00-2",
+     "form-00-3"
+    ],
+    "selected": 0
+   },
+   "hint": "Two questions: answered in the terminal. ↓ Enter chooses \"any tag (OR)\", Tab goes to Submit, Enter submits (the recorded answer)",
+   "records": [
+    {
+     "type": "message",
+     "id": "0a88ab8a",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "Two choices for the filter."
+       },
+       {
+        "type": "toolCall",
+        "id": "call_26833c7b7b5f",
+        "name": "ask",
+        "arguments": {
+         "html": "<form><fieldset><legend>Several --tag flags match</legend><label><input type=\"radio\" name=\"f0\" value=\"all tags (AND)\"> all tags (AND)</label><label><input type=\"radio\" name=\"f0\" value=\"any tag (OR)\"> any tag (OR)</label></fieldset><fieldset><legend>Tag case</legend><label><input type=\"radio\" name=\"f1\" value=\"ignore case\"> ignore case</label><label><input type=\"radio\" name=\"f1\" value=\"exact case\"> exact case</label></fieldset></form>"
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-o",
+      "usage": {
+       "input": 3700,
+       "output": 120,
+       "cacheRead": 3300,
+       "cacheWrite": 0,
+       "totalTokens": 7120,
+       "cost": {
+        "input": 0.0037,
+        "output": 0.00048,
+        "cacheRead": 0.00033,
+        "cacheWrite": 0,
+        "total": 0.0034
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795356013900
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "form-00-sel0"
+     ],
+     "note": "choose \"all tags (AND)\""
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "form-10-sel1"
+     ],
+     "note": "choose \"any tag (OR)\""
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "form-00-sel2"
+     ],
+     "note": "choose \"ignore case\""
+    },
+    {
+     "match": {
+      "answer": 3
+     },
+     "play": [
+      "form-01-sel3"
+     ],
+     "note": "choose \"exact case\""
+    },
+    {
+     "match": {
+      "key": "tab"
+     },
+     "play": [
+      "form-00-S"
+     ],
+     "note": "next field: Submit"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "form-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ],
+   "gap_ms": 2000
+  },
+  {
+   "id": "form-answer",
+   "kind": "form answered",
+   "needs": [
+    "form"
+   ],
+   "status": "working",
+   "screen": "working-form-answered",
+   "records": [
+    {
+     "type": "message",
+     "id": "0f089aa1",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_26833c7b7b5f",
+      "toolName": "ask",
+      "content": [
+       {
+        "type": "text",
+        "text": "User answers:\n{\"f0\": \"any tag (OR)\", \"f1\": \"ignore case\"}"
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795356020000,
+      "details": {
+       "answers": [
+        {
+         "name": "f0",
+         "question": "Several --tag flags match",
+         "answer": "any tag (OR)"
+        },
+        {
+         "name": "f1",
+         "question": "Tag case",
+         "answer": "ignore case"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "gap_ms": 6100
+  },
+  {
+   "id": "propose",
+   "kind": "plan proposed for review (Plan Review)",
+   "covers": [
+    "omp-05"
+   ],
+   "needs": [
+    "form-answer"
+   ],
+   "status": "blocked",
+   "wait": true,
+   "dialog": {
+    "screens": [
+     "plan-review-0",
+     "plan-review-1",
+     "plan-review-2",
+     "plan-review-3"
+    ],
+    "selected": 0
+   },
+   "hint": "Approve and execute (the recorded answer); Esc closes the review to give feedback",
+   "records": [
+    {
+     "type": "message",
+     "id": "e14a8d14",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "The plan is in /Users/example/.omp/agent/plans/notes-tags.md."
+       },
+       {
+        "type": "toolCall",
+        "id": "call_1a928716c172",
+        "name": "propose",
+        "arguments": {
+         "title": "Filter notes list by tag"
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-o",
+      "usage": {
+       "input": 4200,
+       "output": 380,
+       "cacheRead": 3700,
+       "cacheWrite": 0,
+       "totalTokens": 8280,
+       "cost": {
+        "input": 0.0042,
+        "output": 0.00152,
+        "cacheRead": 0.00037,
+        "cacheWrite": 0,
+        "total": 0.0049
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795356023000
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "note": "approve and execute (recorded)"
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "plan-compact"
+     ],
+     "note": "approve, compact the context first"
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "note": "approve and keep the context"
+    },
+    {
+     "match": {
+      "answer": 3
+     },
+     "play": [
+      "plan-saved"
+     ],
+     "note": "save the plan, do not execute"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "plan-refine"
+     ],
+     "note": "close the review: feedback by message"
+    }
+   ],
+   "gap_ms": 3000
+  },
+  {
+   "id": "plan-approved",
+   "kind": "plan approved; mode change back",
+   "covers": [
+    "omp-05",
+    "omp-03"
+   ],
+   "needs": [
+    "propose"
+   ],
+   "status": "working",
+   "screen": "working-approved",
+   "records": [
+    {
+     "type": "message",
+     "id": "7bc278d1",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_1a928716c172",
+      "toolName": "propose",
+      "content": [
+       {
+        "type": "text",
+        "text": "Plan approved. Execute it now."
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795356025500
+     }
+    },
+    {
+     "type": "mode_change",
+     "id": "5d19f7ac",
+     "mode": "default"
+    }
+   ],
+   "gap_ms": 2500
+  },
+  {
+   "id": "tasks",
+   "kind": "task sub-agents started",
+   "covers": [
+    "omp-06"
+   ],
+   "needs": [
+    "plan-approved"
+   ],
+   "status": "working",
+   "screen": "working-tasks",
+   "records": [
+    {
+     "type": "message",
+     "id": "b32010d0",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "Two lookups in parallel."
+       },
+       {
+        "type": "toolCall",
+        "id": "call_eb324434239a",
+        "name": "task",
+        "arguments": {
+         "agent": "explore",
+         "task": "Find every caller of store::load and list::run"
+        }
+       },
+       {
+        "type": "toolCall",
+        "id": "call_af9595038a8b",
+        "name": "task",
+        "arguments": {
+         "agent": "explore",
+         "task": "List the notes in tests/fixtures with their tags"
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-o",
+      "usage": {
+       "input": 4600,
+       "output": 160,
+       "cacheRead": 4100,
+       "cacheWrite": 0,
+       "totalTokens": 8860,
+       "cost": {
+        "input": 0.0046,
+        "output": 0.00064,
+        "cacheRead": 0.00041,
+        "cacheWrite": 0,
+        "total": 0.0042
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795356027300
+     }
+    }
+   ],
+   "write": [
+    {
+     "file": "sub1",
+     "records": [
+      "{\"type\":\"session\",\"version\":3,\"id\":\"019d4e2a-7c31-7000-8a5b-2f6e9c1d3b01\",\"timestamp\":\"2026-11-22T14:00:27.300Z\",\"cwd\":\"/Users/example/demo\"}",
+      {
+       "type": "session_init",
+       "id": "95f0235f",
+       "systemPrompt": [
+        "You are a sub-agent. Do the task and report."
+       ],
+       "task": "Find every caller of store::load and list::run",
+       "tools": [
+        "read",
+        "grep",
+        "find"
+       ],
+       "agent": "explore"
+      },
+      {
+       "type": "message",
+       "id": "22248160",
+       "message": {
+        "role": "user",
+        "content": [
+         {
+          "type": "text",
+          "text": "Find every caller of store::load and list::run"
+         }
+        ],
+        "timestamp": 1795356027300
+       }
+      },
+      {
+       "type": "message",
+       "id": "e174bf3b",
+       "message": {
+        "role": "assistant",
+        "content": [
+         {
+          "type": "toolCall",
+          "id": "call_c2ae548888eb",
+          "name": "grep",
+          "arguments": {
+           "pattern": "store::load|list::run",
+           "path": "/Users/example/demo/src"
+          }
+         }
+        ],
+        "api": "example",
+        "provider": "example",
+        "model": "model-o",
+        "usage": {
+         "input": 900,
+         "output": 40,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "totalTokens": 940,
+         "cost": {
+          "input": 0.0009,
+          "output": 0.00016,
+          "cacheRead": 0.0,
+          "cacheWrite": 0,
+          "total": 0.001
+         }
+        },
+        "stopReason": "toolUse",
+        "timestamp": 1795356027300
+       }
+      }
+     ]
+    },
+    {
+     "file": "sub2",
+     "records": [
+      "{\"type\":\"session\",\"version\":3,\"id\":\"019d4e2a-7c31-7000-8a5b-2f6e9c1d3b02\",\"timestamp\":\"2026-11-22T14:00:27.300Z\",\"cwd\":\"/Users/example/demo\"}",
+      {
+       "type": "session_init",
+       "id": "966bb5da",
+       "systemPrompt": [
+        "You are a sub-agent. Do the task and report."
+       ],
+       "task": "List the notes in tests/fixtures with their tags",
+       "tools": [
+        "read",
+        "grep",
+        "find"
+       ],
+       "agent": "explore"
+      },
+      {
+       "type": "message",
+       "id": "1a84c771",
+       "message": {
+        "role": "user",
+        "content": [
+         {
+          "type": "text",
+          "text": "List the notes in tests/fixtures with their tags"
+         }
+        ],
+        "timestamp": 1795356027300
+       }
+      },
+      {
+       "type": "message",
+       "id": "7056ae8d",
+       "message": {
+        "role": "assistant",
+        "content": [
+         {
+          "type": "toolCall",
+          "id": "call_4b3a19c40cc3",
+          "name": "grep",
+          "arguments": {
+           "pattern": "^tags:",
+           "path": "/Users/example/demo/tests/fixtures"
+          }
+         }
+        ],
+        "api": "example",
+        "provider": "example",
+        "model": "model-o",
+        "usage": {
+         "input": 900,
+         "output": 40,
+         "cacheRead": 0,
+         "cacheWrite": 0,
+         "totalTokens": 940,
+         "cost": {
+          "input": 0.0009,
+          "output": 0.00016,
+          "cacheRead": 0.0,
+          "cacheWrite": 0,
+          "total": 0.001
+         }
+        },
+        "stopReason": "toolUse",
+        "timestamp": 1795356027300
+       }
+      }
+     ]
+    }
+   ],
+   "gap_ms": 1800
+  },
+  {
+   "id": "tasks-done",
+   "kind": "task sub-agents finished",
+   "covers": [
+    "omp-06"
+   ],
+   "needs": [
+    "tasks"
+   ],
+   "status": "working",
+   "screen": "working-tasks-done",
+   "records": [
+    {
+     "type": "message",
+     "id": "159867d0",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_eb324434239a",
+      "toolName": "task",
+      "content": [
+       {
+        "type": "text",
+        "text": "list::run is called from src/main.rs:31; store::load from src/main.rs:24 and src/sync.rs:12."
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795356035500,
+      "details": {
+       "results": [
+        {
+         "index": 0,
+         "id": "0-Callers",
+         "agent": "explore",
+         "task": "Find every caller of store::load and list::run",
+         "exitCode": 0,
+         "output": "list::run is called from src/main.rs:31; store::load from src/main.rs:24 and src/sync.rs:12.",
+         "tokens": 2200,
+         "durationMs": 8000
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "message",
+     "id": "be49e233",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_af9595038a8b",
+      "toolName": "task",
+      "content": [
+       {
+        "type": "text",
+        "text": "4 notes: a.md [work], b.md [home, Work], c.md [], d.md [work, travel]."
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795356035500,
+      "details": {
+       "results": [
+        {
+         "index": 0,
+         "id": "1-Fixtures",
+         "agent": "explore",
+         "task": "List the notes in tests/fixtures with their tags",
+         "exitCode": 0,
+         "output": "4 notes: a.md [work], b.md [home, Work], c.md [], d.md [work, travel].",
+         "tokens": 2200,
+         "durationMs": 8000
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "write": [
+    {
+     "file": "sub1",
+     "records": [
+      {
+       "type": "message",
+       "id": "edc18ab8",
+       "message": {
+        "role": "toolResult",
+        "toolCallId": "call_c2ae548888eb",
+        "toolName": "grep",
+        "content": [
+         {
+          "type": "text",
+          "text": "src/main.rs:24: let notes = store::load(&dir)?;\nsrc/main.rs:31: list::run(&notes);\nsrc/sync.rs:12: store::load(&remote)?"
+         }
+        ],
+        "isError": false,
+        "timestamp": 1795356035500
+       }
+      },
+      {
+       "type": "message",
+       "id": "4d7f1e56",
+       "message": {
+        "role": "assistant",
+        "content": [
+         {
+          "type": "text",
+          "text": "list::run is called from src/main.rs:31; store::load from src/main.rs:24 and src/sync.rs:12."
+         }
+        ],
+        "api": "example",
+        "provider": "example",
+        "model": "model-o",
+        "usage": {
+         "input": 1300,
+         "output": 60,
+         "cacheRead": 800,
+         "cacheWrite": 0,
+         "totalTokens": 2160,
+         "cost": {
+          "input": 0.0013,
+          "output": 0.00024,
+          "cacheRead": 8e-05,
+          "cacheWrite": 0,
+          "total": 0.0012
+         }
+        },
+        "stopReason": "stop",
+        "timestamp": 1795356035500
+       }
+      }
+     ]
+    },
+    {
+     "file": "sub2",
+     "records": [
+      {
+       "type": "message",
+       "id": "f7de61e3",
+       "message": {
+        "role": "toolResult",
+        "toolCallId": "call_4b3a19c40cc3",
+        "toolName": "grep",
+        "content": [
+         {
+          "type": "text",
+          "text": "tests/fixtures/a.md:2: tags: [work]\ntests/fixtures/b.md:2: tags: [home, Work]\ntests/fixtures/d.md:2: tags: [work, travel]"
+         }
+        ],
+        "isError": false,
+        "timestamp": 1795356035500
+       }
+      },
+      {
+       "type": "message",
+       "id": "781b1c17",
+       "message": {
+        "role": "assistant",
+        "content": [
+         {
+          "type": "text",
+          "text": "4 notes: a.md [work], b.md [home, Work], c.md [], d.md [work, travel]."
+         }
+        ],
+        "api": "example",
+        "provider": "example",
+        "model": "model-o",
+        "usage": {
+         "input": 1300,
+         "output": 60,
+         "cacheRead": 800,
+         "cacheWrite": 0,
+         "totalTokens": 2160,
+         "cost": {
+          "input": 0.0013,
+          "output": 0.00024,
+          "cacheRead": 8e-05,
+          "cacheWrite": 0,
+          "total": 0.0012
+         }
+        },
+        "stopReason": "stop",
+        "timestamp": 1795356035500
+       }
+      }
+     ]
+    }
+   ],
+   "gap_ms": 8200
+  },
+  {
+   "id": "edit",
+   "kind": "file edit with a diff",
+   "needs": [
+    "tasks-done"
+   ],
+   "status": "working",
+   "screen": "working-edit",
+   "records": [
+    {
+     "type": "message",
+     "id": "a9cb742f",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "toolCall",
+        "id": "call_8b35f6d3090c",
+        "name": "edit",
+        "arguments": {
+         "input": "[src/list.rs#3a]\nPUT 3: pub fn run(notes: &[Note], tags: &[String]) {"
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-o",
+      "usage": {
+       "input": 5200,
+       "output": 260,
+       "cacheRead": 4700,
+       "cacheWrite": 0,
+       "totalTokens": 10160,
+       "cost": {
+        "input": 0.0052,
+        "output": 0.00104,
+        "cacheRead": 0.00047,
+        "cacheWrite": 0,
+        "total": 0.0051
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795356038100
+     }
+    },
+    {
+     "type": "message",
+     "id": "c4af569e",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_8b35f6d3090c",
+      "toolName": "edit",
+      "content": [
+       {
+        "type": "text",
+        "text": "[src/list.rs#7c]\n3: pub fn run(notes: &[Note], tags: &[String]) {"
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795356038100,
+      "details": {
+       "diff": "--- a/src/list.rs\n+++ b/src/list.rs\n@@ -3,3 +3,7 @@\n-pub fn run(notes: &[Note]) {\n+pub fn run(notes: &[Note], tags: &[String]) {\n+    let notes = notes.iter().filter(|n| tags.is_empty() || n.tags.iter().any(|t| tags.iter().any(|w| w.eq_ignore_ascii_case(t))));\n     println!(\"{:<24} {:<10} {}\", \"TITLE\", \"DATE\", \"TAGS\");\n",
+       "firstChangedLine": 3,
+       "operation": "edit"
+      }
+     }
+    }
+   ],
+   "gap_ms": 2600
+  },
+  {
+   "id": "todo-done",
+   "kind": "todo list updated (the user dropped one task)",
+   "covers": [
+    "omp-04"
+   ],
+   "needs": [
+    "edit"
+   ],
+   "status": "working",
+   "screen": "working-todo-done",
+   "records": [
+    {
+     "type": "custom",
+     "id": "dd2c4679",
+     "customType": "user_todo_edit",
+     "data": {
+      "phases": [
+       {
+        "name": "Explore",
+        "tasks": [
+         {
+          "content": "Find where notes are filtered",
+          "status": "completed"
+         },
+         {
+          "content": "Check how tags are parsed",
+          "status": "completed"
+         }
+        ]
+       },
+       {
+        "name": "Implement",
+        "tasks": [
+         {
+          "content": "Add --tag to the list command",
+          "status": "in_progress"
+         },
+         {
+          "content": "Filter by tag",
+          "status": "pending"
+         }
+        ]
+       },
+       {
+        "name": "Verify",
+        "tasks": [
+         {
+          "content": "Add tests for --tag",
+          "status": "pending"
+         },
+         {
+          "content": "Run the test suite",
+          "status": "abandoned"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "type": "message",
+     "id": "9d5851ac",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "toolCall",
+        "id": "call_bfe325a20be6",
+        "name": "todo",
+        "arguments": {
+         "op": "done",
+         "task": "Add tests for --tag"
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-o",
+      "usage": {
+       "input": 5600,
+       "output": 50,
+       "cacheRead": 5200,
+       "cacheWrite": 0,
+       "totalTokens": 10850,
+       "cost": {
+        "input": 0.0056,
+        "output": 0.0002,
+        "cacheRead": 0.00052,
+        "cacheWrite": 0,
+        "total": 0.0042
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795356041500
+     }
+    },
+    {
+     "type": "message",
+     "id": "ba3b4ef2",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_bfe325a20be6",
+      "toolName": "todo",
+      "content": [
+       {
+        "type": "text",
+        "text": "Done: 5 of 6 (1 dropped)."
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795356041500,
+      "details": {
+       "phases": [
+        {
+         "name": "Explore",
+         "tasks": [
+          {
+           "content": "Find where notes are filtered",
+           "status": "completed"
+          },
+          {
+           "content": "Check how tags are parsed",
+           "status": "completed"
+          }
+         ]
+        },
+        {
+         "name": "Implement",
+         "tasks": [
+          {
+           "content": "Add --tag to the list command",
+           "status": "completed"
+          },
+          {
+           "content": "Filter by tag",
+           "status": "completed"
+          }
+         ]
+        },
+        {
+         "name": "Verify",
+         "tasks": [
+          {
+           "content": "Add tests for --tag",
+           "status": "completed"
+          },
+          {
+           "content": "Run the test suite",
+           "status": "abandoned"
+          }
+         ]
+        }
+       ],
+       "storage": "session",
+       "op": "done",
+       "completedTasks": 5
+      }
+     }
+    }
+   ],
+   "gap_ms": 3400
+  },
+  {
+   "id": "final-1",
+   "kind": "final answer; context in use on the status row",
+   "covers": [
+    "omp-09"
+   ],
+   "needs": [
+    "todo-done"
+   ],
+   "status": "idle",
+   "screen": "idle-final",
+   "wait": true,
+   "hint": "Run Python from the box: \"$import json; print(len(json.load(open('tags.json'))))\"",
+   "records": [
+    {
+     "type": "message",
+     "id": "9126290c",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "`notes list --tag t` filters by tag (repeatable, any tag matches, case ignored). Tests added; you dropped the full test run."
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-o",
+      "usage": {
+       "input": 5900,
+       "output": 120,
+       "cacheRead": 5600,
+       "cacheWrite": 0,
+       "totalTokens": 11620,
+       "cost": {
+        "input": 0.0059,
+        "output": 0.00048,
+        "cacheRead": 0.00056,
+        "cacheWrite": 0,
+        "total": 0.0046
+       }
+      },
+      "stopReason": "stop",
+      "timestamp": 1795356043000,
+      "duration": 31000
+     }
+    },
+    {
+     "type": "model_usage",
+     "id": "e97c9d19",
+     "purpose": "judgment",
+     "model": "example/model-o-mini",
+     "usage": {
+      "input": 800,
+      "output": 20,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "totalTokens": 820,
+      "cost": {
+       "total": 0.0004
+      }
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "$import json; print(len(json.load(open('tags.json'))))"
+     },
+     "note": "the recorded Python cell"
+    },
+    {
+     "match": {
+      "prompt": "/effort off"
+     },
+     "play": [
+      "sw-effort-off"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort minimal"
+     },
+     "play": [
+      "sw-effort-minimal"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort low"
+     },
+     "play": [
+      "sw-effort-low"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort medium"
+     },
+     "play": [
+      "sw-effort-medium"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort high"
+     },
+     "play": [
+      "sw-effort-high"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort xhigh"
+     },
+     "play": [
+      "sw-effort-xhigh"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort max"
+     },
+     "play": [
+      "sw-effort-max"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    }
+   ],
+   "gap_ms": 1500
+  },
+  {
+   "id": "python",
+   "kind": "user Python cell ($)",
+   "covers": [
+    "omp-01"
+   ],
+   "needs": [
+    "final-1"
+   ],
+   "status": "idle",
+   "screen": "idle-python",
+   "wait": true,
+   "hint": "Turn fast service on: \"/fast on\"",
+   "records": [
+    {
+     "type": "message",
+     "id": "438e331d",
+     "message": {
+      "role": "pythonExecution",
+      "code": "import json; print(len(json.load(open('tags.json'))))",
+      "output": "12\n",
+      "exitCode": 0,
+      "cancelled": false,
+      "truncated": false,
+      "timestamp": 1795356045200
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "/fast on"
+     },
+     "note": "the recorded command"
+    },
+    {
+     "match": {
+      "prompt": "/effort off"
+     },
+     "play": [
+      "sw-effort-off"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort minimal"
+     },
+     "play": [
+      "sw-effort-minimal"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort low"
+     },
+     "play": [
+      "sw-effort-low"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort medium"
+     },
+     "play": [
+      "sw-effort-medium"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort high"
+     },
+     "play": [
+      "sw-effort-high"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort xhigh"
+     },
+     "play": [
+      "sw-effort-xhigh"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort max"
+     },
+     "play": [
+      "sw-effort-max"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    }
+   ],
+   "gap_ms": 2200
+  },
+  {
+   "id": "fast-on",
+   "kind": "service tier change: fast",
+   "covers": [
+    "omp-03"
+   ],
+   "needs": [
+    "python"
+   ],
+   "status": "idle",
+   "screen": "idle-fast",
+   "wait": true,
+   "hint": "Ask a side question: \"/btw does tags.json need to be in .gitignore?\"",
+   "records": [
+    {
+     "type": "service_tier_change",
+     "id": "8ab4e1e1",
+     "serviceTier": "priority"
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "/btw does tags.json need to be in .gitignore?"
+     },
+     "note": "the recorded side question"
+    },
+    {
+     "match": {
+      "prompt": "/effort off"
+     },
+     "play": [
+      "sw-effort-off"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort minimal"
+     },
+     "play": [
+      "sw-effort-minimal"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort low"
+     },
+     "play": [
+      "sw-effort-low"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort medium"
+     },
+     "play": [
+      "sw-effort-medium"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort high"
+     },
+     "play": [
+      "sw-effort-high"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort xhigh"
+     },
+     "play": [
+      "sw-effort-xhigh"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort max"
+     },
+     "play": [
+      "sw-effort-max"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    }
+   ],
+   "gap_ms": 1600
+  },
+  {
+   "id": "btw",
+   "kind": "side question answered (screen only)",
+   "covers": [
+    "omp-10"
+   ],
+   "needs": [
+    "fast-on"
+   ],
+   "status": "idle",
+   "wait": true,
+   "screen": "idle-btw",
+   "hint": "Esc closes the side answer",
+   "on": [
+    {
+     "match": {
+      "key": "esc"
+     },
+     "note": "close it"
+    },
+    {
+     "match": {
+      "prompt": "/effort off"
+     },
+     "play": [
+      "sw-effort-off"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort minimal"
+     },
+     "play": [
+      "sw-effort-minimal"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort low"
+     },
+     "play": [
+      "sw-effort-low"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort medium"
+     },
+     "play": [
+      "sw-effort-medium"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort high"
+     },
+     "play": [
+      "sw-effort-high"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort xhigh"
+     },
+     "play": [
+      "sw-effort-xhigh"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort max"
+     },
+     "play": [
+      "sw-effort-max"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    }
+   ],
+   "gap_ms": 4000
+  },
+  {
+   "id": "suggestion",
+   "kind": "prompt suggestion in the box (screen only)",
+   "covers": [
+    "omp-11"
+   ],
+   "needs": [
+    "btw"
+   ],
+   "status": "idle",
+   "screen": "idle-suggestion",
+   "wait": true,
+   "hint": "Send \"Run the tests once more\" (Tab in the terminal takes the suggestion)",
+   "on": [
+    {
+     "match": {
+      "prompt": "Run the tests once more"
+     },
+     "note": "the recorded message"
+    },
+    {
+     "match": {
+      "key": "tab"
+     },
+     "play": [
+      "suggestion-taken"
+     ],
+     "note": "take the suggestion"
+    },
+    {
+     "match": {
+      "prompt": "/effort off"
+     },
+     "play": [
+      "sw-effort-off"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort minimal"
+     },
+     "play": [
+      "sw-effort-minimal"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort low"
+     },
+     "play": [
+      "sw-effort-low"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort medium"
+     },
+     "play": [
+      "sw-effort-medium"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort high"
+     },
+     "play": [
+      "sw-effort-high"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort xhigh"
+     },
+     "play": [
+      "sw-effort-xhigh"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort max"
+     },
+     "play": [
+      "sw-effort-max"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    }
+   ],
+   "gap_ms": 900
+  },
+  {
+   "id": "tests",
+   "kind": "automatic retry on screen (RPC-only event)",
+   "covers": [
+    "omp-12"
+   ],
+   "needs": [
+    "suggestion"
+   ],
+   "status": "working",
+   "screen": "working-retry",
+   "records": [
+    {
+     "type": "message",
+     "id": "67829f40",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "Run the tests once more"
+       }
+      ],
+      "timestamp": 1795356053000
+     }
+    },
+    {
+     "type": "message",
+     "id": "41f64d2f",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "toolCall",
+        "id": "call_1a74744c610b",
+        "name": "bash",
+        "arguments": {
+         "command": "make test"
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-o",
+      "usage": {
+       "input": 6100,
+       "output": 30,
+       "cacheRead": 5800,
+       "cacheWrite": 0,
+       "totalTokens": 11930,
+       "cost": {
+        "input": 0.0061,
+        "output": 0.00012,
+        "cacheRead": 0.00058,
+        "cacheWrite": 0,
+        "total": 0.004
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795356053000
+     }
+    },
+    {
+     "type": "custom",
+     "id": "94a4e527",
+     "customType": "tool_execution_start",
+     "data": {
+      "toolCallId": "call_1a74744c610b",
+      "toolName": "bash",
+      "startedAt": 1795356053000
+     }
+    }
+   ],
+   "gap_ms": 1300
+  },
+  {
+   "id": "tests-run",
+   "kind": "tool result and answer",
+   "needs": [
+    "tests"
+   ],
+   "status": "idle",
+   "screen": "idle-tests",
+   "wait": true,
+   "hint": "Turn fast service off: \"/fast off\"",
+   "records": [
+    {
+     "type": "message",
+     "id": "223905ea",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_1a74744c610b",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "running 14 tests\n..............\ntest result: ok. 14 passed; 0 failed; 0 ignored"
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795356062000,
+      "details": {
+       "exitCode": 0,
+       "wallTimeMs": 8600
+      }
+     }
+    },
+    {
+     "type": "message",
+     "id": "bc78ce1b",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "All 14 tests pass."
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-o",
+      "usage": {
+       "input": 6300,
+       "output": 20,
+       "cacheRead": 6000,
+       "cacheWrite": 0,
+       "totalTokens": 12320,
+       "cost": {
+        "input": 0.0063,
+        "output": 8e-05,
+        "cacheRead": 0.0006,
+        "cacheWrite": 0,
+        "total": 0.003
+       }
+      },
+      "stopReason": "stop",
+      "timestamp": 1795356062000,
+      "serviceTier": "priority"
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "/fast off"
+     },
+     "note": "the recorded command"
+    },
+    {
+     "match": {
+      "prompt": "/effort off"
+     },
+     "play": [
+      "sw-effort-off"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort minimal"
+     },
+     "play": [
+      "sw-effort-minimal"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort low"
+     },
+     "play": [
+      "sw-effort-low"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort medium"
+     },
+     "play": [
+      "sw-effort-medium"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort high"
+     },
+     "play": [
+      "sw-effort-high"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort xhigh"
+     },
+     "play": [
+      "sw-effort-xhigh"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/effort max"
+     },
+     "play": [
+      "sw-effort-max"
+     ],
+     "then": "stay",
+     "note": "effort switched from the chat"
+    }
+   ],
+   "gap_ms": 9000
+  },
+  {
+   "id": "fast-off",
+   "kind": "service tier back to default",
+   "covers": [
+    "omp-03"
+   ],
+   "needs": [
+    "tests-run"
+   ],
+   "status": "idle",
+   "screen": "idle-fast-off",
+   "records": [
+    {
+     "type": "service_tier_change",
+     "id": "afe4b101",
+     "serviceTier": null
+    }
+   ],
+   "gap_ms": 1400
+  }
+ ],
+ "nodes": {
+  "ask-0-at-0": {
+   "id": "ask-0-at-0",
+   "kind": "ask: \"Read the front matter of each note\" chosen, cursor on option 1",
+   "status": "blocked",
+   "wait": true,
+   "screen": "ask-c0-0",
+   "hint": "↓ to Submit, Enter",
+   "on": [
+    {
+     "match": {
+      "key": "down"
+     },
+     "play": [
+      "ask-0-at-1"
+     ],
+     "note": "down"
+    },
+    {
+     "match": {
+      "key": "enter"
+     },
+     "play": [
+      "ask-0-at-0"
+     ],
+     "note": "choose \"Read the front matter of each note\""
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "ask-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "ask-0-at-1": {
+   "id": "ask-0-at-1",
+   "kind": "ask: \"Read the front matter of each note\" chosen, cursor on option 2",
+   "status": "blocked",
+   "wait": true,
+   "screen": "ask-c0-1",
+   "hint": "↓ to Submit, Enter",
+   "on": [
+    {
+     "match": {
+      "key": "down"
+     },
+     "play": [
+      "ask-0-at-2"
+     ],
+     "note": "down"
+    },
+    {
+     "match": {
+      "key": "up"
+     },
+     "play": [
+      "ask-0-at-0"
+     ],
+     "note": "up"
+    },
+    {
+     "match": {
+      "key": "enter"
+     },
+     "play": [
+      "ask-1-at-1"
+     ],
+     "note": "choose \"Keep a tags.json index\""
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "ask-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "ask-0-at-2": {
+   "id": "ask-0-at-2",
+   "kind": "ask: \"Read the front matter of each note\" chosen, cursor on option 3",
+   "status": "blocked",
+   "wait": true,
+   "screen": "ask-c0-2",
+   "hint": "↓ to Submit, Enter",
+   "on": [
+    {
+     "match": {
+      "key": "down"
+     },
+     "play": [
+      "ask-0-at-3"
+     ],
+     "note": "down"
+    },
+    {
+     "match": {
+      "key": "up"
+     },
+     "play": [
+      "ask-0-at-1"
+     ],
+     "note": "up"
+    },
+    {
+     "match": {
+      "key": "enter"
+     },
+     "play": [
+      "ask-2-at-2"
+     ],
+     "note": "choose \"Both: an index rebuilt from front matter\""
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "ask-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "ask-0-at-3": {
+   "id": "ask-0-at-3",
+   "kind": "ask: \"Read the front matter of each note\" chosen, cursor on option 4",
+   "status": "blocked",
+   "wait": true,
+   "screen": "ask-c0-3",
+   "hint": "↓ to Submit, Enter",
+   "on": [
+    {
+     "match": {
+      "key": "down"
+     },
+     "play": [
+      "ask-0-at-S"
+     ],
+     "note": "down"
+    },
+    {
+     "match": {
+      "key": "up"
+     },
+     "play": [
+      "ask-0-at-2"
+     ],
+     "note": "up"
+    },
+    {
+     "match": {
+      "key": "enter"
+     },
+     "play": [
+      "ask-other"
+     ],
+     "note": "choose Other: a text entry"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "ask-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "ask-0-at-S": {
+   "id": "ask-0-at-S",
+   "kind": "ask: \"Read the front matter of each note\" chosen, cursor on Submit",
+   "status": "blocked",
+   "wait": true,
+   "screen": "ask-c0-S",
+   "hint": "Enter submits",
+   "on": [
+    {
+     "match": {
+      "key": "up"
+     },
+     "play": [
+      "ask-0-at-3"
+     ],
+     "note": "up"
+    },
+    {
+     "match": {
+      "key": "enter"
+     },
+     "play": [
+      "ask-result-0"
+     ],
+     "then": "form",
+     "note": "submit"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "ask-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "ask-1-at-0": {
+   "id": "ask-1-at-0",
+   "kind": "ask: \"Keep a tags.json index\" chosen, cursor on option 1",
+   "status": "blocked",
+   "wait": true,
+   "screen": "ask-c1-0",
+   "hint": "↓ to Submit, Enter",
+   "on": [
+    {
+     "match": {
+      "key": "down"
+     },
+     "play": [
+      "ask-1-at-1"
+     ],
+     "note": "down"
+    },
+    {
+     "match": {
+      "key": "enter"
+     },
+     "play": [
+      "ask-0-at-0"
+     ],
+     "note": "choose \"Read the front matter of each note\""
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "ask-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "ask-1-at-1": {
+   "id": "ask-1-at-1",
+   "kind": "ask: \"Keep a tags.json index\" chosen, cursor on option 2",
+   "status": "blocked",
+   "wait": true,
+   "screen": "ask-c1-1",
+   "hint": "↓ to Submit, Enter",
+   "on": [
+    {
+     "match": {
+      "key": "down"
+     },
+     "play": [
+      "ask-1-at-2"
+     ],
+     "note": "down"
+    },
+    {
+     "match": {
+      "key": "up"
+     },
+     "play": [
+      "ask-1-at-0"
+     ],
+     "note": "up"
+    },
+    {
+     "match": {
+      "key": "enter"
+     },
+     "play": [
+      "ask-1-at-1"
+     ],
+     "note": "choose \"Keep a tags.json index\""
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "ask-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "ask-1-at-2": {
+   "id": "ask-1-at-2",
+   "kind": "ask: \"Keep a tags.json index\" chosen, cursor on option 3",
+   "status": "blocked",
+   "wait": true,
+   "screen": "ask-c1-2",
+   "hint": "↓ to Submit, Enter",
+   "on": [
+    {
+     "match": {
+      "key": "down"
+     },
+     "play": [
+      "ask-1-at-3"
+     ],
+     "note": "down"
+    },
+    {
+     "match": {
+      "key": "up"
+     },
+     "play": [
+      "ask-1-at-1"
+     ],
+     "note": "up"
+    },
+    {
+     "match": {
+      "key": "enter"
+     },
+     "play": [
+      "ask-2-at-2"
+     ],
+     "note": "choose \"Both: an index rebuilt from front matter\""
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "ask-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "ask-1-at-3": {
+   "id": "ask-1-at-3",
+   "kind": "ask: \"Keep a tags.json index\" chosen, cursor on option 4",
+   "status": "blocked",
+   "wait": true,
+   "screen": "ask-c1-3",
+   "hint": "↓ to Submit, Enter",
+   "on": [
+    {
+     "match": {
+      "key": "down"
+     },
+     "play": [
+      "ask-1-at-S"
+     ],
+     "note": "down"
+    },
+    {
+     "match": {
+      "key": "up"
+     },
+     "play": [
+      "ask-1-at-2"
+     ],
+     "note": "up"
+    },
+    {
+     "match": {
+      "key": "enter"
+     },
+     "play": [
+      "ask-other"
+     ],
+     "note": "choose Other: a text entry"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "ask-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "ask-1-at-S": {
+   "id": "ask-1-at-S",
+   "kind": "ask: \"Keep a tags.json index\" chosen, cursor on Submit",
+   "status": "blocked",
+   "wait": true,
+   "screen": "ask-c1-S",
+   "hint": "Enter submits",
+   "on": [
+    {
+     "match": {
+      "key": "up"
+     },
+     "play": [
+      "ask-1-at-3"
+     ],
+     "note": "up"
+    },
+    {
+     "match": {
+      "key": "enter"
+     },
+     "then": "ask-answer",
+     "note": "submit (the recorded answer)"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "ask-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "ask-2-at-0": {
+   "id": "ask-2-at-0",
+   "kind": "ask: \"Both: an index rebuilt from front matter\" chosen, cursor on option 1",
+   "status": "blocked",
+   "wait": true,
+   "screen": "ask-c2-0",
+   "hint": "↓ to Submit, Enter",
+   "on": [
+    {
+     "match": {
+      "key": "down"
+     },
+     "play": [
+      "ask-2-at-1"
+     ],
+     "note": "down"
+    },
+    {
+     "match": {
+      "key": "enter"
+     },
+     "play": [
+      "ask-0-at-0"
+     ],
+     "note": "choose \"Read the front matter of each note\""
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "ask-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "ask-2-at-1": {
+   "id": "ask-2-at-1",
+   "kind": "ask: \"Both: an index rebuilt from front matter\" chosen, cursor on option 2",
+   "status": "blocked",
+   "wait": true,
+   "screen": "ask-c2-1",
+   "hint": "↓ to Submit, Enter",
+   "on": [
+    {
+     "match": {
+      "key": "down"
+     },
+     "play": [
+      "ask-2-at-2"
+     ],
+     "note": "down"
+    },
+    {
+     "match": {
+      "key": "up"
+     },
+     "play": [
+      "ask-2-at-0"
+     ],
+     "note": "up"
+    },
+    {
+     "match": {
+      "key": "enter"
+     },
+     "play": [
+      "ask-1-at-1"
+     ],
+     "note": "choose \"Keep a tags.json index\""
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "ask-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "ask-2-at-2": {
+   "id": "ask-2-at-2",
+   "kind": "ask: \"Both: an index rebuilt from front matter\" chosen, cursor on option 3",
+   "status": "blocked",
+   "wait": true,
+   "screen": "ask-c2-2",
+   "hint": "↓ to Submit, Enter",
+   "on": [
+    {
+     "match": {
+      "key": "down"
+     },
+     "play": [
+      "ask-2-at-3"
+     ],
+     "note": "down"
+    },
+    {
+     "match": {
+      "key": "up"
+     },
+     "play": [
+      "ask-2-at-1"
+     ],
+     "note": "up"
+    },
+    {
+     "match": {
+      "key": "enter"
+     },
+     "play": [
+      "ask-2-at-2"
+     ],
+     "note": "choose \"Both: an index rebuilt from front matter\""
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "ask-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "ask-2-at-3": {
+   "id": "ask-2-at-3",
+   "kind": "ask: \"Both: an index rebuilt from front matter\" chosen, cursor on option 4",
+   "status": "blocked",
+   "wait": true,
+   "screen": "ask-c2-3",
+   "hint": "↓ to Submit, Enter",
+   "on": [
+    {
+     "match": {
+      "key": "down"
+     },
+     "play": [
+      "ask-2-at-S"
+     ],
+     "note": "down"
+    },
+    {
+     "match": {
+      "key": "up"
+     },
+     "play": [
+      "ask-2-at-2"
+     ],
+     "note": "up"
+    },
+    {
+     "match": {
+      "key": "enter"
+     },
+     "play": [
+      "ask-other"
+     ],
+     "note": "choose Other: a text entry"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "ask-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "ask-2-at-S": {
+   "id": "ask-2-at-S",
+   "kind": "ask: \"Both: an index rebuilt from front matter\" chosen, cursor on Submit",
+   "status": "blocked",
+   "wait": true,
+   "screen": "ask-c2-S",
+   "hint": "Enter submits",
+   "on": [
+    {
+     "match": {
+      "key": "up"
+     },
+     "play": [
+      "ask-2-at-3"
+     ],
+     "note": "up"
+    },
+    {
+     "match": {
+      "key": "enter"
+     },
+     "play": [
+      "ask-result-2"
+     ],
+     "then": "form",
+     "note": "submit"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "ask-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "ask-other": {
+   "id": "ask-other",
+   "kind": "ask: Other, a text entry (answered in the terminal)",
+   "status": "blocked",
+   "wait": true,
+   "screen": "ask-other",
+   "hint": "Type the answer in the terminal and press Enter",
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "ask-result-other"
+     ],
+     "then": "form",
+     "note": "the typed answer"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "ask-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "ask-result-0": {
+   "id": "ask-result-0",
+   "kind": "ask answered",
+   "status": "working",
+   "screen": "working-ask-answered",
+   "records": [
+    {
+     "type": "message",
+     "id": "a77016fc-{{n}}",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_1d004b4c86a7",
+      "toolName": "ask",
+      "content": [
+       {
+        "type": "text",
+        "text": "User answers:\n{\"source\": \"Read the front matter of each note\"}"
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795356006700,
+      "details": {
+       "answers": [
+        {
+         "name": "source",
+         "question": "Where should tag data come from?",
+         "answer": "Read the front matter of each note"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "ask-result-2": {
+   "id": "ask-result-2",
+   "kind": "ask answered",
+   "status": "working",
+   "screen": "working-ask-answered",
+   "records": [
+    {
+     "type": "message",
+     "id": "310ba405-{{n}}",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_1d004b4c86a7",
+      "toolName": "ask",
+      "content": [
+       {
+        "type": "text",
+        "text": "User answers:\n{\"source\": \"Both: an index rebuilt from front matter\"}"
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795356006700,
+      "details": {
+       "answers": [
+        {
+         "name": "source",
+         "question": "Where should tag data come from?",
+         "answer": "Both: an index rebuilt from front matter"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "ask-result-other": {
+   "id": "ask-result-other",
+   "kind": "ask answered with text",
+   "status": "working",
+   "screen": "working-ask-answered",
+   "records": [
+    {
+     "type": "message",
+     "id": "c6dec04e-{{n}}",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_1d004b4c86a7",
+      "toolName": "ask",
+      "content": [
+       {
+        "type": "text",
+        "text": "User answers:\n{\"source\": \"{{text}}\"}"
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795356006700,
+      "details": {
+       "answers": [
+        {
+         "name": "source",
+         "question": "Where should tag data come from?",
+         "answer": "{{text}}"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "ask-cancelled": {
+   "id": "ask-cancelled",
+   "kind": "ask cancelled",
+   "status": "idle",
+   "screen": "idle-ask-cancelled",
+   "wait": true,
+   "hint": "Send a message: omp goes on to its next question",
+   "records": [
+    {
+     "type": "message",
+     "id": "e0253dfe-{{n}}",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_1d004b4c86a7",
+      "toolName": "ask",
+      "content": [
+       {
+        "type": "text",
+        "text": "User cancelled the form."
+       }
+      ],
+      "isError": true,
+      "timestamp": 1795356006700
+     }
+    },
+    {
+     "type": "message",
+     "id": "1198c114-{{n}}",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "No answer: front matter for now. Tell me if an index is better."
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-o",
+      "usage": {
+       "input": 3500,
+       "output": 40,
+       "cacheRead": 3100,
+       "cacheWrite": 0,
+       "totalTokens": 6640,
+       "cost": {
+        "input": 0.0035,
+        "output": 0.00016,
+        "cacheRead": 0.00031,
+        "cacheWrite": 0,
+        "total": 0.002
+       }
+      },
+      "stopReason": "stop",
+      "timestamp": 1795356006700
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "user-again"
+     ],
+     "then": "form",
+     "note": "a follow-up: omp asks the next question"
+    }
+   ]
+  },
+  "form-00-sel0": {
+   "id": "form-00-sel0",
+   "kind": "form: \"all tags (AND)\" and \"ignore case\" chosen",
+   "status": "blocked",
+   "wait": true,
+   "dialog": {
+    "screens": [
+     "form-00-0",
+     "form-00-1",
+     "form-00-2",
+     "form-00-3"
+    ],
+    "selected": 0
+   },
+   "hint": "Tab goes to Submit",
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "form-00-sel0"
+     ],
+     "note": "choose \"all tags (AND)\""
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "form-10-sel1"
+     ],
+     "note": "choose \"any tag (OR)\""
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "form-00-sel2"
+     ],
+     "note": "choose \"ignore case\""
+    },
+    {
+     "match": {
+      "answer": 3
+     },
+     "play": [
+      "form-01-sel3"
+     ],
+     "note": "choose \"exact case\""
+    },
+    {
+     "match": {
+      "key": "tab"
+     },
+     "play": [
+      "form-00-S"
+     ],
+     "note": "next field: Submit"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "form-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "form-00-sel1": {
+   "id": "form-00-sel1",
+   "kind": "form: \"all tags (AND)\" and \"ignore case\" chosen",
+   "status": "blocked",
+   "wait": true,
+   "dialog": {
+    "screens": [
+     "form-00-0",
+     "form-00-1",
+     "form-00-2",
+     "form-00-3"
+    ],
+    "selected": 1
+   },
+   "hint": "Tab goes to Submit",
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "form-00-sel0"
+     ],
+     "note": "choose \"all tags (AND)\""
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "form-10-sel1"
+     ],
+     "note": "choose \"any tag (OR)\""
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "form-00-sel2"
+     ],
+     "note": "choose \"ignore case\""
+    },
+    {
+     "match": {
+      "answer": 3
+     },
+     "play": [
+      "form-01-sel3"
+     ],
+     "note": "choose \"exact case\""
+    },
+    {
+     "match": {
+      "key": "tab"
+     },
+     "play": [
+      "form-00-S"
+     ],
+     "note": "next field: Submit"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "form-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "form-00-sel2": {
+   "id": "form-00-sel2",
+   "kind": "form: \"all tags (AND)\" and \"ignore case\" chosen",
+   "status": "blocked",
+   "wait": true,
+   "dialog": {
+    "screens": [
+     "form-00-0",
+     "form-00-1",
+     "form-00-2",
+     "form-00-3"
+    ],
+    "selected": 2
+   },
+   "hint": "Tab goes to Submit",
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "form-00-sel0"
+     ],
+     "note": "choose \"all tags (AND)\""
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "form-10-sel1"
+     ],
+     "note": "choose \"any tag (OR)\""
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "form-00-sel2"
+     ],
+     "note": "choose \"ignore case\""
+    },
+    {
+     "match": {
+      "answer": 3
+     },
+     "play": [
+      "form-01-sel3"
+     ],
+     "note": "choose \"exact case\""
+    },
+    {
+     "match": {
+      "key": "tab"
+     },
+     "play": [
+      "form-00-S"
+     ],
+     "note": "next field: Submit"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "form-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "form-00-sel3": {
+   "id": "form-00-sel3",
+   "kind": "form: \"all tags (AND)\" and \"ignore case\" chosen",
+   "status": "blocked",
+   "wait": true,
+   "dialog": {
+    "screens": [
+     "form-00-0",
+     "form-00-1",
+     "form-00-2",
+     "form-00-3"
+    ],
+    "selected": 3
+   },
+   "hint": "Tab goes to Submit",
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "form-00-sel0"
+     ],
+     "note": "choose \"all tags (AND)\""
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "form-10-sel1"
+     ],
+     "note": "choose \"any tag (OR)\""
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "form-00-sel2"
+     ],
+     "note": "choose \"ignore case\""
+    },
+    {
+     "match": {
+      "answer": 3
+     },
+     "play": [
+      "form-01-sel3"
+     ],
+     "note": "choose \"exact case\""
+    },
+    {
+     "match": {
+      "key": "tab"
+     },
+     "play": [
+      "form-00-S"
+     ],
+     "note": "next field: Submit"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "form-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "form-result-00": {
+   "id": "form-result-00",
+   "kind": "form answered",
+   "status": "working",
+   "screen": "working-form-answered",
+   "records": [
+    {
+     "type": "message",
+     "id": "88a6c9b0-{{n}}",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_26833c7b7b5f",
+      "toolName": "ask",
+      "content": [
+       {
+        "type": "text",
+        "text": "User answers:\n{\"f0\": \"all tags (AND)\", \"f1\": \"ignore case\"}"
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795356006700,
+      "details": {
+       "answers": [
+        {
+         "name": "f0",
+         "question": "Several --tag flags match",
+         "answer": "all tags (AND)"
+        },
+        {
+         "name": "f1",
+         "question": "Tag case",
+         "answer": "ignore case"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "form-00-S": {
+   "id": "form-00-S",
+   "kind": "form: \"all tags (AND)\" and \"ignore case\" chosen, cursor on Submit",
+   "status": "blocked",
+   "wait": true,
+   "screen": "form-00-S",
+   "hint": "Enter submits",
+   "on": [
+    {
+     "match": {
+      "key": "enter"
+     },
+     "play": [
+      "form-result-00"
+     ],
+     "then": "propose",
+     "note": "submit"
+    },
+    {
+     "match": {
+      "key": "up"
+     },
+     "play": [
+      "form-00-sel3"
+     ],
+     "note": "back to the options"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "form-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "form-01-sel0": {
+   "id": "form-01-sel0",
+   "kind": "form: \"all tags (AND)\" and \"exact case\" chosen",
+   "status": "blocked",
+   "wait": true,
+   "dialog": {
+    "screens": [
+     "form-01-0",
+     "form-01-1",
+     "form-01-2",
+     "form-01-3"
+    ],
+    "selected": 0
+   },
+   "hint": "Tab goes to Submit",
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "form-01-sel0"
+     ],
+     "note": "choose \"all tags (AND)\""
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "form-11-sel1"
+     ],
+     "note": "choose \"any tag (OR)\""
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "form-00-sel2"
+     ],
+     "note": "choose \"ignore case\""
+    },
+    {
+     "match": {
+      "answer": 3
+     },
+     "play": [
+      "form-01-sel3"
+     ],
+     "note": "choose \"exact case\""
+    },
+    {
+     "match": {
+      "key": "tab"
+     },
+     "play": [
+      "form-01-S"
+     ],
+     "note": "next field: Submit"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "form-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "form-01-sel1": {
+   "id": "form-01-sel1",
+   "kind": "form: \"all tags (AND)\" and \"exact case\" chosen",
+   "status": "blocked",
+   "wait": true,
+   "dialog": {
+    "screens": [
+     "form-01-0",
+     "form-01-1",
+     "form-01-2",
+     "form-01-3"
+    ],
+    "selected": 1
+   },
+   "hint": "Tab goes to Submit",
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "form-01-sel0"
+     ],
+     "note": "choose \"all tags (AND)\""
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "form-11-sel1"
+     ],
+     "note": "choose \"any tag (OR)\""
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "form-00-sel2"
+     ],
+     "note": "choose \"ignore case\""
+    },
+    {
+     "match": {
+      "answer": 3
+     },
+     "play": [
+      "form-01-sel3"
+     ],
+     "note": "choose \"exact case\""
+    },
+    {
+     "match": {
+      "key": "tab"
+     },
+     "play": [
+      "form-01-S"
+     ],
+     "note": "next field: Submit"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "form-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "form-01-sel2": {
+   "id": "form-01-sel2",
+   "kind": "form: \"all tags (AND)\" and \"exact case\" chosen",
+   "status": "blocked",
+   "wait": true,
+   "dialog": {
+    "screens": [
+     "form-01-0",
+     "form-01-1",
+     "form-01-2",
+     "form-01-3"
+    ],
+    "selected": 2
+   },
+   "hint": "Tab goes to Submit",
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "form-01-sel0"
+     ],
+     "note": "choose \"all tags (AND)\""
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "form-11-sel1"
+     ],
+     "note": "choose \"any tag (OR)\""
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "form-00-sel2"
+     ],
+     "note": "choose \"ignore case\""
+    },
+    {
+     "match": {
+      "answer": 3
+     },
+     "play": [
+      "form-01-sel3"
+     ],
+     "note": "choose \"exact case\""
+    },
+    {
+     "match": {
+      "key": "tab"
+     },
+     "play": [
+      "form-01-S"
+     ],
+     "note": "next field: Submit"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "form-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "form-01-sel3": {
+   "id": "form-01-sel3",
+   "kind": "form: \"all tags (AND)\" and \"exact case\" chosen",
+   "status": "blocked",
+   "wait": true,
+   "dialog": {
+    "screens": [
+     "form-01-0",
+     "form-01-1",
+     "form-01-2",
+     "form-01-3"
+    ],
+    "selected": 3
+   },
+   "hint": "Tab goes to Submit",
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "form-01-sel0"
+     ],
+     "note": "choose \"all tags (AND)\""
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "form-11-sel1"
+     ],
+     "note": "choose \"any tag (OR)\""
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "form-00-sel2"
+     ],
+     "note": "choose \"ignore case\""
+    },
+    {
+     "match": {
+      "answer": 3
+     },
+     "play": [
+      "form-01-sel3"
+     ],
+     "note": "choose \"exact case\""
+    },
+    {
+     "match": {
+      "key": "tab"
+     },
+     "play": [
+      "form-01-S"
+     ],
+     "note": "next field: Submit"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "form-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "form-result-01": {
+   "id": "form-result-01",
+   "kind": "form answered",
+   "status": "working",
+   "screen": "working-form-answered",
+   "records": [
+    {
+     "type": "message",
+     "id": "01111b28-{{n}}",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_26833c7b7b5f",
+      "toolName": "ask",
+      "content": [
+       {
+        "type": "text",
+        "text": "User answers:\n{\"f0\": \"all tags (AND)\", \"f1\": \"exact case\"}"
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795356006700,
+      "details": {
+       "answers": [
+        {
+         "name": "f0",
+         "question": "Several --tag flags match",
+         "answer": "all tags (AND)"
+        },
+        {
+         "name": "f1",
+         "question": "Tag case",
+         "answer": "exact case"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "form-01-S": {
+   "id": "form-01-S",
+   "kind": "form: \"all tags (AND)\" and \"exact case\" chosen, cursor on Submit",
+   "status": "blocked",
+   "wait": true,
+   "screen": "form-01-S",
+   "hint": "Enter submits",
+   "on": [
+    {
+     "match": {
+      "key": "enter"
+     },
+     "play": [
+      "form-result-01"
+     ],
+     "then": "propose",
+     "note": "submit"
+    },
+    {
+     "match": {
+      "key": "up"
+     },
+     "play": [
+      "form-01-sel3"
+     ],
+     "note": "back to the options"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "form-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "form-10-sel0": {
+   "id": "form-10-sel0",
+   "kind": "form: \"any tag (OR)\" and \"ignore case\" chosen",
+   "status": "blocked",
+   "wait": true,
+   "dialog": {
+    "screens": [
+     "form-10-0",
+     "form-10-1",
+     "form-10-2",
+     "form-10-3"
+    ],
+    "selected": 0
+   },
+   "hint": "Tab goes to Submit",
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "form-00-sel0"
+     ],
+     "note": "choose \"all tags (AND)\""
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "form-10-sel1"
+     ],
+     "note": "choose \"any tag (OR)\""
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "form-10-sel2"
+     ],
+     "note": "choose \"ignore case\""
+    },
+    {
+     "match": {
+      "answer": 3
+     },
+     "play": [
+      "form-11-sel3"
+     ],
+     "note": "choose \"exact case\""
+    },
+    {
+     "match": {
+      "key": "tab"
+     },
+     "play": [
+      "form-10-S"
+     ],
+     "note": "next field: Submit"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "form-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "form-10-sel1": {
+   "id": "form-10-sel1",
+   "kind": "form: \"any tag (OR)\" and \"ignore case\" chosen",
+   "status": "blocked",
+   "wait": true,
+   "dialog": {
+    "screens": [
+     "form-10-0",
+     "form-10-1",
+     "form-10-2",
+     "form-10-3"
+    ],
+    "selected": 1
+   },
+   "hint": "Tab goes to Submit",
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "form-00-sel0"
+     ],
+     "note": "choose \"all tags (AND)\""
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "form-10-sel1"
+     ],
+     "note": "choose \"any tag (OR)\""
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "form-10-sel2"
+     ],
+     "note": "choose \"ignore case\""
+    },
+    {
+     "match": {
+      "answer": 3
+     },
+     "play": [
+      "form-11-sel3"
+     ],
+     "note": "choose \"exact case\""
+    },
+    {
+     "match": {
+      "key": "tab"
+     },
+     "play": [
+      "form-10-S"
+     ],
+     "note": "next field: Submit"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "form-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "form-10-sel2": {
+   "id": "form-10-sel2",
+   "kind": "form: \"any tag (OR)\" and \"ignore case\" chosen",
+   "status": "blocked",
+   "wait": true,
+   "dialog": {
+    "screens": [
+     "form-10-0",
+     "form-10-1",
+     "form-10-2",
+     "form-10-3"
+    ],
+    "selected": 2
+   },
+   "hint": "Tab goes to Submit",
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "form-00-sel0"
+     ],
+     "note": "choose \"all tags (AND)\""
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "form-10-sel1"
+     ],
+     "note": "choose \"any tag (OR)\""
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "form-10-sel2"
+     ],
+     "note": "choose \"ignore case\""
+    },
+    {
+     "match": {
+      "answer": 3
+     },
+     "play": [
+      "form-11-sel3"
+     ],
+     "note": "choose \"exact case\""
+    },
+    {
+     "match": {
+      "key": "tab"
+     },
+     "play": [
+      "form-10-S"
+     ],
+     "note": "next field: Submit"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "form-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "form-10-sel3": {
+   "id": "form-10-sel3",
+   "kind": "form: \"any tag (OR)\" and \"ignore case\" chosen",
+   "status": "blocked",
+   "wait": true,
+   "dialog": {
+    "screens": [
+     "form-10-0",
+     "form-10-1",
+     "form-10-2",
+     "form-10-3"
+    ],
+    "selected": 3
+   },
+   "hint": "Tab goes to Submit",
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "form-00-sel0"
+     ],
+     "note": "choose \"all tags (AND)\""
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "form-10-sel1"
+     ],
+     "note": "choose \"any tag (OR)\""
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "form-10-sel2"
+     ],
+     "note": "choose \"ignore case\""
+    },
+    {
+     "match": {
+      "answer": 3
+     },
+     "play": [
+      "form-11-sel3"
+     ],
+     "note": "choose \"exact case\""
+    },
+    {
+     "match": {
+      "key": "tab"
+     },
+     "play": [
+      "form-10-S"
+     ],
+     "note": "next field: Submit"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "form-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "form-10-S": {
+   "id": "form-10-S",
+   "kind": "form: \"any tag (OR)\" and \"ignore case\" chosen, cursor on Submit",
+   "status": "blocked",
+   "wait": true,
+   "screen": "form-10-S",
+   "hint": "Enter submits",
+   "on": [
+    {
+     "match": {
+      "key": "enter"
+     },
+     "then": "form-answer",
+     "note": "submit (the recorded answer)"
+    },
+    {
+     "match": {
+      "key": "up"
+     },
+     "play": [
+      "form-10-sel3"
+     ],
+     "note": "back to the options"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "form-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "form-11-sel0": {
+   "id": "form-11-sel0",
+   "kind": "form: \"any tag (OR)\" and \"exact case\" chosen",
+   "status": "blocked",
+   "wait": true,
+   "dialog": {
+    "screens": [
+     "form-11-0",
+     "form-11-1",
+     "form-11-2",
+     "form-11-3"
+    ],
+    "selected": 0
+   },
+   "hint": "Tab goes to Submit",
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "form-01-sel0"
+     ],
+     "note": "choose \"all tags (AND)\""
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "form-11-sel1"
+     ],
+     "note": "choose \"any tag (OR)\""
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "form-10-sel2"
+     ],
+     "note": "choose \"ignore case\""
+    },
+    {
+     "match": {
+      "answer": 3
+     },
+     "play": [
+      "form-11-sel3"
+     ],
+     "note": "choose \"exact case\""
+    },
+    {
+     "match": {
+      "key": "tab"
+     },
+     "play": [
+      "form-11-S"
+     ],
+     "note": "next field: Submit"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "form-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "form-11-sel1": {
+   "id": "form-11-sel1",
+   "kind": "form: \"any tag (OR)\" and \"exact case\" chosen",
+   "status": "blocked",
+   "wait": true,
+   "dialog": {
+    "screens": [
+     "form-11-0",
+     "form-11-1",
+     "form-11-2",
+     "form-11-3"
+    ],
+    "selected": 1
+   },
+   "hint": "Tab goes to Submit",
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "form-01-sel0"
+     ],
+     "note": "choose \"all tags (AND)\""
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "form-11-sel1"
+     ],
+     "note": "choose \"any tag (OR)\""
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "form-10-sel2"
+     ],
+     "note": "choose \"ignore case\""
+    },
+    {
+     "match": {
+      "answer": 3
+     },
+     "play": [
+      "form-11-sel3"
+     ],
+     "note": "choose \"exact case\""
+    },
+    {
+     "match": {
+      "key": "tab"
+     },
+     "play": [
+      "form-11-S"
+     ],
+     "note": "next field: Submit"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "form-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "form-11-sel2": {
+   "id": "form-11-sel2",
+   "kind": "form: \"any tag (OR)\" and \"exact case\" chosen",
+   "status": "blocked",
+   "wait": true,
+   "dialog": {
+    "screens": [
+     "form-11-0",
+     "form-11-1",
+     "form-11-2",
+     "form-11-3"
+    ],
+    "selected": 2
+   },
+   "hint": "Tab goes to Submit",
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "form-01-sel0"
+     ],
+     "note": "choose \"all tags (AND)\""
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "form-11-sel1"
+     ],
+     "note": "choose \"any tag (OR)\""
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "form-10-sel2"
+     ],
+     "note": "choose \"ignore case\""
+    },
+    {
+     "match": {
+      "answer": 3
+     },
+     "play": [
+      "form-11-sel3"
+     ],
+     "note": "choose \"exact case\""
+    },
+    {
+     "match": {
+      "key": "tab"
+     },
+     "play": [
+      "form-11-S"
+     ],
+     "note": "next field: Submit"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "form-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "form-11-sel3": {
+   "id": "form-11-sel3",
+   "kind": "form: \"any tag (OR)\" and \"exact case\" chosen",
+   "status": "blocked",
+   "wait": true,
+   "dialog": {
+    "screens": [
+     "form-11-0",
+     "form-11-1",
+     "form-11-2",
+     "form-11-3"
+    ],
+    "selected": 3
+   },
+   "hint": "Tab goes to Submit",
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "form-01-sel0"
+     ],
+     "note": "choose \"all tags (AND)\""
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "form-11-sel1"
+     ],
+     "note": "choose \"any tag (OR)\""
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "form-10-sel2"
+     ],
+     "note": "choose \"ignore case\""
+    },
+    {
+     "match": {
+      "answer": 3
+     },
+     "play": [
+      "form-11-sel3"
+     ],
+     "note": "choose \"exact case\""
+    },
+    {
+     "match": {
+      "key": "tab"
+     },
+     "play": [
+      "form-11-S"
+     ],
+     "note": "next field: Submit"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "form-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "form-result-11": {
+   "id": "form-result-11",
+   "kind": "form answered",
+   "status": "working",
+   "screen": "working-form-answered",
+   "records": [
+    {
+     "type": "message",
+     "id": "af2acfad-{{n}}",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_26833c7b7b5f",
+      "toolName": "ask",
+      "content": [
+       {
+        "type": "text",
+        "text": "User answers:\n{\"f0\": \"any tag (OR)\", \"f1\": \"exact case\"}"
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795356006700,
+      "details": {
+       "answers": [
+        {
+         "name": "f0",
+         "question": "Several --tag flags match",
+         "answer": "any tag (OR)"
+        },
+        {
+         "name": "f1",
+         "question": "Tag case",
+         "answer": "exact case"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "form-11-S": {
+   "id": "form-11-S",
+   "kind": "form: \"any tag (OR)\" and \"exact case\" chosen, cursor on Submit",
+   "status": "blocked",
+   "wait": true,
+   "screen": "form-11-S",
+   "hint": "Enter submits",
+   "on": [
+    {
+     "match": {
+      "key": "enter"
+     },
+     "play": [
+      "form-result-11"
+     ],
+     "then": "propose",
+     "note": "submit"
+    },
+    {
+     "match": {
+      "key": "up"
+     },
+     "play": [
+      "form-11-sel3"
+     ],
+     "note": "back to the options"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "form-cancelled"
+     ],
+     "note": "cancel the form"
+    }
+   ]
+  },
+  "form-cancelled": {
+   "id": "form-cancelled",
+   "kind": "form cancelled",
+   "status": "idle",
+   "screen": "idle-form-cancelled",
+   "wait": true,
+   "hint": "Send a message: omp goes on to the plan",
+   "records": [
+    {
+     "type": "message",
+     "id": "1e253d37-{{n}}",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_26833c7b7b5f",
+      "toolName": "ask",
+      "content": [
+       {
+        "type": "text",
+        "text": "User cancelled the form."
+       }
+      ],
+      "isError": true,
+      "timestamp": 1795356006700
+     }
+    },
+    {
+     "type": "message",
+     "id": "077b0a3c-{{n}}",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "No answer: all tags must match, case ignored."
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-o",
+      "usage": {
+       "input": 3800,
+       "output": 30,
+       "cacheRead": 3400,
+       "cacheWrite": 0,
+       "totalTokens": 7230,
+       "cost": {
+        "input": 0.0038,
+        "output": 0.00012,
+        "cacheRead": 0.00034,
+        "cacheWrite": 0,
+        "total": 0.002
+       }
+      },
+      "stopReason": "stop",
+      "timestamp": 1795356006700
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "user-again"
+     ],
+     "then": "propose",
+     "note": "a follow-up: omp proposes the plan"
+    }
+   ]
+  },
+  "suggestion-taken": {
+   "id": "suggestion-taken",
+   "kind": "suggestion taken into the box",
+   "wait": true,
+   "screen": "draft-suggestion",
+   "hint": "Enter sends it",
+   "on": [
+    {
+     "match": {
+      "key": "enter"
+     },
+     "then": "tests",
+     "note": "send it"
+    }
+   ]
+  },
+  "sw-effort-off": {
+   "id": "sw-effort-off",
+   "kind": "effort switched from the chat",
+   "records": [
+    {
+     "type": "thinking_level_change",
+     "id": "51ab6c58-{{n}}",
+     "thinkingLevel": "off"
+    }
+   ]
+  },
+  "sw-effort-minimal": {
+   "id": "sw-effort-minimal",
+   "kind": "effort switched from the chat",
+   "records": [
+    {
+     "type": "thinking_level_change",
+     "id": "19897582-{{n}}",
+     "thinkingLevel": "minimal"
+    }
+   ]
+  },
+  "sw-effort-low": {
+   "id": "sw-effort-low",
+   "kind": "effort switched from the chat",
+   "records": [
+    {
+     "type": "thinking_level_change",
+     "id": "a6cc6928-{{n}}",
+     "thinkingLevel": "low"
+    }
+   ]
+  },
+  "sw-effort-medium": {
+   "id": "sw-effort-medium",
+   "kind": "effort switched from the chat",
+   "records": [
+    {
+     "type": "thinking_level_change",
+     "id": "e97b57fd-{{n}}",
+     "thinkingLevel": "medium"
+    }
+   ]
+  },
+  "sw-effort-high": {
+   "id": "sw-effort-high",
+   "kind": "effort switched from the chat",
+   "records": [
+    {
+     "type": "thinking_level_change",
+     "id": "ba968e77-{{n}}",
+     "thinkingLevel": "high"
+    }
+   ]
+  },
+  "sw-effort-xhigh": {
+   "id": "sw-effort-xhigh",
+   "kind": "effort switched from the chat",
+   "records": [
+    {
+     "type": "thinking_level_change",
+     "id": "3418575d-{{n}}",
+     "thinkingLevel": "xhigh"
+    }
+   ]
+  },
+  "sw-effort-max": {
+   "id": "sw-effort-max",
+   "kind": "effort switched from the chat",
+   "records": [
+    {
+     "type": "thinking_level_change",
+     "id": "3c341d9d-{{n}}",
+     "thinkingLevel": "max"
+    }
+   ]
+  },
+  "user-again": {
+   "id": "user-again",
+   "kind": "user message",
+   "status": "working",
+   "screen": "working-free",
+   "records": [
+    {
+     "type": "message",
+     "id": "ee60235d-{{n}}",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "{{text}}"
+       }
+      ],
+      "timestamp": 1795356063400
+     }
+    }
+   ]
+  },
+  "plan-exit": {
+   "id": "plan-exit",
+   "kind": "plan mode exit confirmation",
+   "status": "blocked",
+   "wait": true,
+   "dialog": {
+    "screens": [
+     "plan-exit-0",
+     "plan-exit-1"
+    ],
+    "selected": 0
+   },
+   "hint": "Exit or stay in plan mode",
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "plan-off"
+     ],
+     "note": "exit plan mode"
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "plan-stay"
+     ],
+     "note": "stay in plan mode"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "plan-stay"
+     ],
+     "note": "cancel: stay"
+    }
+   ]
+  },
+  "plan-stay": {
+   "id": "plan-stay",
+   "kind": "still in plan mode",
+   "status": "idle",
+   "screen": "idle-plan",
+   "wait": true,
+   "hint": "Send the request: \"Add a --tag filter to `notes list`. Tags are parsed the way @src/store.rs does it.\"",
+   "on": [
+    {
+     "match": {
+      "prompt": "Add a --tag filter to `notes list`. Tags are parsed the way @src/store.rs does it."
+     },
+     "then": "hello",
+     "note": "the recorded request"
+    },
+    {
+     "match": {
+      "prompt": "/plan"
+     },
+     "play": [
+      "plan-exit"
+     ],
+     "note": "plan mode off again: omp asks first"
+    }
+   ]
+  },
+  "plan-off": {
+   "id": "plan-off",
+   "kind": "mode change: plan mode off",
+   "status": "idle",
+   "screen": "idle-plan-off",
+   "wait": true,
+   "hint": "Send the request: \"Add a --tag filter to `notes list`. Tags are parsed the way @src/store.rs does it.\"",
+   "records": [
+    {
+     "type": "mode_change",
+     "id": "cdb0e493-{{n}}",
+     "mode": "default"
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "Add a --tag filter to `notes list`. Tags are parsed the way @src/store.rs does it."
+     },
+     "then": "hello",
+     "note": "the request without plan mode"
+    },
+    {
+     "match": {
+      "prompt": "/plan"
+     },
+     "play": [
+      "plan-on-again"
+     ],
+     "note": "plan mode on again"
+    }
+   ]
+  },
+  "plan-on-again": {
+   "id": "plan-on-again",
+   "kind": "mode change: plan",
+   "status": "idle",
+   "screen": "idle-plan",
+   "wait": true,
+   "records": [
+    {
+     "type": "mode_change",
+     "id": "db99854f-{{n}}",
+     "mode": "plan",
+     "data": {
+      "planFilePath": "/Users/example/.omp/agent/plans/notes-tags.md"
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "Add a --tag filter to `notes list`. Tags are parsed the way @src/store.rs does it."
+     },
+     "then": "hello",
+     "note": "the recorded request"
+    }
+   ]
+  },
+  "plan-compact": {
+   "id": "plan-compact",
+   "kind": "context compacted before the plan runs",
+   "status": "working",
+   "screen": "working-compacting",
+   "records": [
+    {
+     "type": "compaction",
+     "id": "4db15f72-{{n}}",
+     "summary": "Goal: `notes list --tag`. Answers: tags.json index; any tag; ignore case. Plan approved.",
+     "shortSummary": "tag filter plan approved",
+     "firstKeptEntryId": "e14a8d14",
+     "tokensBefore": 9400
+    }
+   ]
+  },
+  "plan-saved": {
+   "id": "plan-saved",
+   "kind": "plan saved, not executed",
+   "status": "idle",
+   "screen": "idle-plan-saved",
+   "wait": true,
+   "hint": "Send a message to go on with the plan",
+   "records": [
+    {
+     "type": "message",
+     "id": "968ea4ff-{{n}}",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_1a928716c172",
+      "toolName": "propose",
+      "content": [
+       {
+        "type": "text",
+        "text": "Plan saved. Not executing."
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795356063400
+     }
+    },
+    {
+     "type": "message",
+     "id": "44c71a4a-{{n}}",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "Saved to /Users/example/.omp/agent/plans/notes-tags.md. /plan-review opens it again."
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-o",
+      "usage": {
+       "input": 4300,
+       "output": 30,
+       "cacheRead": 3900,
+       "cacheWrite": 0,
+       "totalTokens": 8230,
+       "cost": {
+        "input": 0.0043,
+        "output": 0.00012,
+        "cacheRead": 0.00039,
+        "cacheWrite": 0,
+        "total": 0.002
+       }
+      },
+      "stopReason": "stop",
+      "timestamp": 1795356063400
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "user-again",
+      "exec-mode"
+     ],
+     "then": "tasks",
+     "note": "go on: plan mode off, the plan runs"
+    }
+   ]
+  },
+  "exec-mode": {
+   "id": "exec-mode",
+   "kind": "mode change: plan mode off",
+   "records": [
+    {
+     "type": "mode_change",
+     "id": "955aa7ef-{{n}}",
+     "mode": "default"
+    }
+   ]
+  },
+  "plan-refine": {
+   "id": "plan-refine",
+   "kind": "plan review closed: feedback by message",
+   "status": "idle",
+   "screen": "idle-plan-refine",
+   "wait": true,
+   "hint": "Say what to change: omp proposes a new plan",
+   "records": [
+    {
+     "type": "message",
+     "id": "0d8058ad-{{n}}",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_1a928716c172",
+      "toolName": "propose",
+      "content": [
+       {
+        "type": "text",
+        "text": "The user closed the review without a decision."
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795356063400
+     }
+    },
+    {
+     "type": "message",
+     "id": "a9d86dd4-{{n}}",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "What should change in the plan?"
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-o",
+      "usage": {
+       "input": 4300,
+       "output": 20,
+       "cacheRead": 3900,
+       "cacheWrite": 0,
+       "totalTokens": 8220,
+       "cost": {
+        "input": 0.0043,
+        "output": 8e-05,
+        "cacheRead": 0.00039,
+        "cacheWrite": 0,
+        "total": 0.002
+       }
+      },
+      "stopReason": "stop",
+      "timestamp": 1795356063400
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "user-again",
+      "propose-2"
+     ],
+     "note": "feedback: a new plan"
+    }
+   ]
+  },
+  "propose-2": {
+   "id": "propose-2",
+   "kind": "a new plan for review",
+   "status": "blocked",
+   "wait": true,
+   "dialog": {
+    "screens": [
+     "plan-review2-0",
+     "plan-review2-1",
+     "plan-review2-2",
+     "plan-review2-3"
+    ],
+    "selected": 0
+   },
+   "hint": "Approve the new plan",
+   "records": [
+    {
+     "type": "message",
+     "id": "b67a2626-{{n}}",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "Updated the plan."
+       },
+       {
+        "type": "toolCall",
+        "id": "call_4e8f077d8c61-{{n}}",
+        "name": "propose",
+        "arguments": {
+         "title": "Filter notes list by tag"
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-o",
+      "usage": {
+       "input": 4600,
+       "output": 200,
+       "cacheRead": 4100,
+       "cacheWrite": 0,
+       "totalTokens": 8900,
+       "cost": {
+        "input": 0.0046,
+        "output": 0.0008,
+        "cacheRead": 0.00041,
+        "cacheWrite": 0,
+        "total": 0.003
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795356063400
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "propose-2-ok"
+     ],
+     "then": "tasks",
+     "note": "approve and execute"
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "propose-2-ok"
+     ],
+     "then": "tasks",
+     "note": "approve, compact"
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "propose-2-ok"
+     ],
+     "then": "tasks",
+     "note": "approve, keep context"
+    },
+    {
+     "match": {
+      "answer": 3
+     },
+     "play": [
+      "propose-2-saved"
+     ],
+     "note": "save"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "propose-2-closed"
+     ],
+     "note": "close the review again"
+    }
+   ]
+  },
+  "propose-2-ok": {
+   "id": "propose-2-ok",
+   "kind": "new plan approved; mode change back",
+   "status": "working",
+   "screen": "working-approved",
+   "records": [
+    {
+     "type": "message",
+     "id": "df0b2b7a-{{n}}",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_4e8f077d8c61-{{n}}",
+      "toolName": "propose",
+      "content": [
+       {
+        "type": "text",
+        "text": "Plan approved. Execute it now."
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795356063400
+     }
+    },
+    {
+     "type": "mode_change",
+     "id": "9cb26af7-{{n}}",
+     "mode": "default"
+    }
+   ]
+  },
+  "propose-2-saved": {
+   "id": "propose-2-saved",
+   "kind": "plan saved, not executed",
+   "status": "idle",
+   "screen": "idle-plan-saved",
+   "wait": true,
+   "records": [
+    {
+     "type": "message",
+     "id": "074cade7-{{n}}",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_4e8f077d8c61-{{n}}",
+      "toolName": "propose",
+      "content": [
+       {
+        "type": "text",
+        "text": "Plan saved. Not executing."
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795356063400
+     }
+    },
+    {
+     "type": "message",
+     "id": "6dadf965-{{n}}",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "Saved to /Users/example/.omp/agent/plans/notes-tags.md. /plan-review opens it again."
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-o",
+      "usage": {
+       "input": 4300,
+       "output": 30,
+       "cacheRead": 3900,
+       "cacheWrite": 0,
+       "totalTokens": 8230,
+       "cost": {
+        "input": 0.0043,
+        "output": 0.00012,
+        "cacheRead": 0.00039,
+        "cacheWrite": 0,
+        "total": 0.002
+       }
+      },
+      "stopReason": "stop",
+      "timestamp": 1795356063400
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "user-again",
+      "exec-mode"
+     ],
+     "then": "tasks",
+     "note": "go on: plan mode off, the plan runs"
+    }
+   ]
+  },
+  "propose-2-closed": {
+   "id": "propose-2-closed",
+   "kind": "plan review closed again",
+   "status": "idle",
+   "screen": "idle-plan-refine",
+   "wait": true,
+   "records": [
+    {
+     "type": "message",
+     "id": "090263fb-{{n}}",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_4e8f077d8c61-{{n}}",
+      "toolName": "propose",
+      "content": [
+       {
+        "type": "text",
+        "text": "The user closed the review without a decision."
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795356063400
+     }
+    },
+    {
+     "type": "message",
+     "id": "001e179d-{{n}}",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "What should change in the plan?"
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-o",
+      "usage": {
+       "input": 4300,
+       "output": 20,
+       "cacheRead": 3900,
+       "cacheWrite": 0,
+       "totalTokens": 8220,
+       "cost": {
+        "input": 0.0043,
+        "output": 8e-05,
+        "cacheRead": 0.00039,
+        "cacheWrite": 0,
+        "total": 0.002
+       }
+      },
+      "stopReason": "stop",
+      "timestamp": 1795356063400
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "user-again",
+      "propose-2"
+     ],
+     "note": "feedback: a new plan"
+    }
+   ]
+  },
+  "free-user": {
+   "id": "free-user",
+   "kind": "user message",
+   "status": "working",
+   "screen": "working-free",
+   "records": [
+    {
+     "type": "message",
+     "id": "716bd621-{{n}}",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "{{text}}"
+       }
+      ],
+      "timestamp": 1795356063400
+     }
+    }
+   ]
+  },
+  "free-reply": {
+   "id": "free-reply",
+   "kind": "assistant text",
+   "status": "idle",
+   "screen": "idle-free",
+   "records": [
+    {
+     "type": "message",
+     "id": "360ef9d0-{{n}}",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "(Test Run has no script for this message; the recording goes on from where it was.)"
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-o",
+      "usage": {
+       "input": 100,
+       "output": 20,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 120,
+       "cost": {
+        "input": 0.0001,
+        "output": 8e-05,
+        "cacheRead": 0.0,
+        "cacheWrite": 0,
+        "total": 0.0
+       }
+      },
+      "stopReason": "stop",
+      "timestamp": 1795356063400
+     }
+    }
+   ]
+  }
+ },
+ "unscripted": [
+  "free-user",
+  "free-reply"
+ ],
+ "paths": [
+  {
+   "name": "plan mode, request, ask: choose, move to Submit, submit",
+   "from": "start",
+   "steps": [
+    {
+     "do": {
+      "send": "/plan"
+     },
+     "reaction": "rule",
+     "at": "start"
+    },
+    {
+     "do": "run",
+     "at": "plan-on",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "send": "Add a --tag filter to `notes list`. Tags are parsed the way @src/store.rs does it."
+     },
+     "reaction": "rule",
+     "at": "plan-on"
+    },
+    {
+     "do": "run",
+     "at": "ask",
+     "waiting": true,
+     "screen": "dialog",
+     "shows": [
+      "src/store.rs",
+      "Find where notes are filtered"
+     ]
+    },
+    {
+     "do": {
+      "key": "down"
+     },
+     "reaction": "moved",
+     "at": "ask",
+     "screen": "dialog"
+    },
+    {
+     "do": {
+      "key": "enter"
+     },
+     "reaction": "rule",
+     "at": "ask-1-at-1",
+     "screen": "dialog",
+     "waiting": true
+    },
+    {
+     "do": {
+      "key": "down"
+     },
+     "reaction": "rule",
+     "at": "ask-1-at-2"
+    },
+    {
+     "do": {
+      "key": "down"
+     },
+     "reaction": "rule",
+     "at": "ask-1-at-3"
+    },
+    {
+     "do": {
+      "key": "down"
+     },
+     "reaction": "rule",
+     "at": "ask-1-at-S",
+     "screen": "dialog"
+    },
+    {
+     "do": {
+      "key": "enter"
+     },
+     "reaction": "rule",
+     "at": "ask-1-at-S"
+    },
+    {
+     "do": "run",
+     "at": "form",
+     "waiting": true,
+     "screen": "dialog",
+     "shows": [
+      "Keep a tags.json index"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "ask: choose one option, change it, submit",
+   "from": "ask",
+   "steps": [
+    {
+     "do": {
+      "key": "enter"
+     },
+     "reaction": "rule",
+     "at": "ask-0-at-0",
+     "waiting": true
+    },
+    {
+     "do": {
+      "key": "down"
+     },
+     "reaction": "rule",
+     "at": "ask-0-at-1"
+    },
+    {
+     "do": {
+      "key": "enter"
+     },
+     "reaction": "rule",
+     "at": "ask-1-at-1"
+    },
+    {
+     "do": {
+      "key": "up"
+     },
+     "reaction": "rule",
+     "at": "ask-1-at-0"
+    },
+    {
+     "do": {
+      "key": "down"
+     },
+     "reaction": "rule",
+     "at": "ask-1-at-1"
+    },
+    {
+     "do": {
+      "key": "down"
+     },
+     "reaction": "rule",
+     "at": "ask-1-at-2"
+    },
+    {
+     "do": {
+      "key": "down"
+     },
+     "reaction": "rule",
+     "at": "ask-1-at-3"
+    },
+    {
+     "do": {
+      "key": "down"
+     },
+     "reaction": "rule",
+     "at": "ask-1-at-S"
+    },
+    {
+     "do": {
+      "key": "enter"
+     },
+     "reaction": "rule",
+     "at": "ask-1-at-S"
+    },
+    {
+     "do": "run",
+     "at": "form",
+     "waiting": true
+    }
+   ]
+  },
+  {
+   "name": "ask: Other, typed in the terminal",
+   "from": "ask",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "key": "down"
+     },
+     "reaction": "moved"
+    },
+    {
+     "do": {
+      "key": "down"
+     },
+     "reaction": "moved"
+    },
+    {
+     "do": {
+      "key": "down"
+     },
+     "reaction": "moved"
+    },
+    {
+     "do": {
+      "key": "enter"
+     },
+     "reaction": "rule",
+     "at": "ask-other",
+     "waiting": true,
+     "screen": "dialog"
+    },
+    {
+     "do": {
+      "send": "Parse them from the file names"
+     },
+     "reaction": "rule",
+     "at": "ask-result-other",
+     "shows": [
+      "Parse them from the file names"
+     ]
+    },
+    {
+     "do": "run",
+     "at": "form",
+     "waiting": true
+    }
+   ]
+  },
+  {
+   "name": "ask: Esc cancels; a message goes on",
+   "from": "ask",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "key": "esc"
+     },
+     "reaction": "rule",
+     "at": "ask-cancelled",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "key": "tab"
+     },
+     "reaction": "ignored",
+     "at": "ask-cancelled"
+    },
+    {
+     "do": {
+      "send": "Use the index after all"
+     },
+     "reaction": "rule",
+     "at": "user-again",
+     "shows": [
+      "Use the index after all",
+      "User cancelled the form."
+     ]
+    },
+    {
+     "do": "run",
+     "at": "form",
+     "waiting": true
+    }
+   ]
+  },
+  {
+   "name": "form: two questions, Tab to Submit",
+   "from": "form",
+   "steps": [
+    {
+     "do": {
+      "key": "down"
+     },
+     "reaction": "moved",
+     "at": "form"
+    },
+    {
+     "do": {
+      "key": "enter"
+     },
+     "reaction": "rule",
+     "at": "form-10-sel1",
+     "waiting": true,
+     "screen": "dialog"
+    },
+    {
+     "do": {
+      "key": "tab"
+     },
+     "reaction": "rule",
+     "at": "form-10-S"
+    },
+    {
+     "do": {
+      "key": "enter"
+     },
+     "reaction": "rule",
+     "at": "form-10-S"
+    },
+    {
+     "do": "run",
+     "at": "propose",
+     "waiting": true,
+     "screen": "dialog",
+     "shows": [
+      "any tag (OR)",
+      "ignore case"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "form: the other case answer",
+   "from": "form",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "key": "down"
+     },
+     "reaction": "moved"
+    },
+    {
+     "do": {
+      "key": "down"
+     },
+     "reaction": "moved"
+    },
+    {
+     "do": {
+      "key": "down"
+     },
+     "reaction": "moved"
+    },
+    {
+     "do": {
+      "key": "enter"
+     },
+     "reaction": "rule",
+     "at": "form-01-sel3"
+    },
+    {
+     "do": {
+      "key": "enter"
+     },
+     "reaction": "rule",
+     "at": "form-01-sel3"
+    },
+    {
+     "do": {
+      "key": "tab"
+     },
+     "reaction": "rule",
+     "at": "form-01-S"
+    },
+    {
+     "do": {
+      "key": "down"
+     },
+     "reaction": "ignored",
+     "at": "form-01-S"
+    },
+    {
+     "do": {
+      "key": "enter"
+     },
+     "reaction": "rule",
+     "at": "form-result-01",
+     "shows": [
+      "exact case"
+     ]
+    },
+    {
+     "do": "run",
+     "at": "propose",
+     "waiting": true
+    }
+   ]
+  },
+  {
+   "name": "form: Esc cancels; a message goes on",
+   "from": "form",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "key": "esc"
+     },
+     "reaction": "rule",
+     "at": "form-cancelled",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "send": "Fine, go on"
+     },
+     "reaction": "rule",
+     "at": "user-again"
+    },
+    {
+     "do": "run",
+     "at": "propose",
+     "waiting": true,
+     "screen": "dialog"
+    }
+   ]
+  },
+  {
+   "name": "plan review: approve and execute",
+   "from": "propose",
+   "steps": [
+    {
+     "do": {
+      "answer": 0
+     },
+     "reaction": "rule",
+     "at": "propose"
+    },
+    {
+     "do": "run",
+     "at": "final-1",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "Filter notes list by tag",
+      "Plan approved",
+      "0-Callers",
+      "1-Fixtures"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "plan review: approve and compact",
+   "from": "propose",
+   "steps": [
+    {
+     "do": {
+      "answer": 1
+     },
+     "reaction": "rule",
+     "at": "plan-compact",
+     "shows": [
+      "9400"
+     ]
+    },
+    {
+     "do": "run",
+     "at": "final-1",
+     "waiting": true
+    }
+   ]
+  },
+  {
+   "name": "plan review: Esc, feedback, a new plan, approve",
+   "from": "propose",
+   "steps": [
+    {
+     "do": "stop",
+     "reaction": "rule",
+     "at": "plan-refine",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "send": "Compare tags exactly"
+     },
+     "reaction": "rule",
+     "at": "propose-2",
+     "waiting": true,
+     "screen": "dialog"
+    },
+    {
+     "do": {
+      "answer": 0
+     },
+     "reaction": "rule",
+     "at": "propose-2-ok"
+    },
+    {
+     "do": "run",
+     "at": "final-1",
+     "waiting": true,
+     "shows": [
+      "Compare tags exactly",
+      "Updated the plan."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "plan review: save, then go on by message",
+   "from": "propose",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "answer": 3
+     },
+     "reaction": "rule",
+     "at": "plan-saved",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "send": "Go ahead with it"
+     },
+     "reaction": "rule",
+     "at": "exec-mode"
+    },
+    {
+     "do": "run",
+     "at": "final-1",
+     "waiting": true
+    }
+   ]
+  },
+  {
+   "name": "plan review: Esc twice, then save",
+   "from": "propose",
+   "off": true,
+   "steps": [
+    {
+     "do": "stop",
+     "reaction": "rule",
+     "at": "plan-refine"
+    },
+    {
+     "do": {
+      "send": "Smaller steps"
+     },
+     "reaction": "rule",
+     "at": "propose-2"
+    },
+    {
+     "do": "stop",
+     "reaction": "rule",
+     "at": "propose-2-closed",
+     "waiting": true
+    },
+    {
+     "do": {
+      "send": "Fine as it was"
+     },
+     "reaction": "rule",
+     "at": "propose-2"
+    },
+    {
+     "do": {
+      "answer": 3
+     },
+     "reaction": "rule",
+     "at": "propose-2-saved",
+     "waiting": true
+    }
+   ]
+  },
+  {
+   "name": "plan mode: exit asked, stay, exit",
+   "from": "plan-on",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "send": "/plan"
+     },
+     "reaction": "rule",
+     "at": "plan-exit",
+     "waiting": true,
+     "screen": "dialog"
+    },
+    {
+     "do": {
+      "answer": 1
+     },
+     "reaction": "rule",
+     "at": "plan-stay",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "send": "/plan"
+     },
+     "reaction": "rule",
+     "at": "plan-exit"
+    },
+    {
+     "do": {
+      "answer": 0
+     },
+     "reaction": "rule",
+     "at": "plan-off",
+     "waiting": true,
+     "shows": [
+      "\"value\":\"default\""
+     ]
+    },
+    {
+     "do": {
+      "send": "Add a --tag filter to `notes list`. Tags are parsed the way @src/store.rs does it."
+     },
+     "reaction": "rule",
+     "at": "plan-off"
+    },
+    {
+     "do": "run",
+     "at": "ask",
+     "waiting": true
+    }
+   ]
+  },
+  {
+   "name": "python, fast, /btw, suggestion, retry, fast off",
+   "from": "final-1",
+   "steps": [
+    {
+     "do": {
+      "send": "$import json; print(len(json.load(open('tags.json'))))"
+     },
+     "reaction": "rule",
+     "at": "final-1"
+    },
+    {
+     "do": "run",
+     "at": "python",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "print(len("
+     ]
+    },
+    {
+     "do": {
+      "send": "/fast on"
+     },
+     "reaction": "rule",
+     "at": "python"
+    },
+    {
+     "do": "run",
+     "at": "fast-on",
+     "waiting": true
+    },
+    {
+     "do": {
+      "send": "/btw does tags.json need to be in .gitignore?"
+     },
+     "reaction": "rule",
+     "at": "fast-on"
+    },
+    {
+     "do": "run",
+     "at": "btw",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "key": "esc"
+     },
+     "reaction": "rule",
+     "at": "btw"
+    },
+    {
+     "do": "run",
+     "at": "suggestion",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "key": "tab"
+     },
+     "reaction": "rule",
+     "at": "suggestion-taken",
+     "screen": "draft"
+    },
+    {
+     "do": {
+      "key": "enter"
+     },
+     "reaction": "rule",
+     "at": "suggestion-taken"
+    },
+    {
+     "do": "run",
+     "at": "tests-run",
+     "waiting": true,
+     "shows": [
+      "Run the tests once more",
+      "All 14 tests pass."
+     ]
+    },
+    {
+     "do": {
+      "send": "/fast off"
+     },
+     "reaction": "rule",
+     "at": "tests-run"
+    },
+    {
+     "do": "run",
+     "at": "fast-off",
+     "waiting": false
+    }
+   ]
+  },
+  {
+   "name": "effort from the chat",
+   "from": "final-1",
+   "steps": [
+    {
+     "do": {
+      "send": "/effort high"
+     },
+     "reaction": "rule",
+     "at": "sw-effort-high",
+     "waiting": true,
+     "shows": [
+      "high"
+     ]
+    },
+    {
+     "do": {
+      "send": "/effort low"
+     },
+     "reaction": "rule",
+     "at": "sw-effort-low",
+     "waiting": true
+    }
+   ]
+  },
+  {
+   "name": "suggestion: another message instead",
+   "from": "suggestion",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "send": "Show me the diff"
+     },
+     "reaction": "unscripted",
+     "at": "free-reply",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "Show me the diff"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "after the end: a message without a script",
+   "from": "fast-off",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "send": "Thanks"
+     },
+     "reaction": "unscripted",
+     "at": "free-reply",
+     "shows": [
+      "Thanks"
+     ]
+    }
+   ]
+  }
+ ]
+}

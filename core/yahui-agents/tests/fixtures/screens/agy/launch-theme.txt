@@ -1,0 +1,39 @@
+
+
+
+
+
+
+
+
+  Welcome to Antigravity CLI!
+
+  Choose your color scheme:
+
+  > terminal                                ┌──────────────────────────────────┐
+    light                                   │ 1  function hello(name) {        │
+    solarized light                         │ 2    return `hi ${name}`;        │
+    colorblind-friendly light               │ 3  }                             │
+    dark                                    └──────────────────────────────────┘
+    solarized dark
+    colorblind-friendly dark
+    tokyo night
+
+  [Next]
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ↑/↓ Navigate · enter Confirm
+                                                                                                provider/gpt-6-luna

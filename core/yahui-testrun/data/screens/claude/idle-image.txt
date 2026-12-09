@@ -1,0 +1,36 @@
+
+ ▐▛███▜▌   Claude Code v2.1.332
+▝▜█████▛▘  Model Y · Example plan
+  ▘▘ ▝▝    ~/demo
+
+❯ Explain how @src/log.rs prints messages
+  ⎿  Read src/log.rs (20 lines)
+
+⏺ log() writes every message to stderr with eprintln!, with no level and no timestamp.
+
+❯ [Image #1] The help output wraps badly in a narrow terminal. The usage notes are attached.
+  ⎿  [Image #1]
+  ⎿  usage-notes.pdf
+
+⏺ Write(src/help.rs)
+  ⎿  Wrote 18 lines to src/help.rs
+
+⏺ Added src/help.rs: the help text now wraps at the terminal width.
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                    ◉ high · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)

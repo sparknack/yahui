@@ -1,0 +1,40 @@
+
+
+› Ask me one multiple-choice question with two options using your asynchronous question tool, keep working meanwhile
+  (just count to 3, nothing else).
+
+
+? Which option do you prefer?
+
+  • Option A
+  • Option B
+
+• 1 2 3
+
+  Worked for 8s • 17:31
+
+
+› Use your asynchronous question tool to ask me one question titled Pick a colour with the two options Red and Blue.
+  Meanwhile run the shell command sleep 150, then reply done.
+
+
+• I’ll ask the question and start the requested 150-second sleep.
+
+? Pick a colour
+
+  • Red
+  • Blue
+
+• Waiting for background terminal (1m 16s • esc to interrupt) · 1 background terminal running · /ps to view · /stop to…
+  └ sleep 150
+
+• Queued follow-up inputs
+  ? 1 question
+    ⇧← to answer
+
+
+› Ask Codex to do anything
+
+  GPT-6-Luna low · ~/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/codex172 · Ask an async two-
+  option question
+  ← for agents · ? for shortcuts

@@ -1,0 +1,58 @@
+{
+  "jsonrpc": "2.0",
+  "id": "req-10",
+  "result": {
+    "watch_id": "watch-m",
+    "cache_epoch": "cache-1",
+    "seq": "0",
+    "snapshot": {
+      "machines": [
+        {
+          "id": "machine-1",
+          "label": "studio",
+          "transport": "local",
+          "enabled": true,
+          "order": 0,
+          "connection": "online",
+          "last_error": null,
+          "protocols": {"catalog": 1, "terminal": 1},
+          "upgrade_required": []
+        },
+        {
+          "id": "machine-2",
+          "label": "build box",
+          "transport": "ssh",
+          "enabled": true,
+          "order": 1,
+          "connection": "online",
+          "last_error": null,
+          "protocols": {"terminal": 1},
+          "upgrade_required": [{"protocol": "catalog", "too_old": ["source"]}]
+        },
+        {
+          "id": "machine-3",
+          "label": "laptop",
+          "transport": "ssh",
+          "enabled": true,
+          "order": 2,
+          "connection": "attention",
+          "last_error": {"code": "host_key_changed", "message": "Host key changed", "retry": "user_action"},
+          "protocols": {},
+          "upgrade_required": [],
+          "ssh_profile_hint": "laptop.local"
+        },
+        {
+          "id": "machine-4",
+          "label": "pi",
+          "transport": "mosh",
+          "enabled": false,
+          "order": 3,
+          "connection": "sleeping",
+          "last_error": null,
+          "protocols": {},
+          "upgrade_required": []
+        }
+      ]
+    }
+  }
+}

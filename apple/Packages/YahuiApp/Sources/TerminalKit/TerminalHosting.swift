@@ -1,0 +1,363 @@
+#if os(macOS)
+import AppKit
+/// The platform's view class (where surfaces are hosted and parked).
+public typealias PlatformView = NSView
+#else
+import UIKit
+public typealias PlatformView = UIView
+#endif
+import AppState
+import DesignSystem
+import Foundation
+import TerminalSession
+
+// Session surfaces, shared by the Mac and iPhone/iPad (moved from
+// PaneLayout/TerminalSurfaces.swift; only the hosting view differs).
+
+/// A `TerminalSurfaceView` as a session's surface, wired by mode
+/// (architecture §11.5): stream views let Ghostty encode keys and send its
+/// INPUT bytes as `bytes` and its REPLY bytes as `automatic`; rendered views
+/// turn keys into semantic events and drop everything Ghostty writes.
+///
+/// While its tab is hidden and the view stays connected, the surface keeps
+/// taking frames, parked and occluded (`setHidden`). A surface outlives its
+/// session: when the tab's view closes the registry keeps it, with its last
+/// screen, for the next session of that terminal.
+@MainActor public final class HostedSurface: TerminalSurface {
+    public let terminalId: String
+    public let view: TerminalSurfaceView
+    public let mode: ViewMode
+    /// The grid the server pinned (letterboxing uses it).
+    public private(set) var grid: (cols: Int, rows: Int)?
+    /// Bytes fed (diagnostics).
+    public private(set) var fed = 0
+    /// Frames fed (diagnostics).
+    public private(set) var frames = 0
+    /// Rendered views: whether the last frame left the cursor shown (`CSI ? 25 h`
+    /// after the last `CSI ? 25 l`), i.e. Herdr draws the tab's cursor here.
+    public private(set) var cursorShown: Bool?
+    /// Sessions that used this surface (diagnostics: > 1 means its content was kept).
+    public private(set) var sessions = 0
+    /// The view that hosts the surface now (the Mac's `SurfaceContainerView`,
+    /// the iPhone's pane container): laid out again when the grid changes.
+    public weak var host: PlatformView?
+    /// Kept by the registry while no session uses it (registry bookkeeping).
+    var onRelease: (@MainActor (HostedSurface) -> Void)?
+    /// Parked by the registry while its session's view is hidden.
+    var onPark: (@MainActor (HostedSurface) -> Void)?
+    /// Its session's view is hidden: it takes output, occluded, parked.
+    public private(set) var hidden = false
+    private var focusedHandler: (@MainActor (String) -> Void)?
+    /// Rendered views: the facts of the frame fed last, and of the frame
+    /// drawn when the local selection was made (the Mac notes it when the
+    /// mouse releases a selection or a binding sets one).
+    public private(set) var frameFacts: TerminalFrameFacts?
+    private var selectionFacts: TerminalFrameFacts?
+    private var selectionReader: TerminalSelectionReader?
+    /// The latest copy: an earlier copy's late answer does not overwrite it.
+    private var copyGeneration = 0
+    /// How the last copy got its text (checks): "drawn", "asked", "fallback".
+    public private(set) var lastCopy: String?
+
+    init(terminalId: String, mode: ViewMode, runtime: GhosttyRuntime) {
+        self.terminalId = terminalId
+        self.mode = mode
+        view = TerminalSurfaceView(runtime: runtime, frame: CGRect(x: 0, y: 0, width: 400, height: 300), label: terminalId)
+        view.inputRoute = mode == .stream ? .encode : .semantic
+        let id = terminalId
+        view.onFocusChange = { [weak self] isFocused in
+            MainActor.assumeIsolated {
+                // Which terminal holds the keyboard (a switch to its chat moves it to the composer).
+                KeyboardHandoff.terminalFocus(id, isFocused)
+                if isFocused { self?.focusedHandler?(id) }
+            }
+        }
+    }
+
+    /// Connects the surface's input to a session (`send`) and its focus to the app.
+    func bind(send: @escaping @MainActor (SurfaceInput) -> Void, focused: @escaping @MainActor (String) -> Void) {
+        sessions += 1
+        focusedHandler = focused
+        view.mouseReporting = false
+        switch mode {
+        case .stream:
+            // @Sendable: not main-actor isolated (Ghostty calls it on its own threads).
+            view.onWrite = { @Sendable source, data in
+                // Ghostty's threads: hop to the main queue in order.
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated { send(source == .input ? .bytes(data) : .automatic(data)) }
+                }
+            }
+        case .rendered:
+            view.onWrite = nil
+            view.copySelection = { [weak self] in
+                MainActor.assumeIsolated { self?.copySelection() ?? false }
+            }
+            #if os(macOS)
+            view.onSelectionMade = { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.selectionFacts = self.frameFacts
+                }
+            }
+            #endif
+            view.onSemanticKey = { key in
+                MainActor.assumeIsolated {
+                    switch key {
+                    case let .key(k):
+                        send(.key(SemanticKey(key: k.name, modifiers: k.modifiers, phase: k.release ? .release : .press,
+                                              isRepeat: k.isRepeat, shiftedCodepoint: k.shiftedCodepoint, generatedText: k.text,
+                                              tracksRelease: !k.release, physicalKeyId: k.physicalKey)))
+                    case let .text(t): send(.text(t))
+                    case let .paste(t): send(.paste(t))
+                    }
+                }
+            }
+            view.onSemanticMouse = { m in
+                MainActor.assumeIsolated {
+                    let action = SemanticMouse.Action(rawValue: m.action.rawValue) ?? .move
+                    send(.mouse(SemanticMouse(action: action, button: m.button, column: m.column, row: m.row,
+                                              modifiers: m.modifiers, lines: m.lines)))
+                }
+            }
+        }
+    }
+
+    /// No session: input goes nowhere (and the surface stays as it is).
+    func unbind() {
+        view.onWrite = nil
+        view.copySelection = nil
+        #if os(macOS)
+        view.onSelectionMade = nil
+        #endif
+        selectionReader = nil
+        frameFacts = nil
+        selectionFacts = nil
+        view.onSemanticKey = nil
+        view.onSemanticMouse = nil
+        view.mouseReporting = false
+    }
+
+    public func reset() { view.resetTerminal() }
+
+    public func noteFrame(_ facts: TerminalFrameFacts?) {
+        frameFacts = facts
+        if facts == nil { selectionFacts = nil }
+    }
+
+    public func setSelectionReader(_ reader: TerminalSelectionReader?) { selectionReader = reader }
+
+    /// A copy of the local selection on a rendered view: the text as the
+    /// terminal holds it (wrapped lines joined) when the view reads
+    /// selections and the selection lies whole on screen; else, and on any
+    /// refusal, Ghostty's own text. The pasteboard is written when the
+    /// answer arrives. False: not this surface's to copy (Ghostty copies).
+    func copySelection() -> Bool {
+        guard mode == .rendered, let reader = selectionReader, let snap = view.core.selectionSnapshot() else { return false }
+        let size = view.viewSize()
+        let cols = grid?.cols ?? size?.cols ?? 0, rows = grid?.rows ?? size?.rows ?? 0
+        let plan = TerminalCopyPlan.plan(snap, cols: cols, rows: rows, facts: selectionFacts ?? frameFacts, readable: true) {
+            [view] start, end in view.core.viewportText(from: start, to: end)
+        }
+        copyGeneration += 1
+        let gen = copyGeneration
+        switch plan {
+        case .drawn(let text):
+            lastCopy = "drawn"
+            Self.writePasteboard(text)
+        case .ask(let request, let fallback):
+            Task { @MainActor [weak self] in
+                let text = await reader(request)
+                guard let self, self.copyGeneration == gen else { return }
+                self.lastCopy = text == nil ? "fallback" : "asked"
+                Self.writePasteboard(text ?? fallback)
+            }
+        }
+        return true
+    }
+
+    static func writePasteboard(_ text: String) {
+        #if os(macOS)
+        NSPasteboard.yahui.clearContents()
+        NSPasteboard.yahui.setString(text, forType: .string)
+        #else
+        UIPasteboard.general.string = text
+        #endif
+    }
+
+    /// Rendered views: clicks select locally unless the program reports the mouse.
+    public func setMouseReporting(_ on: Bool) { view.mouseReporting = on }
+
+    public func feed(_ data: Data) {
+        fed += data.count
+        frames += 1
+        if mode == .rendered, let shown = Self.cursorShown(after: data) { cursorShown = shown }
+        view.feed(data)
+    }
+
+    /// Whether `data` leaves the cursor shown (its last DECTCEM), nil without one.
+    nonisolated static func cursorShown(after data: Data) -> Bool? {
+        let show = Array("\u{1b}[?25h".utf8), hide = Array("\u{1b}[?25l".utf8)
+        let bytes = [UInt8](data)
+        guard bytes.count >= show.count else { return nil }
+        for i in stride(from: bytes.count - show.count, through: 0, by: -1) {
+            let slice = bytes[i..<(i + show.count)]
+            if slice.elementsEqual(show) { return true }
+            if slice.elementsEqual(hide) { return false }
+        }
+        return nil
+    }
+
+    public func pinGrid(cols: Int, rows: Int) {
+        guard grid.map({ $0 != (cols, rows) }) ?? true else { return }
+        grid = (cols, rows)
+        view.setGrid(cols: cols, rows: rows)
+        #if os(macOS)
+        host?.needsLayout = true
+        #else
+        host?.setNeedsLayout()
+        #endif
+    }
+
+    /// The session's view was hidden (its tab not shown; the view stays
+    /// connected) or shown again. Hidden, the surface keeps
+    /// taking frames (its screen stays current) but is parked and not drawn;
+    /// shown, it draws what it has at once, before any new frame.
+    public func setHidden(_ h: Bool) {
+        guard h != hidden else { return }
+        hidden = h
+        if h { onPark?(self) } else { view.setOccluded(false) }
+    }
+
+    /// The iPhone's tab pager shows this surface beside the shown tab while
+    /// the tab capsule is dragged: drawn while previewed, occluded again
+    /// after. The caller passes only a surface not in use by the shown tab
+    /// (its view hidden, or kept from a closed one).
+    public func setPreviewing(_ on: Bool) { view.setOccluded(!on) }
+
+    /// The session ended for this terminal (pane closed, view ended): free it.
+    public func close() {
+        unbind()
+        onRelease = nil
+        onPark = nil
+        hidden = false
+        view.removeFromSuperview()
+        view.close()
+    }
+
+    /// The session closed its view (another tab shown): keep the surface and
+    /// its last screen for the next session of this terminal.
+    public func release() {
+        unbind()
+        hidden = false
+        if let keep = onRelease { keep(self) } else { close() }
+    }
+
+    /// The visible screen as text (checks).
+    public func screenText() -> String { view.screenText() }
+}
+
+/// Makes the surfaces of terminal sessions and remembers them by terminal
+/// id for hosting and for the debug state dump. Surfaces a closed session
+/// released are kept, most recently used last, up to `keep` of them: a tab
+/// shown again shows its last screen at once, and its new view's first
+/// frame repaints it.
+@MainActor public final class SurfaceRegistry {
+    public let runtime: GhosttyRuntime
+    private var surfaces: [String: WeakSurface] = [:]
+    /// Released surfaces (no session), oldest first.
+    private var kept: [HostedSurface] = []
+    /// A hidden view in the main window where kept surfaces wait.
+    public weak var parking: PlatformView?
+    /// How many released surfaces are kept.
+    public var keep = 16
+    /// A surface became the first responder (a click in a pane).
+    public var onFocus: (@MainActor (String) -> Void)?
+
+    private struct WeakSurface { weak var surface: HostedSurface? }
+
+    public init(runtime: GhosttyRuntime) { self.runtime = runtime }
+
+    public var factory: SurfaceFactory {
+        { [weak self] id, mode, send in
+            guard let self else { fatalError("surface registry released") }
+            let s: HostedSurface
+            if let i = self.kept.lastIndex(where: { $0.terminalId == id && $0.mode == mode }) {
+                s = self.kept.remove(at: i)
+                s.view.setOccluded(false)
+            } else {
+                if let stale = self.kept.firstIndex(where: { $0.terminalId == id }) { self.kept.remove(at: stale).close() }
+                s = HostedSurface(terminalId: id, mode: mode, runtime: self.runtime)
+            }
+            s.onRelease = { [weak self] r in self?.retain(r) }
+            s.onPark = { [weak self] p in self?.park(p) }
+            s.bind(send: send) { [weak self] tid in self?.onFocus?(tid) }
+            self.surfaces[id] = WeakSurface(surface: s)
+            return s
+        }
+    }
+
+    private func retain(_ s: HostedSurface) {
+        kept.removeAll { $0 === s }
+        kept.append(s)
+        park(s)
+        while kept.count > keep { kept.removeFirst().close() }
+    }
+
+    /// Out of sight, still taking output: in the parking view, occluded.
+    private func park(_ s: HostedSurface) {
+        if let p = parking, s.view.superview !== p {
+            s.view.removeFromSuperview()
+            p.addSubview(s.view)
+        }
+        s.view.setOccluded(true)
+    }
+
+    /// Surfaces of hidden views (their sessions are connected, not shown).
+    public var hiddenCount: Int { all.filter(\.hidden).count }
+
+    /// Frees every kept surface (the client changed).
+    public func dropKept() {
+        let k = kept
+        kept = []
+        for s in k { s.close() }
+    }
+
+    public func surface(_ terminalId: String) -> HostedSurface? { surfaces[terminalId]?.surface }
+
+    /// Whether this terminal's surface is kept from a closed session (not in use).
+    public func isKept(_ terminalId: String) -> Bool { kept.contains { $0.terminalId == terminalId } }
+
+    public var keptCount: Int { kept.count }
+
+    public var all: [HostedSurface] { surfaces.values.compactMap(\.surface) }
+}
+
+/// Terminal colours from the app theme's terminal tokens (the old app's
+/// `TerminalUI/TerminalThemeColors` mapping): readable on the plate in both
+/// appearances, sent to Ghostty and to rendered views.
+public enum TerminalTheme {
+    static let ansi: [ColorToken] = [
+        .ansi00, .ansi01, .ansi02, .ansi03, .ansi04, .ansi05, .ansi06, .ansi07,
+        .ansi08, .ansi09, .ansi10, .ansi11, .ansi12, .ansi13, .ansi14, .ansi15
+    ]
+
+    static func hex(_ token: ColorToken, _ theme: Theme) -> String { theme.value(token).cssHex ?? "#808080" }
+
+    public static func value(for theme: Theme, prefs: TerminalPreferences = TerminalPreferences()) -> TerminalThemeValue {
+        TerminalThemeValue(appearance: theme.appearance.rawValue,
+                           foreground: prefs.foreground.flatMap { TerminalPreferences.isHex($0) ? $0 : nil } ?? hex(.terminalForeground, theme),
+                           background: prefs.background.flatMap { TerminalPreferences.isHex($0) ? $0 : nil } ?? hex(.terminalBackground, theme),
+                           palette: ansi.map { hex($0, theme) })
+    }
+
+    /// Ghostty's config text for the theme and Settings › Terminal (the
+    /// default background stays transparent over the plate).
+    public static func configText(for theme: Theme, prefs: TerminalPreferences = TerminalPreferences()) -> String {
+        let v = value(for: theme)
+        return GhosttyRuntime.configText(foreground: v.foreground, background: v.background,
+                                         cursor: hex(.terminalCursor, theme), palette: v.palette,
+                                         fontSize: min(TerminalPreferences.sizes.upperBound, max(TerminalPreferences.phoneSizes.lowerBound, prefs.fontSize)),
+                                         extra: prefs.configLines)
+    }
+}

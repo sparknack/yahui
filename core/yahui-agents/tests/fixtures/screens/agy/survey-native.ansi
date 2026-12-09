@@ -1,0 +1,45 @@
+[0m[1m[38;5;4m> Y104OK survey warmup 1[0m
+
+  Synthetic response complete.
+
+[0m[38;5;8m────────────────────────────────────────────────────────────[0m
+[0m[1m[38;5;4m> Y104OK survey warmup 2[0m
+
+  Synthetic response complete.
+
+[0m[38;5;8m────────────────────────────────────────────────────────────[0m
+[0m[1m[38;5;4m> Y104OK survey warmup 3[0m
+
+  Synthetic response complete.
+
+[0m[38;5;8m────────────────────────────────────────────────────────────[0m
+[0m[1m[38;5;4m> Y104OK survey warmup 4[0m
+
+  Synthetic response complete.
+
+[0m[38;5;8m────────────────────────────────────────────────────────────[0m
+[0m[1m[38;5;4m> Y104OK survey warmup 5[0m
+
+  Synthetic response complete.
+
+[0m[38;5;8m────────────────────────────────────────────────────────────[0m
+[0m[1m[38;5;4m> Y104OK survey warmup 6[0m
+
+  Synthetic response complete.
+
+[0m[38;5;8m────────────────────────────────────────────────────────────[0m
+[0m[1m[38;5;4m> Y104QUOTA synthetic quota after warmup[0m
+
+[0m[38;5;1m⚠ agent executor error: generating and executing: Error 429, Message: Synthetic quota denial., Status:[0m
+[0m[38;5;1mRESOURCE_EXHAUSTED, Details: [map[@type:type.googleapis.com/google.rpc.ErrorInfo domain:router/       [0m
+[0m[38;5;1mmetadata:map[errorId:<provider-id>                          quotaResetDelay:5184s quotaResetTime:2030-01-02T03:04:05Z][0m
+[0m[38;5;1mreason:INDIVIDUAL_QUOTA_REACHED] map[@type:type.googleapis.com/google.rpc.QuotaFailure[0m
+[0m[38;5;1mviolations:[map[description:Individual quota reached subject:synthetic-account]]][0m
+[0m[38;5;1mmap[@type:type.googleapis.com/google.rpc.RetryInfo retryDelay:2s]][0m
+[0m[38;5;8mError ID: <local-error-id>                       [0m
+
+ [0m[1mHow's the CLI experience so far? Help us improve:[0m
+ [0m[38;5;12m[1] Good  [2] Fine  [3] Bad  [0] Skip[0m
+
+[0m[38;5;8m? for shortcuts                                                                             [0m[2mrouter/codex/gpt-6-luna:low[0m
+router/gpt-6-luna low | test status

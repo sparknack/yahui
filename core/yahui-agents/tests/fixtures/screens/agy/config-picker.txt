@@ -1,0 +1,40 @@
+  xxx      xxx
+
+> xxxxxxx
+  x  xxxxxx xxxxx xxxxxxxxxx xxx xxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxx
+
+  xxxxxxx
+          xxxxxxxxxxxxxxxxxxxx
+
+> xxxxx xxxx                   xxxxxxx
+  xxxxxxxxx xxxxx              xxxxxx
+  xxxxxxxx xxxxxx              xxxx xxx xxxxxx
+  xxxxx xxxxxx                 xxxxxxxx
+  xxxxxxxxxxxx xxxxxx xxxxxxxx xxxx
+  xxxx xx xxxxxx               xx
+  xxxxxx                       xxxx xxxxxxxxx
+  xxxxxx xxxx                  xxxxxxx
+  xxxxxx xxxxxxxxx             xxx
+  xxxxxxxxxxxxx xxxxxx         xxx
+  xxxxxxxxxxxxx                xxx
+  xxxxxx xxxxxxxx              xxxxx
+  xxxxxxxxx xxxx               xxxxxx xxxxxxxx xxxxxxxx
+  xxxxxxx xxxx                 xxx
+  xxxx xxxxxx xxxxx            xx
+  xxxx xxxxxxxx xxxxxx         xx
+  xxxx xxxx                    xx
+  xxxx xxxxxxxxxx              xxxxxxxxxxxxxx
+
+  xxxxxxxxxx xxxxxxxx xxxxxxxxx xxxxxxxxxxxxxxx xxxxxxxxxxxx xxxx xxxxxx xxxxxx xxx xxxxxxxxx xxxxxxx xxxxxxxx xxx xxxx
+  xxxxxxx xxxxxx xxxxxxx
+
+  xxxxx xx xx xxxxxx
+
+Keyboard: ↑/↓ Navigate  ←/→ Change  enter Select  esc Clear Search/Exit
+
+                                                                                            router/codex/gpt-6-luna:low

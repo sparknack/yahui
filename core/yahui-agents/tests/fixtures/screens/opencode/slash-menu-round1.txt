@@ -1,0 +1,39 @@
+
+  ┃
+  ┃  xxxxxxxxxxxx。
+  ┃  xxxx x: xxxxxx xxxxx.xxx xxxxxxxxxx xxxx xxxxx.
+  ┃  xxxx x: xxx xx, xxxx xxxx xxxxx.xxx.
+  ┃  xxxxxx xx xxx xxxx.
+  ┃
+
+     + x xxxxxxxx
+
+     xxxxxx xxxxx.xxx；xx xxxx xxxxx.xxx，xxxxxxxxxx：xxxx xxxxx。
+
+     xxxxx · xxx-x-xxxx · xxxxx · x.xx · xx.x xxx/x
+
+  ┃
+  ┃  xxx xxx xxxxx xxxxxxx xxxxx xx, xxxx xxxxx xxxx.
+  ┃
+
+     + x xxxxxxx
+
+     xxxxx · xxx-x-xxxx · xxxxx · xx.xx · xx.x xxx/x · xxxxxxxxxxx
+
+
+  ┃ /xxxxxx       xxxxxx xxxxx                                                                                      ┃
+  ┃ /xxxx         xxxxxxx xx xxxxxxxxxxx                                                                            ┃
+  ┃ /automation   create an automation, or list, pause, resume and delete this project's automations                ┃
+  ┃ /btw          One-shot answer from the session's context without adding to the conversation                     ┃
+  ┃ /cd           Change working directory                                                                          ┃
+  ┃ /clear        Clear session                                                                                     ┃
+  ┃ /compact      Compact session                                                                                   ┃
+  ┃ /connect      Connect an integration                                                                            ┃
+  ┃ /continue     Switch session                                                                                    ┃
+  ┃ /copy         Copy last assistant message                                                                       ┃
+  ┃
+  ┃  /
+  ┃
+  ┃  Build · GPT-6-Luna · Codex router
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  ~/work/opencode:main  16.2K (6%) · $0.00  ctrl+p commands

@@ -1,0 +1,44 @@
+  "xxxxx", xxxxxxxx "xxxxx xxxxx xxxx xxxxx?", xxxxxxxxxxx xxxxx, xxxxxxx "xxxxx" (xxxxxxxxxxx "xxx xxxxx xxx"),
+  "xxxx" (xxxxxxxxxxx "xxx xxxxxx xxx"). xxxxxxxx x: xxxxxx "xxxxxx", xxxxxxxx "xxx xx xx xxxxxxxx?", xxxxxxxxxxx
+  xxxxx, xxxxxxx "xxxx xxxxx" (xxxxxxxxxxx "xxxxxxxx xxxx"), "xx xxxx" (xxxxxxxxxxx "x xxxx xxx"). xxxxx xxx xxxxxxx
+  xxxx xxxx, xxxxx xxxx xxx xxxx xxxxxxxxx xxxx.
+
+⏺ xxxxxxxx xxxxxx'x xxxxxxxxx:
+  ⎿  · xxxxx xxxxxx xxxxxx xxxxxx? → xxxxxxxx, xxxx, xxxx xxx xxx xxxxxxxxxxx xxxx
+     · xxxxx xxxxx xxxx xxxxx? → xxxxx xxxxx
+     · xxx xx xx xxxxxxxx? → xx xxxx
+
+⏺ xxxxxx: xxxxxxxx, xxxx, xxxx xxx xxx xxxxx; xxxxx: xxxxx xxxxx; xxxxxx: xx xxxx.
+
+✻ xxxxx xxx xx · xxxx x:xx xx
+
+❯ xxxx xxx xxxxxxxxxxxxxxx xxxx xxxx xxxx xxxxxxx xxxxx xxx xxxxxxxxx xxx xxxxxxx xxxx. xxxxxxxx x: xxxxxx "xxxxxx",
+  xxxxxxxx "xxxxx xxxxxx?", xxxxxxxxxxx xxxxx, xxxxxxx "xxx" (xxxxxxxxxxx "xxxx"), "xxxx" (xxxxxxxxxxx "xxxx").
+  xxxxxxxx x: xxxxxx "xxxx", xxxxxxxx "xxxxx xxxx?", xxxxxxxxxxx xxxxx, xxxxxxx "xxxxx" (xxxxxxxxxxx "xxxx"), "xxxxx"
+  (xxxxxxxxxxx "xxxxx"). xxxxx xxx xxxxxx xxxxx xxxx, xxxxx xxxx xxx xxxx xxxxxx xxxx xxx xxx.
+
+⏺ xxxxxxxx xx xxxxxx xxxxxx'x xxxxxxxxx:
+  ⎿  · xxxxx xxxxxx? (xxx / xxxx)
+     · xxxxx xxxx? (xxxxx / xxxxx)
+
+⏺ xxx xxxxx xxx xxx xxxxxx. xxxx xxxxx xxx xxxx xx xxxxxxx xxxxx xxx xxxx xxxxxxxx?
+
+✻ xxxxxxx xxx xx · xxxx x:xx xx
+
+❯ xxxx xxx xxxxxxxxxxxxxxx xxxx xxxx xxxx xxxxxxx xxx xxxxxxxx xxx xxxxxxx xxxx: xxxxxx "xxxxx", xxxxxxxx "xxxxx
+  xxxxx?", xxxxxxxxxxx xxxxx, xxxxxxx "xxxxx" (xxxxxxxxxxx "xxxxx"), "xxxx" (xxxxxxxxxxx "xxxx"). xxxxx xxx xxxxxx
+  xxxxx xxxx, xxxxx xxxx xxx xxxx xxxxxx xxxx xxx xxx.
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ☐ Fruit
+
+Which fruit?
+
+  1. Apple
+     Crisp
+  2. Pear
+     Soft
+❯ 3. Mango
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  4. Chat about this
+
+Enter to select · ↑/↓ to navigate · ctrl+g to edit in Vim · Esc to cancel

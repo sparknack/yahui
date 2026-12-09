@@ -1,0 +1,16 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.18
+     ▀▀▀▀▀▀       API key
+    ▀▀▀▀▀▀▀▀      model-alpha:high
+   ▄▀▀    ▀▀▄     /Users/example/fresh
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> List the files here.
+● Listed /Users/example/fresh
+
+  Three entries: README.md, Makefile and notes/.
+────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                                                     model-alpha:high

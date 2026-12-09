@@ -1,0 +1,21 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.18
+     ▀▀▀▀▀▀       Gemini API key
+    ▀▀▀▀▀▀▀▀      router/codex/gpt-6-luna:low
+   ▄▀▀    ▀▀▄     /work/demo
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Count the files in this folder, then wait for the build.
+
+○ Running (make build) (ctrl+o to expand)
+
+⢿  Scheduling... 1s
+▸ Then summarise the result in one line. (alt+m to send immediately)
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ● [10:04:58] 15s timer running
+  ● [10:04:31] make build running
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Press up to edit queued messages                                     router/codex/gpt-6-luna:low · 2 task(s) · /tasks

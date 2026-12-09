@@ -1,0 +1,275 @@
+import Foundation
+import Observation
+
+/// Where client preferences live (UserDefaults in the app, memory in tests).
+public protocol PreferenceStorage: AnyObject {
+    func data(forKey key: String) -> Data?
+    func set(_ data: Data?, forKey key: String)
+}
+
+extension PreferenceStorage {
+    public func load<T: Decodable>(_ type: T.Type, forKey key: String) -> T? {
+        data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+    }
+
+    public func save(_ value: some Encodable, forKey key: String) {
+        set(try? JSONEncoder().encode(value), forKey: key)
+    }
+}
+
+/// UserDefaults-backed preferences (one JSON value per key).
+public final class DefaultsStorage: PreferenceStorage {
+    private let defaults: UserDefaults
+
+    public init(_ defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    public func data(forKey key: String) -> Data? { defaults.data(forKey: key) }
+
+    public func set(_ data: Data?, forKey key: String) {
+        if let data { defaults.set(data, forKey: key) } else { defaults.removeObject(forKey: key) }
+    }
+}
+
+/// Preferences in one JSON file (`--prefs-file`): test runs keep the app's
+/// preferences in their test area. UserDefaults cannot do that on macOS 26:
+/// cfprefsd writes `local.yahui.mac` into the login's real
+/// ~/Library/Preferences whatever `CFFIXED_USER_HOME` says, so a test run
+/// would otherwise change (or, with `defaults delete`, wipe) the user's
+/// own preferences, `setupDone` included. The file is written whole on
+/// every change (atomically, 0600); a missing or unreadable file is empty.
+public final class FileStorage: PreferenceStorage {
+    public let url: URL
+    private var values: [String: Data]
+
+    public init(url: URL) {
+        self.url = url
+        let decoded = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode([String: Data].self, from: $0) }
+        values = decoded ?? [:]
+    }
+
+    public func data(forKey key: String) -> Data? { values[key] }
+
+    public func set(_ data: Data?, forKey key: String) {
+        guard values[key] != data else { return }
+        values[key] = data
+        let fm = FileManager.default
+        try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                attributes: [.posixPermissions: 0o700])
+        guard let encoded = try? JSONEncoder().encode(values) else { return }
+        try? encoded.write(to: url, options: .atomic)
+        try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+}
+
+/// In-memory preferences (tests, previews).
+public final class MemoryStorage: PreferenceStorage {
+    public private(set) var values: [String: Data] = [:]
+
+    public init() {}
+
+    public func data(forKey key: String) -> Data? { values[key] }
+    public func set(_ data: Data?, forKey key: String) { values[key] = data }
+}
+
+/// The chat's message width (Settings › Appearance › Chat): how wide the message
+/// column (and the composer under it) may grow in a wide pane. The page maps each
+/// preset to its column's maximum width (chat.css); the space left on either side
+/// is the margin a wide Markdown table may extend into.
+public enum MessageWidth: String, Codable, CaseIterable, Identifiable, Sendable {
+    case narrow, standard, wide, full
+    public var id: String { rawValue }
+    public var name: String { L10n.t("settings.messageWidth.\(rawValue)") }
+}
+
+/// Settings › Appearance toggles (persisted as one JSON value): the
+/// sidebar's, and the chat's (Show items Yahui can't display, hook events, message
+/// times, scrolling inside inner areas, scrolling after sending, the copy
+/// button after the final answer, copying selections as Markdown, compacted messages greyed, finished tasks
+/// dismissed by themselves, the message width). Per device, never sent to
+/// the hub; the chat's reach the page in its meta (ChatMeta.json).
+@MainActor @Observable public final class AppPreferences {
+    struct Saved: Codable, Equatable {
+        var showAgentStatus = true
+        var showInspectorOnLaunch = false
+        var showUnrenderable = false
+        var showHooks = false
+        var showMessageTimes = false
+        var keepInnerScroll = false
+        var scrollToBottomOnSend = false
+        var showCopyFinal = false
+        var copyMarkdown = true
+        var dimCompacted = true
+        var autoDismissTasks = false
+        var projectIconsFromGitHub = true
+        var showSidebarOnHover = true
+        var showHomeFirst = true
+        var groupProjects = false
+        var messageWidth = MessageWidth.standard
+        var reducedPreloadOnCellular = true
+
+        init(showAgentStatus: Bool = true, showInspectorOnLaunch: Bool = false, showUnrenderable: Bool = false, showHooks: Bool = false,
+             showMessageTimes: Bool = false, keepInnerScroll: Bool = false, scrollToBottomOnSend: Bool = false, showCopyFinal: Bool = false,
+             copyMarkdown: Bool = true, dimCompacted: Bool = true, autoDismissTasks: Bool = false, projectIconsFromGitHub: Bool = true, showSidebarOnHover: Bool = true, showHomeFirst: Bool = true,
+             groupProjects: Bool = false, messageWidth: MessageWidth = .standard, reducedPreloadOnCellular: Bool = true) {
+            self.showAgentStatus = showAgentStatus
+            self.showInspectorOnLaunch = showInspectorOnLaunch
+            self.showUnrenderable = showUnrenderable
+            self.showHooks = showHooks
+            self.showMessageTimes = showMessageTimes
+            self.keepInnerScroll = keepInnerScroll
+            self.scrollToBottomOnSend = scrollToBottomOnSend
+            self.showCopyFinal = showCopyFinal
+            self.copyMarkdown = copyMarkdown
+            self.dimCompacted = dimCompacted
+            self.autoDismissTasks = autoDismissTasks
+            self.projectIconsFromGitHub = projectIconsFromGitHub
+            self.showSidebarOnHover = showSidebarOnHover
+            self.showHomeFirst = showHomeFirst
+            self.groupProjects = groupProjects
+            self.messageWidth = messageWidth
+            self.reducedPreloadOnCellular = reducedPreloadOnCellular
+        }
+
+        // A key missing from what an earlier build saved takes its default
+        // (the other toggles are kept).
+        init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            showAgentStatus = try c.decodeIfPresent(Bool.self, forKey: .showAgentStatus) ?? true
+            showInspectorOnLaunch = try c.decodeIfPresent(Bool.self, forKey: .showInspectorOnLaunch) ?? false
+            showUnrenderable = try c.decodeIfPresent(Bool.self, forKey: .showUnrenderable) ?? false
+            showHooks = try c.decodeIfPresent(Bool.self, forKey: .showHooks) ?? false
+            showMessageTimes = try c.decodeIfPresent(Bool.self, forKey: .showMessageTimes) ?? false
+            keepInnerScroll = try c.decodeIfPresent(Bool.self, forKey: .keepInnerScroll) ?? false
+            scrollToBottomOnSend = try c.decodeIfPresent(Bool.self, forKey: .scrollToBottomOnSend) ?? false
+            showCopyFinal = try c.decodeIfPresent(Bool.self, forKey: .showCopyFinal) ?? false
+            copyMarkdown = try c.decodeIfPresent(Bool.self, forKey: .copyMarkdown) ?? true
+            dimCompacted = try c.decodeIfPresent(Bool.self, forKey: .dimCompacted) ?? true
+            autoDismissTasks = try c.decodeIfPresent(Bool.self, forKey: .autoDismissTasks) ?? false
+            projectIconsFromGitHub = try c.decodeIfPresent(Bool.self, forKey: .projectIconsFromGitHub) ?? true
+            showSidebarOnHover = try c.decodeIfPresent(Bool.self, forKey: .showSidebarOnHover) ?? true
+            showHomeFirst = try c.decodeIfPresent(Bool.self, forKey: .showHomeFirst) ?? true
+            groupProjects = try c.decodeIfPresent(Bool.self, forKey: .groupProjects) ?? false
+            // A preset this build does not know (a later build's) takes the default, the rest kept.
+            messageWidth = (try? c.decodeIfPresent(MessageWidth.self, forKey: .messageWidth)) ?? .standard
+            reducedPreloadOnCellular = try c.decodeIfPresent(Bool.self, forKey: .reducedPreloadOnCellular) ?? true
+        }
+    }
+
+    /// Agent rows' captions carry their status ("yahui · working").
+    public var showAgentStatus: Bool { didSet { save() } }
+    /// The inspector (the right sidebar) opens with the window, whatever it was at quit.
+    public var showInspectorOnLaunch: Bool { didSet { save() } }
+    /// The chat shows its placeholders for what Yahui cannot draw (unsupported
+    /// records, gaps, encrypted thinking, unknown kinds). Off: they are left
+    /// out at display time (the page filters; the data still carries them).
+    public var showUnrenderable: Bool { didSet { save() } }
+    /// The chat shows hook events (`hook` items: "Hook · Stop") where they happened. Off by
+    /// default: left out at display time (the page filters; the record and the hooks themselves
+    /// are unchanged).
+    public var showHooks: Bool { didSet { save() } }
+    /// The chat shows each message's time under it. Off by default.
+    public var showMessageTimes: Bool { didSet { save() } }
+    /// Scrolling inside an inner scroll area of the chat (tool output, code)
+    /// stays there: it moves the conversation only once the area is at its
+    /// end, the scrolling stopped and the user scrolls again. Off by default
+    /// (the scroll then passes on at the end, as the engine does).
+    public var keepInnerScroll: Bool { didSet { save() } }
+    /// After a message is sent from the chat, the view goes to the bottom
+    /// and follows it. Off by default: what the page did before the setting
+    /// (it stays where the user reads; it follows only if it was following).
+    public var scrollToBottomOnSend: Bool { didSet { save() } }
+    /// A copy button after the agent's final message (copies it as
+    /// Markdown). Off by default.
+    public var showCopyFinal: Bool { didSet { save() } }
+    /// "Copy selections as Markdown": copying a selection in the chat (⌘C, Edit › Copy, the
+    /// context or edit menu's Copy) puts the selection's Markdown on the pasteboard; off, the
+    /// rendered text. "Copy as Plain Text" always gives the rendered text. On by default.
+    public var copyMarkdown: Bool { didSet { save() } }
+    /// What came before the last context compaction is drawn greyed (dimmer than the rest).
+    /// On by default; off: in the same colour as the rest.
+    public var dimCompacted: Bool { didSet { save() } }
+    /// A finished sub-agent or background task leaves the chat's task strip by itself a few seconds
+    /// after it finished, as if dismissed (the page's timer). Off by default.
+    public var autoDismissTasks: Bool { didSet { save() } }
+    /// A project whose repository is on GitHub shows its owner's avatar (fetched by this device from
+    /// github.com, cached here). On by default.
+    public var projectIconsFromGitHub: Bool { didSet { save() } }
+    /// The collapsed sidebar shows over the panes while the pointer rests at the window's left edge. On by default.
+    public var showSidebarOnHover: Bool { didSet { save() } }
+    /// Each machine's Home group (workspaces at the home directory) is the first
+    /// item of that machine in the sidebar and the Home list; off, it sorts like
+    /// any group. On by default.
+    public var showHomeFirst: Bool { didSet { save(); onShowHomeFirst?(showHomeFirst) } }
+    /// Set by AppModel: passes `showHomeFirst` on to the sidebar store.
+    @ObservationIgnored public var onShowHomeFirst: ((Bool) -> Void)?
+    /// "Group matching projects across machines": a project on several machines is one
+    /// Projects entry (the sidebar's Projects filter and section, the iPhone's Projects
+    /// tab). Off, every workspace stays under its machine and the Projects view is not
+    /// offered. Off by default.
+    public var groupProjects: Bool { didSet { save(); onGroupProjects?(groupProjects) } }
+    /// Set by AppModel: passes `groupProjects` on to the sidebar store.
+    @ObservationIgnored public var onGroupProjects: ((Bool) -> Void)?
+    /// How wide the chat's message column may grow (a preset; Standard by default, the width before the setting).
+    public var messageWidth: MessageWidth { didSet { save() } }
+    /// "Fewer preloads on cellular": on cellular, preloading (03.03 §8.2) takes only the hovered pane and
+    /// the current tab's other panes; off, the same panes as on Wi-Fi. On by default. Low Data Mode always
+    /// takes fewer.
+    public var reducedPreloadOnCellular: Bool { didSet { save(); onReducedPreload?() } }
+    /// Set by AppModel: preloading plans again.
+    @ObservationIgnored public var onReducedPreload: (() -> Void)?
+
+    @ObservationIgnored private let storage: PreferenceStorage
+
+    public init(storage: PreferenceStorage) {
+        self.storage = storage
+        let s = storage.load(Saved.self, forKey: PreferenceKey.appearance) ?? Saved()
+        showAgentStatus = s.showAgentStatus
+        showInspectorOnLaunch = s.showInspectorOnLaunch
+        showUnrenderable = s.showUnrenderable
+        showHooks = s.showHooks
+        showMessageTimes = s.showMessageTimes
+        keepInnerScroll = s.keepInnerScroll
+        scrollToBottomOnSend = s.scrollToBottomOnSend
+        showCopyFinal = s.showCopyFinal
+        copyMarkdown = s.copyMarkdown
+        dimCompacted = s.dimCompacted
+        autoDismissTasks = s.autoDismissTasks
+        projectIconsFromGitHub = s.projectIconsFromGitHub
+        showSidebarOnHover = s.showSidebarOnHover
+        showHomeFirst = s.showHomeFirst
+        groupProjects = s.groupProjects
+        messageWidth = s.messageWidth
+        reducedPreloadOnCellular = s.reducedPreloadOnCellular
+    }
+
+    private func save() {
+        storage.save(Saved(showAgentStatus: showAgentStatus, showInspectorOnLaunch: showInspectorOnLaunch,
+                           showUnrenderable: showUnrenderable, showHooks: showHooks, showMessageTimes: showMessageTimes, keepInnerScroll: keepInnerScroll,
+                           scrollToBottomOnSend: scrollToBottomOnSend, showCopyFinal: showCopyFinal, copyMarkdown: copyMarkdown, dimCompacted: dimCompacted,
+                           autoDismissTasks: autoDismissTasks,
+                           projectIconsFromGitHub: projectIconsFromGitHub, showSidebarOnHover: showSidebarOnHover,
+                           showHomeFirst: showHomeFirst, groupProjects: groupProjects, messageWidth: messageWidth,
+                           reducedPreloadOnCellular: reducedPreloadOnCellular),
+                     forKey: PreferenceKey.appearance)
+    }
+}
+
+/// Preference keys of the app.
+public enum PreferenceKey {
+    public static let appearance = "yahui.appearance"
+    public static let sidebar = "yahui.sidebar"
+    public static let shortcuts = "yahui.shortcuts"
+    public static let terminalAppearance = "yahui.terminalAppearance"
+    public static let appIcon = "yahui.appIcon"
+    public static let lastStart = "yahui.lastStart"
+    public static func window(_ id: String) -> String { "yahui.window.\(id)" }
+    public static let inviteBookmark = "yahui.inviteBookmark"
+    public static let invitePath = "yahui.invitePath"
+    public static let chatDrafts = "yahui.chatDrafts"
+    /// Finished sub-agents and background tasks dismissed per conversation (ChatStore.dismissedTasks).
+    public static let chatDismissedTasks = "yahui.chatDismissedTasks"
+    /// The first-launch flow was finished or dismissed (built-in hub only).
+    public static let setupDone = "yahui.setupDone"
+    /// Settings › Agents and the last tile used per machine (LaunchStore).
+    public static let agentLaunch = "yahui.agentLaunch"
+}

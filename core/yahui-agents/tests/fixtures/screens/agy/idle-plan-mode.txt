@@ -1,0 +1,40 @@
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxx xxxx xxxxxxxxxxxx xxxx xx xxxxxx xx xx xxxxx xx xxxxxxxxx
+
+x xxxxxx x xxxx xxxxxxxxxxx xxxxxxx xx xxxxxxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxx xxxx xxxxxxxxxxxx xxxx xx xxx xx xxxxx xxxxxx x xxxxxxx xxxx xxx xxxxxxx xxxx xxxxx xxx xxxxx xxxx xxxxx xxxx xx
+  xxxxxx xxxxx
+
+x xxxxx xxxxxx xx xxx xxxxxxx
+x xxxxx
+
+  xxxxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxx xxx xxxxx xxxxxxxx xxxxx xx xx xxxxx xxxxxxxx
+
+  xxxx xxx xxx xxxxxxxxx xxxxxxx xx xxx xxxxxxx xxxxxxxxxx
+
+x xxx xxxxxx xx xx xxxxx xxxxxxxxx xxxxxxx xx xxxxxxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxxxxxxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx xxxxxxxxxxxx xxxxxxxxx xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+                        xx xxxxx xxxxxxxxxx x xxxxxxx xxxxx x xxxxxx xxxx xxxxxxxx x xxxx xxx
+
+x xxxxxx
+  x  xxxxxx xxxxxx xxxxxxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxxxx xxxx x xxxxxxxx xxxx xx xxxxxx xxx xxxx xxx xx xxxxxxxxxx xxxx xx xxxx xxxxxx
+
+
+  xx xxxxxx xxx xx x xxx xxxx xx xxxxxxxxxx
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                                                      plan · router/codex/gpt-6-luna:low

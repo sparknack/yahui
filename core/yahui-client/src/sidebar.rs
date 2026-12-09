@@ -1,0 +1,2017 @@
+//! The sidebar projection (00 GUI "侧边栏由客户端计算，对所有 hub 的机器并集投影一次";
+//! arch §4): a pure function from the merged machines, their catalogs and
+//! the client's preferences to a tree of plain values, shared by the CLI and
+//! the Apple clients, plus [`changes`], a small "what changed" signal.
+//!
+//! # Rules (arch §4)
+//!
+//! 1. **Project name** of a workspace: its label; a linked worktree takes the
+//!    label of the main workspace of the same `repo_key` on the same machine
+//!    (same runtime first), else the repo name.
+//! 2. **Shared projects.** A project name (case-sensitive) found on at least
+//!    two machines is lifted to the top: `project → machine → workspaces`,
+//!    projects sorted by lowercase name, then the raw name. Only with
+//!    [`SidebarPrefs::group_projects`] ("Group matching projects across
+//!    machines"); off, no project is shared and every workspace stays under
+//!    its machine by rule 3.
+//! 3. **Machine groups.** The rest stays under its machine, groups in the
+//!    order of their first workspace (Herdr's workspace order per runtime;
+//!    runtimes by session name, backend, id), a group's main workspaces
+//!    first, each with its linked worktrees (same `repo_key`) as children,
+//!    then linked worktrees without a main workspace.
+//! 4. **Machines** in the client's preferred order ([`SidebarPrefs::machine_order`]),
+//!    the others after them in the input order (hub order).
+//! 5. **Home.** A workspace whose directory is its machine's home directory
+//!    goes to that machine's `Home` group, whatever its label (a renamed one
+//!    too). Its directory is the one its backend reports
+//!    (`Workspace.root`: Herdr's first tab's root pane, live: a `cd` away
+//!    takes it out of Home, a `cd ~` brings it
+//!    back); the home is the one the machine's catalog reports (never
+//!    another machine's). Without either, it is not Home. Home groups are
+//!    never shared across machines, and with [`SidebarPrefs::home_first`]
+//!    (the default) Home is the first group of its machine; off, it takes
+//!    its place by its first workspace like any group.
+//! 6. **Stale.** A machine that is unreachable or whose catalog is being
+//!    resynced keeps its last catalog, marked stale (shared projects are not
+//!    split); a machine never snapshotted is a machine row only.
+//!
+//! 7. **Workspace Groups** ([`SidebarGroup`]; 01.08 "Client library and
+//!    projection"): the groups of every kept store, stores in machine
+//!    order (stores of machines not listed after them), groups in their
+//!    store's order. A member is *shown* (a workspace row as under the
+//!    machine, without children, in machine then workspace order) when its
+//!    machine's catalog has the workspace; *closed* when the machine's
+//!    catalog is current and lacks it; *unavailable* otherwise (machine not
+//!    listed, never snapshotted, or behind). A group is `offline` unless its
+//!    store is live and reachable over a route that speaks `groups`, and
+//!    `editable` only when also that route's hub lets this device write.
+//!    [`Sidebar::group_home`] is where new groups go: the chosen machine
+//!    ([`SidebarPrefs::group_home`]) when it can take them, else Automatic
+//!    (the reachable machine speaking `groups` that holds the most groups,
+//!    ties by machine order; with none holding any, the first hub's local
+//!    machine, else the first such machine).
+//!
+//! Each row carries stable ids, kind, title and subtitle, machine / runtime
+//! / workspace / terminal ids, backend, reachability and staleness, counts,
+//! the aggregated terminal status (the state word kept verbatim; open
+//! vocabulary) with an attention flag, and the management actions the
+//! runtime's capabilities allow on that row. Collapsed state is an input and
+//! is only reflected (`collapsed`), never stored.
+
+use crate::client::{CatalogView, Client, MachineView};
+use crate::groups::{GroupStore, StoreState};
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use yahui_protocol::catalog::{CatalogState, Freshness, Terminal, Workspace};
+use yahui_protocol::groups::{GroupId, GroupMember};
+use yahui_protocol::{MachineId, RuntimeId, TerminalId, WorkspaceId};
+
+/// Client preferences that shape the sidebar (stored by the client).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SidebarPrefs {
+    /// Machine ids in the preferred order; machines not named follow in the
+    /// input order.
+    pub machine_order: Vec<String>,
+    /// Ids of collapsed nodes.
+    pub collapsed: BTreeSet<String>,
+    /// A machine's `Home` group comes first among its groups (rule 5; on
+    /// by default, "Show Home first").
+    pub home_first: bool,
+    /// The machine new Workspace Groups go to ("Keep New Groups On"; `None`:
+    /// Automatic). See [`Sidebar::group_home`].
+    pub group_home: Option<String>,
+    /// Rule 2 applies: a project on several machines is lifted to the shared
+    /// projects ("Group matching projects across machines"). Off, every
+    /// workspace stays under its machine.
+    pub group_projects: bool,
+}
+
+impl Default for SidebarPrefs {
+    fn default() -> Self {
+        SidebarPrefs {
+            machine_order: Vec::new(),
+            collapsed: BTreeSet::new(),
+            home_first: true,
+            group_home: None,
+            group_projects: true,
+        }
+    }
+}
+
+/// One machine as the projection sees it.
+#[derive(Debug, Clone, Copy)]
+pub struct SidebarSource<'a> {
+    pub id: &'a MachineId,
+    pub label: &'a str,
+    /// Some hub reaches it now.
+    pub reachable: bool,
+    pub upgrade_required: bool,
+    /// The kept catalog (possibly from before a disconnect).
+    pub catalog: Option<&'a CatalogState>,
+    /// The catalog is behind (resync pending).
+    pub catalog_stale: bool,
+    /// Its selected route lists `groups`: it can hold groups now.
+    pub speaks_groups: bool,
+    /// That route's hub lets this device change groups (`groups.create` in
+    /// its hello).
+    pub group_writes: bool,
+    /// The first hub lists it as its own machine (`transport: local`): on a
+    /// Mac, This Mac.
+    pub first_hub_local: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NodeKind {
+    Project,
+    Machine,
+    Home,
+    Workspace,
+    Agent,
+}
+
+/// Counts below (and including) a node.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct SidebarCounts {
+    pub workspaces: u32,
+    pub tabs: u32,
+    /// Live terminals placed in the workspaces' tabs.
+    pub terminals: u32,
+    /// Of those, the ones running an agent.
+    pub agents: u32,
+    /// Of those, the ones whose status asks for attention.
+    pub attention: u32,
+}
+
+/// The most urgent terminal status below a node.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StatusMark {
+    /// The state word as the source sent it (`blocked`, `error`, `working`,
+    /// `done`, `idle`, `unknown`, or a word this version does not know).
+    pub state: String,
+    pub reason: Option<String>,
+    /// `blocked`, `error` or `done`: show an attention mark.
+    pub attention: bool,
+    /// The terminal it comes from.
+    pub terminal_id: TerminalId,
+}
+
+/// A management command a row allows, and the runtime to send it to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SidebarAction {
+    /// The capability entry (`workspace.rename`, `workspace.close:keep`, …).
+    pub kind: String,
+    pub runtime_id: RuntimeId,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SidebarNode {
+    /// Stable across recomputations: `project:<name>`,
+    /// `project:<name>/machine:<id>`, `machine:<id>`, `machine:<id>/home`,
+    /// `workspace:<id>`, `agent:<terminal id>`.
+    pub id: String,
+    pub kind: NodeKind,
+    pub title: String,
+    pub subtitle: Option<String>,
+    pub machine_id: Option<MachineId>,
+    pub runtime_id: Option<RuntimeId>,
+    pub workspace_id: Option<WorkspaceId>,
+    pub terminal_id: Option<TerminalId>,
+    /// `herdr`, `herdr-core`, … (display only; actions come from capabilities).
+    pub backend: Option<String>,
+    pub reachable: bool,
+    pub stale: bool,
+    /// Machine rows: the machine needs an upgrade before it can be used.
+    pub upgrade_required: bool,
+    /// Workspace rows: a linked worktree.
+    pub linked_worktree: bool,
+    pub counts: SidebarCounts,
+    /// The most urgent status below and including the node (what a
+    /// collapsed row shows).
+    pub status: Option<StatusMark>,
+    /// The node's own agents' status, without its children's (what an
+    /// expanded row shows): a workspace's terminals, an agent's own; none
+    /// for projects, machines and Home.
+    pub own_status: Option<StatusMark>,
+    /// Of the node's own terminals, the ones whose status asks for attention.
+    pub own_attention: u32,
+    pub actions: Vec<SidebarAction>,
+    /// From [`SidebarPrefs::collapsed`].
+    pub collapsed: bool,
+    pub children: Vec<SidebarNode>,
+}
+
+/// One Workspace Group as the sidebar shows it (rule 7).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SidebarGroup {
+    /// `group:<store machine>/<group id>`: the filter button's identity.
+    pub id: String,
+    /// The target of writes: the group in its store.
+    pub group_id: GroupId,
+    pub store_machine_id: MachineId,
+    pub name: String,
+    /// The store is live and its route's hub lets this device write:
+    /// Rename, Delete, Add/Remove and Remove Closed are on.
+    pub editable: bool,
+    /// The store is not reachable now: the last snapshot this client has.
+    pub offline: bool,
+    /// The shown members: workspace rows as under All (without children),
+    /// in machine order, then the machine's workspace order.
+    pub members: Vec<SidebarNode>,
+    /// Members whose machine's current catalog has no such workspace: what
+    /// Remove Closed Workspaces removes.
+    pub closed: Vec<GroupMember>,
+    /// Members that cannot be shown or judged now (machine not listed,
+    /// never snapshotted, or behind).
+    pub unavailable: u32,
+}
+
+/// The projection.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Sidebar {
+    pub shared_projects: Vec<SidebarNode>,
+    pub machines: Vec<SidebarNode>,
+    /// Every live terminal running an agent, in machine, workspace, tab and
+    /// layout order (unplaced ones last per machine).
+    pub agents: Vec<SidebarNode>,
+    /// Workspace Groups (rule 7).
+    pub groups: Vec<SidebarGroup>,
+    /// Where a new group goes (rule 7); `None` when no reachable machine
+    /// speaks `groups`.
+    pub group_home: Option<MachineId>,
+}
+
+/// What differs between two projections (by node id; children aside).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct SidebarChanges {
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
+    /// Nodes whose own values changed (title, status, counts, …).
+    pub changed: Vec<String>,
+    /// The order of the nodes (or groups) present in both differs.
+    pub reordered: bool,
+    /// [`Sidebar::group_home`] changed.
+    pub group_home: bool,
+}
+
+impl SidebarChanges {
+    pub fn is_empty(&self) -> bool {
+        self.added.is_empty()
+            && self.removed.is_empty()
+            && self.changed.is_empty()
+            && !self.reordered
+            && !self.group_home
+    }
+}
+
+impl Sidebar {
+    /// Every node in pre-order (shared projects, machines, agents).
+    pub fn walk(&self) -> Vec<&SidebarNode> {
+        fn go<'a>(n: &'a SidebarNode, out: &mut Vec<&'a SidebarNode>) {
+            out.push(n);
+            for c in &n.children {
+                go(c, out);
+            }
+        }
+        let mut out = Vec::new();
+        for n in self
+            .shared_projects
+            .iter()
+            .chain(&self.machines)
+            .chain(&self.agents)
+        {
+            go(n, &mut out);
+        }
+        out
+    }
+
+    pub fn find(&self, id: &str) -> Option<&SidebarNode> {
+        self.walk().into_iter().find(|n| n.id == id)
+    }
+}
+
+/// What changed from `old` to `new`. Groups count by their id (`group:…`),
+/// a group's members as part of its own values.
+pub fn changes(old: &Sidebar, new: &Sidebar) -> SidebarChanges {
+    /// A row's own values (not its children) are equal; nothing is copied.
+    fn own_eq(a: &SidebarNode, b: &SidebarNode) -> bool {
+        let SidebarNode {
+            id,
+            kind,
+            title,
+            subtitle,
+            machine_id,
+            runtime_id,
+            workspace_id,
+            terminal_id,
+            backend,
+            reachable,
+            stale,
+            upgrade_required,
+            linked_worktree,
+            counts,
+            status,
+            own_status,
+            own_attention,
+            actions,
+            collapsed,
+            children: _,
+        } = a;
+        (id, kind, title, subtitle, machine_id, runtime_id, workspace_id, terminal_id)
+            == (&b.id, &b.kind, &b.title, &b.subtitle, &b.machine_id, &b.runtime_id, &b.workspace_id, &b.terminal_id)
+            && (backend, reachable, stale, upgrade_required, linked_worktree, counts, status, actions, collapsed)
+                == (&b.backend, &b.reachable, &b.stale, &b.upgrade_required, &b.linked_worktree, &b.counts, &b.status, &b.actions, &b.collapsed)
+            && (own_status, own_attention) == (&b.own_status, &b.own_attention)
+    }
+    let a: Vec<&SidebarNode> = old.walk();
+    let b: Vec<&SidebarNode> = new.walk();
+    let am: HashMap<&str, &SidebarNode> = a.iter().map(|n| (n.id.as_str(), *n)).collect();
+    let bm: HashMap<&str, &SidebarNode> = b.iter().map(|n| (n.id.as_str(), *n)).collect();
+    let mut c = SidebarChanges::default();
+    for n in &b {
+        match am.get(n.id.as_str()) {
+            None => c.added.push(n.id.clone()),
+            Some(o) if !own_eq(o, n) => c.changed.push(n.id.clone()),
+            _ => {}
+        }
+    }
+    for n in &a {
+        if !bm.contains_key(n.id.as_str()) {
+            c.removed.push(n.id.clone());
+        }
+    }
+    let ka: Vec<&str> = a
+        .iter()
+        .map(|n| n.id.as_str())
+        .filter(|id| bm.contains_key(id))
+        .collect();
+    let kb: Vec<&str> = b
+        .iter()
+        .map(|n| n.id.as_str())
+        .filter(|id| am.contains_key(id))
+        .collect();
+    c.reordered = ka != kb;
+    let ga: HashMap<&str, &SidebarGroup> = old.groups.iter().map(|g| (g.id.as_str(), g)).collect();
+    let gb: HashMap<&str, &SidebarGroup> = new.groups.iter().map(|g| (g.id.as_str(), g)).collect();
+    for g in &new.groups {
+        match ga.get(g.id.as_str()) {
+            None => c.added.push(g.id.clone()),
+            Some(o) if *o != g => c.changed.push(g.id.clone()),
+            _ => {}
+        }
+    }
+    for g in &old.groups {
+        if !gb.contains_key(g.id.as_str()) {
+            c.removed.push(g.id.clone());
+        }
+    }
+    let oa: Vec<&str> = old.groups.iter().map(|g| g.id.as_str()).filter(|id| gb.contains_key(id)).collect();
+    let ob: Vec<&str> = new.groups.iter().map(|g| g.id.as_str()).filter(|id| ga.contains_key(id)).collect();
+    c.reordered |= oa != ob;
+    c.group_home = old.group_home != new.group_home;
+    c
+}
+
+// ---------------------------------------------------------------------------
+
+const MACHINE_ACTIONS: &[&str] = &["workspace.create"];
+const WORKSPACE_ACTIONS: &[&str] = &[
+    "workspace.rename",
+    "workspace.move",
+    "workspace.close",
+    "tab.create",
+];
+const REPO_ACTIONS: &[&str] = &["worktree.create", "worktree.open"];
+const LINKED_ACTIONS: &[&str] = &["worktree.remove"];
+const AGENT_ACTIONS: &[&str] = &["terminal.end"];
+
+fn rank(state: &str) -> u8 {
+    match state {
+        "blocked" => 6,
+        "error" => 5,
+        "working" => 4,
+        "done" => 3,
+        "idle" => 1,
+        "unknown" => 0,
+        _ => 2,
+    }
+}
+
+fn needs_attention(state: &str) -> bool {
+    matches!(state, "blocked" | "error" | "done")
+}
+
+fn mark_of(t: &Terminal) -> Option<StatusMark> {
+    let s = t.status.as_ref()?;
+    Some(StatusMark {
+        state: s.state.clone(),
+        reason: s.reason.clone(),
+        attention: needs_attention(&s.state),
+        terminal_id: t.id.clone(),
+    })
+}
+
+fn worse(a: Option<StatusMark>, b: Option<StatusMark>) -> Option<StatusMark> {
+    match (a, b) {
+        (None, x) | (x, None) => x,
+        (Some(a), Some(b)) => Some(if rank(&b.state) > rank(&a.state) {
+            b
+        } else {
+            a
+        }),
+    }
+}
+
+fn add(a: &mut SidebarCounts, b: &SidebarCounts) {
+    a.workspaces += b.workspaces;
+    a.tabs += b.tabs;
+    a.terminals += b.terminals;
+    a.agents += b.agents;
+    a.attention += b.attention;
+}
+
+/// Capability entries of `rt` whose kind is one of `kinds`.
+fn actions(st: &CatalogState, rt: &RuntimeId, kinds: &[&str], usable: bool) -> Vec<SidebarAction> {
+    if !usable {
+        return Vec::new();
+    }
+    let Some(r) = st.runtime(rt.as_str()) else {
+        return Vec::new();
+    };
+    if r.freshness != Freshness::Live {
+        return Vec::new();
+    }
+    let mut out: Vec<SidebarAction> = Vec::new();
+    for k in kinds {
+        for c in &r.capabilities {
+            let (kind, _) = yahui_protocol::command::split_capability(c);
+            if kind == *k {
+                out.push(SidebarAction {
+                    kind: c.clone(),
+                    runtime_id: rt.clone(),
+                });
+            }
+        }
+    }
+    out
+}
+
+/// One machine's catalog, prepared.
+struct Prepared<'a> {
+    src: SidebarSource<'a>,
+    st: Option<&'a CatalogState>,
+    stale: bool,
+    /// Workspaces in sidebar order (runtimes by session name, backend, id;
+    /// then Herdr's order).
+    order: Vec<&'a Workspace>,
+}
+
+fn prepare<'a>(src: SidebarSource<'a>) -> Prepared<'a> {
+    let stale = !src.reachable || src.catalog_stale;
+    let mut order = Vec::new();
+    if let Some(st) = src.catalog {
+        let mut rts: Vec<_> = st.runtimes().collect();
+        rts.sort_by(|a, b| {
+            (&a.session_name, a.backend.as_str(), &a.id).cmp(&(
+                &b.session_name,
+                b.backend.as_str(),
+                &b.id,
+            ))
+        });
+        for r in rts {
+            let mut ws: Vec<&Workspace> =
+                st.workspaces().filter(|w| w.runtime_id == r.id).collect();
+            ws.sort_by(|a, b| (a.order, &a.id).cmp(&(b.order, &b.id)));
+            order.extend(ws);
+        }
+    }
+    Prepared {
+        src,
+        st: src.catalog,
+        stale,
+        order,
+    }
+}
+
+/// A path in one comparable form against `home`: `~` and `~/…` expanded,
+/// trailing slashes dropped, macOS's `/private/{var,tmp,etc}` as the
+/// `/var`, `/tmp`, `/etc` it is linked from.
+fn normal_path(path: &str, home: &str) -> String {
+    let path = path.trim();
+    let mut p = if path == "~" {
+        home.to_owned()
+    } else if let Some(rest) = path.strip_prefix("~/") {
+        format!("{}/{rest}", home.trim_end_matches('/'))
+    } else {
+        path.to_owned()
+    };
+    while p.len() > 1 && p.ends_with('/') {
+        p.pop();
+    }
+    for dir in ["/var", "/tmp", "/etc"] {
+        let private = format!("/private{dir}");
+        if p == private || p.starts_with(&format!("{private}/")) {
+            p.replace_range(..private.len(), dir);
+        }
+    }
+    p
+}
+
+/// Rule 5: the workspace's directory is its machine's home directory.
+fn is_home(st: Option<&CatalogState>, w: &Workspace) -> bool {
+    let home = st.and_then(|s| s.home()).filter(|h| !h.trim().is_empty());
+    let root = w.root.as_deref().filter(|r| !r.trim().is_empty());
+    match (home, root) {
+        (Some(home), Some(root)) => normal_path(root, home) == normal_path(home, home),
+        _ => false,
+    }
+}
+
+fn is_linked(w: &Workspace) -> bool {
+    w.worktree.as_ref().is_some_and(|t| t.is_linked_worktree)
+}
+
+/// Rule 1.
+fn project_name(p: &Prepared, w: &Workspace) -> String {
+    let Some(wt) = w.worktree.as_ref().filter(|t| t.is_linked_worktree) else {
+        return w.label.clone();
+    };
+    let main = |same_rt: bool| {
+        p.order.iter().find(|m| {
+            m.worktree
+                .as_ref()
+                .is_some_and(|t| !t.is_linked_worktree && t.repo_key == wt.repo_key)
+                && (!same_rt || m.runtime_id == w.runtime_id)
+        })
+    };
+    main(true)
+        .or_else(|| main(false))
+        .map(|m| m.label.clone())
+        .unwrap_or_else(|| wt.repo_name.clone())
+}
+
+impl<'a> Prepared<'a> {
+    fn workspace_node(&self, w: &Workspace, prefs: &SidebarPrefs) -> SidebarNode {
+        let st = self.st.expect("workspaces come from a catalog");
+        let rt = st.runtime(w.runtime_id.as_str());
+        let mut counts = SidebarCounts {
+            workspaces: 1,
+            ..SidebarCounts::default()
+        };
+        let mut status = None;
+        let mut tabs: Vec<_> = st.tabs().filter(|t| t.workspace_id == w.id).collect();
+        tabs.sort_by(|a, b| (a.order, &a.id).cmp(&(b.order, &b.id)));
+        let mut seen = BTreeSet::new();
+        for t in &tabs {
+            counts.tabs += 1;
+            for pid in &t.pane_ids {
+                let Some(tid) = st.pane(pid.as_str()).and_then(|p| p.content.terminal_id()) else {
+                    continue;
+                };
+                let Some(term) = st.terminal(tid.as_str()) else {
+                    continue;
+                };
+                if !seen.insert(tid.clone()) || term.lifecycle.as_str() != "live" {
+                    continue;
+                }
+                counts.terminals += 1;
+                if term.agent.is_some() || term.launch.is_some() {
+                    counts.agents += 1;
+                }
+                let m = mark_of(term);
+                if m.as_ref().is_some_and(|m| m.attention) {
+                    counts.attention += 1;
+                }
+                status = worse(status, m);
+            }
+        }
+        let stale = self.stale || rt.is_none_or(|r| r.freshness != Freshness::Live);
+        let usable = !stale;
+        let mut acts = actions(st, &w.runtime_id, WORKSPACE_ACTIONS, usable);
+        if w.worktree.is_some() {
+            acts.extend(actions(st, &w.runtime_id, REPO_ACTIONS, usable));
+        }
+        if is_linked(w) {
+            acts.extend(actions(st, &w.runtime_id, LINKED_ACTIONS, usable));
+        }
+        let id = format!("workspace:{}", w.id);
+        SidebarNode {
+            collapsed: prefs.collapsed.contains(&id),
+            id,
+            kind: NodeKind::Workspace,
+            title: w.label.clone(),
+            subtitle: w.branch.clone(),
+            machine_id: Some(self.src.id.clone()),
+            runtime_id: Some(w.runtime_id.clone()),
+            workspace_id: Some(w.id.clone()),
+            terminal_id: None,
+            backend: rt.map(|r| r.backend.as_str().to_owned()),
+            reachable: self.src.reachable,
+            stale,
+            upgrade_required: false,
+            linked_worktree: is_linked(w),
+            own_attention: counts.attention,
+            own_status: status.clone(),
+            counts,
+            status,
+            actions: acts,
+            children: Vec::new(),
+        }
+    }
+
+    /// A project's workspaces on one machine of a project on several machines
+    /// (project → machine → worktree): each main repository first,
+    /// its linked worktrees after it as siblings (not its children), then
+    /// linked worktrees without a main here.
+    fn flat_group_nodes(&self, ws: &[&Workspace], prefs: &SidebarPrefs) -> Vec<SidebarNode> {
+        let mut out = Vec::new();
+        for mut n in self.group_nodes(ws, prefs) {
+            let kids = std::mem::take(&mut n.children);
+            if !kids.is_empty() {
+                // The main's own counts and status, without its worktrees'.
+                if let Some(w) = ws.iter().find(|w| Some(&w.id) == n.workspace_id.as_ref()) {
+                    let own = self.workspace_node(w, prefs);
+                    n.counts = own.counts;
+                    n.status = own.status;
+                }
+            }
+            out.push(n);
+            out.extend(kids);
+        }
+        out
+    }
+
+    /// A group's workspaces: mains (each with its linked worktrees), then
+    /// linked worktrees without a main in the group.
+    fn group_nodes(&self, ws: &[&Workspace], prefs: &SidebarPrefs) -> Vec<SidebarNode> {
+        let mut out = Vec::new();
+        let mut placed = BTreeSet::new();
+        for m in ws.iter().filter(|w| !is_linked(w)) {
+            let mut node = self.workspace_node(m, prefs);
+            if let Some(key) = m.worktree.as_ref().map(|t| &t.repo_key) {
+                let linked: Vec<&&Workspace> = ws
+                    .iter()
+                    .filter(|w| {
+                        is_linked(w)
+                            && !placed.contains(&w.id)
+                            && w.worktree.as_ref().is_some_and(|t| &t.repo_key == key)
+                    })
+                    .collect();
+                for l in linked {
+                    placed.insert(l.id.clone());
+                    node.children.push(self.workspace_node(l, prefs));
+                }
+            }
+            for c in node.children.clone() {
+                add(&mut node.counts, &c.counts);
+                node.status = worse(node.status.take(), c.status.clone());
+            }
+            out.push(node);
+        }
+        for l in ws
+            .iter()
+            .filter(|w| is_linked(w) && !placed.contains(&w.id))
+        {
+            out.push(self.workspace_node(l, prefs));
+        }
+        out
+    }
+
+    fn container(
+        &self,
+        id: String,
+        kind: NodeKind,
+        title: String,
+        children: Vec<SidebarNode>,
+        prefs: &SidebarPrefs,
+    ) -> SidebarNode {
+        let mut counts = SidebarCounts::default();
+        let mut status = None;
+        for c in &children {
+            add(&mut counts, &c.counts);
+            status = worse(status, c.status.clone());
+        }
+        let machine_row = kind == NodeKind::Machine;
+        let mut acts = Vec::new();
+        let mut runtime_id = None;
+        let mut backend = None;
+        if machine_row {
+            if let Some(st) = self.st {
+                let mut rts: Vec<_> = st.runtimes().collect();
+                rts.sort_by(|a, b| (&a.session_name, &a.id).cmp(&(&b.session_name, &b.id)));
+                if rts.len() == 1 {
+                    runtime_id = Some(rts[0].id.clone());
+                    backend = Some(rts[0].backend.as_str().to_owned());
+                }
+                for r in rts {
+                    acts.extend(actions(st, &r.id, MACHINE_ACTIONS, !self.stale));
+                }
+            }
+        }
+        SidebarNode {
+            collapsed: prefs.collapsed.contains(&id),
+            id,
+            kind,
+            title,
+            subtitle: None,
+            machine_id: Some(self.src.id.clone()),
+            runtime_id,
+            workspace_id: None,
+            terminal_id: None,
+            backend,
+            reachable: self.src.reachable,
+            stale: self.stale || self.st.is_none(),
+            upgrade_required: machine_row && self.src.upgrade_required,
+            linked_worktree: false,
+            counts,
+            status,
+            own_status: None,
+            own_attention: 0,
+            actions: acts,
+            children,
+        }
+    }
+
+    fn agents(&self, out: &mut Vec<SidebarNode>, prefs: &SidebarPrefs) {
+        let Some(st) = self.st else { return };
+        let mut seen = BTreeSet::new();
+        let mut push = |t: &Terminal, subtitle: Option<String>, manual: Option<String>| {
+            // An agent being started (`launch`) is listed from the start,
+            // under its launcher's name until the agent itself is known.
+            if (t.agent.is_none() && t.launch.is_none())
+                || t.lifecycle.as_str() != "live"
+                || !seen.insert(t.id.clone())
+            {
+                return;
+            }
+            let rt = st.runtime(t.runtime_id.as_str());
+            let name = match (&t.agent, &t.launch) {
+                (Some(a), _) => a.name.clone().unwrap_or_else(|| a.kind.clone()),
+                (None, Some(l)) => rt
+                    .and_then(|r| r.launchers.iter().find(|x| x.agent == l.agent))
+                    .map(|x| x.name.clone())
+                    .unwrap_or_else(|| l.agent.clone()),
+                (None, None) => unreachable!(),
+            };
+            let stale = self.stale || rt.is_none_or(|r| r.freshness != Freshness::Live);
+            let id = format!("agent:{}", t.id);
+            let m = mark_of(t);
+            out.push(SidebarNode {
+                collapsed: prefs.collapsed.contains(&id),
+                id,
+                kind: NodeKind::Agent,
+                title: manual.unwrap_or(name),
+                subtitle,
+                machine_id: Some(self.src.id.clone()),
+                runtime_id: Some(t.runtime_id.clone()),
+                workspace_id: None,
+                terminal_id: Some(t.id.clone()),
+                backend: rt.map(|r| r.backend.as_str().to_owned()),
+                reachable: self.src.reachable,
+                stale,
+                upgrade_required: false,
+                linked_worktree: false,
+                counts: SidebarCounts {
+                    terminals: 1,
+                    agents: 1,
+                    attention: u32::from(m.as_ref().is_some_and(|m| m.attention)),
+                    ..SidebarCounts::default()
+                },
+                own_attention: u32::from(m.as_ref().is_some_and(|m| m.attention)),
+                own_status: m.clone(),
+                status: m,
+                actions: actions(st, &t.runtime_id, AGENT_ACTIONS, !stale),
+                children: Vec::new(),
+            });
+        };
+        for w in &self.order {
+            let mut tabs: Vec<_> = st.tabs().filter(|t| t.workspace_id == w.id).collect();
+            tabs.sort_by(|a, b| (a.order, &a.id).cmp(&(b.order, &b.id)));
+            for tab in tabs {
+                for pid in &tab.pane_ids {
+                    let pane = st.pane(pid.as_str());
+                    if let Some(t) = pane
+                        .and_then(|p| p.content.terminal_id())
+                        .and_then(|t| st.terminal(t.as_str()))
+                    {
+                        let manual = manual_title(pane.and_then(|p| p.title.as_deref()), &tab.label);
+                        push(t, Some(format!("{} / {}", w.label, tab.label)), manual);
+                    }
+                }
+            }
+        }
+        let mut rest: Vec<&Terminal> = st.terminals().collect();
+        rest.sort_by(|a, b| a.id.cmp(&b.id));
+        for t in rest {
+            push(t, None, None);
+        }
+    }
+}
+
+/// The title the user gave an agent's place by hand, if any: a tab
+/// named by hand (its default label is a plain number) and a pane with a title
+/// (a pane has none by default). Both: "pane · tab"; one: that one; none: `None`
+/// (the agent's own name stays the row's title).
+pub fn manual_title(pane_title: Option<&str>, tab_label: &str) -> Option<String> {
+    let pane = pane_title.map(str::trim).filter(|s| !s.is_empty());
+    let tab = tab_label.trim();
+    let tab = (!tab.is_empty() && !tab.chars().all(|c| c.is_ascii_digit())).then_some(tab);
+    match (pane, tab) {
+        (Some(p), Some(t)) => Some(format!("{p} · {t}")),
+        (Some(p), None) => Some(p.to_owned()),
+        (None, Some(t)) => Some(t.to_owned()),
+        (None, None) => None,
+    }
+}
+
+/// The sidebar of `machines` (in input order) under `prefs`, without
+/// Workspace Groups (see [`project_with_groups`]).
+pub fn project(machines: &[SidebarSource], prefs: &SidebarPrefs) -> Sidebar {
+    project_with_groups(machines, &[], prefs)
+}
+
+/// Rule 7: the groups of `stores` over the prepared machines.
+fn groups_of(prepared: &[Prepared], stores: &[GroupStore], prefs: &SidebarPrefs) -> Vec<SidebarGroup> {
+    let pos = |m: &MachineId| prepared.iter().position(|p| p.src.id == m);
+    let mut ordered: Vec<&GroupStore> = stores.iter().collect();
+    // Stable: stores of listed machines in machine order, the others after.
+    ordered.sort_by_key(|s| pos(&s.machine_id).unwrap_or(usize::MAX));
+    let mut out = Vec::new();
+    for store in ordered {
+        let src = pos(&store.machine_id).map(|i| prepared[i].src);
+        let live = store.state == StoreState::Live && src.is_some_and(|s| s.reachable && s.speaks_groups);
+        let editable = live && src.is_some_and(|s| s.group_writes);
+        for g in &store.groups {
+            let set: HashSet<(&str, &str)> = g
+                .members
+                .iter()
+                .map(|m| (m.machine_id.as_str(), m.workspace_id.as_str()))
+                .collect();
+            let mut members = Vec::new();
+            for p in prepared {
+                for w in &p.order {
+                    if set.contains(&(p.src.id.as_str(), w.id.as_str())) {
+                        members.push(p.workspace_node(w, prefs));
+                    }
+                }
+            }
+            let mut closed = Vec::new();
+            let mut unavailable = 0u32;
+            for m in &g.members {
+                let Some(p) = pos(&m.machine_id).map(|i| &prepared[i]) else {
+                    unavailable += 1;
+                    continue;
+                };
+                let Some(st) = p.st else {
+                    unavailable += 1;
+                    continue;
+                };
+                if st.workspaces().any(|w| w.id == m.workspace_id) {
+                    continue; // shown
+                }
+                if p.src.reachable && !p.src.catalog_stale {
+                    closed.push(m.clone());
+                } else {
+                    unavailable += 1;
+                }
+            }
+            out.push(SidebarGroup {
+                id: format!("group:{}/{}", store.machine_id, g.id),
+                group_id: g.id.clone(),
+                store_machine_id: store.machine_id.clone(),
+                name: g.name.clone(),
+                editable,
+                offline: !live,
+                members,
+                closed,
+                unavailable,
+            });
+        }
+    }
+    out
+}
+
+/// Rule 7: where a new group goes.
+fn group_home_of(prepared: &[Prepared], stores: &[GroupStore], prefs: &SidebarPrefs) -> Option<MachineId> {
+    let candidates: Vec<&SidebarSource> = prepared
+        .iter()
+        .map(|p| &p.src)
+        .filter(|s| s.reachable && s.speaks_groups)
+        .collect();
+    if let Some(chosen) = &prefs.group_home {
+        if let Some(s) = candidates.iter().find(|s| s.id.as_str() == chosen) {
+            return Some(s.id.clone());
+        }
+    }
+    let held = |s: &SidebarSource| {
+        stores
+            .iter()
+            .find(|x| &x.machine_id == s.id)
+            .map_or(0, |x| x.groups.len())
+    };
+    let mut best: Option<(&SidebarSource, usize)> = None;
+    for s in &candidates {
+        let n = held(s);
+        if n > 0 && best.is_none_or(|(_, b)| n > b) {
+            best = Some((s, n));
+        }
+    }
+    best.map(|(s, _)| s)
+        .or_else(|| candidates.iter().copied().find(|s| s.first_hub_local))
+        .or_else(|| candidates.first().copied())
+        .map(|s| s.id.clone())
+}
+
+/// The sidebar of `machines` (in input order) and the Workspace Groups of
+/// `stores` under `prefs`.
+pub fn project_with_groups(
+    machines: &[SidebarSource],
+    stores: &[GroupStore],
+    prefs: &SidebarPrefs,
+) -> Sidebar {
+    // Rule 4: machine order.
+    let mut ordered: Vec<SidebarSource> = Vec::new();
+    for id in &prefs.machine_order {
+        if let Some(m) = machines.iter().find(|m| m.id.as_str() == id) {
+            if !ordered.iter().any(|o| o.id == m.id) {
+                ordered.push(*m);
+            }
+        }
+    }
+    for m in machines {
+        if !ordered.iter().any(|o| o.id == m.id) {
+            ordered.push(*m);
+        }
+    }
+    let prepared: Vec<Prepared> = ordered.into_iter().map(prepare).collect();
+
+    // Rules 1, 2, 5: project names per machine; shared when on ≥ 2 machines.
+    let mut on_machines: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
+    let mut names: Vec<HashMap<WorkspaceId, String>> = Vec::new();
+    for (i, p) in prepared.iter().enumerate() {
+        let mut n = HashMap::new();
+        for w in &p.order {
+            if is_home(p.st, w) {
+                continue;
+            }
+            let name = project_name(p, w);
+            on_machines.entry(name.clone()).or_default().insert(i);
+            n.insert(w.id.clone(), name);
+        }
+        names.push(n);
+    }
+    let shared: BTreeSet<&String> = on_machines
+        .iter()
+        .filter(|(_, ms)| prefs.group_projects && ms.len() >= 2)
+        .map(|(k, _)| k)
+        .collect();
+
+    let mut shared_names: Vec<&String> = shared.iter().copied().collect();
+    shared_names.sort_by(|a, b| (a.to_lowercase(), *a).cmp(&(b.to_lowercase(), *b)));
+    let mut shared_projects = Vec::new();
+    for name in shared_names {
+        let pid = format!("project:{name}");
+        let mut children = Vec::new();
+        for (i, p) in prepared.iter().enumerate() {
+            let ws: Vec<&Workspace> = p
+                .order
+                .iter()
+                .copied()
+                .filter(|w| names[i].get(&w.id) == Some(name))
+                .collect();
+            if ws.is_empty() {
+                continue;
+            }
+            let nodes = p.flat_group_nodes(&ws, prefs);
+            children.push(p.container(
+                format!("{pid}/machine:{}", p.src.id),
+                NodeKind::Machine,
+                p.src.label.to_owned(),
+                nodes,
+                prefs,
+            ));
+        }
+        let mut counts = SidebarCounts::default();
+        let mut status = None;
+        let mut stale = false;
+        for c in &children {
+            add(&mut counts, &c.counts);
+            status = worse(status, c.status.clone());
+            stale |= c.stale;
+        }
+        // Actions live on the machine rows of the machine section.
+        for c in &mut children {
+            c.actions.clear();
+        }
+        shared_projects.push(SidebarNode {
+            collapsed: prefs.collapsed.contains(&pid),
+            id: pid,
+            kind: NodeKind::Project,
+            title: name.clone(),
+            subtitle: None,
+            machine_id: None,
+            runtime_id: None,
+            workspace_id: None,
+            terminal_id: None,
+            backend: None,
+            reachable: children.iter().any(|c| c.reachable),
+            stale,
+            upgrade_required: false,
+            linked_worktree: false,
+            counts,
+            status,
+            own_status: None,
+            own_attention: 0,
+            actions: Vec::new(),
+            children,
+        });
+    }
+
+    // Rules 3, 5, 6: machine groups.
+    let mut machine_nodes = Vec::new();
+    let mut agents = Vec::new();
+    for (i, p) in prepared.iter().enumerate() {
+        let mut groups: Vec<(Option<&String>, Vec<&Workspace>)> = Vec::new();
+        for w in &p.order {
+            let key = names[i].get(&w.id);
+            if key.is_some_and(|k| shared.contains(k)) {
+                continue;
+            }
+            match groups.iter_mut().find(|(k, _)| *k == key) {
+                Some((_, v)) => v.push(w),
+                None => groups.push((key, vec![w])),
+            }
+        }
+        if prefs.home_first {
+            // A stable sort: only the Home group (key `None`) moves.
+            groups.sort_by_key(|(k, _)| k.is_some());
+        }
+        let mut children = Vec::new();
+        for (key, ws) in groups {
+            match key {
+                Some(_) => children.extend(p.group_nodes(&ws, prefs)),
+                None => {
+                    let nodes = ws.iter().map(|w| p.workspace_node(w, prefs)).collect();
+                    children.push(p.container(
+                        format!("machine:{}/home", p.src.id),
+                        NodeKind::Home,
+                        "Home".into(),
+                        nodes,
+                        prefs,
+                    ));
+                }
+            }
+        }
+        machine_nodes.push(p.container(
+            format!("machine:{}", p.src.id),
+            NodeKind::Machine,
+            p.src.label.to_owned(),
+            children,
+            prefs,
+        ));
+        p.agents(&mut agents, prefs);
+    }
+    Sidebar {
+        shared_projects,
+        machines: machine_nodes,
+        agents,
+        groups: groups_of(&prepared, stores, prefs),
+        group_home: group_home_of(&prepared, stores, prefs),
+    }
+}
+
+/// The inputs of the projection from a client's current state.
+pub fn sources_of<'a>(
+    machines: &'a [MachineView],
+    catalogs: &'a [Option<CatalogView>],
+) -> Vec<SidebarSource<'a>> {
+    machines
+        .iter()
+        .zip(catalogs)
+        .map(|(m, c)| source(m, c.as_ref().map(|c| (&c.state, c.stale))))
+        .collect()
+}
+
+/// One machine's input: its catalog and whether that is stale (`None`: no
+/// catalog kept, which counts as stale).
+fn source<'a>(m: &'a MachineView, catalog: Option<(&'a CatalogState, bool)>) -> SidebarSource<'a> {
+    let selected = m
+        .selected_hub
+        .and_then(|h| m.routes.iter().find(|r| r.hub == h));
+    SidebarSource {
+        id: &m.id,
+        label: &m.label,
+        reachable: m.reachable,
+        upgrade_required: !m.upgrade_required().is_empty(),
+        catalog: catalog.map(|(c, _)| c),
+        catalog_stale: catalog.is_none_or(|(_, stale)| stale),
+        speaks_groups: m.reachable
+            && selected.is_some_and(|r| r.protocols.contains_key(yahui_protocol::version::GROUPS)),
+        group_writes: selected.is_some_and(|r| r.group_writes),
+        first_hub_local: m.routes.iter().any(|r| {
+            r.hub == 0
+                && matches!(
+                    r.kind,
+                    crate::route::RouteKind::Direct | crate::route::RouteKind::RelayDirect
+                )
+        }),
+    }
+}
+
+impl Client {
+    /// The sidebar of every machine this client knows, from the catalogs it
+    /// keeps (watch them with [`Client::watch_catalog`]; a machine whose
+    /// catalog is not kept is a machine row only), with the Workspace
+    /// Groups it keeps ([`Client::watch_groups`]).
+    pub fn sidebar(&self, prefs: &SidebarPrefs) -> Sidebar {
+        let machines = self.machines();
+        // Shared, not copied: the projection only reads them.
+        let catalogs: Vec<Option<crate::client::SharedCatalog>> =
+            machines.iter().map(|m| self.catalog_shared(&m.id)).collect();
+        let sources: Vec<SidebarSource> = machines
+            .iter()
+            .zip(&catalogs)
+            .map(|(m, c)| source(m, c.as_ref().map(|c| (&*c.state, c.stale))))
+            .collect();
+        project_with_groups(&sources, &self.groups(), prefs)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{json, Value};
+
+    /// (id, label, order, worktree (repo_key, linked), terminals (id, agent, status)).
+    type Ws<'a> = (
+        &'a str,
+        &'a str,
+        i64,
+        Option<(&'a str, bool)>,
+        Vec<(&'a str, bool, Option<&'a str>)>,
+    );
+
+    fn catalog(m: &str, caps: &[&str], ws: Vec<Ws>) -> CatalogState {
+        let rt = format!("rt-{m}");
+        let mut workspaces = Vec::new();
+        let mut tabs = Vec::new();
+        let mut panes = Vec::new();
+        let mut terminals = Vec::new();
+        for (id, label, order, wt, terms) in ws {
+            let worktree = wt.map(|(key, linked)| {
+                json!({"repo_key": key, "repo_name": format!("repo-{key}"),
+                       "checkout_path": format!("/src/{id}"), "is_linked_worktree": linked})
+            });
+            workspaces.push(
+                json!({"id": id, "runtime_id": rt, "label": label, "order": order,
+                "active_tab_id": null, "worktree": worktree, "branch": wt.map(|_| "main"),
+                "revision": "1"}),
+            );
+            let tab = format!("{id}-tab");
+            let pids: Vec<String> = terms
+                .iter()
+                .take(1)
+                .map(|(t, _, _)| format!("{t}-pane"))
+                .collect();
+            let layout = pids.first().map(|p| json!({"kind": "pane", "pane_id": p}));
+            tabs.push(
+                json!({"id": tab, "workspace_id": id, "label": "t", "order": 0,
+                "pane_ids": pids, "layout": layout, "revision": "1"}),
+            );
+            for (i, (t, agent, status)) in terms.into_iter().enumerate() {
+                if i == 0 {
+                    panes.push(json!({"id": format!("{t}-pane"), "runtime_id": rt,
+                        "workspace_id": id, "tab_id": tab, "title": null,
+                        "content": {"kind": "terminal", "terminal_id": t}, "revision": "1"}));
+                }
+                let agent: Value = if agent {
+                    json!({"kind": "claude", "name": null, "identified_by": "backend"})
+                } else {
+                    Value::Null
+                };
+                let status: Value = match status {
+                    Some(s) => json!({"state": s, "reason": null, "source": "backend_detected",
+                                      "observed_at": "2026-01-01T00:00:00Z"}),
+                    None => Value::Null,
+                };
+                terminals.push(json!({"id": t, "runtime_id": rt, "lifecycle": "live",
+                    "parent_terminal_id": null, "cwd": null, "title": null, "status": status,
+                    "agent": agent, "active_conversation_id": null,
+                    "chat_binding": {"state": "unavailable", "revision": "0", "reason": "x"},
+                    "write_gate": "free", "transcript_state": "unsupported",
+                    "capabilities": [], "revision": "1"}));
+            }
+        }
+        let snap = json!({"machine_id": m, "revision": "1",
+            "runtimes": [{"id": rt, "machine_id": m, "backend": "herdr", "session_name": "default",
+                "epoch": "e", "revision": "1", "freshness": "live", "observed_at": "x",
+                "capabilities": caps}],
+            "workspaces": workspaces, "tabs": tabs, "panes": panes, "terminals": terminals});
+        CatalogState::from_snapshot(serde_json::from_value(snap).unwrap()).unwrap()
+    }
+
+    fn src<'a>(
+        id: &'a MachineId,
+        label: &'a str,
+        c: Option<&'a CatalogState>,
+    ) -> SidebarSource<'a> {
+        SidebarSource {
+            id,
+            label,
+            reachable: true,
+            upgrade_required: false,
+            catalog: c,
+            catalog_stale: false,
+            speaks_groups: true,
+            group_writes: true,
+            first_hub_local: false,
+        }
+    }
+
+    #[test]
+    fn manual_titles_win_over_default_ones() {
+        assert_eq!(manual_title(Some("review"), "docs").as_deref(), Some("review · docs"));
+        assert_eq!(manual_title(Some("review"), "2").as_deref(), Some("review"));
+        assert_eq!(manual_title(None, "docs").as_deref(), Some("docs"));
+        assert_eq!(manual_title(Some("  "), "docs").as_deref(), Some("docs"));
+        assert_eq!(manual_title(None, "3"), None);
+        assert_eq!(manual_title(Some(""), ""), None);
+    }
+
+    fn ids(nodes: &[SidebarNode]) -> Vec<&str> {
+        nodes.iter().map(|n| n.id.as_str()).collect()
+    }
+
+    /// A row's own status (what it shows expanded) leaves out its children's;
+    /// its status (what it shows collapsed) has them.
+    #[test]
+    fn own_status_leaves_out_children() {
+        let a = MachineId::from("A");
+        let ca = catalog(
+            "A",
+            &[],
+            vec![
+                ("w-main", "repo", 0, Some(("k", false)), vec![("t1", true, Some("working"))]),
+                ("w-feat", "feat", 1, Some(("k", true)), vec![("t2", true, Some("blocked"))]),
+            ],
+        );
+        let s = project(&[src(&a, "A", Some(&ca))], &SidebarPrefs::default());
+        let m = &s.machines[0];
+        let main = &m.children[0];
+        assert_eq!(ids(&main.children), ["workspace:w-feat"]);
+        assert_eq!(main.status.as_ref().unwrap().state, "blocked", "collapsed: the worktree's blocked");
+        assert_eq!(main.counts.attention, 1);
+        assert_eq!(main.own_status.as_ref().unwrap().state, "working", "expanded: its own only");
+        assert_eq!(main.own_attention, 0);
+        let feat = &main.children[0];
+        assert_eq!(feat.own_status, feat.status);
+        assert_eq!(feat.own_attention, 1);
+        assert_eq!(m.status.as_ref().unwrap().state, "blocked");
+        assert_eq!((m.own_status.as_ref(), m.own_attention), (None, 0), "a machine owns no agent");
+        let agent = &s.agents[1];
+        assert_eq!((agent.own_status.as_ref(), agent.own_attention), (agent.status.as_ref(), 1));
+    }
+
+    #[test]
+    fn shared_projects_machine_groups_home_and_worktrees() {
+        let (a, b, c) = (
+            MachineId::from("A"),
+            MachineId::from("B"),
+            MachineId::from("C"),
+        );
+        let caps = [
+            "workspace.create",
+            "workspace.rename",
+            "workspace.close:keep",
+            "workspace.close",
+            "worktree.remove",
+            "terminal.end",
+            "pane.split",
+        ];
+        let ca = catalog(
+            "A",
+            &caps,
+            vec![
+                (
+                    "a-feat",
+                    "feat-x",
+                    0,
+                    Some(("k1", true)),
+                    vec![("ta1", true, Some("working"))],
+                ),
+                (
+                    "a-alpha",
+                    "alpha",
+                    1,
+                    Some(("k1", false)),
+                    vec![("ta2", true, Some("blocked"))],
+                ),
+                ("a-home", "~", 2, None, vec![("ta3", false, None)]),
+                ("a-solo", "solo", 3, None, vec![]),
+                ("a-orphan", "orphan-wt", 4, Some(("k9", true)), vec![]),
+            ],
+        );
+        let ca = homed(ca, "/home/a", &[("a-home", "/home/a")]);
+        let cb = catalog(
+            "B",
+            &caps,
+            vec![
+                (
+                    "b-alpha",
+                    "alpha",
+                    0,
+                    None,
+                    vec![("tb1", true, Some("done"))],
+                ),
+                ("b-home", "~", 1, None, vec![]),
+            ],
+        );
+        let cb = homed(cb, "/home/b", &[("b-home", "/home/b")]);
+        let srcs = [
+            src(&a, "Alpha box", Some(&ca)),
+            src(&b, "Beta", Some(&cb)),
+            src(&c, "Never", None),
+        ];
+        let s = project(&srcs, &SidebarPrefs::default());
+
+        // "alpha" is on A (the main workspace and its linked worktree, named
+        // after the main) and on B: shared. "~" is never shared.
+        assert_eq!(ids(&s.shared_projects), ["project:alpha"]);
+        let p = &s.shared_projects[0];
+        assert_eq!(
+            ids(&p.children),
+            ["project:alpha/machine:A", "project:alpha/machine:B"]
+        );
+        let pa = &p.children[0];
+        // project → machine → worktree: the main repository first,
+        // its linked worktree beside it (not under it).
+        assert_eq!(ids(&pa.children), ["workspace:a-alpha", "workspace:a-feat"]);
+        assert!(pa.children[0].children.is_empty());
+        assert!(!pa.children[0].linked_worktree && pa.children[1].linked_worktree);
+        assert_eq!(pa.children[0].counts.workspaces, 1, "the main's own counts");
+        // Status: the most urgent below; counts summed.
+        assert_eq!(p.status.as_ref().unwrap().state, "blocked");
+        assert_eq!(p.counts.workspaces, 3);
+        assert_eq!(p.counts.agents, 3);
+        assert_eq!(p.counts.attention, 2, "blocked and done");
+        assert!(p.actions.is_empty() && pa.actions.is_empty());
+
+        // Machine groups: Home first (its first workspace comes before solo),
+        // then solo, then the linked worktree without a main workspace.
+        assert_eq!(ids(&s.machines), ["machine:A", "machine:B", "machine:C"]);
+        let ma = &s.machines[0];
+        assert_eq!(
+            ids(&ma.children),
+            ["machine:A/home", "workspace:a-solo", "workspace:a-orphan"]
+        );
+        assert_eq!(ma.children[0].kind, NodeKind::Home);
+        assert_eq!(ids(&ma.children[0].children), ["workspace:a-home"]);
+        assert_eq!(ma.title, "Alpha box");
+        assert_eq!(ma.actions.len(), 1);
+        assert_eq!(ma.actions[0].kind, "workspace.create");
+        let orphan = &ma.children[2];
+        assert_eq!(
+            orphan
+                .actions
+                .iter()
+                .map(|a| a.kind.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "workspace.rename",
+                "workspace.close:keep",
+                "workspace.close",
+                "worktree.remove"
+            ]
+        );
+        // A machine never snapshotted: a row only, stale.
+        let mc = &s.machines[2];
+        assert!(mc.children.is_empty() && mc.stale && mc.actions.is_empty());
+
+        // Agents: machine order, workspace order; status verbatim.
+        assert_eq!(
+            s.agents.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(),
+            ["agent:ta1", "agent:ta2", "agent:tb1"]
+        );
+        // The tab "t" was named by hand (not a number): its name is the row's title.
+        assert_eq!(s.agents[0].title, "t");
+        assert_eq!(s.agents[0].subtitle.as_deref(), Some("feat-x / t"));
+        assert_eq!(s.agents[0].actions[0].kind, "terminal.end");
+    }
+
+    /// A terminal an agent is being started in is an Agents row from the
+    /// start, under its launcher's name until the agent itself is known
+    /// (the launcher's agent word when the runtime lists no such launcher).
+    #[test]
+    fn a_launching_terminal_is_an_agent_row_under_its_launchers_name() {
+        let m = MachineId::from("A");
+        let c = catalog("A", &[], vec![("w", "proj", 0, None, vec![("t1", false, None), ("t2", false, None)])]);
+        let mut snap = c.to_snapshot();
+        for t in &mut snap.tabs {
+            t.label = "1".into();
+        }
+        snap.runtimes[0].launchers =
+            vec![serde_json::from_value(json!({"agent": "claude", "name": "Claude Code"})).unwrap()];
+        let launch = |agent: &str| {
+            serde_json::from_value(json!({"id": "ln-1", "agent": agent, "state": "starting"})).unwrap()
+        };
+        let without = CatalogState::from_snapshot(snap.clone()).unwrap();
+        let s = project(&[src(&m, "A", Some(&without))], &SidebarPrefs::default());
+        assert!(s.agents.is_empty(), "plain shells are no agents");
+
+        for t in &mut snap.terminals {
+            t.launch = Some(launch(if t.id.as_str() == "t1" { "claude" } else { "pi" }));
+        }
+        let with = CatalogState::from_snapshot(snap).unwrap();
+        let s = project(&[src(&m, "A", Some(&with))], &SidebarPrefs::default());
+        let rows: Vec<(&str, &str)> = s.agents.iter().map(|n| (n.id.as_str(), n.title.as_str())).collect();
+        assert_eq!(rows, [("agent:t1", "Claude Code"), ("agent:t2", "pi")]);
+        assert_eq!(s.machines[0].children[0].counts.agents, 1, "the placed one counts in its workspace");
+    }
+
+    /// `c` with the machine's `home` and the workspaces' published roots.
+    fn homed(c: CatalogState, home: &str, roots: &[(&str, &str)]) -> CatalogState {
+        let mut snap = c.to_snapshot();
+        snap.home = Some(home.to_owned());
+        for w in &mut snap.workspaces {
+            if let Some((_, d)) = roots.iter().find(|(id, _)| w.id.as_str() == *id) {
+                w.root = Some((*d).to_owned());
+            }
+        }
+        CatalogState::from_snapshot(snap).unwrap()
+    }
+
+    fn term(id: &str) -> Vec<(&str, bool, Option<&str>)> {
+        vec![(id, false, None)]
+    }
+
+    #[test]
+    fn home_is_the_home_directory_whatever_the_name() {
+        let a = MachineId::from("A");
+        let c = catalog(
+            "A",
+            &[],
+            vec![
+                ("w-proj", "proj", 0, Some(("k1", false)), term("t-proj")),
+                ("w-home", "~", 1, None, term("t-home")),
+                ("w-renamed", "notes", 2, None, term("t-renamed")),
+                ("w-slash", "scratch", 3, None, term("t-slash")),
+                ("w-tilde", "tilde", 4, None, term("t-tilde")),
+                // Not the home directory, whatever the name.
+                ("w-like", "~", 5, None, term("t-like")),
+                ("w-sub", "example", 6, None, term("t-sub")),
+            ],
+        );
+        let c = homed(
+            c,
+            "/Users/example",
+            &[
+                ("w-proj", "/Users/example/src/proj"),
+                ("w-home", "/Users/example"),
+                ("w-renamed", "/Users/example"),
+                ("w-slash", "/Users/example/"),
+                ("w-tilde", "~"),
+                ("w-like", "/Users/examples"),
+                ("w-sub", "/Users/example/example"),
+            ],
+        );
+        let s = project(&[src(&a, "A", Some(&c))], &SidebarPrefs::default());
+        let m = &s.machines[0];
+        assert_eq!(
+            ids(&m.children),
+            [
+                "machine:A/home",
+                "workspace:w-proj",
+                "workspace:w-like",
+                "workspace:w-sub"
+            ]
+        );
+        let home = &m.children[0];
+        assert_eq!(home.kind, NodeKind::Home);
+        // Workspace order kept; each child shows its own (renamed) name.
+        assert_eq!(
+            ids(&home.children),
+            [
+                "workspace:w-home",
+                "workspace:w-renamed",
+                "workspace:w-slash",
+                "workspace:w-tilde"
+            ]
+        );
+        assert_eq!(home.children[1].title, "notes");
+        assert_eq!(home.counts.workspaces, 4);
+    }
+
+    /// Rule 5 reads only the directory the backend reports (`root`, which
+    /// follows Herdr's root pane): a `cd` away takes a workspace made in the
+    /// home directory out of Home, `cd ~` brings it back.
+    /// Neither the label `~` nor another terminal's directory counts, and a
+    /// workspace without a reported directory is not Home.
+    #[test]
+    fn home_follows_the_reported_directory_only() {
+        let a = MachineId::from("A");
+        let at = |root: &str| {
+            let c = catalog(
+                "A",
+                &[],
+                vec![
+                    ("w-made-home", "~", 0, None, term("t1")),
+                    ("w-label", "~", 1, None, term("t2")),
+                    ("w-none", "~", 2, None, term("t3")),
+                ],
+            );
+            let roots = [("w-made-home", root), ("w-label", "/home/example/src/proj")];
+            let mut snap = homed(c, "/home/example", &roots).to_snapshot();
+            for t in &mut snap.terminals {
+                t.cwd = Some("/home/example".into());
+            }
+            let c = CatalogState::from_snapshot(snap).unwrap();
+            let s = project(&[src(&a, "A", Some(&c))], &SidebarPrefs::default());
+            let m = &s.machines[0];
+            let home: Vec<String> = m
+                .children
+                .iter()
+                .filter(|n| n.kind == NodeKind::Home)
+                .flat_map(|n| ids(&n.children))
+                .map(str::to_owned)
+                .collect();
+            (ids(&m.children).join(" "), home)
+        };
+        let in_home = (
+            "machine:A/home workspace:w-label workspace:w-none".to_owned(),
+            vec!["workspace:w-made-home".to_owned()],
+        );
+        assert_eq!(at("/home/example"), in_home);
+        assert_eq!(
+            at("/home/example/src/app"),
+            (
+                "workspace:w-made-home workspace:w-label workspace:w-none".to_owned(),
+                vec![]
+            )
+        );
+        assert_eq!(at("/home/example/"), in_home);
+    }
+
+    #[test]
+    fn a_single_home_workspace_is_still_a_group() {
+        let a = MachineId::from("A");
+        let c = homed(
+            catalog("A", &[], vec![("w-renamed", "notes", 0, None, term("t1"))]),
+            "/home/example",
+            &[("w-renamed", "/home/example")],
+        );
+        let s = project(&[src(&a, "A", Some(&c))], &SidebarPrefs::default());
+        assert_eq!(ids(&s.machines[0].children), ["machine:A/home"]);
+        assert_eq!(ids(&s.machines[0].children[0].children), ["workspace:w-renamed"]);
+    }
+
+    #[test]
+    fn each_machine_keeps_its_own_home_group() {
+        let (a, b) = (MachineId::from("A"), MachineId::from("B"));
+        // The same renamed name on both machines: still not a shared project.
+        let ca = homed(
+            catalog("A", &[], vec![("a-notes", "notes", 0, None, term("ta"))]),
+            "/Users/example",
+            &[("a-notes", "/Users/example")],
+        );
+        // B's home is its own: A's home path there is an ordinary folder.
+        let cb = homed(
+            catalog(
+                "B",
+                &[],
+                vec![
+                    ("b-notes", "notes", 0, None, term("tb")),
+                    ("b-other", "other", 1, None, term("tb2")),
+                ],
+            ),
+            "/home/example",
+            &[("b-notes", "/home/example"), ("b-other", "/Users/example")],
+        );
+        let s = project(
+            &[src(&a, "A", Some(&ca)), src(&b, "B", Some(&cb))],
+            &SidebarPrefs::default(),
+        );
+        assert!(s.shared_projects.is_empty(), "{:?}", ids(&s.shared_projects));
+        assert_eq!(ids(&s.machines[0].children), ["machine:A/home"]);
+        assert_eq!(
+            ids(&s.machines[1].children),
+            ["machine:B/home", "workspace:b-other"]
+        );
+        assert_eq!(ids(&s.machines[1].children[0].children), ["workspace:b-notes"]);
+    }
+
+    #[test]
+    fn home_first_is_a_preference() {
+        let a = MachineId::from("A");
+        let c = homed(
+            catalog(
+                "A",
+                &[],
+                vec![
+                    ("w-proj", "proj", 0, None, term("t1")),
+                    ("w-home", "home-renamed", 1, None, term("t2")),
+                    ("w-solo", "solo", 2, None, term("t3")),
+                ],
+            ),
+            "/Users/example",
+            &[
+                ("w-proj", "/Users/example/proj"),
+                ("w-home", "/Users/example"),
+                ("w-solo", "/tmp/solo"),
+            ],
+        );
+        let srcs = [src(&a, "A", Some(&c))];
+        let on = project(&srcs, &SidebarPrefs::default());
+        assert_eq!(
+            ids(&on.machines[0].children),
+            ["machine:A/home", "workspace:w-proj", "workspace:w-solo"]
+        );
+        let off = project(
+            &srcs,
+            &SidebarPrefs {
+                home_first: false,
+                ..SidebarPrefs::default()
+            },
+        );
+        assert_eq!(
+            ids(&off.machines[0].children),
+            ["workspace:w-proj", "machine:A/home", "workspace:w-solo"]
+        );
+    }
+
+    #[test]
+    fn group_projects_off_keeps_every_workspace_under_its_machine() {
+        let (a, b) = (MachineId::from("A"), MachineId::from("B"));
+        let ca = catalog(
+            "A",
+            &[],
+            vec![
+                ("a-alpha", "alpha", 0, None, term("t1")),
+                ("a-solo", "solo", 1, None, term("t2")),
+            ],
+        );
+        let cb = catalog("B", &[], vec![("b-alpha", "alpha", 0, None, term("t3"))]);
+        let srcs = [src(&a, "A", Some(&ca)), src(&b, "B", Some(&cb))];
+        let on = project(&srcs, &SidebarPrefs::default());
+        assert_eq!(ids(&on.shared_projects), ["project:alpha"]);
+        assert_eq!(ids(&on.machines[0].children), ["workspace:a-solo"]);
+        let off = project(
+            &srcs,
+            &SidebarPrefs {
+                group_projects: false,
+                ..SidebarPrefs::default()
+            },
+        );
+        assert!(off.shared_projects.is_empty());
+        assert_eq!(
+            ids(&off.machines[0].children),
+            ["workspace:a-alpha", "workspace:a-solo"]
+        );
+        assert_eq!(ids(&off.machines[1].children), ["workspace:b-alpha"]);
+    }
+
+    #[test]
+    fn home_paths_compare_in_one_form() {
+        let h = "/Users/example";
+        assert_eq!(normal_path("~", h), h);
+        assert_eq!(normal_path("~/", h), h);
+        assert_eq!(normal_path("/Users/example///", h), h);
+        assert_eq!(normal_path("~/src", h), "/Users/example/src");
+        assert_eq!(normal_path("/private/var/home/example", h), "/var/home/example");
+        assert_eq!(normal_path("/private/varnish", h), "/private/varnish");
+        assert_eq!(normal_path("/", h), "/");
+    }
+
+    // -- Workspace Groups (rule 7) ------------------------------------------
+
+    fn member(m: &str, w: &str) -> GroupMember {
+        GroupMember {
+            machine_id: m.into(),
+            workspace_id: w.into(),
+        }
+    }
+
+    fn store(m: &str, state: StoreState, groups: &[(&str, &str, &[(&str, &str)])]) -> GroupStore {
+        GroupStore {
+            machine_id: m.into(),
+            cache_epoch: "c1".into(),
+            revision: yahui_protocol::Revision::from(1u64),
+            groups: groups
+                .iter()
+                .map(|(id, name, ms)| yahui_protocol::groups::WorkspaceGroup {
+                    id: (*id).into(),
+                    name: (*name).into(),
+                    members: ms.iter().map(|(m, w)| member(m, w)).collect(),
+                })
+                .collect(),
+            state,
+        }
+    }
+
+    fn group_ids(s: &Sidebar) -> Vec<&str> {
+        s.groups.iter().map(|g| g.id.as_str()).collect()
+    }
+
+    /// Two machines A and B with two workspaces each.
+    fn two_machines() -> (MachineId, MachineId, CatalogState, CatalogState) {
+        let ca = catalog(
+            "A",
+            &[],
+            vec![("a1", "api", 0, None, term("ta1")), ("a2", "web", 1, None, term("ta2"))],
+        );
+        let cb = catalog(
+            "B",
+            &[],
+            vec![("b1", "docs", 0, None, term("tb1")), ("b2", "ops", 1, None, term("tb2"))],
+        );
+        (MachineId::from("A"), MachineId::from("B"), ca, cb)
+    }
+
+    /// The union of two stores: stores in the sidebar's machine order (not
+    /// the order they were heard from), groups in their store's order; a
+    /// store of a machine not listed comes last, offline.
+    #[test]
+    fn groups_of_two_stores_in_machine_order() {
+        let (a, b, ca, cb) = two_machines();
+        let stores = [
+            store("B", StoreState::Live, &[("grp_b1", "Ops", &[]), ("grp_b2", "Docs", &[])]),
+            store("Z", StoreState::Cached, &[("grp_z", "Far", &[])]),
+            store("A", StoreState::Live, &[("grp_a", "Release", &[])]),
+        ];
+        let srcs = [src(&a, "A", Some(&ca)), src(&b, "B", Some(&cb))];
+        let s = project_with_groups(&srcs, &stores, &SidebarPrefs::default());
+        assert_eq!(group_ids(&s), ["group:A/grp_a", "group:B/grp_b1", "group:B/grp_b2", "group:Z/grp_z"]);
+        let g = &s.groups[1];
+        assert_eq!((g.group_id.as_str(), g.store_machine_id.as_str(), g.name.as_str()), ("grp_b1", "B", "Ops"));
+        assert!(!g.offline && g.editable);
+        let z = &s.groups[3];
+        assert!(z.offline && !z.editable, "a store of a machine not listed");
+        // The machine order is a preference: the stores follow it.
+        let prefs = SidebarPrefs {
+            machine_order: vec!["B".into()],
+            ..SidebarPrefs::default()
+        };
+        let s = project_with_groups(&srcs, &stores, &prefs);
+        assert_eq!(group_ids(&s), ["group:B/grp_b1", "group:B/grp_b2", "group:A/grp_a", "group:Z/grp_z"]);
+    }
+
+    /// Members are shown in the sidebar's order (machine order, then the
+    /// machine's workspace order), not in the order of adding; each is the
+    /// workspace's row as under the machine, without children.
+    #[test]
+    fn group_members_in_sidebar_order() {
+        let (a, b, ca, cb) = two_machines();
+        let wt = catalog(
+            "A",
+            &[],
+            vec![
+                ("a1", "api", 0, Some(("k", false)), term("ta1")),
+                ("a-wt", "feat", 1, Some(("k", true)), term("ta3")),
+                ("a2", "web", 2, None, term("ta2")),
+            ],
+        );
+        let stores = [store(
+            "A",
+            StoreState::Live,
+            &[("grp_1", "Mixed", &[("B", "b2"), ("A", "a2"), ("B", "b1"), ("A", "a1")])],
+        )];
+        for ca in [&ca, &wt] {
+            let srcs = [src(&a, "A", Some(ca)), src(&b, "B", Some(&cb))];
+            let s = project_with_groups(&srcs, &stores, &SidebarPrefs::default());
+            let g = &s.groups[0];
+            assert_eq!(ids(&g.members), ["workspace:a1", "workspace:a2", "workspace:b1", "workspace:b2"]);
+            assert!(g.members.iter().all(|n| n.children.is_empty()), "without children");
+            assert_eq!(g.members[2].machine_id.as_ref(), Some(&b));
+            assert_eq!(g.members[0].title, "api");
+        }
+        let prefs = SidebarPrefs {
+            machine_order: vec!["B".into()],
+            ..SidebarPrefs::default()
+        };
+        let srcs = [src(&a, "A", Some(&ca)), src(&b, "B", Some(&cb))];
+        let s = project_with_groups(&srcs, &stores, &prefs);
+        assert_eq!(ids(&s.groups[0].members), ["workspace:b1", "workspace:b2", "workspace:a1", "workspace:a2"]);
+    }
+
+    /// Shown: the machine's catalog has it. Closed: the machine's catalog
+    /// is current and lacks it. Unavailable: the machine is not listed, has
+    /// never sent a catalog, or its catalog is behind and lacks it. A stale
+    /// machine's members stay shown, marked stale.
+    #[test]
+    fn group_members_shown_closed_unavailable() {
+        let (a, b, ca, cb) = two_machines();
+        let c = MachineId::from("C");
+        let stores = [store(
+            "A",
+            StoreState::Live,
+            &[(
+                "grp_1",
+                "R",
+                &[
+                    ("A", "a1"),
+                    ("A", "a-gone"),
+                    ("B", "b1"),
+                    ("B", "b-gone"),
+                    ("C", "c1"),
+                    ("X", "x1"),
+                ],
+            )],
+        )];
+        let mut srcs = vec![src(&a, "A", Some(&ca)), src(&b, "B", Some(&cb)), src(&c, "C", None)];
+        let s = project_with_groups(&srcs, &stores, &SidebarPrefs::default());
+        let g = &s.groups[0];
+        assert_eq!(ids(&g.members), ["workspace:a1", "workspace:b1"]);
+        assert_eq!(g.closed, [member("A", "a-gone"), member("B", "b-gone")]);
+        assert_eq!(g.unavailable, 2, "C never sent a catalog; X is not listed");
+
+        // B unreachable: its kept catalog still shows b1 (stale); b-gone
+        // can no longer be judged closed.
+        srcs[1].reachable = false;
+        let s = project_with_groups(&srcs, &stores, &SidebarPrefs::default());
+        let g = &s.groups[0];
+        assert_eq!(ids(&g.members), ["workspace:a1", "workspace:b1"]);
+        assert!(g.members[1].stale && !g.members[1].reachable);
+        assert!(!g.members[0].stale);
+        assert_eq!(g.closed, [member("A", "a-gone")]);
+        assert_eq!(g.unavailable, 3);
+        // A catalog being resynced is behind too.
+        srcs[1].reachable = true;
+        srcs[1].catalog_stale = true;
+        let s = project_with_groups(&srcs, &stores, &SidebarPrefs::default());
+        assert_eq!(s.groups[0].closed, [member("A", "a-gone")]);
+        assert!(s.groups[0].members[1].stale);
+    }
+
+    /// An offline store's groups (cached, offline, or its machine not
+    /// reachable over a route that speaks `groups`) are offline and not
+    /// editable; a live store reached through a read-only hub is not
+    /// editable. Members still show through their own machines.
+    #[test]
+    fn offline_stores_and_read_only_hubs_are_not_editable() {
+        let (a, b, ca, cb) = two_machines();
+        let one = |state| [store("A", state, &[("grp_1", "R", &[("B", "b1")])])];
+        let srcs = [src(&a, "A", Some(&ca)), src(&b, "B", Some(&cb))];
+        for state in [StoreState::Cached, StoreState::Offline] {
+            let s = project_with_groups(&srcs, &one(state), &SidebarPrefs::default());
+            let g = &s.groups[0];
+            assert!(g.offline && !g.editable, "{state:?}");
+            assert_eq!(ids(&g.members), ["workspace:b1"], "the store being offline hides no member");
+        }
+        let mut srcs2 = srcs;
+        srcs2[0].reachable = false;
+        let g = &project_with_groups(&srcs2, &one(StoreState::Live), &SidebarPrefs::default()).groups[0];
+        assert!(g.offline && !g.editable, "store machine unreachable");
+        let mut srcs2 = srcs;
+        srcs2[0].speaks_groups = false;
+        let g = &project_with_groups(&srcs2, &one(StoreState::Live), &SidebarPrefs::default()).groups[0];
+        assert!(g.offline && !g.editable, "its route does not speak groups");
+        let mut srcs2 = srcs;
+        srcs2[0].group_writes = false;
+        let g = &project_with_groups(&srcs2, &one(StoreState::Live), &SidebarPrefs::default()).groups[0];
+        assert!(!g.offline && !g.editable, "a read-only hub");
+        let g = &project_with_groups(&srcs, &one(StoreState::Live), &SidebarPrefs::default()).groups[0];
+        assert!(!g.offline && g.editable);
+    }
+
+    /// Automatic: the reachable machine speaking `groups` that holds the
+    /// most groups, ties by machine order; with none holding any, the first
+    /// hub's local machine; an explicit choice wins only while it can take
+    /// groups.
+    #[test]
+    fn group_home_automatic_and_chosen() {
+        let (a, b, ca, cb) = two_machines();
+        let c = MachineId::from("C");
+        let mut srcs = vec![src(&a, "A", Some(&ca)), src(&b, "B", Some(&cb)), src(&c, "C", None)];
+        srcs[2].first_hub_local = true;
+        let auto = SidebarPrefs::default();
+        let home = |srcs: &[SidebarSource], stores: &[GroupStore], prefs: &SidebarPrefs| {
+            project_with_groups(srcs, stores, prefs).group_home.map(|m| m.to_string())
+        };
+        // No group anywhere: the first hub's local machine.
+        assert_eq!(home(&srcs, &[], &auto).as_deref(), Some("C"));
+        // Empty stores count as none.
+        assert_eq!(home(&srcs, &[store("B", StoreState::Live, &[])], &auto).as_deref(), Some("C"));
+        // Most groups.
+        let stores = [
+            store("A", StoreState::Live, &[("g1", "1", &[])]),
+            store("B", StoreState::Live, &[("g2", "2", &[]), ("g3", "3", &[])]),
+        ];
+        assert_eq!(home(&srcs, &stores, &auto).as_deref(), Some("B"));
+        // Ties: machine order.
+        let tie = [
+            store("B", StoreState::Live, &[("g2", "2", &[])]),
+            store("A", StoreState::Live, &[("g1", "1", &[])]),
+        ];
+        assert_eq!(home(&srcs, &tie, &auto).as_deref(), Some("A"));
+        let b_first = SidebarPrefs {
+            machine_order: vec!["B".into()],
+            ..SidebarPrefs::default()
+        };
+        assert_eq!(home(&srcs, &tie, &b_first).as_deref(), Some("B"));
+        // The machine with the most groups is not reachable: not a candidate.
+        srcs[1].reachable = false;
+        assert_eq!(home(&srcs, &stores, &auto).as_deref(), Some("A"));
+        srcs[1].reachable = true;
+        // A chosen machine that can take groups wins.
+        let chose = |m: &str| SidebarPrefs {
+            group_home: Some(m.into()),
+            ..SidebarPrefs::default()
+        };
+        assert_eq!(home(&srcs, &stores, &chose("A")).as_deref(), Some("A"));
+        // One that cannot (unreachable, no `groups`, unknown): Automatic.
+        srcs[0].speaks_groups = false;
+        assert_eq!(home(&srcs, &stores, &chose("A")).as_deref(), Some("B"));
+        assert_eq!(home(&srcs, &stores, &chose("nope")).as_deref(), Some("B"));
+        // No first-hub local machine that speaks groups: the first one that does.
+        srcs[2].speaks_groups = false;
+        assert_eq!(home(&srcs, &[], &auto).as_deref(), Some("B"));
+        // None speaks groups: nowhere.
+        srcs[1].speaks_groups = false;
+        assert_eq!(home(&srcs, &stores, &auto), None);
+    }
+
+    /// `changes` reports groups by id, a group's members as its own
+    /// values, their order, and a new `group_home`.
+    #[test]
+    fn changes_cover_groups() {
+        let (a, b, ca, cb) = two_machines();
+        let mut srcs = [src(&a, "A", Some(&ca)), src(&b, "B", Some(&cb))];
+        srcs[1].first_hub_local = true;
+        let p = SidebarPrefs::default();
+        let one = [store("A", StoreState::Live, &[("g1", "R", &[("B", "b1")]), ("g2", "S", &[])])];
+        let s1 = project_with_groups(&srcs, &one, &p);
+        assert!(changes(&s1, &s1).is_empty());
+        let none = project(&srcs, &p);
+        let c = changes(&none, &s1);
+        assert_eq!(c.added, ["group:A/g1", "group:A/g2"]);
+        assert!(c.group_home, "from B (no group anywhere) to A (holds the most)");
+        assert_eq!(changes(&s1, &none).removed, ["group:A/g1", "group:A/g2"]);
+        // A member added: the group changed, nothing else.
+        let two = [store("A", StoreState::Live, &[("g1", "R", &[("B", "b1"), ("A", "a2")]), ("g2", "S", &[])])];
+        let s2 = project_with_groups(&srcs, &two, &p);
+        let c = changes(&s1, &s2);
+        assert_eq!(c.changed, ["group:A/g1"]);
+        assert!(c.added.is_empty() && c.removed.is_empty() && !c.reordered && !c.group_home);
+        // The store goes offline: every group of it changed.
+        let off = [store("A", StoreState::Offline, &[("g1", "R", &[("B", "b1")]), ("g2", "S", &[])])];
+        let c = changes(&s1, &project_with_groups(&srcs, &off, &p));
+        assert_eq!(c.changed, ["group:A/g1", "group:A/g2"]);
+        // Order.
+        let swapped = [store("A", StoreState::Live, &[("g2", "S", &[]), ("g1", "R", &[("B", "b1")])])];
+        let c = changes(&s1, &project_with_groups(&srcs, &swapped, &p));
+        assert!(c.reordered && c.changed.is_empty());
+    }
+
+    #[test]
+    fn order_collapse_staleness_and_changes() {
+        let (a, b) = (MachineId::from("A"), MachineId::from("B"));
+        let ca = catalog(
+            "A",
+            &["workspace.rename"],
+            vec![("w1", "p", 0, None, vec![("t1", true, Some("idle"))])],
+        );
+        let cb = catalog(
+            "B",
+            &["workspace.rename"],
+            vec![("w2", "p", 0, None, vec![("t2", true, Some("vibing"))])],
+        );
+        let prefs = SidebarPrefs {
+            machine_order: vec!["B".into()],
+            collapsed: ["machine:A".to_owned()].into_iter().collect(),
+            ..SidebarPrefs::default()
+        };
+        let mut srcs = vec![src(&a, "A", Some(&ca)), src(&b, "B", Some(&cb))];
+        let s1 = project(&srcs, &prefs);
+        assert_eq!(ids(&s1.machines), ["machine:B", "machine:A"]);
+        assert!(s1.machines[1].collapsed && !s1.machines[0].collapsed);
+        // An unknown status word ranks above idle and is kept verbatim.
+        let st = s1.shared_projects[0].status.as_ref().unwrap();
+        assert_eq!(st.state, "vibing");
+        assert!(!st.attention);
+
+        // A unreachable: still shared (its last catalog), marked stale, no
+        // actions.
+        srcs[0].reachable = false;
+        let s2 = project(&srcs, &prefs);
+        assert_eq!(ids(&s2.shared_projects), ["project:p"]);
+        let w1 = s2.find("workspace:w1").unwrap();
+        assert!(w1.stale && w1.actions.is_empty() && !w1.reachable);
+        assert!(!s2.find("workspace:w2").unwrap().stale);
+        let c = changes(&s1, &s2);
+        assert!(c.added.is_empty() && c.removed.is_empty() && !c.reordered);
+        assert!(c.changed.contains(&"workspace:w1".to_owned()));
+        assert!(c.changed.contains(&"machine:A".to_owned()));
+        assert!(!c.changed.contains(&"workspace:w2".to_owned()));
+        assert!(changes(&s2, &s2).is_empty());
+
+        // Order is a preference: only `reordered` changes.
+        let s3 = project(
+            &srcs,
+            &SidebarPrefs {
+                machine_order: vec![],
+                ..prefs.clone()
+            },
+        );
+        let c = changes(&s2, &s3);
+        assert!(c.reordered && c.added.is_empty() && c.removed.is_empty());
+    }
+}

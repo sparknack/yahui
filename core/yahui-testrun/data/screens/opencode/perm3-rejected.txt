@@ -1,0 +1,40 @@
+
+  ┃
+  ┃  Run the tests
+  ┃
+
+     $ make test
+       ✗ Rejected
+
+  ┃
+  ┃  Only run the unit tests, the integration tests need a network
+  ┃
+
+     $ make test-unit
+       12 passed (0.8s)
+
+     The 12 unit tests pass.
+
+     ▣ Build · demo-large · 1.1s
+
+  ┃
+  ┃  Lint the project and fix what you can. Check the docs server for our lint policy first.
+  ┃
+
+     # Todos
+     [•] Read the lint policy
+     [ ] Run the linter
+     [ ] Fix the warnings
+
+     ⚙ docs_search {"query":"lint policy","limit":3}
+
+     $ make lint
+       ✗ Rejected
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Demo Large · Example · medium
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  ~/tally:main                                                                    18.4K (7%) · $0.05  ctrl+p commands
+

@@ -1,0 +1,23 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.26
+     ▀▀▀▀▀▀       Gemini API key
+    ▀▀▀▀▀▀▀▀      router/codex/gpt-6-luna
+   ▄▀▀    ▀▀▄     /private/tmp/yahui-test/yah94/work/agy
+  ▄▀▀      ▀▀▄
+
+> /model
+  ⎿  Exited /model command
+
+> /effort
+  ⎿  Effort isn't adjustable for router/codex/gpt-6-luna:low.
+
+> /model
+  ⎿  Model set to router/codex/gpt-6-luna with a 512K context window
+
+> /effort
+  ⎿  Effort isn't adjustable for router/codex/gpt-6-luna.
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                                                                 router/codex/gpt-6-luna

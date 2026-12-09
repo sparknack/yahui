@@ -1,0 +1,23 @@
+# claude-trust: the whole timeline (4 points)
+info {"branch":"main","context":{"used_tokens":9800},"cwd":"/Users/example/demo","settings":[{"category":"mode","observed_at":"2026-11-21T10:00:01.800Z","value":"default"},{"category":"model","observed_at":"2026-11-21T10:00:02.500Z","value":"model-x"}],"started_at":"2026-11-21T10:00:01.800Z"}
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }
+turn turn:u-first "ended" "completed"
+user_message u:u-first {"blocks":[{"body":{"text":"What does this project do?"},"type":"text"}]}
+assistant_message m:msg-1 {"blocks":[{"body":{"text":"It is a small command-line tool that prints a file's lines with optional logging."},"type":"text"}],"final":true,"model":"model-x","phase":"answer"}
+
+# path trust: yes (from trust)
+step 1 Answer(1) → rule at trust
+step 2 Run → - at first-reply
+info {"branch":"main","context":{"used_tokens":9800},"cwd":"/Users/example/demo","settings":[{"category":"mode","observed_at":"2026-11-21T10:00:01.800Z","value":"default"},{"category":"model","observed_at":"2026-11-21T10:00:02.500Z","value":"model-x"}],"started_at":"2026-11-21T10:00:01.800Z"}
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }
+turn turn:u-first "ended" "completed"
+user_message u:u-first {"blocks":[{"body":{"text":"What does this project do?"},"type":"text"}]}
+assistant_message m:msg-1 {"blocks":[{"body":{"text":"It is a small command-line tool that prints a file's lines with optional logging."},"type":"text"}],"final":true,"model":"model-x","phase":"answer"}
+
+# path trust: Esc has no script [off the script] (from trust)
+step 1 Key("esc") → ignored at trust
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }
+
+# path trust: "No, exit" has no branch [off the script] (from trust)
+step 1 Answer(0) → ignored at trust
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }

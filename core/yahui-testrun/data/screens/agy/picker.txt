@@ -1,0 +1,11 @@
+  Select a model
+          the choice is kept for later sessions
+
+  Model Alpha (High)                      model-alpha:high
+  Model Alpha (Low)                       model-alpha:low
+> Model Beta (Low)                        model-beta:low
+  Model Beta (High)                       model-beta:high
+
+Keyboard: ↑/↓ Navigate  enter Select  esc Go Back
+
+                                                                                    model-alpha:high

@@ -1,0 +1,40 @@
+   [0m[38;2;109;198;148m▄[0m[38;2;97;195;125m[48;2;98;186;213m▀[0m[38;2;67;174;171m[48;2;71;168;220m▀[0m    [0m[38;2;74;128;234m[48;2;61;137;251m▀[0m[38;2;108;115;216m[48;2;74;129;240m▀[0m[38;2;101;121;225m▄[0m     [0m[38;5;8m/private/tmp/yahui-test/yah94/work/agy[0m
+  [0m[38;2;103;185;244m▄[0m[38;2;107;199;163m[48;2;100;182;246m▀[0m[38;2;100;182;246m▀[0m      [0m[38;2;56;134;251m▀[0m[38;2;72;129;244m[48;2;56;131;249m▀[0m[38;2;61;133;252m▄[0m
+
+[0m[1m[38;5;4m> /model[0m
+[0m[1m[38;5;4m  ⎿  [0m[38;5;7mExited /model command[0m
+
+[0m[1m[38;5;4m> /effort[0m
+[0m[1m[38;5;4m  ⎿  [0m[38;5;7mEffort isn't adjustable for router/codex/gpt-6-luna:low.[0m
+
+[0m[1m[38;5;4m> /model[0m
+[0m[1m[38;5;4m  ⎿  [0m[38;5;7mModel set to router/codex/gpt-6-luna with a 512K context window[0m
+
+[0m[1m[38;5;4m> /effort[0m
+[0m[1m[38;5;4m  ⎿  [0m[38;5;7mEffort isn't adjustable for router/codex/gpt-6-luna.[0m
+
+[0m[1m[38;5;4m> /model[0m
+[0m[1m[38;5;4m  ⎿  [0m[38;5;7mModel set to router/codex/gpt-6-luna:medium with a 512K context window[0m
+
+[0m[38;5;8m────────────────────────────────────────────────────────────[0m
+[0m[1m[38;5;4m> Reply with only OK.[0m
+
+  OK
+
+[0m[38;5;8m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[0m[38;5;12m>[0m
+[0m[38;5;8m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[0m[1mSwitch Model[0m
+
+  Search: Gemini 4 Neon[0m[7m [0m
+          [0m[38;5;8m────────────────────[0m
+
+[0m[38;5;12m> Gemini 4 Neon[0m
+
+  Effort  [0m[38;5;12m◂[0m [0m[38;5;3m     ●━━━━━━━━━━◉[0m[2m──────────○──────────○     [0m [0m[38;5;12m▸[0m
+            [0m[2m    low    [0m[1m[38;5;3m  medium   [0m[2m   high       xhigh   [0m
+            [0m[2m[3mBalanced speed and reasoning quality for most tasks[0m
+
+[0m[1mKeyboard: [0m[38;5;12m↑/↓[0m [0m[38;5;8mNavigate[0m  [0m[38;5;12m←/→[0m [0m[38;5;8mEffort[0m  [0m[38;5;12menter[0m [0m[38;5;8mSelect[0m  [0m[38;5;12mesc[0m [0m[38;5;8mClear search[0m
+
+                                                                                         [0m[2mrouter/codex/gpt-6-luna:medium[0m

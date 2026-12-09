@@ -1,0 +1,40 @@
+     xxxx
+
+     xxxxx x xxxxxxxxxx x xxxxx x xxxxx x xxxx xxxxx
+
+  ┃
+  ┃  xxx xxx xxxxx xxxxxxxx xxxxx xx xx xxxxx xxxxxxxxxxxxxxxxxx x xxxx xxxxx xxxxx
+  ┃
+
+     x x xxxxxxx
+
+     xxxxx x xxxxxxxxxx x xxxxx x xxxx x xxxx xxxxx x xxxxxxxxxxx
+
+  ┃
+  ┃  xxx xxxx xxxxx xxxx xx xxxxxx xxx xxxx xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx xxxx xxx xxxxxxx xxx xx xxx xxx xxx
+  ┃  xxxxxx
+  ┃
+
+     x x xxxx
+
+     xxxxxxx xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx xxxx xxx xxxxxxx xxx
+
+     xxxxx x xxxxxxxxxx x xxxxx x xxxx x xxxx xxxxx
+
+  ┃
+  ┃  xxx xxx xxxxx xxxxxxxx xxxx xxxxxxxxx
+  ┃
+
+  ┃
+  ┃  x xxxx xxxxxxxxx
+  ┃
+
+  ┃
+  ┃  △ Permission required
+  ┃
+  ┃  $ echo perm-test
+  ┃
+  ┃
+  ┃   Allow once   Always allow   Reject                                ctrl+f fullscreen  ⇆ select  enter confirm
+  ┃
+

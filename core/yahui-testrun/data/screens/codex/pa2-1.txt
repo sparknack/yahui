@@ -1,0 +1,24 @@
+
+› Also write the ISO week number in each row.
+
+• Proposed Plan
+
+  # Export command (with week numbers)
+
+  1. Add tasklog/export.py with write_summary(rows, path), rows of
+     day, week, done.
+  2. Register `tasklog export --out FILE` in cli.py.
+  3. Test it with a temporary file, week numbers included.
+
+
+  Worked for 18s • 10:05
+
+
+  Implement this plan?
+
+
+› 1. Yes, implement this plan          Switch to Default and start coding
+  2. Yes, clear context and implement  Start a fresh thread (current context: 17% used)
+  3. No, stay in Plan mode             Continue planning with the model
+
+  enter select · esc back

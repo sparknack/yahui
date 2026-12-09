@@ -1,0 +1,24 @@
+
+
+
+
+
+
+
+
+
+› /review
+
+>> Code review started: current changes <<
+
+• 1 finding
+  └ [P2] tasklog/serve.py:18 binds 0.0.0.0; bind 127.0.0.1 unless
+    --public is given.
+
+<< Code review finished >>
+
+
+[0m[1m› [0m[2mAsk Codex to do anything[0m
+
+  Model-Y high · Context 95% left · ~/tasklog · main
+  ← for agents · ? for shortcuts

@@ -1,0 +1,50 @@
+{
+ "omp-01": {
+  "result": "renders",
+  "note": "pythonExecution: a $ cell with its code and output (omp:python)."
+ },
+ "omp-02": {
+  "result": "renders",
+  "note": "fileMention adds the mentioned path to the user message (omp:hello)."
+ },
+ "omp-03": {
+  "result": "renders",
+  "note": "mode_change and service_tier_change set the mode and the fast setting; a change after the first shows as a settings change (omp:plan-on, omp:plan-approved, omp:fast-on, omp:fast-off). Plan mode off from the box asks first (omp:plan-on, /plan)."
+ },
+ "omp-04": {
+  "result": "renders",
+  "note": "todo results with phases are the plan (omp:todo, omp:todo-done). Phase names are not shown; the user's own edit (user_todo_edit) is hidden until the next todo result."
+ },
+ "omp-05": {
+  "result": "renders",
+  "note": "propose is a plan tool row; the Plan Review dialog is answered from the GUI (omp:propose); Esc closes it for feedback by message and a new plan; the exit-plan-mode question (omp:plan-on, /plan)."
+ },
+ "omp-06": {
+  "result": "renders",
+  "note": "Two task calls are sub-agent tasks; their results name the child sessions, read from <session>/<id>.jsonl (omp:tasks, omp:tasks-done)."
+ },
+ "omp-07": {
+  "result": "renders",
+  "note": "One question: answered from the GUI (choose, move to Submit, submit) (omp:ask). Two questions: a dialog Yahui sends to the terminal (omp:form). The ask result is a question row with its answers."
+ },
+ "omp-08": {
+  "result": "not_done",
+  "note": "needs a sink for omp's agent.db (Test Run writes session files and opencode's database only)."
+ },
+ "omp-09": {
+  "result": "unsupported",
+  "note": "The context % is on the status row only (omp:final-1); Yahui reads used tokens from the usage records, not the % or the window."
+ },
+ "omp-10": {
+  "result": "unsupported",
+  "note": "The /btw answer is on screen only (omp:btw); Yahui's command list sends /btw to the terminal."
+ },
+ "omp-11": {
+  "result": "unsupported",
+  "note": "The suggestion is on screen only (omp:suggestion); the box reads as empty, Yahui offers no way to take it."
+ },
+ "omp-12": {
+  "result": "unsupported",
+  "note": "RPC-only events are not in the session file; the automatic retry shows on screen only (omp:tests)."
+ }
+}

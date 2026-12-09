@@ -1,0 +1,40 @@
+
+
+
+ xxxx xxx xxx xxxx xxxxxx xx xxxx xxxxx xxxxx.
+
+
+ xxxx xxxxxx
+
+
+ xxx xxx xxxx xxxxxxx xxxxx xx xxx xxxx xxxxx xxxx.
+
+
+
+ $ xxxxx xx
+
+ xxxxxxx xxxxxxx
+
+ xxxx x.xx
+
+
+ xxxxxxxxx xxxxxxx
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+xxxxxxxx xxxxx
+
+xxxxx+xxx xxxxxx xxxxxxxx xxxxxx xx-xxxxxxx
+
+>
+
+→ ✓ low       Light reasoning (~2k tokens)
+    medium    Moderate reasoning (~8k tokens) · default
+    high      Deep reasoning (~16k tokens)
+    xhigh     Extra-high reasoning (~32k tokens)
+    max       Maximum reasoning
+
+  Enter to select · Ctrl+S to set as default · Escape/Ctrl+C to cancel
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/pi (main)
+↑25k ↓202 R71k $0.003 4.5%/272k (auto)                                                           codex/gpt-6-luna • low

@@ -1,0 +1,40 @@
+  ┃  Add an entry for the --json flag
+  ┃
+
+     ✱ Skill changelog
+
+     → Read CHANGELOG.md [limit=20]
+
+     ✗ The provider is overloaded (HTTP 529). Gave up after 3 attempts.
+
+  ┃
+  ┃  Try again
+  ┃
+
+     ← Patch CHANGELOG.md (+2)
+
+     Added the entry under Unreleased.
+
+     ▣ Build · demo-large · 4.0s
+
+  ┃
+  ┃  Run the tests
+  ┃
+
+     $ make test
+       ✗ Rejected
+
+  ┃
+  ┃  Only run the unit tests, the integration tests need a network
+  ┃
+
+     $ make test-unit
+       12 passed (0.8s)
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Demo Large · Example · medium
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ⬝⬝⬝■■■■■ esc interrupt                                                         16.6K (7%) · $0.05  ctrl+p commands
+

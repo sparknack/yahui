@@ -1,0 +1,24 @@
+
+
+
+
+
+
+
+
+
+• Proposed Plan
+
+  # Export command
+
+  1. Add tasklog/export.py with write_summary(rows, path).
+  2. Register `tasklog export --out FILE` in cli.py.
+  3. Test it with a temporary file.
+
+• Staying in Plan mode. What should change?
+
+
+[0m[1m› [0m[2mAsk Codex to do anything[0m
+
+  Model-Y medium · Context 82% left · ~/tasklog · main
+  ← for agents · ? for shortcuts                    Plan mode (⇧tab to cycle)

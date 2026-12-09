@@ -1,0 +1,36 @@
+
+ ▐▛███▜▌   Claude Code v2.1.332
+▝▜█████▛▘  Model Y · Example plan
+  ▘▘ ▝▝    ~/demo
+
+❯ Add a CI config that runs the checks
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☒ CI checks  ✔ Submit  →
+
+Review your answers
+
+ ● Which checks should CI run?
+   → fmt, test
+
+  1. Submit answers
+❯ 2. Cancel

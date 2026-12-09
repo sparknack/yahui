@@ -1,0 +1,33 @@
+
+                                            ████████████
+                                               ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄
+                                               ██  ██       ▀▄▄▀ █ █ █ █▄▄▀
+                                               ▒▒  ██                  █
+                                                   ██       v19.4.9
+
+                                Tip: Press ⇧⇥ to cycle through reasoning effort levels
+
+
+ Reply with exactly one word: pebble. Do not use any tools.
+
+
+ pebble
+
+
+ Use the ask tool to ask me which color I prefer: Red, Green or Blue. Then reply with my answer only.
+
+
+ I’ll ask you to choose one color, then repeat your answer.
+╭─ Ask ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Which color do you prefer?                                                                                          │
+│ ❯ ◉ Red                                                                                                             │
+│   ○ Green                                                                                                           │
+│   ○ Blue                                                                                                            │
+│   ○ Other: type your own                                                                                            │
+│                                                                                                                     │
+│   Submit                                                                                                            │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+  ⎋ Asking color preference
+ ❓ 4s > ◔ GPT-6-Luna · Codex > 📁 ~/work/omp > ⑂ master > $0.00 ▶─7%────────────┃──272K─
+╰─

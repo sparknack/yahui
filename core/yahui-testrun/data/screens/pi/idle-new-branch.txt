@@ -1,0 +1,40 @@
+
+ $ git diff --stat
+
+  src/list.rs   |  9 +++++++--
+  src/main.rs   |  4 +++-
+  tests/json.rs | 13 +++++++++++++
+  3 files changed, 23 insertions(+), 3 deletions(-)
+
+ Took 0.1s
+
+
+ [skill] release-notes
+
+ ## Unreleased
+
+ - `notes list --json` prints the notes as a JSON array.
+
+ [preview] Preview build ready: http://localhost:4173/notes
+
+ [compaction] Compacted from 48,210 tokens
+
+ [branch summary] Pushed branch notes-json after a rate-limit error (429) and one retry; no pull request was opened.
+
+
+ Write the PR description to PR.md
+
+ write ~/demo/PR.md
+
+ ## notes list --json
+ 
+ `notes list --json` prints the notes as a JSON array. The table stays the default.
+ … (2 more lines)
+
+ Wrote PR.md with a summary and the test notes.
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/demo (main)
+↑5.6k ↓640 R52k $0.040 2.3%/272k (auto)                                                        (example) model-x • high

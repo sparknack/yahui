@@ -1,0 +1,22 @@
+
+
+❯ Plan the storage migration with me.
+
+⏺ A few questions first.
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☒ Scope  ☐ Syntax  ☐ Tests  ✔ Submit  →
+
+│ Should the filter keep the shell form a | b, or the drawn form a │ b, when the rule spans more than one line and the
+│ rail at the start of a row looks like the operator?
+
+❯ 1. Shell form
+     a | b
+  2. Drawn form
+     a │ b
+  3. Type something.
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  4. Chat about this
+
+Enter to select · Tab/Arrow keys to navigate · Esc to cancel
+

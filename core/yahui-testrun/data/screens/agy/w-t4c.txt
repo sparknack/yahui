@@ -1,0 +1,30 @@
+● Asked: Where should the verbose log go?
+  ⎿  Standard error
+● Asked: Start each log line with a timestamp?
+  ⎿  Yes
+● Created notes/vlog.py (+9)
+
+  notes/vlog.py logs each saved note to standard error, with a timestamp, when --verbose is on.
+────────────────────────────────────────────────────────────
+> Prepare the release notes. Ask me the version and the format in one go.
+● Asked 2 questions
+  ⎿  0.4.0 · Short list
+
+  Release notes for the next version:
+  - `-v` / `--verbose` prints each step
+  - verbose mode logs each saved note (notes/vlog.py)
+────────────────────────────────────────────────────────────
+> Run make check and tell me what fails.
+● Ran make check
+  ⎿  exit code 2 · 13 passed, 1 failed
+────────────────────────────────────────────────────────────
+> Also list the slowest test.
+● Thought for 3s
+
+○ Running (make test ARGS=--durations=3) (ctrl+o to expand)
+
+⣽  Running command... 2s
+────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────
+esc to cancel                                                                       model-alpha:high

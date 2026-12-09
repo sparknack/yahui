@@ -1,0 +1,39 @@
+  ┃  xxxxxx xx xxx xxxx.
+  ┃
+
+     + x xxxxxxxx
+
+     xxxxxx xxxxx.xxx；xx xxxx xxxxx.xxx，xxxxxxxxxx：xxxx xxxxx。
+
+     xxxxx · xxx-x-xxxx · xxxxx · x.xx · xx.x xxx/x
+
+  ┃
+  ┃  xxx xxx xxxxx xxxxxxx xxxxx xx, xxxx xxxxx xxxx.
+  ┃
+
+     + x xxxxxxx
+
+     xxxxx · xxx-x-xxxx · xxxxx · xx.xx · xx.x xxx/x · xxxxxxxxxxx
+
+  ┃
+  ┃  xxx xxxx xxxxxxxx xxxx xx xxx xx xxxxxxx xxx xxxxxxxx-xxxxxx xxxxxxxx: xxxxx xxxxx (xxx, xxxxx xx xxxx). xx
+  ┃  xxxxxxx xxxx.
+  ┃
+
+     → Asked 1 question
+
+  ┃
+  ┃  Questions
+  ┃
+  ┃  Which color?
+  ┃
+  ┃  1. Red
+  ┃     Red
+  ┃  2. Green
+  ┃     Green
+  ┃  3. Blue
+  ┃     Blue
+  ┃  4. Type your own answer
+  ┃
+  ┃  ↑↓ select  enter submit  esc dismiss
+  ┃

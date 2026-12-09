@@ -1,0 +1,24 @@
+
+
+
+
+• Proposed Plan
+
+  # Export command
+
+  1. Add tasklog/export.py with write_summary(rows, path).
+  2. Register `tasklog export --out FILE` in cli.py.
+  3. Test it with a temporary file.
+
+
+  Worked for 41s • 10:02
+
+
+  Implement this plan?
+
+
+  1. Yes, implement this plan          Switch to Default and start coding
+  2. Yes, clear context and implement  Start a fresh thread (current context: 17% used)
+› 3. No, stay in Plan mode             Continue planning with the model
+
+  enter select · esc back

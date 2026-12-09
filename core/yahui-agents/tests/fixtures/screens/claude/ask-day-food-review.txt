@@ -1,0 +1,44 @@
+
+
+❯ xxxx xxx xxxxxxxxxxxxxxx xxxx xxxx xxxx xxxxxxx xxxxx xxx xxxxxxxxx xxx xxxxxxx xxxx. xxxxxxxx x: xxxxxx "xxxx",
+  xxxxxxxx "xxxxx xxxx?", xxxxxxxxxxx xxxx, xxxxxxx "xxx" (xxxxxxxxxxx "xxxxx"), "xxx" (xxxxxxxxxxx "xxxxxx").
+  xxxxxxxx x: xxxxxx "xxxx", xxxxxxxx "xxxxx xxxx?", xxxxxxxxxxx xxxxx, xxxxxxx "xxx" (xxxxxxxxxxx "xxxxx"), "xx"
+  (xxxxxxxxxxx "xxxxxxxx"). xxxxx xxx xxxxxx xxxxx xxxx, xxxxx xxxx xxx xxxx xxxxxx xxxx xxx xxx.
+
+⏺ xxxxxxxx xx xxxxxx xxxxxx'x xxxxxxxxx:
+  ⎿  · xxxxx xxxx? (xxx / xxx)
+     · xxxxx xxxx? (xxx / xx)
+
+❯ xxxx xxx xxxxxxxxxxxxxxx xxxx xxxx xxxx xxxxxxx xxx xxxxxxxx xxx xxxxxxx xxxx: xxxxxx "xxx", xxxxxxxx "xxxxx xxx?",
+  xxxxxxxxxxx xxxxx, xxxxxxx "xxxxx" (xxxxxxxxxxx "xxxxx"), "xxxxx" (xxxxxxxxxxx "xxxxxx"). xxxxx xxx xxxxxx xxxxx
+  xxxx, xxxxx xxxx xxx xxxx xxxxxx xxxx xxx xxx.
+
+⏺ xxxxxxxx xx xxxxxx xxxxxx'x xxxxxxxxx:
+  ⎿  · xxxxx xxx? (xxxxx / xxxxx)
+
+⏺ xxxx xxxxx xxx xxxx xx xxxxxxx xxxxx xxx xxx xxxxxxxx?
+
+✻ xxxxxxxxx xxx xx · xxxx x:xx xx
+
+❯ xxxx xxx xxxxxxxxxxxxxxx xxxx xxxx xxxx xxxxxxx xxxxx xxx xxxxxxxxx xxx xxxxxxx xxxx. xxxxxxxx x: xxxxxx "xxx",
+  xxxxxxxx "xxxxx xxx?", xxxxxxxxxxx xxxxx, xxxxxxx "xxxxxx" (xxxxxxxxxxx "xxxxx"), "xxxxxx" (xxxxxxxxxxx "xxx").
+  xxxxxxxx x: xxxxxx "xxxx", xxxxxxxx "xxxxx xxxxx?", xxxxxxxxxxx xxxx, xxxxxxx "xxxx" (xxxxxxxxxxx "xxxxx"), "xxxxx"
+  (xxxxxxxxxxx "xxxxxx"), "xxxx" (xxxxxxxxxxx "xxxxx"). xxxxx xxx xxxxxx xxxxx xxxx, xxxxx xxxx xxx xxxx xxxxxx xxxx
+  xxx xxx.
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☒ Day  ☒ Food  ✔ Submit  →
+
+Review your answers
+
+ ● Which day?
+   → Monday
+ ● Which foods?
+   → Rice, Corn
+
+❯ 1. Submit answers
+  2. Cancel
+
+
+
+

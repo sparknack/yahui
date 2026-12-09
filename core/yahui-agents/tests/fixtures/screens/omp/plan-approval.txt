@@ -1,0 +1,40 @@
+╭─ Plan Review ─────────────────┬─────────────────────────────────────────────────────────────────────────────────────╮
+│ ▎Context                      │  Context                                                                            │
+│  Approach                     │                                                                                     │
+│  Verification                 │  Append the word green as a new final line in the existing hello.txt file.          │
+│                               │  xxxxxxxx xxx xxxxxxx xxxxxxxx.                                                     │
+│                               │                                                                                     │
+│                               │  Approach                                                                           │
+│                               │                                                                                     │
+│                               │  x. xxxx xxxxx.xxx xxx xxxxxxx xx xxxxxxxx xxx xxxxxxxx xxxxx xxxx xxxxx xxx        │
+│                               │     xxxxxx; xx xx xxxxxxx, xxxxxx xxx xxxxxx xxxxxxxx xxx xxxxxx xxxxxxx xxxxxxxxx  │
+│                               │     xxxx.                                                                           │
+│                               │  x. xxxxxx xxxxx xxxxxxxx xx x xxxxxxx xx xxxxx.xxx, xxxx xxxx xxx xxxx xxx         │
+│                               │     xxxxxxx xxxxx xx xxx xxxxx xxxx.                                                │
+│                               │                                                                                     │
+│                               │  Verification                                                                       │
+│                               │                                                                                     │
+│                               │  xxxx xxxxx.xxx; xxxxxxxx xxxxx xxx xxxx xxxxx, xxxxxx, xxx xxxxx, xx xxxx xxxxx.   │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+├───────────────────────────────┴─────────────────────────────────────────────────────────────────────────────────────┤
+│ Plan mode - next step                                                                                               │
+│ ❯ Approve and execute                                                                                               │
+│   Approve and compact context                                                                                       │
+│   Approve and keep context (~16k / 272k)                                                                            │
+│   Save                                                                                                              │
+├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ ↑/↓ select · ⏎ confirm · c copy · ⇥ regions · ⌃G editor · ⎋ cancel                                                  │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

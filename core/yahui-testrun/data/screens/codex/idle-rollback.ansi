@@ -1,0 +1,24 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+› Name the flag --listen-all instead of --public.
+
+• Renamed the flag to --listen-all; tests pass (20).
+
+
+[0m[1m› [0m[2mAsk Codex to do anything[0m
+
+  Model-Y high · Context 93% left · ~/tasklog · main
+  ← for agents · ? for shortcuts

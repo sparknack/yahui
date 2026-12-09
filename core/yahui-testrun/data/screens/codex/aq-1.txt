@@ -1,0 +1,24 @@
+
+
+
+
+
+› Have a helper check every sample CSV with the new export while you
+  update the README.
+
+• Spawned Wren [explorer] (model-y)
+  └ Run the export on every CSV under samples/ and list the files that
+    fail.
+
+• Working (25s • esc to interrupt)
+
+• Queued follow-up inputs
+
+
+  Should the export include tasks without a due date?
+
+  › 1. Include them
+    2. Leave them out
+    3. Other
+
+  enter submit   ⌃] skip   ⇧→ main prompt

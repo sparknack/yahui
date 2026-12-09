@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":"req-8","error":{"code":-32000,"message":"Quota exhausted","data":{"code":"quota_exhausted_v9","message":"Quota exhausted","retry":"user_action","details":{"limit":3}}}}

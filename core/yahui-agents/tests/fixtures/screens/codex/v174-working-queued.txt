@@ -1,0 +1,43 @@
+
+  >_ OpenAI Codex (v0.174.0)
+     /xxxxxxx/xxx/xxxxx-xxxx/xxxxxxxx/xxxxxxx
+
+
+› xxx xxx xxxxx xxxxxxx xxxxx xx xxxx, xxxxx default xxxxxxx xxxxxxxxxxx, xxxx xxxxxx xxxx xxxx xxx xxxx xxxxxxxx.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+• Starting MCP servers (x/x): xxxxx_xxx, xxxxxxxxxxxxx (xxxxxxxxxxx xxxxx) (xx • esc to interrupt)
+
+• Queued follow-up inputs
+  ↳ xxxxxxx xxxxxxx xxxxx
+    ⇧← edit last queued message
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-6-Luna low · /xxxxxxx/xxx/xxxxx-xxxx/xxxxxxxx/xxxxxxx
+  ← for agents · ? for shortcuts                                                              ⚠ 2 warnings · f2 to view

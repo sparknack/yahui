@@ -1,0 +1,43 @@
+› xxxxxxx xxxxx xxxxxx xxxx
+
+› xxxx xxx xxxxx xxxx xxx xxxx xxx xxxxxxx xxxxxx xxxxxxx, xxxxx xxxxxxx_xxxxxxxxxxx xxxxxxx_escxxxxxx xxx
+  xxxxxxxxxxxxx xxxx x xxx xxxx xxxxxxxx xxxx xxxxxxx xxxxxxx xxx xxxxxxx?x. xxxx xxx xxx xxxxxxxx xx. xx xxx xxx
+  default xxxxxxxxxxx.
+
+
+✗ xxx xxxxxxxx xxx xxxxxxx xx xxx xxxxxx xxxxxxx
+    ▸ xxx xxxxxx xxxxxxx (xxxx x)
+
+■ Conversation interrupted - xxx /xxxxxxxx xx xxxxxxxxx xxxx xxxxx
+
+• xxxxx xxxxxxx xx xxx-x-xxxx medium xxx Plan mode.
+
+
+› xxx xxx xxxxxxx_xxxx_xxxxx xxxx xxxxxxxxxxx xxxx xxx xxxxxxxx xxxxxx xxxxxxx xxxxxx, xxxxxx xxxxx xxxxxx xxxxx xx
+  xxx, xxxx xxx xxxxxxx xxxx xxx xxxxx. xxxx xxx xxx xxxx to answer. xx xxx xxxxxxx xxxxx.
+
+
+■ Conversation interrupted - xxx /xxxxxxxx xx xxxxxxxxx xxxx xxxxx
+
+
+› xxx xxx xxxxxxx_xxxx_xxxxx_xxxxx xxxx xx xxxxx xxx xxxxxxxx xxxxxxx Plan mode. xxx xxxxx xxxxxx xxxxx xx xxx, xxxxxx
+  xx xxxxxx, xxxx xxxxx xxx xxxxxxx. xx xxxx xxxxx xxxx xx xxxxxxxxxxx, xxxxxx xxx xxxxxxx xxx xxx xxxxxxx
+  xxxx_xxxxxxx_xx_xxxx_xxxxx xxxxxxxx xxxxxxxxxx xxxxxxx. xx xxx xxxxxxxx x xxxxxxxx xx xxxx.
+
+
+? xxxxx xxxxxx xxxxx xxxxxx x xxx?
+
+  • xxxxxx
+  • xxxxxx
+
+• Working (1s • esc to interrupt)
+
+• Queued follow-up inputs
+  ? 1 question
+    ⇧← to answer
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-6-Luna medium · /xxxxxxx/xxx/xxxxx-xxxx/xxxxxxxx/xxxxxxx · xxx xxxxx xxxxxxx
+  ← for agents · ? for shortcuts                                                  Plan mode · ⚠ 2 warnings · f2 to view

@@ -1,0 +1,39 @@
+
+  >_ OpenAI Codex (v0.175.0)
+     ~/work/demo
+
+• Model changed to gpt-6-luna medium for Plan mode.
+
+
+› This is a synthetic question-editor UI test. Before any answer or other tool, use request_user_input to ask one
+  question with id color, header Color, text "Which test color?", and two options Red and Blue with short
+  descriptions. I will choose the built-in custom answer. Use the tool, not chat prose. After the tool returns, reply
+  only DONE.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  Question 1/1 (1 unanswered)
+  Which test color?
+
+    1. Red                Choose red for the test.
+    2. Blue               Choose blue for the test.
+  › 3. None of the above  Optionally, add details in notes (tab)
+  ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  › violet café / #2
+  ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  tab or esc to clear notes | enter to submit answer

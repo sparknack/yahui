@@ -1,0 +1,23 @@
+# UI-ready catalog fields
+
+Existing IDs, arrays, patch and layout fields remain authoritative. New nullable fields are emitted as explicit null when unavailable. Raw values travel only through authenticated private catalog state; acceptance reports contain counts/differences only.
+
+| Object | Fields |
+|---|---|
+| Machine | existing id/label/transport/enabled/order/connection/last_error; add freshness (live/stale/unavailable), observed_at nullable; herdr_name nullable (see below) |
+| Runtime | add source_version nullable, source_protocol nullable, source_focus {workspace_id,tab_id,pane_id}, all nullable IDs; these describe the source and never change client selection |
+| Workspace | add number nullable, cwd nullable, path nullable, path_source nullable (native_workspace/worktree/first_tab_pane), path_pane_id nullable, parent_workspace_id nullable; existing active_tab_id remains the source active tab; source_focused nullable; native_id is Herdr's public workspace ID (`w1`) |
+| Worktree | add repo_root nullable; existing repo_key/repo_name/checkout_path/is_linked_worktree retained |
+| Tab | add number nullable, active_pane_id nullable, zoomed nullable, source_focused nullable; order is zero-based within its workspace, pane_ids is full layout DFS order; native_id is Herdr's public tab ID (`w1:t2`) |
+| Pane | add label/title/terminal_title/terminal_title_stripped/foreground_cwd, all nullable; source_focused nullable; existing cwd preserved; native_id is Herdr's public pane ID (`w1:p3`); terminal_id is Herdr's terminal_id, unchanged, which survives `herdr pane move` (the pane IDs do not) |
+| Agent | existing kind/name/status; add display_name nullable, interactive_ready nullable, session nullable, capabilities array; source_state_change_seq/source_completion_seq nullable decimal strings from snapshot.agents only |
+| Agent.session | {id:opaque Gateway session ID,kind:id-or-path,native_id:nullable,source:nullable}; native_id is provided only for native ID identities; native transcript paths are never published |
+| SidebarNode | kinds project/machine/home/workspace; children always an array; id context includes its parent projection; machine_id/workspace_id optional opaque references; Home may reference its native ~ workspace |
+
+Workspace cwd uses an explicit native workspace cwd when present; otherwise it is the first tab's first layout pane's native cwd (foreground_cwd only if cwd is absent). Workspace path uses an explicit native workspace path/cwd when provided, otherwise worktree checkout_path, otherwise that same representative pane cwd. path_source/path_pane_id make the derivation explicit; no value is guessed from labels or repository names. parent_workspace_id is set only when a linked worktree has exactly one observed primary workspace in the same runtime/repo key. Branch uses only an explicit native branch or available native git.branch token; absence stays null, with no filesystem inference.
+
+A pane's Herdr address is `herdr_name:workspace:tab:pane` from its machine and its workspace, tab and pane native_id, with the `<workspace>:` prefix dropped from the tab and pane IDs (an ID without it is kept whole). A workspace's is `herdr_name:workspace` and a tab's `herdr_name:workspace:tab`, by the same rule. It is the address Herdr's own Copy Herdr Address writes: herdr_name is the Gateway host's name as herdr-core names its machine for its local Herdr (the `gethostname` part before the first dot, lowercased, characters outside a-z 0-9 - _ . replaced by `-`, leading non-alphanumerics dropped, at most 32 characters, `local` when that leaves no valid name; never Herdr's `Local` label) and the Herdr machine profile label (what `herdr --machine` resolves, never the ssh target) for an SSH machine. Native IDs are scoped to one Herdr lifetime and stay out of acceptance reports and diagnostics like other catalog values.
+
+Source focus, workspace active_tab_id and tab active_pane_id are display metadata. ClientCore owns its own selection and must not overwrite it from source focus notifications. Complete-object catalog.patch upserts plus deletes/sidebar remain one atomic relation update. IDs are stable within runtime epoch; sidebar IDs include their projection parent to prevent a shared-project workspace node colliding with its machine-only placement.
+
+Regular collection uses one session.snapshot when its layouts are sufficient. Missing layout tree details are read only for the affected version/tab. Process identity is not scanned for directory polling; it is read only for the exact pane binding/submission check. Missing interactive_ready stays null (unknown); Herdr sets it only for agents it launched, so submission does not require it.

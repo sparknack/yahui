@@ -1,0 +1,16 @@
+
+  >_ Welcome to Codex
+
+  Choose how you want to use Codex
+
+› 1. Sign in with ChatGPT
+     Use the plan of your ChatGPT account
+
+  2. Sign in with Device Code
+     Sign in from a browser on another device
+
+  3. Sign in another way
+     Use an API key or another provider
+
+  Press Enter to continue
+

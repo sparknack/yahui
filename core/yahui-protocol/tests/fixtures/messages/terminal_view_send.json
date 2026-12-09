@@ -1,0 +1,20 @@
+{
+  "requests": [
+    {"jsonrpc":"2.0","id":"req-22","method":"terminal.view.send","params":{"view_id":"tv_k3j4h5g6f7d8s9a0q1w2e3r4t5","seq":"1","source_epoch":"se_ab12_1","input":{"type":"focus","focused":true}}},
+    {"jsonrpc":"2.0","id":"req-23","method":"terminal.view.send","params":{"view_id":"tv_k3j4h5g6f7d8s9a0q1w2e3r4t5","seq":"2","source_epoch":"se_ab12_1","input":{"type":"resize","cols":132,"rows":43}}},
+    {"jsonrpc":"2.0","id":"req-24","method":"terminal.view.send","params":{"view_id":"tv_k3j4h5g6f7d8s9a0q1w2e3r4t5","seq":"3","source_epoch":"se_ab12_1","input":{"type":"theme","appearance":"dark","foreground":"#e0e0e0","background":"#101010","palette":["#000000","#cd3131"]}}},
+    {"jsonrpc":"2.0","id":"req-25","method":"terminal.view.send","params":{"view_id":"tv_k3j4h5g6f7d8s9a0q1w2e3r4t5","seq":"4","terminal_id":"term-1","source_epoch":"se_ab12_1","input":{"type":"semantic","events":[
+      {"kind":"key","key":"c","modifiers":4,"phase":"press"},
+      {"kind":"key","key":"c","modifiers":4,"phase":"release","tracks_release":true},
+      {"kind":"key","key":"Enter","modifiers":0,"phase":"press","repeat":true,"repeat_count":3,"shifted_codepoint":13,"generated_text":"\r","physical_key_id":36},
+      {"kind":"text","text":"你好"},
+      {"kind":"paste","text":"line 1\nline 2"},
+      {"kind":"mouse","action":"down","button":0,"column":10,"row":4,"modifiers":0},
+      {"kind":"mouse","action":"wheel_up","column":10,"row":4,"modifiers":1,"lines":3}
+    ]}}},
+    {"jsonrpc":"2.0","id":"req-27","method":"terminal.view.send","params":{"view_id":"tv_z9x8c7v6b5n4m3l2k1j0h9g8f7","seq":"1","terminal_id":"term-2","source_epoch":"se_cd34_1","input":{"type":"bytes","data":"bHMgLWwNG1tB"}}},
+    {"jsonrpc":"2.0","id":"req-28","method":"terminal.view.send","params":{"view_id":"tv_z9x8c7v6b5n4m3l2k1j0h9g8f7","seq":"2","terminal_id":"term-2","source_epoch":"se_cd34_1","input":{"type":"automatic","data":"G1s/NjJjG1syNDs4MFI="}}},
+    {"jsonrpc":"2.0","id":"req-29","method":"terminal.view.send","params":{"view_id":"tv_k3j4h5g6f7d8s9a0q1w2e3r4t5","seq":"5","source_epoch":"se_ab12_1","input":{"type":"visibility","visible":false}}}
+  ],
+  "response": {"jsonrpc":"2.0","id":"req-25","result":{"input_seq":"4","state":"forwarded"}}
+}

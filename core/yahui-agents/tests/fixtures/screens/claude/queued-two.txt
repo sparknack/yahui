@@ -1,0 +1,39 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+❯ Build the project, then report the result.
+
+
+⏺ I will run the build and wait for it.
+
+  Building the project · 7s
+  ⎿  $ make build (7s)
+     (ctrl+b to run in background)
+
+❯ Please also run the linter.
+
+❯ Then list the changed files.
+  ⎿  Queued · ctrl+enter to send now
+
+· Compiling… (12s · ↓ 90 tokens)
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Press up to edit queued messages
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt

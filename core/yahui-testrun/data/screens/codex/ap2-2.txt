@@ -1,0 +1,24 @@
+
+
+
+
+
+
+› Use version 2.0; 2.1 is not on our package mirror.
+
+
+
+  Would you like to run the following command?
+
+  Environment: local
+
+  Reason: Install tablefmt 2.0 to format the export table.
+
+  $ python -m pip install tablefmt==2.0
+
+
+  1. Yes, proceed (y)
+› 2. Yes, and don't ask again for commands that start with `python -m pip install` (p)
+  3. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel

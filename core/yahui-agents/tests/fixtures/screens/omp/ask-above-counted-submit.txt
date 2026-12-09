@@ -1,0 +1,31 @@
+
+                                              ████████████
+                                                 ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄
+                                                 ██  ██       ▀▄▄▀ █ █ █ █▄▄▀
+                                                 ▒▒  ██                  █
+                                                     ██       v19.4.9
+
+                         Tip: Start your prompt with `!` to run it as bash — `!!` runs it without
+                                               adding the output to context
+
+
+ Use the ask tool once for a single form with exactly two required fields. First, a checkbox group titled "Choose
+ toppings", with Mushroom and Pepper as independent checkboxes, both initially unchecked (multiple selections allowed).
+ Second, a single-line free-text field labelled "Delivery note". In the ask HTML use checkboxes named toppings and a text
+ input named note. Put both fields on the same form. Then tell me what the tool returned.
+
+╭─ Ask · 2 of 2 answered ─────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ ✓ Choose toppings                                                                                                       │
+│    ✓ Mushroom   ✓ Pepper                                                                                                │
+│                                                                                                                         │
+│ ✓ Delivery note                                                                                                         │
+│   side door                                                                                                             │
+│                                                                                                                         │
+│ ❯ Submit                                                                                                                │
+│                                                                                                                         │
+│                                                                                                                         │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+  ⎋ Collecting order details                                                         🍕 TOPP: Build two-field toppings form
+ ❓ 41s > ◔ GPT-6-Luna · Codex > 🗑 test/work/multi > $0.00 ▶─3%──────────────────────────────────┃──────272K─
+╰─

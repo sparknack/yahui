@@ -1,0 +1,40 @@
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ↶ xxxxxx · xxxx xxx xxxxx xx xxxxxxxx xxxx
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+┆  x. xxxxx                                                                                                          ┆│
+┆  x. xxxxx                                                                                                          ┆│
+┆  x. xxxxx                                                                                                          ┆│
+┆  xx. xxxxx                                                                                                         ┆│
+┆  xx. xxxxx                                                                                                         ┆│
+┆  xx. xxxxx                                                                                                         ┆│
+┆  xx. xxxxx                                                                                                         ┆│
+┆  xx. xxxxx                                                                                                         ┆│
+┆  xx. xxxxx                                                                                                         ┆│
+┆  xx. xxxxxx                                                                                                        ┆│
+┆  xx. xxxxxx                                                                                                        ┆│
+┆  xx. xxxxxxx                                                                                                       ┆│
+┆  xx. xxxxxx                                                                                                        ┆│
+┆  xx. xxxxxx                                                                                                        ┆│
+┆  xx. xxxxxxx                                                                                                       ┆│
+┆  xx. xxxxxx                                                                                                        ┆│
+┆  xx. xxxxxx                                                                                                        ┆│
+┆  xx. xxxxxx                                                                                                        ┆│
+┆  xx. xxxxxx                                                                                                        ┆│
+┆  xx. xxxxxx                                                                                                        ┆│
+┆  xx. xxxxxx                                                                                                        ┆│
+┆  xx. xxxxx                                                                                                         ┆│
+┆  xx. xxxxxxxxx                                                                                                     ┆│
+┆  xx. xxxxxxxx                                                                                                      ┆█
+┆  xx. xxxxxxxxx                                                                                                     ┆█
+┆  xx. xxxxxxxxx                                                                                                     ┆█
+┆  xx. xxxxxxxxx                                                                                                     ┆█
+┆  xx. xxxxxxxxxx                                                                                                    ┆█
+┆  xx. xxxxxxxxxx                                                                                                    ┆█
+┆  xx. xxxxxxxxx                                                                                                     ┆█
+┆  xx. xxxxxxxxx                                                                                                     ┆█
+┆  xx. xxxxxxxxx                                                                                                     ┆█
+┆  xx. xxxxxxxxx                                                                                                     ┆█
+┆  xx. xxxxxxx                                                                                                       ┆█
+╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯█
+ 16/16  ↑/↓ step  ←/→ user turns  f filter  ⏎ rewind  ⌃O expand  ⎋ cancel
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

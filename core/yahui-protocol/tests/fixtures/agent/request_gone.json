@@ -1,0 +1,51 @@
+[
+ {
+  "conversation_id": "conv-s",
+  "generation": "g1",
+  "base_revision": "40",
+  "revision": "41",
+  "items": [
+   {
+    "id": "i2",
+    "position": "200",
+    "revision": "2",
+    "turn_id": "t1",
+    "kind": "tool_call",
+    "call_id": "call-2",
+    "name": "Bash",
+    "tool_kind": "execute",
+    "state": "interrupted",
+    "summary": "rm -rf build/",
+    "display": {
+     "type": "shell",
+     "command": "rm -rf build/"
+    },
+    "decision": {
+     "outcome": "cancelled"
+    }
+   }
+  ],
+  "turns": [
+   {
+    "id": "t1",
+    "position": "100",
+    "revision": "2",
+    "state": "ended",
+    "origin": {
+     "kind": "prompt",
+     "item_id": "i1"
+    },
+    "outcome": "interrupted",
+    "end_reason": "interrupted"
+   }
+  ],
+  "live": {
+   "activity": {
+    "state": "idle",
+    "observed_at": "2026-11-26T10:00:01Z",
+    "freshness": "live",
+    "turn_id": "t1"
+   }
+  }
+ }
+]

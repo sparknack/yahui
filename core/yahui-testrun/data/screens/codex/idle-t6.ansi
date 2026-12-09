@@ -1,0 +1,24 @@
+
+
+
+
+
+
+
+
+
+
+
+
+› Stop the dev server, then add a --json flag to summary.
+
+• Stopped background terminal (session 41)
+
+• `tasklog summary --json` prints the counts as JSON; the server is
+  stopped. Tests pass (15).
+
+
+[0m[1m› [0m[2mAsk Codex to do anything[0m
+
+  Model-Y high · Context 84% left · ~/tasklog · main
+  ← for agents · ? for shortcuts

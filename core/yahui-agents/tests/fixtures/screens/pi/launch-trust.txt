@@ -1,0 +1,17 @@
+example@machine-a project % pi
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Trust project folder?
+ /Users/example/project
+
+ This lets pi read the folder's .pi settings and resources, install project packages it is missing, and run project
+ extensions.
+
+ → Trust
+   Trust parent folder (/Users/example/project-parent)
+   Trust (this session only)
+   Do not trust
+   Do not trust (this session only)
+
+ ↑↓ navigate  enter select  escape/ctrl+c cancel
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -1,0 +1,44 @@
+[48;5;237m  [38;5;231m"xxxxx", xxxxxxxx "xxxxx xxxxx xxxx xxxxx?", xxxxxxxxxxx xxxxx, xxxxxxx "xxxxx" (xxxxxxxxxxx "xxx xxxxx xxx"), [39m
+  [38;5;231m"xxxx" (xxxxxxxxxxx "xxx xxxxxx xxx"). xxxxxxxx x: xxxxxx "xxxxxx", xxxxxxxx "xxx xx xx xxxxxxxx?", xxxxxxxxxxx [39m
+  [38;5;231mxxxxx, xxxxxxx "xxxx xxxxx" (xxxxxxxxxxx "xxxxxxxx xxxx"), "xx xxxx" (xxxxxxxxxxx "x xxxx xxx"). xxxxx xxx xxxxxxx [39m
+  [38;5;231mxxxx xxxx, xxxxx xxxx xxx xxxx xxxxxxxxx xxxx.[39m
+
+[38;5;246m[49m⏺[39m xxxxxxxx xxxxxx'x xxxxxxxxx:
+[38;5;246m  ⎿  · xxxxx xxxxxx xxxxxx xxxxxx? → xxxxxxxx, xxxx, xxxx xxx xxx xxxxxxxxxxx xxxx[39m
+     [38;5;246m· xxxxx xxxxx xxxx xxxxx? → xxxxx xxxxx[39m
+     [38;5;246m· xxx xx xx xxxxxxxx? → xx xxxx[39m
+
+[38;5;231m⏺[39m xxxxxx: xxxxxxxx, xxxx, xxxx xxx xxx xxxxx; xxxxx: xxxxx xxxxx; xxxxxx: xx xxxx.
+
+[38;5;246m✻[39m [38;5;246mxxxxx xxx xx · xxxx x:xx xx[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231mxxxx xxx xxxxxxxxxxxxxxx xxxx xxxx xxxx xxxxxxx xxxxx xxx xxxxxxxxx xxx xxxxxxx xxxx. xxxxxxxx x: xxxxxx "xxxxxx", [39m
+  [38;5;231mxxxxxxxx "xxxxx xxxxxx?", xxxxxxxxxxx xxxxx, xxxxxxx "xxx" (xxxxxxxxxxx "xxxx"), "xxxx" (xxxxxxxxxxx "xxxx"). [39m
+  [38;5;231mxxxxxxxx x: xxxxxx "xxxx", xxxxxxxx "xxxxx xxxx?", xxxxxxxxxxx xxxxx, xxxxxxx "xxxxx" (xxxxxxxxxxx "xxxx"), "xxxxx" [39m
+  [38;5;231m(xxxxxxxxxxx "xxxxx"). xxxxx xxx xxxxxx xxxxx xxxx, xxxxx xxxx xxx xxxx xxxxxx xxxx xxx xxx.[39m
+
+[38;5;246m[49m⏺[39m xxxxxxxx xx xxxxxx xxxxxx'x xxxxxxxxx:
+[38;5;246m  ⎿  · xxxxx xxxxxx? (xxx / xxxx)[39m
+     [38;5;246m· xxxxx xxxx? (xxxxx / xxxxx)[39m
+
+[38;5;231m⏺[39m xxx xxxxx xxx xxx xxxxxx. xxxx xxxxx xxx xxxx xx xxxxxxx xxxxx xxx xxxx xxxxxxxx?
+
+[38;5;246m✻[39m [38;5;246mxxxxxxx xxx xx · xxxx x:xx xx[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231mxxxx xxx xxxxxxxxxxxxxxx xxxx xxxx xxxx xxxxxxx xxx xxxxxxxx xxx xxxxxxx xxxx: xxxxxx "xxxxx", xxxxxxxx "xxxxx [39m
+  [38;5;231mxxxxx?", xxxxxxxxxxx xxxxx, xxxxxxx "xxxxx" (xxxxxxxxxxx "xxxxx"), "xxxx" (xxxxxxxxxxx "xxxx"). xxxxx xxx xxxxxx [39m
+  [38;5;231mxxxxx xxxx, xxxxx xxxx xxx xxxx xxxxxx xxxx xxx xxx.[39m
+[38;5;246m[49m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;16m[48;5;153m ☐ Fruit [39m[49m
+
+[1m[38;5;231mWhich fruit?[0m
+
+[38;5;153m❯[39m [38;5;246m1.[39m [38;5;153mApple[39m
+     [38;5;246mCrisp[39m
+  [38;5;246m2.[39m Pear
+     [38;5;246mSoft[39m
+  [38;5;246m3. Type something.[39m
+[38;5;246m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  4. Chat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[39m

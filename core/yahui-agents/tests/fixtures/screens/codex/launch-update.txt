@@ -1,0 +1,11 @@
+
+
+  ✨ Update available! 0.170.0 -> 0.171.0
+  Release notes: on the project's releases page
+
+› 1. Update now (runs the install command again)
+  2. Skip
+  3. Skip until next version
+
+  enter continue · esc skip
+

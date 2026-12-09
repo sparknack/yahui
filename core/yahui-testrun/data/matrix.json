@@ -1,0 +1,1506 @@
+{
+ "about": "Message types per agent (ids, names, the Yahui column), one page per group. The Test Run menu is generated from it, with coverage/<group>.json saying what Test Run shows for each type.",
+ "sources": [
+  {
+   "page": "matrix-claude",
+   "fetched": "2026-12-04"
+  },
+  {
+   "page": "matrix-codex",
+   "fetched": "2026-12-04"
+  },
+  {
+   "page": "matrix-pi",
+   "fetched": "2026-12-04"
+  },
+  {
+   "page": "matrix-opencode",
+   "fetched": "2026-12-04"
+  },
+  {
+   "page": "matrix-agy",
+   "fetched": "2026-12-04"
+  },
+  {
+   "page": "matrix-events",
+   "fetched": "2026-12-04"
+  },
+  {
+   "page": "matrix-tuiops",
+   "fetched": "2026-12-04"
+  }
+ ],
+ "groups": [
+  {
+   "group": "claude",
+   "name": "Claude Code",
+   "agent": true,
+   "page": "matrix-claude",
+   "types": [
+    {
+     "id": "claude-01",
+     "name": "用户文字",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "claude-02",
+     "name": "图片和附件",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ 显示；◐ 发送时只写路径"
+    },
+    {
+     "id": "claude-03",
+     "name": "斜杠命令及其输出",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "claude-04",
+     "name": "! bash 模式",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "claude-05",
+     "name": "排队消息、steer",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ 可立即发、编辑"
+    },
+    {
+     "id": "claude-06",
+     "name": "用户打断",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "claude-07",
+     "name": "@ 文件、# 记忆",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ @ 显示成标签；记忆隐藏"
+    },
+    {
+     "id": "claude-08",
+     "name": "回复正文",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓（不流式，三家都不流式）"
+    },
+    {
+     "id": "claude-09",
+     "name": "思考",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ 含 redacted 和用时"
+    },
+    {
+     "id": "claude-10",
+     "name": "模型、effort、权限模式变化",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 权限模式有条目；模型和 effort 只在设置"
+    },
+    {
+     "id": "claude-11",
+     "name": "通用工具调用和错误",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "claude-12",
+     "name": "Bash",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ 含中断、被拒状态"
+    },
+    {
+     "id": "claude-13",
+     "name": "编辑的 diff",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "claude-14",
+     "name": "读文件、搜索",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "claude-15",
+     "name": "网页搜索、抓取",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ 含服务端工具"
+    },
+    {
+     "id": "claude-16",
+     "name": "MCP 工具",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ 专门显示"
+    },
+    {
+     "id": "claude-17",
+     "name": "工具返回的图片",
+     "badges": "",
+     "yahui": null,
+     "yahui_text": "未确认"
+    },
+    {
+     "id": "claude-18",
+     "name": "待办（TodoWrite、TaskCreate 等）",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ TodoWrite 有固定面板；新 Task* 工具没有"
+    },
+    {
+     "id": "claude-19",
+     "name": "计划模式、ExitPlanMode",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 计划卡片；反馈文字要去终端"
+    },
+    {
+     "id": "claude-20",
+     "name": "子 agent",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ 只读子会话"
+    },
+    {
+     "id": "claude-21",
+     "name": "后台任务、任务通知、Monitor",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 不读输出文件，不能停"
+    },
+    {
+     "id": "claude-22",
+     "name": "定时唤醒、Cron",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ 固定面板"
+    },
+    {
+     "id": "claude-23",
+     "name": "技能",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 通用行"
+    },
+    {
+     "id": "claude-24",
+     "name": "队友和 peer 消息",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ peer 消息有；团队工具是通用行"
+    },
+    {
+     "id": "claude-25",
+     "name": "权限请求和结果",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 读屏卡片；被拒从记录得出"
+    },
+    {
+     "id": "claude-26",
+     "name": "AskUserQuestion",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 单题卡片；多题、多选去终端"
+    },
+    {
+     "id": "claude-27",
+     "name": "MCP 表单",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗"
+    },
+    {
+     "id": "claude-28",
+     "name": "信任文件夹",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 少了“No, exit”"
+    },
+    {
+     "id": "claude-29",
+     "name": "登录",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 登录卡片只能打开终端"
+    },
+    {
+     "id": "claude-30",
+     "name": "压缩",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ 含触发方式、token、用时"
+    },
+    {
+     "id": "claude-31",
+     "name": "API 错误和重试",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ 错误类别、重试倒计时"
+    },
+    {
+     "id": "claude-32",
+     "name": "额度耗尽消息",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 只有消息文字"
+    },
+    {
+     "id": "claude-33",
+     "name": "额度数值",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗"
+    },
+    {
+     "id": "claude-34",
+     "name": "token、费用、上下文",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 上下文环；合计和费用不显示"
+    },
+    {
+     "id": "claude-35",
+     "name": "回合时长",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "claude-36",
+     "name": "hook 输出",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "claude-37",
+     "name": "系统提醒等注入内容",
+     "badges": "",
+     "yahui": null,
+     "yahui_text": "隐藏"
+    },
+    {
+     "id": "claude-38",
+     "name": "informational 提示",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "claude-39",
+     "name": "away_summary 回顾",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "claude-40",
+     "name": "会话标题",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "claude-41",
+     "name": "/goal",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ 固定面板"
+    },
+    {
+     "id": "claude-42",
+     "name": "会话生命周期（新建、恢复、/clear、分叉）",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 显示分叉边界；不跟随切换"
+    },
+    {
+     "id": "claude-43",
+     "name": "cwd、git 分支",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "claude-44",
+     "name": "/btw",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗"
+    },
+    {
+     "id": "claude-45",
+     "name": "输入建议（灰字）",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗"
+    },
+    {
+     "id": "claude-46",
+     "name": "状态",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ herdr 加进程记录"
+    },
+    {
+     "id": "claude-47",
+     "name": "通知",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 只有 Dock 角标"
+    },
+    {
+     "id": "claude-48",
+     "name": "PR 链接",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 存了不显示"
+    }
+   ]
+  },
+  {
+   "group": "codex",
+   "name": "Codex",
+   "agent": true,
+   "page": "matrix-codex",
+   "types": [
+    {
+     "id": "codex-01",
+     "name": "用户文字",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "codex-02",
+     "name": "图片",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ 可在 GUI 粘贴图片"
+    },
+    {
+     "id": "codex-03",
+     "name": "斜杠命令",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 只有 /goal（其它不落盘）"
+    },
+    {
+     "id": "codex-04",
+     "name": "! shell",
+     "badges": "",
+     "yahui": null,
+     "yahui_text": "未确认"
+    },
+    {
+     "id": "codex-05",
+     "name": "排队、steer",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ steer 有标记；不显示待发队列"
+    },
+    {
+     "id": "codex-06",
+     "name": "用户打断",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "codex-07",
+     "name": "回复正文",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "codex-08",
+     "name": "推理",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ 摘要和全文；加密的隐藏"
+    },
+    {
+     "id": "codex-09",
+     "name": "模型、effort",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ 可在 GUI 里改"
+    },
+    {
+     "id": "codex-10",
+     "name": "通用工具和错误",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "codex-11",
+     "name": "命令执行",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ 退出码、用时"
+    },
+    {
+     "id": "codex-12",
+     "name": "apply_patch",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ diff"
+    },
+    {
+     "id": "codex-13",
+     "name": "读文件、搜索（走 shell）",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 当成 shell 行"
+    },
+    {
+     "id": "codex-14",
+     "name": "web_search",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "codex-15",
+     "name": "MCP",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "codex-16",
+     "name": "图片（view_image、生成图片）",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "codex-17",
+     "name": "update_plan",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ 固定面板"
+    },
+    {
+     "id": "codex-18",
+     "name": "计划模式",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 批准卡片；反馈去终端"
+    },
+    {
+     "id": "codex-19",
+     "name": "子 agent",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ 只读子线程"
+    },
+    {
+     "id": "codex-20",
+     "name": "后台终端",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 任务行，不能停"
+    },
+    {
+     "id": "codex-21",
+     "name": "agent 间消息",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "codex-22",
+     "name": "审批",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 读屏卡片；结果不落盘"
+    },
+    {
+     "id": "codex-23",
+     "name": "request_user_input",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 单题卡片；多题去终端"
+    },
+    {
+     "id": "codex-24",
+     "name": "MCP 表单",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗"
+    },
+    {
+     "id": "codex-25",
+     "name": "信任、完全访问",
+     "badges": "",
+     "yahui": null,
+     "yahui_text": "未确认"
+    },
+    {
+     "id": "codex-26",
+     "name": "登录",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 卡片只能开终端"
+    },
+    {
+     "id": "codex-27",
+     "name": "压缩",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "codex-28",
+     "name": "错误和重试",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 落盘的才有；重试不落盘"
+    },
+    {
+     "id": "codex-29",
+     "name": "额度耗尽",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "codex-30",
+     "name": "额度数值",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "codex-31",
+     "name": "token、上下文",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 不显示合计"
+    },
+    {
+     "id": "codex-32",
+     "name": "回合开始和结束",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "codex-33",
+     "name": "hook",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐"
+    },
+    {
+     "id": "codex-34",
+     "name": "警告",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 落盘的才有"
+    },
+    {
+     "id": "codex-35",
+     "name": "审查模式",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "codex-36",
+     "name": "Guardian 风险评估",
+     "badges": "",
+     "yahui": null,
+     "yahui_text": "隐藏"
+    },
+    {
+     "id": "codex-37",
+     "name": "/goal",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ 固定面板"
+    },
+    {
+     "id": "codex-38",
+     "name": "会话（恢复、分叉、回滚）",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 显示回滚边界；不跟随切换"
+    },
+    {
+     "id": "codex-39",
+     "name": "cwd、git 分支",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "codex-40",
+     "name": "/btw",
+     "badges": "",
+     "yahui": "na",
+     "yahui_text": "—"
+    },
+    {
+     "id": "codex-41",
+     "name": "底栏（模型、effort、剩余上下文 %）",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 读模型和 effort"
+    },
+    {
+     "id": "codex-42",
+     "name": "状态",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "codex-43",
+     "name": "通知",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 只有 Dock 角标"
+    }
+   ]
+  },
+  {
+   "group": "pi",
+   "name": "pi",
+   "agent": true,
+   "page": "matrix-pi",
+   "types": [
+    {
+     "id": "pi-01",
+     "name": "用户文字、图片",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "pi-02",
+     "name": "斜杠命令",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗"
+    },
+    {
+     "id": "pi-03",
+     "name": "! bash",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "pi-04",
+     "name": "排队、steer",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ steer 有标记"
+    },
+    {
+     "id": "pi-05",
+     "name": "用户打断",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "pi-06",
+     "name": "回复正文",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "pi-07",
+     "name": "思考",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "pi-08",
+     "name": "模型、思考档位",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ 有条目，可在 GUI 里改"
+    },
+    {
+     "id": "pi-09",
+     "name": "工具调用",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "pi-10",
+     "name": "网页工具",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐"
+    },
+    {
+     "id": "pi-11",
+     "name": "工具返回的图片",
+     "badges": "",
+     "yahui": null,
+     "yahui_text": "未确认"
+    },
+    {
+     "id": "pi-12",
+     "name": "待办",
+     "badges": "",
+     "yahui": "na",
+     "yahui_text": "—"
+    },
+    {
+     "id": "pi-13",
+     "name": "子 agent（pi-subagents 扩展）",
+     "badges": "",
+     "yahui": "na",
+     "yahui_text": "—"
+    },
+    {
+     "id": "pi-14",
+     "name": "审批",
+     "badges": "",
+     "yahui": "na",
+     "yahui_text": "—"
+    },
+    {
+     "id": "pi-15",
+     "name": "提问",
+     "badges": "",
+     "yahui": "na",
+     "yahui_text": "—"
+    },
+    {
+     "id": "pi-16",
+     "name": "压缩",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "pi-17",
+     "name": "错误",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐"
+    },
+    {
+     "id": "pi-18",
+     "name": "token",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐"
+    },
+    {
+     "id": "pi-19",
+     "name": "custom_message",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "pi-20",
+     "name": "分支摘要",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ 当回顾显示"
+    },
+    {
+     "id": "pi-21",
+     "name": "会话树、分叉",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 只显示当前分支，不跟随切换"
+    },
+    {
+     "id": "pi-22",
+     "name": "/btw",
+     "badges": "",
+     "yahui": "na",
+     "yahui_text": "—"
+    },
+    {
+     "id": "pi-23",
+     "name": "状态",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ herdr"
+    },
+    {
+     "id": "pi-24",
+     "name": "通知",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 只有 Dock 角标"
+    }
+   ]
+  },
+  {
+   "group": "omp",
+   "name": "omp",
+   "agent": true,
+   "page": "matrix-pi",
+   "types": [
+    {
+     "id": "omp-01",
+     "name": "Python 执行",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "omp-02",
+     "name": "文件提及",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "omp-03",
+     "name": "服务档位、模式切换",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "omp-04",
+     "name": "待办分阶段",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐"
+    },
+    {
+     "id": "omp-05",
+     "name": "计划、propose",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 读屏"
+    },
+    {
+     "id": "omp-06",
+     "name": "task 子 agent",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "omp-07",
+     "name": "ask 和表单",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 只有单选"
+    },
+    {
+     "id": "omp-08",
+     "name": "额度",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗"
+    },
+    {
+     "id": "omp-09",
+     "name": "上下文 %",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐"
+    },
+    {
+     "id": "omp-10",
+     "name": "/btw",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗"
+    },
+    {
+     "id": "omp-11",
+     "name": "输入建议",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗"
+    },
+    {
+     "id": "omp-12",
+     "name": "只在 RPC 模式才有的事件",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗"
+    }
+   ]
+  },
+  {
+   "group": "opencode",
+   "name": "opencode",
+   "agent": true,
+   "page": "matrix-opencode",
+   "types": [
+    {
+     "id": "opencode-01",
+     "name": "用户文字、附件",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 附件显示成标签"
+    },
+    {
+     "id": "opencode-02",
+     "name": "命令、技能",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐"
+    },
+    {
+     "id": "opencode-03",
+     "name": "shell",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "opencode-04",
+     "name": "排队",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐"
+    },
+    {
+     "id": "opencode-05",
+     "name": "用户打断",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "opencode-06",
+     "name": "回复正文",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ 生成中会更新"
+    },
+    {
+     "id": "opencode-07",
+     "name": "推理",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "opencode-08",
+     "name": "切换模型、agent",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "opencode-09",
+     "name": "工具调用",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "opencode-10",
+     "name": "MCP",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐"
+    },
+    {
+     "id": "opencode-11",
+     "name": "todowrite",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐"
+    },
+    {
+     "id": "opencode-12",
+     "name": "子任务",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "opencode-13",
+     "name": "权限请求",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 读屏；有时读不出选中项"
+    },
+    {
+     "id": "opencode-14",
+     "name": "提问",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐"
+    },
+    {
+     "id": "opencode-15",
+     "name": "压缩",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ 含进行中"
+    },
+    {
+     "id": "opencode-16",
+     "name": "错误",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐"
+    },
+    {
+     "id": "opencode-17",
+     "name": "额度",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗"
+    },
+    {
+     "id": "opencode-18",
+     "name": "token",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐"
+    },
+    {
+     "id": "opencode-19",
+     "name": "回合",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "opencode-20",
+     "name": "/undo",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐"
+    },
+    {
+     "id": "opencode-21",
+     "name": "snapshot、patch 部分",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗"
+    },
+    {
+     "id": "opencode-22",
+     "name": "状态",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "opencode-23",
+     "name": "通知",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 只有 Dock 角标"
+    }
+   ]
+  },
+  {
+   "group": "agy",
+   "name": "Antigravity",
+   "agent": true,
+   "page": "matrix-agy",
+   "types": [
+    {
+     "id": "agy-01",
+     "name": "用户文字",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "agy-02",
+     "name": "图片",
+     "badges": "",
+     "yahui": null,
+     "yahui_text": "未确认"
+    },
+    {
+     "id": "agy-03",
+     "name": "排队",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓ 读屏，可编辑、可 steer"
+    },
+    {
+     "id": "agy-04",
+     "name": "用户打断",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "agy-05",
+     "name": "回复正文",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "agy-06",
+     "name": "思考",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "agy-07",
+     "name": "改设置",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "agy-08",
+     "name": "工具调用",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "agy-09",
+     "name": "媒体图片",
+     "badges": "",
+     "yahui": null,
+     "yahui_text": "未确认"
+    },
+    {
+     "id": "agy-10",
+     "name": "任务、定时",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 通用行"
+    },
+    {
+     "id": "agy-11",
+     "name": "计划、artifact",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗（Yahui 规定不读 .db 和 .pb）"
+    },
+    {
+     "id": "agy-12",
+     "name": "子 agent",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 通用行"
+    },
+    {
+     "id": "agy-13",
+     "name": "权限请求",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "agy-14",
+     "name": "提问",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 多题去终端"
+    },
+    {
+     "id": "agy-15",
+     "name": "信任",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐"
+    },
+    {
+     "id": "agy-16",
+     "name": "压缩",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "agy-17",
+     "name": "错误",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐"
+    },
+    {
+     "id": "agy-18",
+     "name": "额度",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗"
+    },
+    {
+     "id": "agy-19",
+     "name": "token",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐"
+    },
+    {
+     "id": "agy-20",
+     "name": "回退",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐"
+    },
+    {
+     "id": "agy-21",
+     "name": "/btw",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗"
+    },
+    {
+     "id": "agy-22",
+     "name": "状态",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "agy-23",
+     "name": "早期历史（在 .db 里）",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗（规定不读）"
+    }
+   ]
+  },
+  {
+   "group": "events",
+   "name": "Events",
+   "agent": false,
+   "page": "matrix-events",
+   "types": [
+    {
+     "id": "events-01",
+     "name": "会话生命周期（启动、退出、重启）",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 没有重启、崩溃事件"
+    },
+    {
+     "id": "events-02",
+     "name": "回合事件、流式",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 只有 opencode 原地更新"
+    },
+    {
+     "id": "events-03",
+     "name": "状态变化带时间",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 没有历史"
+    },
+    {
+     "id": "events-04",
+     "name": "子 agent 状态",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ Claude、Codex、omp、opencode"
+    },
+    {
+     "id": "events-05",
+     "name": "hook 事件",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗"
+    },
+    {
+     "id": "events-06",
+     "name": "OSC 7501",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 根记录完整；子记录丢了 msg 和进度"
+    },
+    {
+     "id": "events-07",
+     "name": "OSC 9/777 和响铃",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 后端有，界面没有通知"
+    },
+    {
+     "id": "events-08",
+     "name": "终端标题",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "events-09",
+     "name": "Claude 的 sessions/<pid>.json",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 用状态，不用 waitingFor"
+    },
+    {
+     "id": "events-10",
+     "name": "文件改动、检查点",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 只有每个工具的 diff"
+    },
+    {
+     "id": "events-11",
+     "name": "屏幕 UI 状态",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 模型和 effort、菜单类型"
+    },
+    {
+     "id": "events-12",
+     "name": "设置",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ Codex、pi 可改"
+    },
+    {
+     "id": "events-13",
+     "name": "推送通知",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗ 只有 Dock 角标"
+    }
+   ]
+  },
+  {
+   "group": "tuiops",
+   "name": "TUI operations",
+   "agent": false,
+   "page": "matrix-tuiops",
+   "types": [
+    {
+     "id": "tuiops-01",
+     "name": "斜杠菜单",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 自己的菜单；需要选择器的命令会打开 TUI"
+    },
+    {
+     "id": "tuiops-02",
+     "name": "@ 文件选择器",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗"
+    },
+    {
+     "id": "tuiops-03",
+     "name": "切换模型、effort",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ Codex、pi、omp 可改；其它打开 TUI"
+    },
+    {
+     "id": "tuiops-04",
+     "name": "shift+tab 切换模式",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗"
+    },
+    {
+     "id": "tuiops-05",
+     "name": "打断",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "tuiops-06",
+     "name": "回退、编辑、撤销",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗"
+    },
+    {
+     "id": "tuiops-07",
+     "name": "恢复、选会话",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 打字的命令可用，不跟随切换"
+    },
+    {
+     "id": "tuiops-08",
+     "name": "分叉、会话树",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗"
+    },
+    {
+     "id": "tuiops-09",
+     "name": "对话框（总是允许、多选、自填、计划反馈）",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 只有单选，其它去终端"
+    },
+    {
+     "id": "tuiops-10",
+     "name": "登录、/config、/mcp",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗"
+    },
+    {
+     "id": "tuiops-11",
+     "name": "完整输出、diff",
+     "badges": "",
+     "yahui": "ok",
+     "yahui_text": "✓"
+    },
+    {
+     "id": "tuiops-12",
+     "name": "后台任务、子 agent、待办",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ 不能停"
+    },
+    {
+     "id": "tuiops-13",
+     "name": "粘贴、多行",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ Codex 可贴图片，其它贴路径"
+    },
+    {
+     "id": "tuiops-14",
+     "name": "输入历史",
+     "badges": "",
+     "yahui": "no",
+     "yahui_text": "✗"
+    },
+    {
+     "id": "tuiops-15",
+     "name": "编辑排队消息",
+     "badges": "",
+     "yahui": "part",
+     "yahui_text": "◐ Claude、agy"
+    }
+   ]
+  }
+ ]
+}

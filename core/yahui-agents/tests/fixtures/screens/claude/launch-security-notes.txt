@@ -1,0 +1,14 @@
+example@machine-a app % claude
+
+ ✻ Welcome to Claude Code 2.1.332
+
+ Security notes:
+
+ 1. The agent can be wrong
+    Read what it does before you rely on it, above all the commands it runs.
+
+ 2. Text from outside can carry instructions
+    Files and pages it reads may try to steer it. Use it with code you trust.
+
+ Press Enter to continue…
+

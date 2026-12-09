@@ -1,0 +1,22 @@
+
+      xxxx        xxxxxxxxxxx xxx xxxxxx
+     xxxxxx       xxxxxx xxx xxx
+    xxxxxxxx      xxxxxxxxxxxxxxxxxxxxxxxxxxx
+   xxx    xxx     xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  xxx      xxx
+
+x xxxxxxx
+  x  xxxxxx xxxxx xxxxxxxxxx xxx xxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+x xxxxxxx
+  x  xxxxxx xxxxxxx xxxxxxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxxxx xxxx xxx xxxx xx xxxxx
+
+  xx
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                                                             router/codex/gpt-6-luna:low

@@ -1,0 +1,39 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+❯ Build the project, then report the result.
+
+⏺ I will run the build and wait for it.
+
+  Ran 1 shell command
+
+❯ Please also run the linter.
+
+❯ Then list the changed files.
+
+· Compiling… (12s · ↓ 90 tokens)
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on · 1 shell · esc to interrupt · ↓ to manage

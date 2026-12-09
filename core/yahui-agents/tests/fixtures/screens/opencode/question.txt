@@ -1,0 +1,40 @@
+  ┃
+
+     x x xxxx
+
+     xxxxxxx xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx xxxx xxx xxxxxxx xxx
+
+     xxxxx x xxxxxxxxxx x xxxxx x xxxx x xxxx xxxxx
+
+  ┃
+  ┃  xxx xxx xxxxx xxxxxxxx xxxx xxxxxxxxx
+  ┃
+
+     x x xxxxxxx
+
+     xxxxxxxxx
+
+     xxxxx x xxxxxxxxxx x xxxxx x xxxxx x xxxx xxxxx
+
+  ┃
+  ┃  xxx xxx xxxxxxxx xxxx xx xxx xx xxxxx xxxxx x xxxxxxx xxxx xxx xxxxxxx xxxx xxxxx xxx xxxxx
+  ┃
+
+     x xxxxx x xxxxxxxx
+
+  ┃
+  ┃  Questions
+  ┃
+  ┃  Which color do you prefer?
+  ┃
+  ┃  1. Red
+  ┃     Red
+  ┃  2. Green
+  ┃     Green
+  ┃  3. Blue
+  ┃     Blue
+  ┃  4. Type your own answer
+  ┃
+  ┃  ↑↓ select  enter submit  esc dismiss
+  ┃
+

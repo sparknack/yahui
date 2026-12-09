@@ -1,0 +1,18 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.18
+     ▀▀▀▀▀▀       Gemini API key
+    ▀▀▀▀▀▀▀▀      router/codex/gpt-6-luna:low
+   ▄▀▀    ▀▀▄     /work/demo
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Count the files in this folder, then wait for the build.
+
+○ Running (make build) (ctrl+o to expand)
+
+⣽  Running command... 9s
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+esc to cancel                                                                               router/codex/gpt-6-luna:low

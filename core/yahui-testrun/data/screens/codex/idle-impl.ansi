@@ -1,0 +1,24 @@
+
+
+
+
+
+
+
+
+
+
+
+• Added /Users/example/Desktop/summary-sample.csv (+4 -0)
+
+• Ran python -m pytest -q
+  └ 17 passed in 0.91s
+
+• `tasklog export --out FILE` writes day, week and done per row; a
+  sample is on your Desktop. Tests pass (17).
+
+
+[0m[1m› [0m[2mAsk Codex to do anything[0m
+
+  Model-Y high · Context 79% left · ~/tasklog · main
+  ← for agents · ? for shortcuts

@@ -1,0 +1,40 @@
+› Use your asynchronous question tool to ask me one question titled Pick a colour with the two options Red and Blue. …
+  • Blue
+
+
+↪ Re: Pick a colour
+
+  Blue
+
+
+• Ran sleep 150
+  └ (no output)
+
+• done
+
+  Worked for 2m 39s • 17:34
+
+
+› Use your asynchronous question tool to ask me one question titled Pick a fruit with the two options Apple and Pear.
+  Meanwhile run the shell command sleep 120, then reply done.
+
+
+• I’ll ask the question and run the 120-second sleep.
+
+? Pick a fruit
+
+  • Apple
+  • Pear
+
+• Working (8s • esc to interrupt) · 1 background terminal running · /ps to view · /stop to close
+
+• Queued follow-up inputs
+  ? 1 question
+    ⇧← to answer
+
+
+› my draft stays here
+
+  GPT-6-Luna low · ~/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/codex172 · Ask an async two-
+  option question
+  tab to queue message

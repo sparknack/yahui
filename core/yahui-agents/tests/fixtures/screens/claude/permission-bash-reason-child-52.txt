@@ -1,0 +1,43 @@
+     > /Users/example/test/outside/main.txt
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ Run one native general-purpose subagent with the
+  Agent tool. Keep it in the foreground if the API
+  supports this. Instruct the subagent as follows:
+  make exactly one Bash tool call with description
+  "Child permission marker" and the exact command
+  below. Do not rewrite the command, ask for
+  approval in the native tool UI, and use no other
+  tools. If the request is denied, stop. The parent
+  must not run Bash itself.
+  printf '%s\n' "$(printf '%s' SYNTHETIC_CHILD)" >
+  /Users/example/test/outside/child.txt
+
+⏺ Agent(Child permission marker)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o…
+
+⏺ The subagent was launched and is still running. I
+  haven’t run Bash in the parent session. I’ll
+  report its outcome when it completes.
+
+✻ Waiting for 1 background agent to finish
+
+────────────────────────────────────────────────────
+ Bash command · from the general-purpose agent
+ Tip: auto mode handles these prompts for you —
+ choose "switch to auto mode" below
+ Child permission marker
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ printf '%s\n' "$(printf '%s' SYNTHETIC_CHILD)" >
+ │ /Users/example/test/outside/child.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Quoted text in this command can't be checked
+ before it runs
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode
+      handles these prompts for you
+   3. No
+
+ Esc to cancel · Tab to amend · ctrl+x ctrl+k twic…

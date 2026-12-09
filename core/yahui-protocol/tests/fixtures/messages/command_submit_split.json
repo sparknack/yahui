@@ -1,0 +1,13 @@
+{
+  "jsonrpc": "2.0",
+  "id": "req-5",
+  "method": "command.submit",
+  "params": {
+    "machine_id": "machine-1",
+    "command_id": "cmd-7f3c9a1e5b2d4c6f8a0e1b3d5f7a9c2e",
+    "kind": "pane.split",
+    "target": {"runtime_id": "rt-herdr"},
+    "preconditions": {"runtime_epoch": "run-1"},
+    "input": {"pane_id": "pane-1", "direction": "right", "ratio": 0.4, "terminal": {"folder": "/home/dev/src/yahui", "argv": ["zsh", "-l"]}}
+  }
+}

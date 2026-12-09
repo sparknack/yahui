@@ -1,0 +1,45 @@
+> Y104OK collision warmup 1
+
+  Synthetic response complete.
+
+────────────────────────────────────────────────────────────
+> Y104OK collision warmup 2
+
+  Synthetic response complete.
+
+────────────────────────────────────────────────────────────
+> Y104OK collision warmup 3
+
+  Synthetic response complete.
+
+────────────────────────────────────────────────────────────
+> Y104OK collision warmup 4
+
+  Synthetic response complete.
+
+────────────────────────────────────────────────────────────
+> Y104OK collision warmup 5
+
+  Synthetic response complete.
+
+────────────────────────────────────────────────────────────
+> Y104OK collision warmup 6
+
+  Synthetic response complete.
+
+────────────────────────────────────────────────────────────
+> Y104OK collision warmup 7
+
+  Synthetic response complete.
+
+────────────────────────────────────────────────────────────
+> Y104OK collision warmup 8
+
+  Synthetic response complete.
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                                                             router/codex/gpt-6-luna:low
+────────────────────────────────────────────────────────────
+router/gpt-6-luna low | test status

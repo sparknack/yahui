@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.332
+▝▜██████▀  router/gpt-6-luna[1m] with medium effort · API Usage Billing
+ ▝▝   ▝▝   /private/tmp/yahui-test/yah94/work/claude
+
+
+❯ /model
+  ⎿  Set model to router/gpt-6-luna and saved as your default for new sessions
+
+❯ /model
+  ⎿  Kept model as router/gpt-6-luna
+
+❯ /model
+  ⎿  Set model to router/gpt-6-luna[1m] (default) for this session only with medium effort
+
+❯ /model
+  ⎿  Kept model as router/gpt-6-luna[1m] (default)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Effort
+
+                             Faster                             Smarter
+                             ────────────────────▲─────────────────────      Ultracode  off
+                             low     medium     high     xhigh      max      Tab to toggle
+
+
+  ←/→ to adjust · s to use this session only · Enter to save · Esc to cancel

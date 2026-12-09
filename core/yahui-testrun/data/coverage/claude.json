@@ -1,0 +1,194 @@
+{
+ "claude-01": {
+  "result": "renders",
+  "note": "Prompts from claude:hello on (origin human). A held message that is steered arrives as a steer item (claude:q-steer)."
+ },
+ "claude-02": {
+  "result": "renders",
+  "note": "claude:image: an image block (inline, opens in the viewer) and a PDF document block (name only). ctrl+v at claude:mention-reply pastes the image into the box (claude:paste-image, screen only). Sending from the chat writes the path only."
+ },
+ "claude-03": {
+  "result": "renders",
+  "note": "local_command pairs give a command item with its output: /model, /effort (claude:model, claude:effort), /login, /compact, /goal, /rename."
+ },
+ "claude-04": {
+  "result": "renders",
+  "note": "<bash-input> and <bash-stdout> give a shell command item with its output (claude:bang)."
+ },
+ "claude-05": {
+  "result": "renders",
+  "note": "Held messages are queue-operation enqueue records and gray rows on screen (claude:q-held1, claude:q-held2). Up takes them back into the box (claude:q-back, a draft), ctrl+u and backspace empty it, the edited text is held again (claude:q-held3); ctrl+enter steers: the queued_command attachment is a steer item (claude:q-steer)."
+ },
+ "claude-06": {
+  "result": "renders",
+  "note": "Esc at claude:bench-run: the Bash result is interrupted and the marker ends the turn as interrupted (claude:bench-int)."
+ },
+ "claude-07": {
+  "result": "renders",
+  "note": "@src/log.rs: the file attachment gives a mention block (claude:mention). Memory files reach the session as nested_memory attachments, which are hidden; # memory writes have no record shape in the reader."
+ },
+ "claude-08": {
+  "result": "renders",
+  "note": "Text blocks merge by message.id; end_turn marks the final answer (claude:final). A blocked Stop hook demotes the answer before it (claude:stop-blocked)."
+ },
+ "claude-09": {
+  "result": "renders",
+  "note": "thinking with its duration (claude:think); redacted_thinking without a body (claude:redacted)."
+ },
+ "claude-10": {
+  "result": "renders",
+  "note": "/model and /effort set the model and effort settings (claude:model, claude:effort); the model shows per answer. permission-mode records give config_change items: acceptEdits (claude:mode), plan (claude:plan-mode), auto after the approved plan (claude:plan-approved)."
+ },
+ "claude-11": {
+  "result": "renders",
+  "note": "A Read of a missing file and make lint with exit code 2 fail with their error text (claude:tool-error, claude:bash-fail)."
+ },
+ "claude-12": {
+  "result": "renders",
+  "note": "Bash succeeded (claude:bash), failed (claude:bash-fail), denied with decision user-rejected (claude:bash-denied), interrupted (claude:bench-int), in the background (claude:bg-bash)."
+ },
+ "claude-13": {
+  "result": "renders",
+  "note": "Edit, MultiEdit and Write (create) give file diffs (claude:edit-result, claude:multi-edit, claude:write, claude:ms-ci). An absolute path's diff header reads a/Users/..., as git diff writes it. An Edit before its result has no line numbers (the call does not say where the passage is); the result's structuredPatch numbers it."
+ },
+ "claude-14": {
+  "result": "renders",
+  "note": "Read with line range (claude:read); Glob and Grep with file and match counts (claude:glob, claude:grep)."
+ },
+ "claude-15": {
+  "result": "renders",
+  "note": "WebSearch with result links (claude:websearch); WebFetch with status and size (claude:webfetch). A server-side web_search (server_tool_use and its web_search_tool_result) has the same web search display with its result links (claude:server-search)."
+ },
+ "claude-16": {
+  "result": "renders",
+  "note": "MCP calls show server and tool: tracker search_issues, ListMcpResourcesTool (claude:mcp), forge create_pull_request (claude:pr)."
+ },
+ "claude-17": {
+  "result": "renders",
+  "note": "A Read of a PNG (claude:image-read) is a read row with media image; the result's image is on the call (images) and the chat page draws it with the row."
+ },
+ "claude-18": {
+  "result": "renders",
+  "note": "TodoWrite drives the plan panel (claude:todo, claude:todo-2). TaskCreate and TaskUpdate (claude:task-tools) make the task list the plan (kind tasks) until the next TodoWrite; their rows have no display."
+ },
+ "claude-19": {
+  "result": "renders",
+  "note": "Plan mode (claude:plan-mode). ExitPlanMode is a plan card (claude:plan-1); option 3 needs feedback typed in the terminal (claude:plan-feedback, blocked). The rejection carries the feedback (claude:plan-rejected); the revised plan is approved with the saved plan path (claude:plan-approved)."
+ },
+ "claude-20": {
+  "result": "renders",
+  "note": "An Explore sub-agent with its transcript under subagents/ (claude:agent, claude:agent-done); a background sub-agent (claude:bg-agent) ends on its task notification (claude:bg-agent-done); one stopped on an API rate limit and resumed with SendMessage runs again, the same task, until its next notification (claude-resume:resume, claude-resume:agent-done)."
+ },
+ "claude-21": {
+  "result": "renders",
+  "note": "Background Bash bash_7 is a running task (claude:bg-bash); a Monitor event is a task notice (claude:monitor-event); the background agent's notification ends it (claude:bg-agent-done); TaskStop and the killed notification stop bash_7 (claude:kill). Monitor and TaskStop are generic rows; output files are not read."
+ },
+ "claude-22": {
+  "result": "renders",
+  "note": "ScheduleWakeup and CronCreate are generic rows and fill the schedule panel (claude:wakeup, claude:cron). The reader compares with the wall clock: the recorded wakeup is past and dropped, the cron has no next time. A wakeup requested at claude:wakeup-fire gets the current time in the app and stays pending. scheduled_task_fire is an unsupported row (claude:wakeup-fire)."
+ },
+ "claude-23": {
+  "result": "renders",
+  "note": "Skill carries a skill display (name, arguments), drawn as a skill row (claude:skill); skill_listing and the injected skill body are hidden."
+ },
+ "claude-24": {
+  "result": "renders",
+  "note": "A teammate message is a peer message from reviewer (claude:peer); SendMessage is a generic row (claude:peer-work)."
+ },
+ "claude-25": {
+  "result": "renders",
+  "note": "Edit and Bash permission dialogs read as cards (claude:edit, claude:bash-perm); No denies, the record's toolDenialKind gives the denied decision, a message retries. Tab (amend) is terminal only."
+ },
+ "claude-26": {
+  "result": "renders",
+  "note": "One question: a card (claude:ask). Two questions on tabs (claude:ask2): one request with both questions, answered in one action from the first tab (the adapter walks the tabs; the tabs after the first are drawn, not captured); once a tab is answered in the terminal it stays there. A multi-select (claude:ms) is answered in the terminal. Answers come from toolUseResult.answers."
+ },
+ "claude-27": {
+  "result": "unsupported",
+  "note": "The elicitation form is on screen only and reads unknown; status blocked (claude:elicit). Enter submits and Esc declines in the terminal."
+ },
+ "claude-28": {
+  "result": "renders",
+  "note": "The trust dialog reads as a card (claude-trust:trust); \"No, exit\" ends the agent and has no branch."
+ },
+ "claude-29": {
+  "result": "renders",
+  "note": "An authentication_failed error fails the turn and signs out (claude:auth); /login shows a code prompt that reads unknown (claude:login); \"Login successful\" signs in (claude:login-ok)."
+ },
+ "claude-30": {
+  "result": "renders",
+  "note": "compact_boundary with trigger, tokens and duration, and the summary (claude:compact)."
+ },
+ "claude-31": {
+  "result": "renders",
+  "note": "api_error retries with attempt counts (claude:api-retry); an isApiErrorMessage 500 fails the turn (claude:api-fail)."
+ },
+ "claude-32": {
+  "result": "renders",
+  "note": "\"Usage limit reached\" with quotaLimits fails the turn and sets the limit (claude:limit); a warning notice comes first (claude:usage-warn)."
+ },
+ "claude-33": {
+  "result": "na",
+  "note": "Claude Code writes no quota numbers to the session file; only the status line input and the SDK stream carry them."
+ },
+ "claude-34": {
+  "result": "renders",
+  "note": "message.usage sets the context use (claude:final); cost-state sets the session token totals and cost (claude:cost, claude:cost-end), drawn beside the context ring (the hover lists each count)."
+ },
+ "claude-35": {
+  "result": "renders",
+  "note": "turn_duration (claude:duration)."
+ },
+ "claude-36": {
+  "result": "renders",
+  "note": "PostToolUse hook output on the Edit row (claude:hook-post); a Stop hook that passed (claude:stop-hook); one that blocked, after which the turn goes on (claude:stop-blocked, claude:stop-fix)."
+ },
+ "claude-37": {
+  "result": "renders",
+  "note": "Hidden: nested_memory, skill_listing, plan_mode and isMeta system reminders give no items (claude:context)."
+ },
+ "claude-38": {
+  "result": "renders",
+  "note": "A system informational warning is a notice (claude:usage-warn)."
+ },
+ "claude-39": {
+  "result": "renders",
+  "note": "away_summary is a recap (claude:away)."
+ },
+ "claude-40": {
+  "result": "renders",
+  "note": "ai-title (claude:title), then /rename and custom-title (claude:rename)."
+ },
+ "claude-41": {
+  "result": "renders",
+  "note": "/goal and goal_status (not met, then met with tokens) drive the goal panel (claude:goal, claude:goal-met)."
+ },
+ "claude-42": {
+  "result": "renders",
+  "note": "A new session (claude:hello); /clear starts a new file (claude-clear:cleared); /branch starts a new file with fork-context-ref, a forked boundary (claude-fork:forked). Following the switch out of the old file and --resume are not shown: a recording reports one file."
+ },
+ "claude-43": {
+  "result": "renders",
+  "note": "cwd and gitBranch from the record envelope; the branch is verbose-flag after claude:branch."
+ },
+ "claude-44": {
+  "result": "unsupported",
+  "note": "The answer is an overlay on screen only (claude:btw); nothing reaches the session file and the chat shows nothing."
+ },
+ "claude-45": {
+  "result": "unsupported",
+  "note": "The faint suggestion in the box (claude:q-done) reads as an empty box; Yahui shows no suggestion."
+ },
+ "claude-46": {
+  "result": "renders",
+  "note": "Status follows the points: working, blocked at dialogs, idle (claude:hello and on)."
+ },
+ "claude-47": {
+  "result": "not_done",
+  "note": "needs terminal events (OSC 9/777, bell) in recordings. The Dock badge follows the status, which the recording sets at each blocked point."
+ },
+ "claude-48": {
+  "result": "renders",
+  "note": "pr-link sets the session link #42 (claude:pr), drawn among the composer's controls. The URL also shows in the MCP result and the answer."
+ }
+}

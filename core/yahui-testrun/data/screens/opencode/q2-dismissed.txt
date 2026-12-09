@@ -1,0 +1,40 @@
+
+     $ make lint
+       src/format.ts:14  prefer-template  warning
+       src/cli.ts:22  no-unused-vars  warning
+       2 warnings
+       exit 1
+
+     $ make lint-fix
+       fixed 2 warnings
+
+     # Todos
+     [✓] Read the lint policy
+     [✓] Run the linter
+     [✓] Fix the warnings
+
+     ✓ Task explore: Find docs that describe the output (2 files)
+
+     Lint is clean (2 warnings fixed). README.md and docs/usage.md still describe only the text output; they
+     need a --json section.
+
+     ▣ Build · demo-large · 16.8s
+
+  ┃
+  ┃  Plan a config file for tally's defaults. Don't write code yet.
+  ┃
+
+     → Asked 1 question
+
+       Which output format should the config file make the default?
+       json
+
+     ✗ Question dismissed
+
+  ┃
+  ┃
+  ┃
+  ┃  Plan · Demo Large · Example · medium
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  ~/tally:main                                                                    21.4K (9%) · $0.07  ctrl+p commands
+

@@ -1,0 +1,36 @@
+
+ ▐▛███▜▌   Claude Code v2.1.332
+▝▜█████▛▘  Model Y · Example plan
+  ▘▘ ▝▝    ~/demo
+
+❯ Check again in half an hour whether the nightly build passed
+
+⏺ ScheduleWakeup(30m)
+  ⎿  Wakeup scheduled
+
+⏺ I'll check the nightly build in 30 minutes.
+
+❯ Every Monday at 9, summarize the open issues
+
+⏺ CronCreate(0 9 * * 1)
+  ⎿  Every Monday at 09:00
+
+⏺ Scheduled: every Monday at 09:00.
+
+⏺ Nightly build: passed (build 311).
+
+
+
+
+
+
+
+
+
+
+
+                                                                                    ◉ high · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

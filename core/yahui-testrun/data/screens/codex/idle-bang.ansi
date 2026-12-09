@@ -1,0 +1,24 @@
+
+
+
+
+
+
+
+
+
+
+
+
+› !git status --short
+
+• You ran git status --short
+  └  M tasklog/cli.py
+     M tasklog/stats.py
+    ?? tasklog/serve.py
+
+
+[0m[1m› [0m[2mAsk Codex to do anything[0m
+
+  Model-Y high · Context 86% left · ~/tasklog · main
+  ← for agents · ? for shortcuts

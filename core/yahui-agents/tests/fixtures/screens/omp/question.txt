@@ -1,0 +1,40 @@
+ xx. xxxxxx
+ xx. xxxxxx
+ xx. xxxxx
+ xx. xxxxxxxxx
+ xx. xxxxxxxx
+ xx. xxxxxxxxx
+ xx. xxxxxxxxx
+ xx. xxxxxxxxx
+ xx. xxxxxxxxxx
+ xx. xxxxxxxxxx
+ xx. xxxxxxxxx
+ xx. xxxxxxxxx
+ xx. xxxxxxxxx
+ xx. xxxxxxxxx
+ xx. xxxxxxx
+
+
+ xxx xxxx xxx xxxx xx xxx xx xxxxxxx xxx xxxxxxxx-xxxxxx xxxxxxxx: xxxxx xxxxx (xxx, xxxxx xx xxxx). xx xxxxxxx xxxx.
+
+
+╭─── xxx ─────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  xxxxx xxxxx?                                                                                                       │
+│  ◉ xxx                                                                                                              │
+│  ○ xxxxx                                                                                                            │
+│  ○ xxxx                                                                                                             │
+│  ○ xxxxx…                                                                                                           │
+╰─── x xxxxx ─────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+  ⎋ Asking color preference                                                              📄 HELLO: 创建并检查 hello.txt
+╭─ Ask ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Which color?                                                                                                        │
+│ ❯ ◉ Red                                                                                                             │
+│   ○ Green                                                                                                           │
+│   ○ Blue                                                                                                            │
+│   ○ Other: type your own                                                                                            │
+│                                                                                                                     │
+│   Submit                                                                                                            │
+├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ ⏎ choose · n note · ↑/↓ move · ⇥ next field · ⎋ cancel · ⌥H hide                                                    │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

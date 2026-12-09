@@ -1,0 +1,37 @@
+
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  router/gpt-6-luna[1m] with low effort · API Usage Billing
+ ▝▝   ▝▝   /Users/example/work
+
+❯ Reply READY only.
+
+⏺ READY
+
+✻ Cooked for 2s
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Select model
+  Your pick is the default for new sessions. For other models, use --model.
+
+  ⌕ Search models…
+
+    ↑ 22 more
+    23. Router model 23                     Router model · via gateway
+    24. Router model 24                     Router model · via gateway
+    25. Router model 25                     Router model · via gateway
+    26. Router model 26                     Router model · via gateway
+    27. Router model 27                     Router model · via gateway
+    28. Router model 28                     Router model · via gateway
+    29. Router model 29                     Router model · via gateway
+    30. Router model 30                     Router model · via gateway
+    31. Router model 31                     Router model · via gateway
+  ❯ 32. Opus (1M context) ✔                 Opus with 1M context · Best for everyday, complex tasks
+
+
+  ○ Low effort ←/→ to adjust
+
+  ↓ to navigate · Enter to save · Esc to cancel
+

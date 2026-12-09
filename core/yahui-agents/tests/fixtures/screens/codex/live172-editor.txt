@@ -1,0 +1,39 @@
+› Use your asynchronous question tool to ask me one question titled Pick a day with the two options Monday and Friday…
+  • Friday
+
+• Ran sleep 240
+  └ (no output)
+
+• done
+
+  Worked for 4m 5s • 17:42
+
+
+› Use your asynchronous question tool twice: first ask Pick a colour with options Red and Blue, then separately ask
+  Pick a fruit with options Apple and Pear. Meanwhile run the shell command sleep 180, then reply done.
+
+
+• I’ll ask the two questions in order, then run the 180-second sleep.
+
+? Pick a colour
+
+  • Red
+  • Blue
+
+? Pick a fruit
+
+  • Apple
+  • Pear
+
+• Working (42s • esc to interrupt) · 1 background terminal running · /ps to view · /stop to close
+
+• Queued follow-up inputs
+
+
+  Pick a fruit
+
+  › 1. Apple
+    2. Pear
+    3. Other
+
+  enter submit   ⌃] skip   ⇧→ main prompt

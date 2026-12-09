@@ -1,0 +1,23 @@
+[package]
+name = "yahui-testrun"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+license.workspace = true
+publish.workspace = true
+description = "Test Run: recorded agent conversations (each agent's own on-disk records and terminal screens) played into a fake terminal, so the real readers, protocol and UI render them."
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# opencode keeps its sessions in SQLite: the player writes the rows the way
+# opencode does (the reader opens the database read-only).
+rusqlite = { version = "0.37", features = ["bundled"] }
+
+[dev-dependencies]
+yahui-agents = { path = "../yahui-agents" }
+yahui-protocol = { path = "../yahui-protocol" }
+tempfile = "3"
+
+[build-dependencies]
+serde_json = "1"

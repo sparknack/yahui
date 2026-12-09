@@ -1,0 +1,30 @@
+
+
+❯ Plan it.
+
+──────────────────────────────────
+←  ☐ Scope  ☐ S…  ☐ C… ✔ Submit  →
+
+│ Which parts of the storage
+│ layer should the first
+│ migration pass cover, given
+│ that the index files and the
+│ log segments are written by
+│ different services, the log
+│ segments are much larger than
+│ the index files, and the writer
+│ keeps appending to the newest
+│ segment while older ones move
+│ to the new layout?
+
+❯ 1. Index files
+     Small, by the indexer
+  2. Log segments
+     Large, by the writer
+  3. Type something.
+──────────────────────────────────
+  4. Chat about this
+
+Enter to select · Tab/Arrow keys
+to navigate · Esc to cancel
+

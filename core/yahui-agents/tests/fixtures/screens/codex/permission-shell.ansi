@@ -1,0 +1,40 @@
+ 
+  >_ xxxxxx xxxxx (xx.xxx.x)
+     ~/xxxxxxxx/xxxxxxxx/xxxxx/xxxxxxx/xxxxx/xxxxx-xxx/xxxx-xxxxxx/xxxx/xxxxx
+ 
+                                                                                                                       
+› xxx xx -xx xxxx xxxxxxxxx xxxxxxxxxxx (xxxxxxx_xxxxxxxxxxx xxxxxxx_xxxxxxxxx) xx xxxx xxx xxxxxxxx xxxxxx. xx        
+  xxxxxxx xxxx.                                                                                                        
+                                                                                                                       
+ 
+• xxxxxxxxx
+  └ xxxx xx -xx
+    + xxxx xxxxxxx                                                                                                     
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+  [0m[1mWould you like to run the following command?[0m
+ 
+  Environment: [0m[1mlocal[0m
+ 
+  Reason: [0m[3mMay I run `ls -la` with escalated permissions to test the approval dialog?[0m
+ 
+  $ [0m[38;2;137;180;250mls[0m[38;2;147;153;178m -[0m[38;2;235;160;172mla[0m
+ 
+ 
+[0m[1m[7m› 1. Yes, proceed (y)                                                                                                  [0m
+  2. Yes, and don't ask again for commands that start with `ls -la` ([0m[1mp[0m)
+  3. No, and tell Codex what to do differently ([0m[1mesc[0m)
+ 
+  [0m[2mPress [0m[1menter[0m[2m to confirm or [0m[1mesc[0m[2m to cancel                                                                              [0m

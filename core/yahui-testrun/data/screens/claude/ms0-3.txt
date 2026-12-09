@@ -1,0 +1,36 @@
+
+ ▐▛███▜▌   Claude Code v2.1.332
+▝▜█████▛▘  Model Y · Example plan
+  ▘▘ ▝▝    ~/demo
+
+❯ Add a CI config that runs the checks
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☐ CI checks  ✔ Submit  →
+
+Which checks should CI run?
+
+  1. [ ] fmt
+         Check formatting
+  2. [ ] lint
+         Run the linter
+❯ 3. [ ] test
+         Run the tests
+  4. [ ] Type something
+     Submit
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to cancel

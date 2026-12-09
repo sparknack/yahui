@@ -1,0 +1,40 @@
+
+
+
+
+
+
+╭─ Plan Review ─────────────────┬─────────────────────────────────────────────────────────────────────────────────────╮
+│ Filter notes list by tag      │  # Filter notes list by tag                                                         │
+│   1. tags.json                │                                                                                     │
+│   2. --tag flag               │  1. Keep tags.json next to the notes; rebuild it on save.                           │
+│   3. case                     │  2. `notes list --tag t` (repeatable, any tag matches).                             │
+│   4. tests                    │  3. Compare tags exactly; no case folding.                                          │
+│                               │  4. Tests: one tag, two tags, no match.                                             │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+│                               │                                                                                     │
+├───────────────────────────────┴─────────────────────────────────────────────────────────────────────────────────────┤
+│ Plan mode - next step                                                                                               │
+│   Approve and execute                                                                                               │
+│ ❯ Approve and compact context                                                                                       │
+│   Approve and keep context (~9k / 272k)                                                                             │
+│   Save                                                                                                              │
+├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ ↑/↓ select · ⏎ confirm · c copy · ⇥ regions · ⌃G editor · ⎋ cancel                                                  │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

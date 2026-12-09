@@ -1,0 +1,44 @@
+
+ ▐▛███▛█   xxxxxx xxxx xx.x.xxx
+▝▜██████▀  xxx-x-xxxx · xxxxx xxxx xxx xxxxxx · xxx xxxxx xxxxxxx
+ ▝▝   ▝▝   ~/xxxxxxxx/xxxxxxxx/xxxxx/xxxxxxx/xxxxx/xxxxx-xxx/xxxxxxx-xxx-xxxxxx/xxxx
+
+
+❯ xxxx xxx xxxxxxxxxxxxxxx xxxx xxxx xxxx xxxxxxx xxxxx xxxxx xxxxxxxxx xxx xxxxxxx xxxx. xxxxxxxx x: xxxxxx "xxxxxx",
+  xxxxxxxx "xxxxx xxxxxx xxxxxx xxxxxx?", xxxxxxxxxxx xxxx, xxxxxxx "xxxxxxx" (xxxxxxxxxxx "xxxxxx xxxxxx xxx xxxx"),
+  "xxxxxxxx" (xxxxxxxxxxx "xxxxxx xxx xxxxxxx"), "xxxx" (xxxxxxxxxxx "xxx xxxxxxxx xxxx"). xxxxxxxx x: xxxxxx
+  "xxxxx", xxxxxxxx "xxxxx xxxxx xxxx xxxxx?", xxxxxxxxxxx xxxxx, xxxxxxx "xxxxx" (xxxxxxxxxxx "xxx xxxxx xxx"),
+  "xxxx" (xxxxxxxxxxx "xxx xxxxxx xxx"). xxxxxxxx x: xxxxxx "xxxxxx", xxxxxxxx "xxx xx xx xxxxxxxx?", xxxxxxxxxxx
+  xxxxx, xxxxxxx "xxxx xxxxx" (xxxxxxxxxxx "xxxxxxxx xxxx"), "xx xxxx" (xxxxxxxxxxx "x xxxx xxx"). xxxxx xxx xxxxxxx
+  xxxx xxxx, xxxxx xxxx xxx xxxx xxxxxxxxx xxxx.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☐ Layers  ☐ Agent  ☐ Checks  ✔ Submit  →
+
+Which layers should change?
+
+❯ 1. [ ] Adapter
+         Screen reader and keys
+  2. [ ] Protocol
+         Fields and actions
+  3. [ ] Page
+         The question card
+  4. [ ] Type something
+     Next
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · Tab/Arrow keys to navigate · Esc to cancel

@@ -1,0 +1,133 @@
+[
+ {
+  "conversation_id": "conv-s",
+  "generation": "g1",
+  "base_revision": "40",
+  "revision": "41",
+  "items": [
+   {
+    "id": "i2",
+    "position": "200",
+    "revision": "2",
+    "turn_id": "t1",
+    "kind": "tool_call",
+    "call_id": "call-2",
+    "name": "Bash",
+    "tool_kind": "execute",
+    "state": "succeeded",
+    "summary": "rm -rf build/",
+    "display": {
+     "type": "shell",
+     "command": "rm -rf build/"
+    },
+    "decision": {
+     "outcome": "allowed",
+     "label": "Yes"
+    }
+   },
+   {
+    "id": "i4",
+    "position": "400",
+    "revision": "1",
+    "turn_id": "t1",
+    "kind": "assistant_message",
+    "phase": "answer",
+    "blocks": [
+     {
+      "type": "text",
+      "body": {
+       "text": ""
+      }
+     }
+    ],
+    "streaming": true
+   }
+  ],
+  "live": {
+   "activity": {
+    "state": "working",
+    "observed_at": "2026-11-26T10:00:01Z",
+    "freshness": "live",
+    "turn_id": "t1",
+    "label": "Writing the answer"
+   }
+  }
+ },
+ {
+  "conversation_id": "conv-s",
+  "generation": "g1",
+  "base_revision": "41",
+  "revision": "42",
+  "appends": [
+   {
+    "item_id": "i4",
+    "block": 0,
+    "base_revision": "1",
+    "revision": "2",
+    "text": "Build "
+   }
+  ]
+ },
+ {
+  "conversation_id": "conv-s",
+  "generation": "g1",
+  "base_revision": "42",
+  "revision": "43",
+  "appends": [
+   {
+    "item_id": "i4",
+    "block": 0,
+    "base_revision": "2",
+    "revision": "3",
+    "text": "directory"
+   }
+  ]
+ },
+ {
+  "conversation_id": "conv-s",
+  "generation": "g1",
+  "base_revision": "43",
+  "revision": "44",
+  "items": [
+   {
+    "id": "i4",
+    "position": "400",
+    "revision": "4",
+    "turn_id": "t1",
+    "kind": "assistant_message",
+    "phase": "answer",
+    "blocks": [
+     {
+      "type": "text",
+      "body": {
+       "text": "Build directory removed."
+      }
+     }
+    ]
+   }
+  ],
+  "turns": [
+   {
+    "id": "t1",
+    "position": "100",
+    "revision": "2",
+    "state": "ended",
+    "origin": {
+     "kind": "prompt",
+     "item_id": "i1"
+    },
+    "outcome": "completed",
+    "end_reason": "end_turn",
+    "duration_ms": 5200
+   }
+  ],
+  "live": {
+   "activity": {
+    "state": "idle",
+    "observed_at": "2026-11-26T10:00:01Z",
+    "freshness": "live",
+    "turn_id": "t1"
+   }
+  }
+ }
+]

@@ -1,0 +1,40 @@
+
+ xxxx xxxxx.xxx
+
+ -x xxxx xxxxx.
+ +x xxxx xxxxx.
+ +x xxxxxx
+
+
+
+ $ xx
+
+ xxxxx.xxx
+
+ xxxx x.xx
+
+
+
+ xxxx xxxxx.xxx
+
+
+ xxxxxx：xxxxx.xxx xxxxxx“xxxx xxxxx.”xx“xxxxxx”，xxxxxxxx xx xxxxxxxxxxxx。
+
+
+ xxx xxx xxxx xxxxxxx xxxxx xx xxx xxxx xxxxx xxxx xxx xxxx xxxx.
+
+
+
+ $ sleep 20
+
+ Elapsed 9.0s
+
+
+ Steering: Also add the word banana to your final reply.
+ ↳ Option+Up to edit all queued messages
+
+── ⠙ Working ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/pi (main)
+↑25k ↓172 R47k CH98.2% $0.003 4.5%/272k (auto)                                                   codex/gpt-6-luna • low

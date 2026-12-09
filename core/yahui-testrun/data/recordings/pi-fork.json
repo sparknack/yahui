@@ -1,0 +1,566 @@
+{
+ "id": "pi-fork",
+ "agent": "pi",
+ "name": "pi: a forked session",
+ "about": "After /fork: pi writes a new session file whose header names the session it came from, with the path up to the chosen message copied; the chosen message waits in the box.",
+ "shapes": "Record shapes of pi 1.6 as core/yahui-agents/src/pi.rs reads them (session header parentSession); screens drawn after core/yahui-agents/tests/fixtures/screens/pi.",
+ "terminal": {
+  "argv": [
+   "pi"
+  ],
+  "title": "π - demo",
+  "cwd": "demo",
+  "report": {
+   "file": "main"
+  }
+ },
+ "files": {
+  "main": {
+   "path": ".pi/agent/sessions/--Users-example-demo--/2026-11-21T11-00-00-000Z_0c4e7b1d-9a2f-4c3e-8b5a-6d7e8f9a0b1c.jsonl",
+   "chain": {
+    "id": "id",
+    "parent": "parentId"
+   },
+   "clock": {
+    "field": "timestamp",
+    "format": "iso_ms"
+   },
+   "times": [
+    "/message/timestamp"
+   ]
+  }
+ },
+ "initial": {
+  "screen": "fork-draft",
+  "status": "idle"
+ },
+ "screens": {
+  "fork-draft": {
+   "file": "screens/pi/fork-draft.txt"
+  },
+  "fork-working": {
+   "file": "screens/pi/fork-working.txt"
+  },
+  "fork-idle": {
+   "file": "screens/pi/fork-idle.txt"
+  },
+  "fork-free": {
+   "file": "screens/pi/fork-free.txt"
+  }
+ },
+ "start": "2026-11-21T11:00:00.000Z",
+ "timeline": [
+  {
+   "id": "forked",
+   "kind": "forked session (/fork): a new file naming its parent",
+   "covers": [
+    "pi-21"
+   ],
+   "wait": true,
+   "hint": "pi put the message the fork starts from back in its box: Enter sends it as it is",
+   "records": [
+    "{\"type\":\"session\",\"version\":3,\"id\":\"0c4e7b1d-9a2f-4c3e-8b5a-6d7e8f9a0b1c\",\"timestamp\":\"2026-11-21T11:00:00.700Z\",\"cwd\":\"/Users/example/demo\",\"parentSession\":\"/Users/example/.pi/agent/sessions/--Users-example-demo--/2026-11-21T09-00-00-000Z_6f1c2a9e-3b4d-4e8f-9a0b-1c2d3e4f5a6b.jsonl\"}",
+    {
+     "type": "model_change",
+     "id": "69494063",
+     "provider": "example",
+     "modelId": "model-x"
+    },
+    {
+     "type": "thinking_level_change",
+     "id": "7dc41d28",
+     "thinkingLevel": "medium"
+    },
+    {
+     "type": "message",
+     "id": "b2029b8a",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "`notes list` should print JSON when asked. Add a --json flag; docs/list-table.png shows the table it prints today."
+       }
+      ],
+      "timestamp": 1795258800700
+     }
+    },
+    {
+     "type": "message",
+     "id": "8f38ad75",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "I'll start with the list command."
+       },
+       {
+        "type": "toolCall",
+        "id": "call_7698ab7588ae",
+        "name": "read",
+        "arguments": {
+         "path": "/Users/example/demo/src/list.rs"
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 2100,
+       "output": 120,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 2220,
+       "cost": {
+        "input": 0.0021,
+        "output": 0.00048,
+        "cacheRead": 0.0,
+        "cacheWrite": 0,
+        "total": 0.0026
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795258800700
+     }
+    },
+    {
+     "type": "message",
+     "id": "1387e85a",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_7698ab7588ae",
+      "toolName": "read",
+      "content": [
+       {
+        "type": "text",
+        "text": "use crate::store::Note;\n"
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795258800700
+     }
+    },
+    {
+     "type": "message",
+     "id": "97b738b5",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "Adding the flag and a JSON printer next to the table."
+       },
+       {
+        "type": "toolCall",
+        "id": "call_4f485a67ddb6",
+        "name": "edit",
+        "arguments": {
+         "path": "/Users/example/demo/src/list.rs",
+         "edits": [
+          {
+           "oldText": "pub fn run(notes: &[Note]) {",
+           "newText": "pub fn run(notes: &[Note], json: bool) {"
+          }
+         ]
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 3400,
+       "output": 210,
+       "cacheRead": 3000,
+       "cacheWrite": 0,
+       "totalTokens": 6610,
+       "cost": {
+        "input": 0.0034,
+        "output": 0.00084,
+        "cacheRead": 0.0003,
+        "cacheWrite": 0,
+        "total": 0.0041
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795258800700
+     }
+    },
+    {
+     "type": "message",
+     "id": "c9188296",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_4f485a67ddb6",
+      "toolName": "edit",
+      "content": [
+       {
+        "type": "text",
+        "text": "Successfully replaced 1 block(s) in /Users/example/demo/src/list.rs."
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795258800700,
+      "details": {
+       "patch": "--- a/src/list.rs\n+++ b/src/list.rs\n@@ -3,1 +3,1 @@\n-pub fn run(notes: &[Note]) {\n+pub fn run(notes: &[Note], json: bool) {\n"
+      }
+     }
+    },
+    {
+     "type": "message",
+     "id": "ab9ef7a9",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "toolCall",
+        "id": "call_959a9fddef1d",
+        "name": "bash",
+        "arguments": {
+         "command": "make test"
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 3900,
+       "output": 40,
+       "cacheRead": 3600,
+       "cacheWrite": 0,
+       "totalTokens": 7540,
+       "cost": {
+        "input": 0.0039,
+        "output": 0.00016,
+        "cacheRead": 0.00036,
+        "cacheWrite": 0,
+        "total": 0.004
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795258800700
+     }
+    },
+    {
+     "type": "message",
+     "id": "e233a2ad",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_959a9fddef1d",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "Command aborted"
+       }
+      ],
+      "isError": true,
+      "timestamp": 1795258800700,
+      "details": {}
+     }
+    },
+    {
+     "type": "message",
+     "id": "dbb47e27",
+     "message": {
+      "role": "assistant",
+      "content": [],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 0,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "aborted",
+      "timestamp": 1795258800700,
+      "errorMessage": "Operation aborted"
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "key": "enter"
+     },
+     "note": "send the restored message"
+    },
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "fork-user-any",
+      "fork-reply"
+     ],
+     "note": "another message (typed over the restored one)"
+    }
+   ]
+  },
+  {
+   "id": "fork-user",
+   "kind": "first message of the fork",
+   "needs": [
+    "forked"
+   ],
+   "status": "working",
+   "screen": "fork-working",
+   "records": [
+    {
+     "type": "message",
+     "id": "6b2b8bc5",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "Run only the list tests"
+       }
+      ],
+      "timestamp": 1795258801900
+     }
+    }
+   ],
+   "gap_ms": 1200
+  },
+  {
+   "id": "fork-answer",
+   "kind": "answer in the fork",
+   "needs": [
+    "fork-user"
+   ],
+   "status": "idle",
+   "screen": "fork-idle",
+   "records": [
+    {
+     "type": "message",
+     "id": "2ae24dcd",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "toolCall",
+        "id": "call_b6d5b72542db",
+        "name": "bash",
+        "arguments": {
+         "command": "make test T='json list'"
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 4300,
+       "output": 40,
+       "cacheRead": 3900,
+       "cacheWrite": 0,
+       "totalTokens": 8240,
+       "cost": {
+        "input": 0.0043,
+        "output": 0.00016,
+        "cacheRead": 0.00039,
+        "cacheWrite": 0,
+        "total": 0.004
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795258806700
+     }
+    },
+    {
+     "type": "message",
+     "id": "f313e1c3",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_b6d5b72542db",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "running 5 tests\n.....\ntest result: ok. 5 passed; 0 failed; 0 ignored"
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795258806700
+     }
+    },
+    {
+     "type": "message",
+     "id": "114630e9",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "The json and list tests pass."
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 4400,
+       "output": 20,
+       "cacheRead": 4200,
+       "cacheWrite": 0,
+       "totalTokens": 8620,
+       "cost": {
+        "input": 0.0044,
+        "output": 8e-05,
+        "cacheRead": 0.00042,
+        "cacheWrite": 0,
+        "total": 0.003
+       }
+      },
+      "stopReason": "stop",
+      "timestamp": 1795258806700
+     }
+    }
+   ],
+   "gap_ms": 4800
+  }
+ ],
+ "nodes": {
+  "fork-user-any": {
+   "id": "fork-user-any",
+   "kind": "user message",
+   "status": "working",
+   "screen": "fork-working",
+   "records": [
+    {
+     "type": "message",
+     "id": "0542724a-{{n}}",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "{{text}}"
+       }
+      ],
+      "timestamp": 1795258806700
+     }
+    }
+   ]
+  },
+  "fork-reply": {
+   "id": "fork-reply",
+   "kind": "assistant text",
+   "status": "idle",
+   "screen": "fork-free",
+   "records": [
+    {
+     "type": "message",
+     "id": "d1609426-{{n}}",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "(Test Run has no script for this message.)"
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 100,
+       "output": 10,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 110,
+       "cost": {
+        "input": 0.0001,
+        "output": 4e-05,
+        "cacheRead": 0.0,
+        "cacheWrite": 0,
+        "total": 0.0
+       }
+      },
+      "stopReason": "stop",
+      "timestamp": 1795258806700
+     }
+    }
+   ]
+  }
+ },
+ "unscripted": [
+  "fork-user-any",
+  "fork-reply"
+ ],
+ "paths": [
+  {
+   "name": "fork: send the restored message",
+   "from": "forked",
+   "steps": [
+    {
+     "do": {
+      "key": "enter"
+     },
+     "reaction": "rule",
+     "at": "forked"
+    },
+    {
+     "do": "run",
+     "at": "fork-answer",
+     "waiting": false,
+     "screen": "input_empty",
+     "shows": [
+      "forked",
+      "The json and list tests pass."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fork: another message instead",
+   "from": "forked",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "send": "Run the doc tests instead"
+     },
+     "reaction": "rule",
+     "at": "fork-reply",
+     "screen": "input_empty",
+     "shows": [
+      "Run the doc tests instead"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fork: after the end, a message without a script",
+   "from": "fork-answer",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "send": "Thanks"
+     },
+     "reaction": "unscripted",
+     "at": "fork-reply",
+     "screen": "input_empty",
+     "shows": [
+      "Thanks"
+     ]
+    }
+   ]
+  }
+ ]
+}

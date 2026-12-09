@@ -1,0 +1,40 @@
+         188 docs/usage.md
+         600 total
+
+  ┃
+  ┃  Review src/format.ts. List bugs first, then style problems, with line numbers. Do not change any file.
+  ┃
+
+     → Read src/format.ts
+
+     No bugs. One style problem: line 14 joins the text lines with `+`; a template string reads better.
+
+     ▣ Build · demo-large · 3.4s
+
+  ┃
+  ┃  Add an entry for the --json flag
+  ┃
+
+     ✱ Skill changelog
+
+     → Read CHANGELOG.md [limit=20]
+
+     ✗ The provider is overloaded (HTTP 529). Gave up after 3 attempts.
+
+  ┃
+  ┃  Try again
+  ┃
+
+     ← Patch CHANGELOG.md (+2)
+
+     Added the entry under Unreleased.
+
+     ▣ Build · demo-large · 4.0s
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Demo Large · Example · medium
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  ~/tally:main                                                                    16.6K (7%) · $0.05  ctrl+p commands
+

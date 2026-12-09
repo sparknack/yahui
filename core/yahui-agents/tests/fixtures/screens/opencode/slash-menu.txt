@@ -1,0 +1,40 @@
+  ┃
+
+     x x xxxx
+
+     xxxxxxx xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx xxxx xxx xxxxxxx xxx
+
+     xxxxx x xxxxxxxxxx x xxxxx x xxxx x xxxx xxxxx
+
+  ┃
+  ┃  xxx xxx xxxxx xxxxxxxx xxxx xxxxxxxxx
+  ┃
+
+     x x xxxxxxx
+
+     xxxxxxxxx
+
+     xxxxx x xxxxxxxxxx x xxxxx x xxxxx x xxxx xxxxx
+
+  ┃
+  ┃  xxx xxx xxxxxxxx xxxx xx xxx xx xxxxx xxxxx x xxxxxxx xxxx xxx xxxxxxx xxxx xxxxx xxx xxxxx
+  ┃
+
+  ┃
+  ┃ /agents       Switch agent                                                                                      ┃
+  ┃ /auth         Connect an integration                                                                            ┃
+  ┃ /automation   create an automation, or list, pause, resume and delete this project's automations                ┃
+  ┃ /btw          One-shot answer from the session's context without adding to the conversation                     ┃
+  ┃ /cd           Change working directory                                                                          ┃
+  ┃ /clear        Clear session                                                                                     ┃
+  ┃ /compact      Compact session                                                                                   ┃
+  ┃ /connect      Connect an integration                                                                            ┃
+  ┃ /continue     Switch session                                                                                    ┃
+  ┃ /copy         Copy last assistant message                                                                       ┃
+  ┃
+  ┃  /
+  ┃
+  ┃  Build · GPT-6-Luna · Codex router · low
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  …/Projects/demo/work/opencode:main  16.5K (6%) · $0.00  ctrl+p commands
+

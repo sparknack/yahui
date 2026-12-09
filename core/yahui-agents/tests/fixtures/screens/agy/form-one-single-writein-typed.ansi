@@ -1,0 +1,44 @@
+[1m[33m?[0m Which version is this release?
+[1m[34m> 1.0.0[0m
+[1m[33m?[0m Which sections should the notes have?
+[1m[34m> Fixes, Docs, Upgrade notes[0m
+
+  1.0.0; Fixes, Docs, Upgrade notes
+
+[90m────────────────────────────────────────────────────────────[39m
+[1m[34m> Use your question tool once to ask me three questions together: first, Which sections should the notes have? with[0m
+[1m[34m  options Fixes, Features and Docs, where I may pick several; second, Which version is this release? with options 0.4.0[0m
+[1m[34m  and 1.0.0; third, Publish today? with options Yes and No. Do nothing else; then reply with my answers only.[0m
+
+[1m[33m?[0m Which sections should the notes have?
+[1m[34m> Features[0m
+[1m[33m?[0m Which version is this release?
+[1m[34m> 0.5.0-rc1[0m
+[1m[33m?[0m Publish today?
+[1m[34m> No[0m
+
+  Features; 0.5.0-rc1; No
+
+[90m────────────────────────────────────────────────────────────[39m
+[1m[34m> Use your question tool once to ask me one question: Which colour do you prefer? with options Red, Green and Blue. Do[0m
+[1m[34m  nothing else; then reply with my answer only.[0m
+
+[1m[33m?[0m Which colour do you prefer?
+
+[1m[33mQuestion[0m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+[1m[39mQuestion 1/1: Which colour do you prefer?[0m
+
+  1. Red
+  2. Green
+  3. Blue
+[94m> 4. Write-in...[39m
+
+[37m  Your answer:[39m
+  Teal, a little darker 青
+
+
+
+  [1m[94menter[0m[90m Submit · [1m[94mesc[0m[90m Back[39m
+[90mesc to cancel[39m                                                                                [2mrouter/codex/gpt-6-luna:low

@@ -1,0 +1,6 @@
+{
+  "request": {"jsonrpc":"2.0","id":"req-31","method":"terminal.view.read_selection","params":{"view_id":"tv_k3j4h5g6f7d8s9a0q1w2e3r4t5","terminal_id":"term-1","source_epoch":"se_ab12_1","anchor":{"row":120,"col":4},"cursor":{"row":122,"col":17},"content_revision":42}},
+  "request_live": {"jsonrpc":"2.0","id":"req-32","method":"terminal.view.read_selection","params":{"view_id":"tv_k3j4h5g6f7d8s9a0q1w2e3r4t5","terminal_id":"term-1","source_epoch":"se_ab12_1","anchor":{"row":122,"col":17},"cursor":{"row":120,"col":4}}},
+  "response": {"jsonrpc":"2.0","id":"req-31","result":{"text":"cargo test --workspace --all-features\n  ok"}},
+  "refused": {"jsonrpc":"2.0","id":"req-32","error":{"code":-32000,"message":"the terminal's content changed","data":{"code":"content_stale","message":"the terminal's content changed","retry":"never"}}}
+}

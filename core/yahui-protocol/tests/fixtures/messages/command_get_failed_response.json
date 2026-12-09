@@ -1,0 +1,15 @@
+{
+  "jsonrpc": "2.0",
+  "id": "req-6",
+  "result": {
+    "id": "cmd-1b2c",
+    "kind": "pane.close",
+    "state": "failed",
+    "created_at": "2026-11-16T08:00:00Z",
+    "dispatch_deadline": "2026-11-16T08:00:05Z",
+    "updated_at": "2026-11-16T08:00:00Z",
+    "target": {"runtime_id": "rt-herdr"},
+    "result": null,
+    "error": {"code": "command_not_supported", "message": "This runtime cannot keep the terminal of a closed pane", "retry": "never", "details": {"capability": "pane.close:keep"}}
+  }
+}

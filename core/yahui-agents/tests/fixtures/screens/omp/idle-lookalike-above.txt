@@ -1,0 +1,9 @@
+ How does the prompt look in your terminal?
+
+ π > ◔ GPT-6-Luna · Codex > 📁 ~/work/demo > ⑂ main > $0.00
+╰─ an old draft quoted in the answer
+
+ That is the status line and the input row.
+
+ π > ◔ GPT-6-Luna · Codex > 📁 ~/work/demo > ⑂ main > $0.00
+╰─

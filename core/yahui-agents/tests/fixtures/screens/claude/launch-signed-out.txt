@@ -1,0 +1,12 @@
+example@machine-a app % claude
+
+ ✻ Welcome to Claude Code 2.1.332
+
+ You can use Claude Code with a subscription or with usage billed to an account.
+
+ Select login method:
+
+ ❯ 1. Claude account with subscription
+   2. Anthropic Console account
+   3. 3rd-party platform
+

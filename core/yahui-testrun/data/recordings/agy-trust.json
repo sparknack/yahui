@@ -1,0 +1,358 @@
+{
+ "id": "agy-trust",
+ "agent": "agy",
+ "name": "Antigravity CLI: folder trust",
+ "about": "agy started in a folder it has not seen: the trust question comes before the first prompt, so before the conversation's transcript exists.",
+ "shapes": "Record shapes as core/yahui-agents/src/agy.rs reads them (its tests/agy.rs and tests/running_work.rs); screens drawn after core/yahui-agents/tests/fixtures/screens/agy and read by src/screen/agy.rs. Text, ids and paths invented.",
+ "terminal": {
+  "argv": [
+   "agy"
+  ],
+  "title": "Antigravity CLI",
+  "cwd": "demo",
+  "report": {
+   "file": "main"
+  }
+ },
+ "files": {
+  "main": {
+   "path": ".gemini/antigravity-cli/brain/8c0d2e4f-1a3b-4c5d-8e6f-7a8b9c0d1e2f/.system_generated/logs/transcript_full.jsonl",
+   "base": {
+    "status": "DONE",
+    "source": "MODEL"
+   },
+   "clock": {
+    "field": "created_at",
+    "format": "iso"
+   }
+  }
+ },
+ "screens": {
+  "trust-0": {
+   "file": "screens/agy/agy-trust-trust-0.txt"
+  },
+  "trust-1": {
+   "file": "screens/agy/agy-trust-trust-1.txt"
+  },
+  "ready": {
+   "file": "screens/agy/agy-trust-ready.txt"
+  },
+  "working": {
+   "file": "screens/agy/agy-trust-working.txt"
+  },
+  "working-other": {
+   "file": "screens/agy/agy-trust-working-other.txt"
+  },
+  "done": {
+   "file": "screens/agy/agy-trust-done.txt"
+  },
+  "w-free": {
+   "file": "screens/agy/agy-trust-w-free.txt"
+  },
+  "idle-free": {
+   "file": "screens/agy/agy-trust-idle-free.txt"
+  }
+ },
+ "start": "2026-11-20T09:00:00.000Z",
+ "initial": {
+  "screen": "trust-0",
+  "status": "blocked"
+ },
+ "timeline": [
+  {
+   "id": "trust",
+   "kind": "folder trust",
+   "covers": [
+    "agy-15"
+   ],
+   "dialog": {
+    "screens": [
+     "trust-0",
+     "trust-1"
+    ],
+    "selected": 0
+   },
+   "status": "blocked",
+   "wait": true,
+   "hint": "Trust the folder from the chat ('No, exit' ends agy: Yahui never offers it)",
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "note": "trust: the recorded path"
+    }
+   ]
+  },
+  {
+   "id": "ready",
+   "kind": "agy ready (no session record yet)",
+   "needs": [
+    "trust"
+   ],
+   "gap_ms": 1200,
+   "screen": "ready",
+   "status": "idle",
+   "wait": true,
+   "hint": "Send the first message",
+   "on": [
+    {
+     "match": {
+      "contains": "files"
+     },
+     "note": "the recorded first message"
+    },
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "first-user"
+     ],
+     "then": "list",
+     "note": "another first message"
+    }
+   ]
+  },
+  {
+   "id": "first",
+   "kind": "user message",
+   "needs": [
+    "ready"
+   ],
+   "gap_ms": 2000,
+   "records": [
+    {
+     "step_index": 0,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\nList the files here.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:00:03+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "working",
+   "status": "working"
+  },
+  {
+   "id": "list",
+   "kind": "tool call (list_dir)",
+   "needs": [
+    "ready"
+   ],
+   "gap_ms": 1500,
+   "records": [
+    {
+     "step_index": 1,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "tool_calls": [
+      {
+       "name": "list_dir",
+       "args": {
+        "DirectoryPath": "/Users/example/fresh"
+       }
+      }
+     ],
+     "input_tokens": 3200,
+     "cache_read_tokens": 0,
+     "output_tokens": 20
+    }
+   ]
+  },
+  {
+   "id": "listed",
+   "kind": "tool result (list_dir)",
+   "needs": [
+    "list"
+   ],
+   "gap_ms": 800,
+   "records": [
+    {
+     "step_index": 2,
+     "type": "GENERIC",
+     "content": "Created At: 2026-11-20T10:00:05+01:00\nCompleted At: 2026-11-20T10:00:06+01:00\nREADME.md\nMakefile\nnotes/"
+    }
+   ]
+  },
+  {
+   "id": "first-answer",
+   "kind": "answer",
+   "needs": [
+    "listed"
+   ],
+   "gap_ms": 1500,
+   "records": [
+    {
+     "step_index": 3,
+     "type": "PLANNER_RESPONSE",
+     "model": "MODEL_ALPHA_HIGH",
+     "content": "Three entries: README.md, Makefile and notes/.",
+     "input_tokens": 3400,
+     "cache_read_tokens": 0,
+     "output_tokens": 20
+    }
+   ],
+   "screen": "done",
+   "status": "idle"
+  }
+ ],
+ "nodes": {
+  "first-user": {
+   "id": "first-user",
+   "kind": "user message",
+   "records": [
+    {
+     "step_index": 0,
+     "source": "USER_EXPLICIT",
+     "type": "USER_INPUT",
+     "content": "<USER_REQUEST>\n{{text}}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:00:21+01:00.\n</ADDITIONAL_METADATA>"
+    }
+   ],
+   "screen": "working-other",
+   "status": "working"
+  },
+  "free-user": {
+   "id": "free-user",
+   "kind": "user message",
+   "records": [
+    "{\"step_index\": 9{{n}}00, \"source\": \"USER_EXPLICIT\", \"type\": \"USER_INPUT\", \"status\": \"DONE\", \"created_at\": \"2026-11-20T10:00:00Z\", \"content\": \"<USER_REQUEST>\\n{{text}}\\n</USER_REQUEST>\"}"
+   ],
+   "screen": "w-free",
+   "status": "working"
+  },
+  "free-reply": {
+   "id": "free-reply",
+   "kind": "assistant text",
+   "records": [
+    "{\"step_index\": 9{{n}}01, \"source\": \"MODEL\", \"type\": \"PLANNER_RESPONSE\", \"status\": \"DONE\", \"created_at\": \"2026-11-20T10:00:01Z\", \"model\": \"MODEL_ALPHA_HIGH\", \"content\": \"(Test Run has no script for this message; the recording goes on from where it was.)\"}"
+   ],
+   "screen": "idle-free",
+   "status": "idle"
+  }
+ },
+ "unscripted": [
+  "free-user",
+  "free-reply"
+ ],
+ "paths": [
+  {
+   "name": "trust: yes, then the recorded first message",
+   "from": "trust",
+   "steps": [
+    {
+     "do": {
+      "answer": 0
+     },
+     "reaction": "rule",
+     "at": "trust"
+    },
+    {
+     "do": "run",
+     "at": "ready",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "send": "List the files here."
+     },
+     "reaction": "rule",
+     "at": "ready"
+    },
+    {
+     "do": "run",
+     "at": "first-answer",
+     "waiting": false,
+     "screen": "input_empty",
+     "shows": [
+      "List the files here.",
+      "Three entries: README.md, Makefile and notes/."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "trust: yes, then another first message",
+   "from": "trust",
+   "steps": [
+    {
+     "do": {
+      "answer": 0
+     },
+     "reaction": "rule",
+     "at": "trust"
+    },
+    {
+     "do": "run",
+     "at": "ready",
+     "waiting": true
+    },
+    {
+     "do": {
+      "send": "What is in this folder?"
+     },
+     "reaction": "rule",
+     "at": "first-user"
+    },
+    {
+     "do": "run",
+     "at": "first-answer",
+     "screen": "input_empty",
+     "shows": [
+      "What is in this folder?",
+      "Three entries: README.md, Makefile and notes/."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "trust: 'No, exit' has no script (it ends agy)",
+   "from": "trust",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "answer": 1
+     },
+     "reaction": "ignored",
+     "at": "trust",
+     "waiting": true,
+     "screen": "dialog"
+    }
+   ]
+  },
+  {
+   "name": "trust: a message while the question shows",
+   "from": "trust",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "send": "hello"
+     },
+     "reaction": "ignored",
+     "at": "trust",
+     "waiting": true,
+     "screen": "dialog"
+    }
+   ]
+  },
+  {
+   "name": "after the end: a message without a script",
+   "from": "first-answer",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "send": "Thanks"
+     },
+     "reaction": "unscripted",
+     "at": "free-reply",
+     "screen": "input_empty",
+     "shows": [
+      "Thanks"
+     ]
+    }
+   ]
+  }
+ ]
+}

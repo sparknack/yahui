@@ -1,0 +1,12 @@
+example@machine-a app % pi
+
+ pi v1.6.1
+ escape to interrupt · ctrl+c to clear · ctrl+d to exit · / for commands
+
+ Warning: No models available. Use /login to sign in to a provider.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/src/app
+0 tokens                                                                                                        no model

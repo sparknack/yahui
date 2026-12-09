@@ -1,0 +1,40 @@
+[0m[38;2;238;238;238m[48;2;68;68;68m  "Which test snack?", options Apple and Pear with short descriptions. Give the second id drink, header Drink, text    [0m
+[0m[38;2;238;238;238m[48;2;68;68;68m  "Which test drink?", options Tea and Water with short descriptions. Wait for the tool, then reply only FORM-DONE.    [0m
+[0m[38;2;238;238;238m[48;2;68;68;68m                                                                                                                       [0m
+ 
+[0m[2m•[0m [0m[1mQuestions[0m[2m 2/2 answered[0m
+  • Which test snack?
+[0m[2m    answer: [0m[38;2;99;168;248mNone of the above[0m
+[0m[2m    note: [0m[38;2;99;168;248mplum local[0m
+  • Which test drink?
+[0m[2m    answer: [0m[38;2;99;168;248mWater[0m
+ 
+[0m[2m• [0mFORM-DONE
+ 
+[0m[2m  Worked for 38s • 20:04                                                                                               [0m
+ 
+[0m[2m• [0mModel changed to gpt-6-luna low for Default mode.
+ 
+[0m[38;2;238;238;238m[48;2;68;68;68m                                                                                                                       [0m
+[0m[1m[2m[38;2;238;238;238m[48;2;68;68;68m› [0m[38;2;238;238;238m[48;2;68;68;68mSynthetic UI test. First call request_user_input_async once with title "Which test route?" and options North and     [0m
+[0m[38;2;238;238;238m[48;2;68;68;68m  South. After it returns accepted, immediately run exactly sleep 25 in the terminal as a timing hold. Do not finish   [0m
+[0m[38;2;238;238;238m[48;2;68;68;68m  the turn while the tool runs. After it finishes reply only ASYNC-DONE.                                               [0m
+[0m[38;2;238;238;238m[48;2;68;68;68m                                                                                                                       [0m
+ 
+[0m[2m▸ Worked for 30s • 20:05                                                                                               [0m
+ 
+[0m[38;2;99;168;248m? Which test route?[0m
+ 
+  [0m[38;2;148;226;213m• [0mNorth
+  [0m[38;2;148;226;213m• [0mSouth
+ 
+[0m[2m• [0mASYNC-DONE
+ 
+[0m[38;2;128;128;128m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[0m[1m› [0m> Which test route?
+ 
+  aux
+[0m[38;2;128;128;128m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+  [0m[38;2;246;226;183mcodex/gpt-6-luna low [0m· [0m[38;2;171;223;167m~/work/demo [0m· [0m[38;2;137;180;250mThis is a synthetic question-editor UI test. Before[0m
+  [0m[38;2;137;180;250many ans…[0m
+                                                                                              ⚠ [0m[38;2;196;167;103m1 warning [0m· [0m[1mf2 [0mto view

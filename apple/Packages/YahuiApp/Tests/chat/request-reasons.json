@@ -1,0 +1,50 @@
+{
+  "about": "Reason codes a request card can be given (yahui-source agent_screen.rs test the_chat_page_gets_every_request_reason).",
+  "answer_in_terminal": [
+    "multiple_questions",
+    "multi_select",
+    "selection_unreadable",
+    "unknown_dialog",
+    "no_options",
+    "open_key_unknown",
+    "menu_open",
+    "question_not_in_record",
+    "draft_in_input",
+    "input_unreadable"
+  ],
+  "not_sent": [
+    "request_gone",
+    "request_changed",
+    "dialog_unreadable",
+    "option_gone",
+    "answer_in_terminal",
+    "text_unsupported",
+    "selection_not_confirmed"
+  ],
+  "unavailable": [
+    "view_only",
+    "dialog_unreadable",
+    "agent_busy",
+    "at_terminal_prompt",
+    "offline",
+    "signed_out",
+    "not_supported",
+    "not_bound",
+    "status_unknown",
+    "read_only_child",
+    "binding_changed",
+    "not_working",
+    "not_ready",
+    "input_busy",
+    "outcome_unknown",
+    "draft_present",
+    "request_pending",
+    "menu_open",
+    "screen_unknown",
+    "answer_in_terminal",
+    "session_moved",
+    "session_unclear",
+    "session_unverified",
+    "nothing_held"
+  ]
+}

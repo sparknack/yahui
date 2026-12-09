@@ -1,0 +1,40 @@
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxxxx xxxx xxx xxxx xx xxxxx
+
+  xx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxx xxx xxxxx xxxxxxxx xx xx  xxxxx xxxxx xxxx xxx xxxxxx xx xxxxxxx xxxxx
+
+  xxxx xxx xx xx xx xxx xxxxxxxxx xxx xxxxx xxx xxxxxx xxxxxxxx
+
+x xxx xxx xxx xxxxxxx xx xxxxxxx
+
+  x
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxxxxx x xxxx xxxxxxxxx xx xxx xxxxxxx xxxxxx xxxxxxxxxx xxx xxxxxx xxxxx xx
+
+x xxx xxxx x xxxxxxxxx xxxxxxx xx xxxx xxxxxx xxxxxxx xx xxxxxxx
+
+xxxxxxx
+  x  xxxx xxxxxxxx xxx xxxx xxxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxx xxxx xxxxxxxxxxxx xxxx xxxx x xxxxx xxxxxxxx xx xxxxxx xxxxxxxxx xxxxxxxxxx xxx xxxxxx xxxxx xx
+
+x xxxxxx x xxxx xxxxxxxxxxx xxxxxxx xx xxxxxxx
+
+[0m[1m[38;5;3mCreate file[0m
+[0m[38;5;8m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+
+[0m[1m[38;5;7m/Users/me/work/agy/hello.txt[0m  [0m[38;5;2m+1[0m
+[0m[38;5;7m  [0m[38;5;8m1 [0m[48;5;65m [0m[38;5;2m[48;5;65m+  [0m[48;5;65mhi                                                                                                             [0m
+
+[0m[1mAllow creation of this file?[0m
+  1. Yes, allow creation
+[0m[38;5;12m> 2. No, deny creation[0m
+
+  [0m[1m[38;5;12m↑/↓[0m[38;5;8m Navigate · [0m[1m[38;5;12mtab[0m[38;5;8m Amend · [0m[1m[38;5;12mf[0m[38;5;8m full diff[0m
+[0m[38;5;8mesc to cancel                                                                               [0m[2mrouter/codex/gpt-6-luna:low[0m

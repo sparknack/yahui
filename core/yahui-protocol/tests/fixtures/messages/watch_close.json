@@ -1,0 +1,4 @@
+{
+  "request": {"jsonrpc":"2.0","id":"req-12","method":"watch.close","params":{"watch_id":"watch-1"}},
+  "response": {"jsonrpc":"2.0","id":"req-12","result":{"closed":true}}
+}

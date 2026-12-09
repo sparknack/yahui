@@ -1,0 +1,37 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.26
+     ▀▀▀▀▀▀       Gemini API key
+    ▀▀▀▀▀▀▀▀      Gemini 4 Neon (High)
+   ▄▀▀    ▀▀▄     /Users/me/work/agy
+  ▄▀▀      ▀▀▄
+
+> /model
+  ⎿  Exited /model command
+
+> /effort
+  ⎿  Effort isn't adjustable for router/codex/gpt-6-luna:low.
+
+> /model
+  ⎿  Model set to router/codex/gpt-6-luna with a 512K context window
+
+> /effort
+  ⎿  Effort isn't adjustable for router/codex/gpt-6-luna.
+
+> /model
+  ⎿  Model set to router/codex/gpt-6-luna:medium with a 512K context window
+
+────────────────────────────────────────────────────────────
+> Reply with only OK.
+
+  OK
+
+> /model
+  ⎿  Model set to Gemini 4 Neon (Medium) with a 512K context window
+
+> /effort
+  ⎿  Effort set to high
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                                                                    Gemini 4 Neon · high

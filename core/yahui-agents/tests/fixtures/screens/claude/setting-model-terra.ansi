@@ -1,0 +1,40 @@
+
+[0m[38;2;215;119;87m ▐[0m[38;2;215;119;87m[48;2;0;0;0m▛███▛█   [0m[1mClaude Code [0m[38;2;153;153;153mv2.1.332[0m
+[0m[38;2;215;119;87m▝▜[0m[38;2;215;119;87m[48;2;0;0;0m█████[0m[38;2;215;119;87m█▀  [0m[38;2;153;153;153mrouter/gpt-6-luna with low effort · API Usage Billing[0m
+[0m[38;2;215;119;87m ▝▝   ▝▝   [0m[38;2;153;153;153m/private/tmp/yahui-test/yah94/work/claude[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[0m[38;2;177;185;249m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔[0m
+  [0m[1m[38;2;177;185;249mSelect model[0m
+  [0m[38;2;153;153;153mYour pick is the default for new sessions. For other models, use --model.[0m
+
+    [0m[38;2;153;153;153m1. [0mDefault (recommended)  [0m[38;2;153;153;153mUse the default model (currently router/gpt-6-luna[1m])[0m
+  [0m[38;2;177;185;249m❯[0m [0m[38;2;153;153;153m2. [0m[38;2;78;186;101mrouter/gpt-6-luna[0m [0m[38;2;78;186;101m✔[0m     [0m[38;2;153;153;153mCustom Opus model[0m
+    [0m[38;2;153;153;153m3. [0mFable                  [0m[38;2;215;119;87mFable 5.2[0m[38;2;153;153;153m · Most capable for your hardest and longest-running tasks · $8/$40 per Mtok[0m
+    [0m[38;2;153;153;153m4. [0mrouter/gpt-6-terra      [0m[38;2;153;153;153mCustom Sonnet model[0m
+    [0m[38;2;153;153;153m5. [0mrouter/gpt-6-luna       [0m[38;2;153;153;153mCustom Haiku model[0m
+
+  [0m[38;2;215;119;87m○[0m[38;2;153;153;153m Low effort ←/→ to adjust[0m
+
+  [0m[3m[38;2;153;153;153ms to use this session only · Enter to save · Esc to cancel[0m

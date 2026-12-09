@@ -1,0 +1,15 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.18
+     ▀▀▀▀▀▀       API key
+    ▀▀▀▀▀▀▀▀      model-alpha:high
+   ▄▀▀    ▀▀▄     /Users/example/fresh
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> (your message)
+
+  (Test Run has no script for this message; the recording goes on from where it was.)
+────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                                                     model-alpha:high

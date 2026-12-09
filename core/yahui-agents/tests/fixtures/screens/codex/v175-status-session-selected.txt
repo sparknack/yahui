@@ -1,0 +1,39 @@
+
+  >_ OpenAI Codex (v0.175.0)
+     ~/work/demo
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  >_ Session status                                                                                          v0.175.0
+
+   Overview   Configuration   Session
+
+› Collaboration mode:  Default
+  Session:             00000000-0000-4000-8000-000000000001
+
+
+
+
+  ←/→ tabs · ↑/↓/j/k select · enter copy · c copy all · esc close

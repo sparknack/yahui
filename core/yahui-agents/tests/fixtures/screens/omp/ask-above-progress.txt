@@ -1,0 +1,21 @@
+
+                                              ████████████
+                                                 ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄
+                                                 ██  ██       ▀▄▄▀ █ █ █ █▄▄▀
+                                                 ▒▒  ██                  █
+                                                     ██       v19.4.9
+
+                                               Tip: Please use nerdfont 😭.
+
+
+ Use the ask tool now to ask me one single-choice question, "Which color do you prefer?", with Red, Green, and Blue in
+ that order. Then reply with my answer only. Do not use any other tool.
+
+
+╭─── ⢿ Ask ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Which color do you prefer?                                                                                              │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+  ⎋ Working…
+ ⠙ 2s > ◔ GPT-6-Luna · Codex > 🗑 test/work ▶─2%────────────────────────────────────────────────┃────────272K─
+╰─

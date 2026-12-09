@@ -1,0 +1,36 @@
+
+ ▐▛███▜▌   Claude Code v2.1.332
+▝▜█████▛▘  Model Y · Example plan
+  ▘▘ ▝▝    ~/demo
+
+❯ File an issue for the -vv debug output
+
+⏺ tracker - create_issue (MCP)(title: "Debug output for -vv")
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ MCP server "tracker" requests your input
+
+ Create an issue in example/demo
+
+ Title
+   Debug output for -vv
+ Labels
+   enhancement
+ Assignee
+   (none)
+
+ Enter to submit · Tab to switch fields · Esc to decline

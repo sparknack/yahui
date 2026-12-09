@@ -1,0 +1,540 @@
+{
+  "watch_params": {
+    "machine_id": "machine-a",
+    "conversation_id": "conv-v",
+    "limit": 60,
+    "view": "surface"
+  },
+  "preload_params": {
+    "machine_id": "machine-a",
+    "conversation_id": "conv-w",
+    "limit": 20,
+    "view": "surface",
+    "preload": true
+  },
+  "surface_snapshot": {
+    "conversation": {
+      "id": "conv-v",
+      "machine_id": "machine-a",
+      "agent": {
+        "kind": "codex",
+        "name": "Codex"
+      },
+      "generation": "g7.0",
+      "terminal_id": "term-1",
+      "binding": "bind-1"
+    },
+    "revision": "12",
+    "info": {
+      "title": "Cache module"
+    },
+    "live": {
+      "activity": {
+        "state": "waiting",
+        "turn_id": "t2",
+        "observed_at": "2026-12-07T10:04:00Z",
+        "freshness": "live"
+      },
+      "requests": [
+        {
+          "id": "req-1",
+          "kind": "permission",
+          "title": "Edit",
+          "tool_call": "i11",
+          "subject": {
+            "paths": [
+              "cache/store.go"
+            ]
+          },
+          "options": [
+            {
+              "id": "o-yes",
+              "label": "Yes",
+              "kind": "allow_once"
+            },
+            {
+              "id": "o-no",
+              "label": "No",
+              "kind": "reject_once"
+            }
+          ]
+        }
+      ]
+    },
+    "capabilities": {
+      "available": [
+        "prompt.submit",
+        "agent.interrupt",
+        "request.answer"
+      ]
+    },
+    "turns": [
+      {
+        "id": "t1",
+        "position": "100",
+        "revision": "5",
+        "state": "ended",
+        "origin": {
+          "kind": "prompt",
+          "item_id": "i1"
+        },
+        "outcome": "completed",
+        "started_at": "2026-12-07T10:00:00Z",
+        "ended_at": "2026-12-07T10:01:30Z",
+        "duration_ms": 90000,
+        "summary": {
+          "tool_calls": 2,
+          "files_changed": 1,
+          "added_lines": 3,
+          "removed_lines": 3
+        }
+      },
+      {
+        "id": "t2",
+        "position": "600",
+        "revision": "11",
+        "state": "running",
+        "origin": {
+          "kind": "prompt",
+          "item_id": "i6"
+        },
+        "started_at": "2026-12-07T10:02:00Z"
+      }
+    ],
+    "items": [
+      {
+        "id": "i1",
+        "position": "100",
+        "revision": "1",
+        "turn_id": "t1",
+        "created_at": "2026-12-07T10:00:00Z",
+        "kind": "user_message",
+        "blocks": [
+          {
+            "type": "text",
+            "body": {
+              "text": "Rename the cache module."
+            }
+          }
+        ]
+      },
+      {
+        "id": "w:i2",
+        "position": "200",
+        "revision": "4",
+        "turn_id": "t1",
+        "created_at": "2026-12-07T10:00:05Z",
+        "kind": "work",
+        "last_position": "400",
+        "tool_calls": 2,
+        "reasoning": 1,
+        "files_changed": 1,
+        "added_lines": 3,
+        "removed_lines": 3
+      },
+      {
+        "id": "i4",
+        "position": "400",
+        "revision": "4",
+        "turn_id": "t1",
+        "created_at": "2026-12-07T10:01:00Z",
+        "head": true,
+        "kind": "tool_call",
+        "call_id": "call-4",
+        "name": "Edit",
+        "tool_kind": "edit",
+        "state": "succeeded",
+        "summary": "cache/store.go",
+        "display": {
+          "type": "diff",
+          "files": [
+            {
+              "path": "cache/store.go",
+              "op": "modify",
+              "added": 3,
+              "removed": 3
+            }
+          ]
+        },
+        "duration_ms": 40
+      },
+      {
+        "id": "i45",
+        "position": "450",
+        "revision": "4",
+        "turn_id": "t1",
+        "created_at": "2026-12-07T10:01:01Z",
+        "kind": "hook",
+        "outcome": "passed",
+        "event": "PostToolUse",
+        "name": "format",
+        "target": "i4"
+      },
+      {
+        "id": "i5",
+        "position": "500",
+        "revision": "5",
+        "turn_id": "t1",
+        "created_at": "2026-12-07T10:01:30Z",
+        "kind": "assistant_message",
+        "blocks": [
+          {
+            "type": "text",
+            "body": {
+              "text": "Renamed the module and its imports."
+            }
+          }
+        ],
+        "phase": "answer",
+        "final": true
+      },
+      {
+        "id": "i6",
+        "position": "600",
+        "revision": "6",
+        "turn_id": "t2",
+        "created_at": "2026-12-07T10:02:00Z",
+        "kind": "user_message",
+        "blocks": [
+          {
+            "type": "text",
+            "body": {
+              "text": "Now run the tests."
+            }
+          }
+        ]
+      },
+      {
+        "id": "w:i7",
+        "position": "700",
+        "revision": "8",
+        "turn_id": "t2",
+        "created_at": "2026-12-07T10:02:03Z",
+        "kind": "work",
+        "last_position": "800",
+        "tool_calls": 2
+      },
+      {
+        "id": "i9",
+        "position": "900",
+        "revision": "9",
+        "turn_id": "t2",
+        "created_at": "2026-12-07T10:03:00Z",
+        "kind": "assistant_message",
+        "blocks": [
+          {
+            "type": "text",
+            "body": {
+              "text": "Two tests fail; fixing the store first."
+            }
+          }
+        ],
+        "phase": "commentary"
+      },
+      {
+        "id": "w:i10",
+        "position": "1000",
+        "revision": "11",
+        "turn_id": "t2",
+        "created_at": "2026-12-07T10:03:10Z",
+        "kind": "work",
+        "last_position": "1100",
+        "tool_calls": 2
+      },
+      {
+        "id": "i10",
+        "position": "1000",
+        "revision": "10",
+        "turn_id": "t2",
+        "created_at": "2026-12-07T10:03:10Z",
+        "head": true,
+        "kind": "tool_call",
+        "call_id": "call-10",
+        "name": "Bash",
+        "tool_kind": "execute",
+        "state": "running",
+        "summary": "go test ./cache/...",
+        "display": {
+          "type": "shell",
+          "command": "go test ./cache/..."
+        },
+        "started_at": "2026-12-07T10:03:10Z"
+      },
+      {
+        "id": "i11",
+        "position": "1100",
+        "revision": "11",
+        "turn_id": "t2",
+        "created_at": "2026-12-07T10:04:00Z",
+        "kind": "tool_call",
+        "call_id": "call-11",
+        "name": "Edit",
+        "tool_kind": "edit",
+        "state": "preparing",
+        "summary": "cache/store.go",
+        "input": {
+          "text": "{\"file_path\":\"cache/store.go\"}"
+        },
+        "display": {
+          "type": "diff",
+          "files": [
+            {
+              "path": "cache/store.go",
+              "op": "modify",
+              "added": 1,
+              "removed": 1,
+              "diff": {
+                "text": "@@ -12,1 +12,1 @@\n-\treturn nil\n+\treturn err\n"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "page": {
+      "has_more": false,
+      "index_state": "ready"
+    }
+  },
+  "surface_patch": {
+    "conversation_id": "conv-v",
+    "generation": "g7.0",
+    "base_revision": "12",
+    "revision": "13",
+    "items": [
+      {
+        "id": "w:i10",
+        "position": "1000",
+        "revision": "13",
+        "turn_id": "t2",
+        "created_at": "2026-12-07T10:03:10Z",
+        "kind": "work",
+        "last_position": "1100",
+        "tool_calls": 2
+      },
+      {
+        "id": "i10",
+        "position": "1000",
+        "revision": "13",
+        "turn_id": "t2",
+        "created_at": "2026-12-07T10:03:10Z",
+        "head": true,
+        "kind": "tool_call",
+        "call_id": "call-10",
+        "name": "Bash",
+        "tool_kind": "execute",
+        "state": "failed",
+        "summary": "go test ./cache/...",
+        "error": "exit status 1",
+        "display": {
+          "type": "shell",
+          "command": "go test ./cache/...",
+          "exit_code": 1
+        },
+        "duration_ms": 52000,
+        "started_at": "2026-12-07T10:03:10Z",
+        "ended_at": "2026-12-07T10:04:02Z"
+      }
+    ]
+  },
+  "history_params": {
+    "machine_id": "machine-a",
+    "conversation_id": "conv-v",
+    "generation": "g7.0",
+    "before": "g7.0:100",
+    "limit": 60,
+    "view": "surface"
+  },
+  "run_params": {
+    "machine_id": "machine-a",
+    "conversation_id": "conv-v",
+    "generation": "g7.0",
+    "runs": [
+      "w:i2"
+    ],
+    "head": true
+  },
+  "run_result": {
+    "generation": "g7.0",
+    "items": [
+      {
+        "id": "i2",
+        "position": "200",
+        "revision": "2",
+        "turn_id": "t1",
+        "created_at": "2026-12-07T10:00:05Z",
+        "head": true,
+        "kind": "tool_call",
+        "call_id": "call-2",
+        "name": "Read",
+        "tool_kind": "read",
+        "state": "succeeded",
+        "summary": "cache/store.go",
+        "display": {
+          "type": "read",
+          "path": "cache/store.go",
+          "media": "text"
+        },
+        "duration_ms": 8
+      },
+      {
+        "id": "i3",
+        "position": "300",
+        "revision": "3",
+        "turn_id": "t1",
+        "created_at": "2026-12-07T10:00:20Z",
+        "head": true,
+        "kind": "reasoning",
+        "visibility": "summary",
+        "subject": "Where the imports are",
+        "duration_ms": 4000
+      },
+      {
+        "id": "i4",
+        "position": "400",
+        "revision": "4",
+        "turn_id": "t1",
+        "created_at": "2026-12-07T10:01:00Z",
+        "head": true,
+        "kind": "tool_call",
+        "call_id": "call-4",
+        "name": "Edit",
+        "tool_kind": "edit",
+        "state": "succeeded",
+        "summary": "cache/store.go",
+        "display": {
+          "type": "diff",
+          "files": [
+            {
+              "path": "cache/store.go",
+              "op": "modify",
+              "added": 3,
+              "removed": 3
+            }
+          ]
+        },
+        "duration_ms": 40
+      }
+    ],
+    "page": {
+      "has_more": false,
+      "index_state": "ready"
+    }
+  },
+  "run_since_params": {
+    "machine_id": "machine-a",
+    "conversation_id": "conv-v",
+    "generation": "g7.0",
+    "runs": [
+      "w:i10"
+    ],
+    "head": true,
+    "since": "11",
+    "limit": 60
+  },
+  "ids_params": {
+    "machine_id": "machine-a",
+    "conversation_id": "conv-v",
+    "generation": "g7.0",
+    "ids": [
+      "i4"
+    ]
+  },
+  "ids_result": {
+    "generation": "g7.0",
+    "items": [
+      {
+        "id": "i4",
+        "position": "400",
+        "revision": "4",
+        "turn_id": "t1",
+        "created_at": "2026-12-07T10:01:00Z",
+        "kind": "tool_call",
+        "call_id": "call-4",
+        "name": "Edit",
+        "tool_kind": "edit",
+        "state": "succeeded",
+        "summary": "cache/store.go",
+        "input": {
+          "text": "{\"file_path\":\"cache/store.go\",\"old_string\":\"oldcache\",\"new_string\":\"cache\"}"
+        },
+        "output": {
+          "text": "The file cache/store.go has been updated."
+        },
+        "display": {
+          "type": "diff",
+          "files": [
+            {
+              "path": "cache/store.go",
+              "op": "modify",
+              "added": 3,
+              "removed": 3,
+              "diff": {
+                "text": "@@ -1,3 +1,3 @@\n-package oldcache\n+package cache\n"
+              }
+            }
+          ]
+        },
+        "duration_ms": 40
+      }
+    ],
+    "page": {
+      "has_more": false,
+      "index_state": "ready"
+    }
+  },
+  "ids_next_params": {
+    "machine_id": "machine-a",
+    "conversation_id": "conv-v",
+    "generation": "g7.0",
+    "ids": [
+      "i2",
+      "i4"
+    ],
+    "before": "g7.0:400"
+  },
+  "ids_page_result": {
+    "generation": "g7.0",
+    "items": [
+      {
+        "id": "i4",
+        "position": "400",
+        "revision": "4",
+        "turn_id": "t1",
+        "created_at": "2026-12-07T10:01:00Z",
+        "kind": "tool_call",
+        "call_id": "call-4",
+        "name": "Edit",
+        "tool_kind": "edit",
+        "state": "succeeded",
+        "summary": "cache/store.go",
+        "input": {
+          "text": "{\"file_path\":\"cache/store.go\",\"old_string\":\"oldcache\",\"new_string\":\"cache\"}"
+        },
+        "output": {
+          "text": "The file cache/store.go has been updated."
+        },
+        "display": {
+          "type": "diff",
+          "files": [
+            {
+              "path": "cache/store.go",
+              "op": "modify",
+              "added": 3,
+              "removed": 3,
+              "diff": {
+                "text": "@@ -1,3 +1,3 @@\n-package oldcache\n+package cache\n"
+              }
+            }
+          ]
+        },
+        "duration_ms": 40
+      }
+    ],
+    "page": {
+      "before": "g7.0:400",
+      "has_more": true,
+      "index_state": "ready"
+    }
+  }
+}

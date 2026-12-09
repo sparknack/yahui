@@ -1,0 +1,40 @@
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxxxx xxxx xxx xxxx xx xxxxx
+
+  xx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxx xxx xxxxx xxxxxxxx xx xx  xxxxx xxxxx xxxx xxx xxxxxx xx xxxxxxx xxxxx
+
+  xxxx xxx xx xx xx xxx xxxxxxxxx xxx xxxxx xxx xxxxxx xxxxxxxx
+
+x xxx xxx xxx xxxxxxx xx xxxxxxx
+
+  x
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxxxxx x xxxx xxxxxxxxx xx xxx xxxxxxx xxxxxx xxxxxxxxxx xxx xxxxxx xxxxx xx
+
+x xxx xxxx x xxxxxxxxx xxxxxxx xx xxxx xxxxxxx xx xxxxxxx
+
+Command
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Requesting permission for:
+   cat > hello.txt <<'EOF'
+   hi
+   EOF
+
+Run this command?
+  1. Yes, run command
+  2. Yes, and always allow in this conversation for commands that start with 'cat > hello.txt <<'EOF'
+hi
+EOF'
+  3. Yes, and always allow for commands that start with 'cat > hello.txt <<'EOF'
+hi
+EOF' (Persist to settings.json)
+> 4. No, cancel
+
+  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command
+esc to cancel                                                                               router/codex/gpt-6-luna:low

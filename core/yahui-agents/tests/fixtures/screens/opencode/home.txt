@@ -1,0 +1,40 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                         ▄
+                                        █▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█
+                                        █  █ █  █ █▀▀▀ █  █ █    █  █ █  █ █▀▀▀
+                                        ▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀
+
+
+                      ┃
+                      ┃  Ask anything… "What is the tech stack of this project?"
+                      ┃
+                      ┃  Build · GPT-6-Luna · Codex router · low
+                      ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                      …/demo/work/opencode:main  shift+tab agents  ctrl+p commands
+
+
+
+
+
+
+
+
+
+
+
+
+  ⊙ 1 plugin failed /plugins                                                                                    2.4.2
+

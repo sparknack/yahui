@@ -1,0 +1,41 @@
+
+
+✻ xxxxx xxx xx · xxxx xx:xx xx
+
+❯ xxx xxx xxxx xxxxxxx: xxxxx xx; xxxx xxxxxxxx. xxxx xxxxx xxxx.
+
+  xxx x xxxxx xxxxxxx
+
+⏺ xxxx
+
+✻ xxxxxxxxx xxx xxx · xxxx xx:xx xx
+
+❯ xxx xxxxxxx xxxx xxx xxxx xxxxxxx: xxxxx xx && xxxxx xxxx.xxx . xxxx xxxxx xxxx.
+
+  xx xxxxxx xxxxxxxx xxx x xxxx
+  ⎿  $ xxxxx xx && xxxxx xxxx.xxx
+  ⎿  xxxxxxxxxxx · xxxx xxxxxx xxxxxx xx xxxxxxx?
+
+❯ /xxxxxx
+  ⎿  xxxxxxxxx
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Select model
+  Your pick is the default for new sessions. For other models, use --model.
+
+    x.  xxxxxxx (xxxxxxxxxxx)                xxx xxx xxxxxxx xxxxx (xxxxxxxxx xxxxx/xxx-x-xxxx[xx])
+  ❯ x.  xxxxx/xxx-x-xxxx ✔                   xxxxxx xxxx xxxxx
+    x.  xxxxx                                xxxxx x.x · xxxx xxxxxxx xxx xxxx xxxxxxx xxx xxxxxxx-xxxxxxx xxxxx ·
+                                             $8/$40 per Mtok
+    x.  xxxxx/xxx-x-xxxx                     xxxxxx xxxxxx xxxxx
+    x.  xxxxx/xxx-x-xxxx                     xxxxxx xxxxx xxxxx
+    x.  xxxxxxxx xx xxxxx · xxxxxx           xxx xxxxxx
+    x.  xxxxxxxx xx.x xxxxx · xxxxxx         xxx xxxxxx
+    x.  xxxxxxxx xx xxx · xxxxxx             xxx xxxxxx
+    x.  xxxxx xxxxx xxxx · xxxxxx            xxx xxxxxx
+    xx. xxxxx xxxxx xxxx · xxxxxx            xxx xxxxxx
+    ↓ 23 more
+
+  ○ Low effort ←/→ to adjust
+
+  s to use this session only · Enter to save · Esc to cancel
+

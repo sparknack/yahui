@@ -1,0 +1,21 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.18
+     ▀▀▀▀▀▀       API key
+    ▀▀▀▀▀▀▀▀      model-alpha:high
+   ▄▀▀    ▀▀▄     /Users/example/demo
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Add a --verbose flag to the notes CLI.
+
+● Thought for 2s
+● Found 4 files matching *.py
+● Read notes/cli.py (lines 1-40)
+● Searched for add_option in notes/ (2 matches)
+● Edited notes/cli.py (+1)
+○ Command make test
+  ⎿  Interrupted · What should Antigravity CLI do instead?
+────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                                                     model-alpha:high

@@ -1,0 +1,40 @@
+     [✓] Read the lint policy
+     [✓] Run the linter
+     [✓] Fix the warnings
+
+     ✓ Task explore: Find docs that describe the output (2 files)
+
+     Lint is clean (2 warnings fixed). README.md and docs/usage.md still describe only the text output; they
+     need a --json section.
+
+     ▣ Build · demo-large · 16.8s
+
+  ┃
+  ┃  Plan a config file for tally's defaults. Don't write code yet.
+  ┃
+
+     → Asked 1 question
+
+       Which output format should the config file make the default?
+       json
+
+     → Asked 1 question
+
+       Where should tally look for the config file?
+       Project root
+
+     Plan:
+     1. Read the config file at start-up (the location you chose).
+     2. One key for now: `format` (`text`, `json` or `markdown`).
+     3. Command-line flags win over the file.
+     4. Document it in README.md.
+
+     ▣ Plan · demo-large · 9.6s
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Demo Small · Example · low
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  ~/tally:main                                                                    23.5K (9%) · $0.08  ctrl+p commands
+

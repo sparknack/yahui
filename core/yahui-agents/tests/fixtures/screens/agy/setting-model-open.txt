@@ -1,0 +1,40 @@
+     ▀▀▀▀▀▀       Gemini API key
+    ▀▀▀▀▀▀▀▀      router/codex/gpt-6-luna:low
+   ▄▀▀    ▀▀▄     /private/tmp/yahui-test/yah94/work/agy
+  ▄▀▀      ▀▀▄
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Switch Model
+
+  Search:
+          ────────────────────
+
+  router/gemini/gemini-3.1-pro-preview:medium  gemini/gemini-3.1-pro-preview (images, toolCalls, thinking)
+  router/gemini/gemini-3.5-flash-lite          gemini/gemini-3.5-flash-lite (images, toolCalls, thinking)
+  router/vendor/kimi-code                      vendor/kimi-code (images, toolCalls, thinking)
+  router/codex/gpt-6-luna                      router/gpt-6-luna (images, toolCalls, thinking)
+  router/gemini/gemini-3-flash-preview:medium  gemini/gemini-3-flash-preview (images, toolCalls, thinking)
+  router/gemini/gemini-3.5-flash-lite:medium   gemini/gemini-3.5-flash-lite (images, toolCalls, thinking)
+  router/gemini/gemini-3.5-flash:medium        gemini/gemini-3.5-flash (images, toolCalls, thinking)
+  router/vendor/deepseek-v4-pro                vendor/deepseek-v4-pro (images, toolCalls, thinking)
+  router/vendor/qwen-max:low                   vendor/qwen-max (images, toolCalls, thinking)
+  router/vendor/qwen-max:medium                vendor/qwen-max (images, toolCalls, thinking)
+  router/codex/gpt-5.6-luna                    router/gpt-5.6-luna (images, toolCalls, thinking)
+  router/gemini/gemini-3.1-pro-preview         gemini/gemini-3.1-pro-preview (images, toolCalls, thinking)
+  router/vendor/kimi                           vendor/kimi (images, toolCalls, thinking)
+  router/vendor/qwen-max:high                  vendor/qwen-max (images, toolCalls, thinking)
+  router/codex/gpt-6-sol:low                   router/gpt-6-sol (images, toolCalls, thinking)
+  router/codex/gpt-6.1-sol                     router/gpt-6.1-sol (images, toolCalls, thinking)
+  router/codex/gpt-6.1-sol:medium              router/gpt-6.1-sol (images, toolCalls, thinking)
+  router/codex/gpt-6.1-terra:medium            router/gpt-6.1-terra (images, toolCalls, thinking)
+  router/gemini/gemini-3.1-flash-lite:high     gemini/gemini-3.1-flash-lite (images, toolCalls, thinking)
+  router/gemini/gemini-3.8-flash:medium        gemini/gemini-3.8-flash (images, toolCalls, thinking)
+  router/vendor/qwen-coder                     vendor/qwen-coder (images, toolCalls, thinking)
+> router/codex/gpt-6-luna:low                 (current · 512K)  router/gpt-6-luna (images, toolCalls, thinking)
+  [38-59 of 98 items]
+
+Keyboard: ↑/↓ Navigate  enter Select  esc Go Back
+
+esc to cancel                                                                               router/codex/gpt-6-luna:low

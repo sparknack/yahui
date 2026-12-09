@@ -1,0 +1,40 @@
+
+  ┃
+  ┃  xxxxx xxxx xxxxxxxxxxxxx
+  ┃
+
+     xxxx xxxxx xxxx xxxxxx xxxx xxxxxxxxxxxxxx xxxxxx xx xx xxx xxxxxxx xxxxxxxxxx xxxx x xxx xxxx xxxxx xx xxxxx
+     xxx xxxxxx
+
+     x x xxxxxxxx x xxxx
+
+     xxxxx x xxx
+                    Search sessions in demo                                                      esc
+
+                    Today
+                ┃ ▪ Second session     
+                    First session         
+                    Third session   
+
+
+                    all projects ctrl+a             pin/unpin ctrl+f   delete ctrl+d   rename ctrl+r
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · GPT-6-Luna · Codex router · low
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  …/Projects/demo/work/opencode:main  16.0K (6%) · $0.00  ctrl+p commands
+

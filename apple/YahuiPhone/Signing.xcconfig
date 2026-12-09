@@ -1,0 +1,31 @@
+// Signing of the iPhone app for a real device (the Simulator needs none and
+// stays ad hoc, as local.yahui.phone). Referenced by YahuiPhone.xcodeproj
+// (gen-project.py).
+//
+// The app's id is dev.yahui.ios, registered to the project's Apple developer
+// team. TestFlight builds sign manually (Apple Distribution, the App Store
+// profile) with the team and profile of the release configuration on the Mac
+// that builds them (docs/06-release/06.03-apple-signing.md). A team id never
+// goes into the repository.
+//
+// A development build with Xcode's automatic signing needs a team: pick it
+// in Xcode (target YahuiPhone › Signing & Capabilities › Team; regenerating
+// the project forgets it), or put it in Signing.local.xcconfig next to this
+// file (git-ignored, kept across regenerations):
+//
+//   DEVELOPMENT_TEAM = ABCDE12345
+//   YAHUI_BUNDLE_ID = com.example.yahui     (not of the project's team: an id of yours)
+//
+// or pass them to xcodebuild: DEVELOPMENT_TEAM=ABCDE12345. A team other than
+// the project's cannot use dev.yahui.ios; Scripts/device-install.sh (your
+// own Apple ID, free or paid) uses local.yahui.phone.<team id> then.
+
+DEVELOPMENT_TEAM =
+YAHUI_BUNDLE_ID = dev.yahui.ios
+// The targets' CODE_SIGN_STYLE, CODE_SIGN_IDENTITY, PROVISIONING_PROFILE_SPECIFIER
+// (TestFlight builds: Manual, Apple Distribution, the App Store profile's name).
+YAHUI_SIGN_STYLE = Automatic
+YAHUI_SIGN_IDENTITY = Apple Development
+YAHUI_PROFILE =
+
+#include? "Signing.local.xcconfig"

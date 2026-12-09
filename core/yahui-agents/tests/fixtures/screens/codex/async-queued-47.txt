@@ -1,0 +1,44 @@
+› xxx xxxx xxxxxxxxxxxxxxxxxxxxxxxx xxxx xx x…
+  • xxxxxx
+  • xxxxxx
+
+  xxxxxx xxx xx • xx:xx
+
+
+› xxxx xxxxxxxxxxxxxxxxxxxxxxxx xxxx xx xxx
+  xx: xxxxx xxxxx xxxxxx xx xxxx xxxxx.xxx,
+  xxxxxxx xxxxx, xxxxxx, xxxxxx. xxxxx xxxxx
+  xxxx, xxx xxx xxxxx xxxxxxx xxxxx xxx xxx
+  xxxx xxx xx, xxxx xxxxx xxxx "xxxx".
+
+
+■ xxxxxxxxxxxx xxxxxxxxxxx - xxx /xxxxxxxx xx
+xxxxxxxxx xxxx xxxxx
+
+
+› xxx xxxx. xxxx x: xxxx
+  xxxxxxxxxxxxxxxxxxxxxxxx xxxx xxx xxxxxxxx
+  xxxxxx "xxxxx xxxxx xxx xxx xxxxx?" xxxx
+  xxxxxxx xxx, xxxxx, xxxx. xxxx x: xxxxxxx
+  xxxxxxx xxx xx xxxxxx, xxx xxxxx xx xxx xxxx
+  xxxxx xx xxxxxxxx. xxxx x: xxxxx "xxxx".
+
+
+? xxxxx xxxxx xxx xxx xxxxx?
+
+  • xxx
+  • xxxxx
+  • xxxx
+
+• Working (46s • esc to interrupt) · 2 backgro…
+
+• Queued follow-up inputs
+  ? 1 question
+    ⇧← to answer
+
+
+› Ask Codex to do anything
+
+  GPT-6-Luna low · ~/
+  work · Ask which fruit to note
+  ← for agents · ? for shortcuts

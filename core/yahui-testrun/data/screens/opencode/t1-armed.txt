@@ -1,0 +1,40 @@
+  ┃
+  ┃  Add a --json flag to tally that prints the counts as JSON. The current text output is described in the
+  ┃  attached notes; [Image 1] shows a sample run.
+  ┃
+  ┃  [md] docs/output-format.md   [png] docs/sample-run.png
+  ┃
+
+     Thinking: The flag needs an entry in the argument parser and a second formatter next to the text one.
+     Read the CLI entry point and find where the counts are printed.
+
+     ✱ Glob "src/**/*.ts" (4 matches)
+
+     ✱ Grep "printCounts" in src (3 matches)
+
+     → Read src/cli.ts
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Demo Large · Example · medium
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ⬝⬝⬝⬝■■■■ esc again to interrupt                                                 7.4K (3%) · $0.01  ctrl+p commands
+

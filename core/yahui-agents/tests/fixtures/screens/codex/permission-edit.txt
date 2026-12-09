@@ -1,0 +1,40 @@
+› xxxxxx xxxx xxxx xxx xx xxxx xxxxx xxxx xxxxxx x <xxxxxxxx_xxxx> xxxxx xx x xxx xxxxxxx xx.
+  xxxxxx xxx xx • xx:xx
+
+• xxxxx xxxxxxx xx xxx-x-xxxx xxx xxx xxxxxxx xxxx.
+
+
+› xxxxx xxxx xxx xxxxxx xxxx xx.
+
+
+• xx
+
+  xxxxxx xxx xx • xx:xx
+
+
+› xxx xxx xxxxx xxxxxxx xxxxx xx xxx xxxx xxxxx xxxx xxx xxxx xxxx.
+
+
+■ xxxxxxxxxxxx xxxxxxxxxxx - xxx /xxxxxxxx xx xxxxxxxxx xxxx xxxxx
+
+
+› xxxx xx xxx xxxx xxxxxxxx xxxxxx: xxx xxxxx_xxxxx xx xxxxxx xxx xxxx ../xxxxxxx.xxx (xxx xxxx: x). xx xxx xxx xxx
+  xxxxx xxxx.
+
+
+• Added ../outside.txt (+1 -0)
+    1 +x
+    + Show details
+
+
+  Would you like to make the following edits?
+
+  Description: Apply proposed file edits
+  Destination: /Users/user/work/outside.txt
+
+
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again for these files (a)
+  3. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel

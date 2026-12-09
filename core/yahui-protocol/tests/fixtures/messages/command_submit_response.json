@@ -1,0 +1,15 @@
+{
+  "jsonrpc": "2.0",
+  "id": "req-5",
+  "result": {
+    "id": "cmd-7f3c9a1e5b2d4c6f8a0e1b3d5f7a9c2e",
+    "kind": "pane.split",
+    "state": "submitted",
+    "created_at": "2026-11-16T08:00:00Z",
+    "dispatch_deadline": "2026-11-16T08:00:05Z",
+    "updated_at": "2026-11-16T08:00:00.120Z",
+    "target": {"runtime_id": "rt-herdr"},
+    "result": {"pane_id": "pane-9", "terminal_id": "term-9"},
+    "error": null
+  }
+}

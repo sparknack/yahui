@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":"req-1","result":{"gateway_id":"gw-1","protocols":{"catalog":1,"terminal":1,"agent":1},"capabilities":["catalog.read","chat.read","terminal.view"],"cache_epoch":"cache-1","connection":{"id":"conn-1","route":"lan","endpoint_id":"ep-lan-1","authenticated":true},"limits":{"max_message_bytes":4194304,"max_page_items":200,"max_watch_queue_bytes":4194304}}}

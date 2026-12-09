@@ -1,0 +1,40 @@
+╭─── ? Tag case ──────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  ✔ ignore case                                                                                                      │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+ Plan approved. Plan mode off.
+
+ Two lookups in parallel.
+
+╭─── ✔ task explore: Find every caller of store::load and list::run ──────────────────────────────────────────────────╮
+│  list::run is called from src/main.rs:31; store::load from src/main.rs:24 and src/sync.rs:12.                       │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─── ✔ task explore: List the notes in tests/fixtures with their tags ────────────────────────────────────────────────╮
+│  4 notes: a.md [work], b.md [home, Work], c.md [], d.md [work, travel].                                             │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─── ✔ edit src/list.rs  +2 −1 ───────────────────────────────────────────────────────────────────────────────────────╮
+│  -3 pub fn run(notes: &[Note]) {                                                                                    │
+│  +3 pub fn run(notes: &[Note], tags: &[String]) {                                                                   │
+│  +4     let notes = notes.iter().filter(|n| tags.is_empty() || …);                                                  │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─── ✔ todo done ─────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  Explore                                                                                                            │
+│    ✔ Find where notes are filtered                                                                                  │
+│    ✔ Check how tags are parsed                                                                                      │
+│  Implement                                                                                                          │
+│    ✔ Add --tag to the list command                                                                                  │
+│    ✔ Filter by tag                                                                                                  │
+│  Verify                                                                                                             │
+│    ✔ Add tests for --tag                                                                                            │
+│    ✘ Run the test suite                                                                                             │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ `notes list --tag t` filters by tag (repeatable, any tag matches, case ignored). Tests added; you dropped the full
+ test run.
+
+╭─── ✔ $ import json; print(len(json.load(open('tags.json')))) ───────────────────────────────────────────────────────╮
+│  12                                                                                                                 │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ Fast service on.
+
+ π > ◔ Model O > ⚡ Fast > 📁 ~/demo > ⑂ main > $0.05 ▶─9%──────────────────┃──272K─
+╰─

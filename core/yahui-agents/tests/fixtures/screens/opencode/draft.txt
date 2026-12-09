@@ -1,0 +1,40 @@
+  ┃  xxx xxx xxxxx xxxxxxxx xxxxx xx xx xxxxx xxxxxxxxxxxxxxxxxx x xxxx xxxxx xxxxx
+  ┃
+
+     x x xxxxxxx
+
+     xxxxx x xxxxxxxxxx x xxxxx x xxxx x xxxx xxxxx x xxxxxxxxxxx
+
+  ┃
+  ┃  xxx xxxx xxxxx xxxx xx xxxxxx xxx xxxx xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx xxxx xxx xxxxxxx xxx xx xxx xxx xxx
+  ┃  xxxxxx
+  ┃
+
+     x x xxxx
+
+     xxxxxxx xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx xxxx xxx xxxxxxx xxx
+
+     xxxxx x xxxxxxxxxx x xxxxx x xxxx x xxxx xxxxx
+
+  ┃
+  ┃  xxx xxx xxxxx xxxxxxxx xxxx xxxxxxxxx
+  ┃
+
+     x x xxxxxxx
+
+     xxxxxxxxx
+
+     xxxxx x xxxxxxxxxx x xxxxx x xxxxx x xxxx xxxxx
+
+  ┃
+  ┃  x xxxxxxx xxxxxxxx
+  ┃  xxxxxx x xx xxxxx xx xxxxxxx
+  ┃
+
+  ┃
+  ┃  Use the question tool to ask me which color I prefer, with the options Red, Green and Blue.
+  ┃
+  ┃  Build · GPT-6-Luna · Codex router · low
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  …/Projects/demo/work/opencode:main  16.3K (6%) · $0.00  ctrl+p commands
+

@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","method":"presence.changed","params":{"devices":["dev-2"],"since":"2026-11-16T08:00:00Z"}}

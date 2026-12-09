@@ -1,0 +1,13 @@
+[package]
+name = "herdr-app-doc"
+version = "0.0.0"
+# Same edition as herdr-app, whose layout.rs/model.rs/mirror.rs the
+# compatibility tests compile.
+edition = "2024"
+license.workspace = true
+publish.workspace = true
+description = "The `herdr-app` layout document stored in herdr-core, read and written without losing fields"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

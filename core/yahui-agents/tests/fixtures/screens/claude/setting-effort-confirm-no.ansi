@@ -1,0 +1,45 @@
+
+[0m[38;2;215;119;87m ▐[0m[38;2;215;119;87m[48;2;0;0;0m▛███▛█   [0m[1mClaude Code [0m[38;2;153;153;153mv2.1.337[0m
+[0m[38;2;215;119;87m▝▜[0m[38;2;215;119;87m[48;2;0;0;0m█████[0m[38;2;215;119;87m█▀  [0m[38;2;153;153;153mrouter/gpt-6-luna[1m] with low effort · API Usage Billing[0m
+[0m[38;2;215;119;87m ▝▝   ▝▝   [0m[38;2;153;153;153m/test/work/claude-effort-no[0m
+
+
+[0m[38;2;153;153;153m[48;2;55;55;55m❯ [0m[38;2;255;255;255m[48;2;55;55;55mReply SHAPE-READY only. Do not use tools.[0m[48;2;55;55;55m                                                                                 [0m
+
+[0m[38;2;255;255;255m⏺ [0mSHAPE-READY
+
+[0m[38;2;153;153;153m✻ Churned for 1s · done 6:56 PM[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[0m[38;2;255;193;7m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔[0m
+  [0m[1m[38;2;255;193;7mChange effort level?[0m
+  [0m[38;2;153;153;153mYour next response will be slower and use more tokens[0m
+
+  This conversation is cached for the current effort level. Switching to [0m[1mhigh [0mmeans the full history gets re-read.
+                               
+    [0m[38;2;153;153;153m1. [0mYes, switch to high     
+  [0m[38;2;177;185;249m❯ [0m[38;2;153;153;153m2. [0m[38;2;177;185;249mNo, go back[0m
+
+  [0m[38;2;153;153;153mEnter to confirm · Esc to cancel[0m

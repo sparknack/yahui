@@ -1,0 +1,36 @@
+
+ ▐▛███▜▌   Claude Code v2.1.332
+▝▜█████▛▘  Model Y · Example plan
+  ▘▘ ▝▝    ~/demo
+
+❯ /model model-y
+  ⎿  Set model to model-y
+
+❯ /effort high
+  ⎿  Set effort level to high (this session)
+
+! ls src
+  ⎿  cli.rs
+     help.rs
+     log.rs
+     main.rs
+
+/btw what does -vv print?
+  ⎿  -vv prints debug output: each parsed argument and every file it reads.
+
+     Press Space, Enter, or Escape to dismiss
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)

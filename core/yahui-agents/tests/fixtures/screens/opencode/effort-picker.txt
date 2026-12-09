@@ -1,0 +1,40 @@
+  ┃
+
+     x x xxxx
+
+     xxxxxxx xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx xxxx xxx xxxxxxx xxx
+
+     xxxxx x xxxxxxxxxx x xxxxx x xxxx x xxxx xxxxx
+
+  ┃
+  ┃  xxx xxx xxxxx xxxxxxxx xxxx xxxxxxxxx
+  ┃
+                                  Select variant                                   esc
+     x x xxxxxxx
+                                  Default
+     xxxxxxxxx                ┃ ▪ low
+                                  medium
+     xxxxx x xxxxxxxxxx x xxxx    high
+                                  xhigh
+  ┃                               max
+  ┃  xxx xxx xxxxxxxx xxxx xx     low-fast                                                 xxxxx
+  ┃                               medium-fast
+                                  high-fast
+  ┃                               xhigh-fast
+  ┃  x xxxxxxxxx                  max-fast
+  ┃
+  ┃  xxxxx xxxxx xx xxx xxxxxx?
+  ┃  xxxxx
+  ┃
+
+     xxxxx
+
+     xxxxx x xxxxxxxxxx x xxxxx · 21.0s · 60.1 tok/s
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · GPT-6-Luna · Codex router · low
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  …/Projects/demo/work/opencode:main  16.5K (6%) · $0.00  ctrl+p commands
+

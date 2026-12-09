@@ -1,0 +1,40 @@
+
+x xxxxx xxxxxx xx xxx xxxxxxx
+x xxxxx
+
+  xxxxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxx xxx xxxxx xxxxxxxx xxxxx xx xx xxxxx xxxxxxxx
+
+  xxxx xxx xxx xxxxxxxxx xxxxxxx xx xxx xxxxxxx xxxxxxxxxx
+
+x xxx xxxxxx xx xx xxxxx xxxxxxxxx xxxxxxx xx xxxxxxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxxxxxxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx xxxxxxxxxxxx xxxxxxxxx xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+                        xx xxxxx xxxxxxxxxx x xxxxxxx xxxxx x xxxxxx xxxx xxxxxxxx x xxxx xxx
+
+x xxxxxx
+  x  xxxxxx xxxxxx xxxxxxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxxxx xxxx x xxxxxxxx xxxx xx xxxxxx xxx xxxx xxx xx xxxxxxxxxx xxxx xx xxxx xxxxxx
+
+
+  xx xxxxxx xxx xx x xxx xxxx xx xxxxxxxxxx
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> /
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> /add-dir                          Add a directory to the workspace
+  /agents                           List available custom agents
+  /artifact                         View and review artifacts
+  /btw                              Ask a side question without interrupting the current task
+  /changelog                        Show release notes and changes
+   ↓ 109 more
+
+  ↑/↓ Navigate · enter Select · tab Complete
+esc to cancel                                                                               router/codex/gpt-6-luna:low

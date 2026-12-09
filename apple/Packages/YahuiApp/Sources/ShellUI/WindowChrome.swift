@@ -1,0 +1,227 @@
+#if os(macOS)
+import AppKit
+import DesignSystem
+import SwiftUI
+
+// Ported from the old app's MacUI/WindowChrome.swift and WindowDragArea.swift
+// with the AppModel reporting removed.
+
+/// The window's backdrop behind the pane plates: the behind-window material of
+/// the detail column. The side panels are the split view's glass over the desktop.
+struct BehindWindowBackdrop: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .underWindowBackground
+        view.blendingMode = .behindWindow
+        view.state = .active
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+}
+
+/// A transparent window (no opaque background, transparent titlebar), and
+/// the window itself for the shell (visibility, the state dump). The window
+/// takes the shell's identifier (`Shell.windowIdentifier`).
+struct WindowConfiguration: NSViewRepresentable {
+    let shell: Shell
+
+    func makeNSView(context: Context) -> WindowConfigurationView {
+        let v = WindowConfigurationView()
+        v.shell = shell
+        return v
+    }
+
+    func updateNSView(_ view: WindowConfigurationView, context: Context) {
+        view.shell = shell
+        shell.openWindowAction = context.environment.openWindow
+        shell.openSettingsAction = context.environment.openSettings
+        view.configure()
+    }
+}
+
+final class WindowConfigurationView: NSView {
+    weak var shell: Shell?
+    private var observers: [NSObjectProtocol] = []
+    /// Full screen only: watches whether the menu bar (and the titlebar with it) is revealed.
+    private var revealTimer: Timer?
+    /// Where kept terminal surfaces wait (hidden, in the window): a surface
+    /// taken out of every window kept AppKit ordering the main window over
+    /// Settings on a click there (macOS 26).
+    private let parking: NSView = {
+        let v = NSView(frame: NSRect(x: 0, y: 0, width: 10, height: 10))
+        v.isHidden = true
+        return v
+    }()
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        configure()
+        observe()
+    }
+
+    func configure() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let window = self.window else { return }
+            self.shell?.window = window
+            if self.parking.superview !== self { self.addSubview(self.parking) }
+            self.shell?.surfaces.parking = self.parking
+            if let shell = self.shell { shell.toastPanel.attach(to: window, center: shell.model.commands.toasts) }
+            Self.applyFullScreen(window, window.styleMask.contains(.fullScreen))
+            window.titlebarAppearsTransparent = true
+            Self.hideToolbarView(window)
+            // The window moves only by its drag areas (`windowDragArea`: the tab
+            // strip's empty space, the sidebar glass's top): with the titlebar
+            // strip open to clicks, AppKit moved the window as well on any drag
+            // that started there, a tab being reordered included.
+            window.isMovable = false
+            if let id = self.shell?.windowIdentifier { window.identifier = NSUserInterfaceItemIdentifier(id) }
+            if let size = self.shell?.initialContentSize {
+                self.shell?.initialContentSize = nil
+                window.setContentSize(size)
+            }
+        }
+    }
+
+    private func observe() {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        guard let window else { return }
+        let nc = NotificationCenter.default
+        let update: @Sendable (Notification) -> Void = { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let w = self.window, let shell = self.shell else { return }
+                shell.windowOccluded = !w.occlusionState.contains(.visible)
+                shell.windowMiniaturized = w.isMiniaturized
+            }
+        }
+        for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.didMiniaturizeNotification,
+                     NSWindow.didDeminiaturizeNotification] {
+            observers.append(nc.addObserver(forName: name, object: window, queue: .main, using: update))
+        }
+        let hide: @Sendable (Notification) -> Void = { [weak self] _ in
+            MainActor.assumeIsolated { if let w = self?.window { Self.hideToolbarView(w) } }
+        }
+        for name in [NSWindow.didResizeNotification, NSWindow.didExitFullScreenNotification, NSWindow.didBecomeKeyNotification] {
+            observers.append(nc.addObserver(forName: name, object: window, queue: .main, using: hide))
+        }
+        // Full screen: in and out (the "will" ones, so nothing is drawn the old way during the animation).
+        let full: @Sendable (Notification) -> Void = { [weak self] n in
+            let name = n.name
+            MainActor.assumeIsolated {
+                guard let self, let w = self.window else { return }
+                let on = name == NSWindow.willEnterFullScreenNotification || name == NSWindow.didEnterFullScreenNotification
+                Self.applyFullScreen(w, on)
+                self.shell?.windowFullScreen = on
+                self.watchReveal(on && name == NSWindow.didEnterFullScreenNotification)
+                if !on { self.shell?.fullScreenTopInset = 0 }
+            }
+        }
+        for name in [NSWindow.willEnterFullScreenNotification, NSWindow.didEnterFullScreenNotification,
+                     NSWindow.willExitFullScreenNotification, NSWindow.didExitFullScreenNotification] {
+            observers.append(nc.addObserver(forName: name, object: window, queue: .main, using: full))
+        }
+        shell?.windowFullScreen = window.styleMask.contains(.fullScreen)
+        watchReveal(window.styleMask.contains(.fullScreen))
+    }
+
+    /// While in full screen: every 0.15 s, how far the revealed menu bar and titlebar reach over the window
+    /// (no notification exists for the reveal).
+    private func watchReveal(_ on: Bool) {
+        revealTimer?.invalidate()
+        revealTimer = nil
+        guard on else { return }
+        revealTimer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let w = self.window, let shell = self.shell else { return }
+                let inset = Self.revealedInset(w)
+                if abs(inset - shell.fullScreenTopInset) >= 1 { shell.fullScreenTopInset = inset }
+            }
+        }
+    }
+}
+
+extension WindowConfigurationView {
+    /// Full screen: the window's empty toolbar would move into the full-screen titlebar that
+    /// slides down with the menu bar, drawn as an opaque dark band over the tab strip and the sidebar's top;
+    /// without a toolbar the menu bar overlays the content the standard way. And nothing is behind a
+    /// full-screen window: it paints the window background itself (windowed, it stays clear over the
+    /// behind-window material).
+    /// In full screen, the height of the screen's top that the menu bar and the window's titlebar cover now:
+    /// AppKit moves the titlebar (with the traffic lights) into a window of its own that slides down with
+    /// the menu bar; hidden, it sits above the screen.
+    static func revealedInset(_ window: NSWindow) -> CGFloat {
+        // The titlebar's window keeps its place while hidden (measured: the same 65 pt either way): the
+        // menu bar's visibility says whether they are revealed.
+        guard window.styleMask.contains(.fullScreen), let screen = window.screen, NSMenu.menuBarVisible() else { return 0 }
+        let bar = NSApp.mainMenu?.menuBarHeight ?? 0
+        if let tw = window.standardWindowButton(.closeButton)?.window, tw !== window, tw.isVisible {
+            return max(bar, min(160, (screen.frame.maxY - tw.frame.minY).rounded()))
+        }
+        return bar
+    }
+
+    static func applyFullScreen(_ window: NSWindow, _ on: Bool) {
+        if let t = window.toolbar, t.isVisible == on { t.isVisible = !on }
+        window.isOpaque = on
+        window.backgroundColor = on ? .windowBackgroundColor : .clear
+    }
+
+    /// The empty toolbar only sizes the titlebar: its view is hidden so that it
+    /// takes no clicks. On macOS 26 the toolbar view spans the titlebar strip
+    /// above the tab strip (full-size content) and swallowed every click there,
+    /// real ones included: tabs, New Tab, the inspector button (macOS 27 passes
+    /// them through). A hidden view is skipped by hit testing; the titlebar
+    /// keeps the toolbar's height and the traffic lights stay where they were.
+    static func hideToolbarView(_ window: NSWindow) {
+        guard let frame = window.contentView?.superview else { return }
+        func visit(_ v: NSView) {
+            for s in v.subviews {
+                if String(describing: type(of: s)) == "NSToolbarView" {
+                    if !s.isHidden { s.isHidden = true }
+                } else {
+                    visit(s)
+                }
+            }
+        }
+        visit(frame)
+    }
+}
+
+extension View {
+    /// Behaves like a title bar: dragging moves the window and a double-click
+    /// runs the system's title-bar double-click action.
+    func windowDragArea(_ shell: Shell) -> some View {
+        contentShape(Rectangle())
+            .gesture(WindowDragGesture())
+            .simultaneousGesture(TapGesture(count: 2).onEnded { shell.window?.performTitleBarDoubleClick() })
+            .allowsWindowActivationEvents(true)
+    }
+}
+
+private extension NSWindow {
+    /// Follows System Settings › Desktop & Dock › "Double-click a window's title bar to".
+    func performTitleBarDoubleClick() {
+        switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+        case "Minimize": miniaturize(nil)
+        case "None": break
+        default: zoom(nil)
+        }
+    }
+}
+#else
+import DesignSystem
+import SwiftUI
+
+/// iPad: the window's one backdrop is the canvas (no behind-window
+/// material on iOS); the glass sidebar, plates and inspector sit on it.
+struct BehindWindowBackdrop: View {
+    @Environment(\.theme) private var theme
+    var body: some View { theme.color(.nativeCanvas) }
+}
+
+extension View {
+    /// iPad: no title bar to stand in for (the system moves the window).
+    func windowDragArea(_ shell: Shell) -> some View { self }
+}
+#endif

@@ -1,0 +1,45 @@
+
+
+⏺ xxx xxx-xxxxx xxxxxxx: xxx xx.
+
+✻ xxxxxxxxx xxx xx · xxxx xx:xx xx
+
+❯ /xxxxxxx
+  ⎿  xxxxxxxxx (xxxx+x xx xxx xxxx xxxxxxx)
+  ⎿  xxxx xxxxx.xxx (x xxxxx)
+  ⎿  xxxx xxxx xxxxxxxxxx (~/.xxxxxx/xxxxx/xxxxxxxxx-xxxxxxx-xxxx.xx)
+
+❯ xxxxx xxxx xxx xxxxxx xxxx xx.
+
+⏺ xx
+
+✻ xxxxxx xxx xx · xxxx xx:xx xx
+
+❯ xxx xxxxxxx xxxx xxx xxxx xxxxxxx: xxxxx xx && xxxxx xxx-xxxx.xxx . xxxx xxxxx xxxx.
+
+  xxx x xxxxx xxxxxxx · x xxxxxx
+
+⏺ xxxx
+
+✻ xxxxxx xxx xx · xxxx xx:xx xx
+
+❯ xxx xxx xxxxxxxxxxxxxxx xxxx xx xxx xx xxx xxxxxx-xxxxxx xxxxxxxx: xx xxxxxxxxx xxxxxx, xxxx xxx xxxxxxx xxx,
+  xxxxx xxx xxxx. xxxx xxxxx xxxx xx xxxxxx xxxx.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ☐ Colour
+
+What is your favourite colour?
+
+❯ 1. Red
+     Red
+  2. Green
+     Green
+  3. Blue
+     Blue
+  4. Type something.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to cancel
+──────────────────────────────────────────────────────────────────────────────────────────────── create-hello-file ─
+

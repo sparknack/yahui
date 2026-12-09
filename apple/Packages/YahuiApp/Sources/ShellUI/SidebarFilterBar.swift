@@ -1,0 +1,371 @@
+import AppState
+import DesignSystem
+import PaneLayout
+import SwiftUI
+
+/// One button of the sidebar's filter row (docs/01-overview/01.08 › Mac sidebar).
+struct SidebarFilterButton: Equatable, Identifiable {
+    enum Kind: Equatable {
+        case filter(SidebarFilter)
+        /// New Workspace Group.
+        case add
+    }
+
+    var kind: Kind
+    var title: String
+    /// Needs You: how many agents wait (nil when none).
+    var count: Int?
+    /// A group whose store cannot be reached (its last snapshot).
+    var offline = false
+
+    var id: String {
+        switch kind {
+        case .filter(let f): f.key
+        case .add: "add"
+        }
+    }
+
+    func isSelected(_ current: SidebarFilter) -> Bool { kind == .filter(current) }
+}
+
+/// The filter row's buttons and how they wrap (pure; tested).
+enum SidebarFilterRow {
+    /// All, Needs You (with its count), Projects (only while projects are grouped across
+    /// machines: `projects`), Machines, `+`, then one per group in the projection's order.
+    static func buttons(groups: [SidebarGroupRow], needsYou: Int, projects: Bool = true) -> [SidebarFilterButton] {
+        [SidebarFilterButton(kind: .filter(.all), title: L10n.t("sidebar.filter.all")),
+         SidebarFilterButton(kind: .filter(.needsYou), title: L10n.t("sidebar.filter.needsYou"), count: needsYou > 0 ? needsYou : nil)]
+            + (projects ? [SidebarFilterButton(kind: .filter(.projects), title: L10n.t("sidebar.section.projects"))] : [])
+            + [SidebarFilterButton(kind: .filter(.machines), title: L10n.t("sidebar.section.machines")),
+               SidebarFilterButton(kind: .add, title: L10n.t("sidebar.filter.newGroup"))]
+            + groups.map { SidebarFilterButton(kind: .filter(.group($0.id)), title: $0.name, offline: $0.offline) }
+    }
+
+    /// The buttons' lines, as indices in order: a button goes on the current line while it fits
+    /// in `maxWidth`, else it starts the next one. A button wider than the whole width has a line
+    /// of its own (and is drawn truncated); none is dropped.
+    static func lines(widths: [CGFloat], maxWidth: CGFloat, spacing: CGFloat) -> [[Int]] {
+        var out: [[Int]] = []
+        var x: CGFloat = 0
+        for (i, w) in widths.enumerated() {
+            if !out.isEmpty, x + spacing + w <= maxWidth {
+                out[out.count - 1].append(i)
+                x += spacing + w
+            } else {
+                out.append([i])
+                x = w
+            }
+        }
+        return out
+    }
+
+    /// The list's identity for the selection capsule: a new filter or search is a new list, where
+    /// the capsule is placed without travel.
+    static func listKey(filter: SidebarFilter, search: String) -> String { filter.key + "\n" + search }
+
+    /// A filter button chosen: only the list changes (the window's selection and content stay).
+    @MainActor static func choose(_ filter: SidebarFilter, model: AppModel) {
+        model.window.setSidebarFilter(filter)
+    }
+
+    static let spacing: CGFloat = 6
+    static let lineSpacing: CGFloat = 6
+    static let buttonHeight: CGFloat = 24
+    static let buttonPadding: CGFloat = 10
+}
+
+/// Lays its subviews in lines, wrapping when the width runs out (`SidebarFilterRow.lines`).
+struct SidebarFlowLayout: Layout {
+    var spacing: CGFloat
+    var lineSpacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        let (sizes, lines) = arrange(subviews, maxWidth: maxWidth)
+        let heights = lines.map { $0.map { sizes[$0].height }.max() ?? 0 }
+        let widths = lines.map { l in l.map { sizes[$0].width }.reduce(0, +) + spacing * CGFloat(max(l.count - 1, 0)) }
+        let height = heights.reduce(0, +) + lineSpacing * CGFloat(max(lines.count - 1, 0))
+        return CGSize(width: proposal.width ?? (widths.max() ?? 0), height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (sizes, lines) = arrange(subviews, maxWidth: bounds.width)
+        var y = bounds.minY
+        for line in lines {
+            let h = line.map { sizes[$0].height }.max() ?? 0
+            var x = bounds.minX
+            for i in line {
+                subviews[i].place(at: CGPoint(x: x, y: y + (h - sizes[i].height) / 2), anchor: .topLeading,
+                                  proposal: ProposedViewSize(sizes[i]))
+                x += sizes[i].width + spacing
+            }
+            y += h + lineSpacing
+        }
+    }
+
+    /// Each subview at its ideal size, at most the whole width.
+    private func arrange(_ subviews: Subviews, maxWidth: CGFloat) -> ([CGSize], [[Int]]) {
+        let sizes = subviews.map { s -> CGSize in
+            let ideal = s.sizeThatFits(.unspecified)
+            guard maxWidth.isFinite, ideal.width > maxWidth else { return ideal }
+            return CGSize(width: maxWidth, height: s.sizeThatFits(ProposedViewSize(width: maxWidth, height: nil)).height)
+        }
+        return (sizes, SidebarFilterRow.lines(widths: sizes.map(\.width), maxWidth: maxWidth, spacing: spacing))
+    }
+}
+
+/// The sidebar's header: the search field (not in the peek, whose list never takes the keyboard)
+/// and the filter row.
+struct SidebarHeader: View {
+    let shell: Shell
+    let floating: Bool
+
+    var body: some View {
+        let _ = PerfProbe.count("SidebarHeader")
+        VStack(alignment: .leading, spacing: 8) {
+            if !floating { SidebarSearchField(shell: shell) }
+            SidebarFilterBar(model: shell.model)
+        }
+        .padding(.horizontal, SidebarMetrics.listInset)
+        .padding(.top, 4)
+        .padding(.bottom, 6)
+        .debugFrame(floating ? "peek-sidebar-header" : "sidebar-header")
+    }
+}
+
+/// The search field: it narrows the list under whatever filter is selected; Escape clears it.
+struct SidebarSearchField: View {
+    let shell: Shell
+    @FocusState private var focused: Bool
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let text = Binding(get: { shell.sidebarSearch }, set: { shell.sidebarSearch = $0 })
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(theme.color(.nativeTertiary))
+                .accessibilityHidden(true)
+            TextField(L10n.t("sidebar.search"), text: text)
+                .textFieldStyle(.plain)
+                .font(.yahui(.macBody))
+                .focused($focused)
+                .onEscape { shell.sidebarSearch = "" }
+                .onChange(of: focused) { _, f in
+                    // The keyboard is in the sidebar while the field has it (not the panes').
+                    if f { shell.model.focusArea = .sidebar }
+                }
+                .debugFrame("sidebar-search-field")
+            if !shell.sidebarSearch.isEmpty {
+                Button { shell.sidebarSearch = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(theme.color(.nativeTertiary))
+                        .frame(width: Platform.touch(16, pad: 32), height: Platform.touch(16, pad: 32))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.t("sidebar.clearSearch"))
+                .help(L10n.t("sidebar.clearSearch"))
+                .debugFrame("sidebar-search-clear")
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: Platform.touch(SidebarMetrics.rowHeight, pad: 36))
+        .yahuiSurface(.tabCapsule, in: Capsule())
+        .debugFrame("sidebar-search")
+    }
+}
+
+/// The filter row: glass capsules that wrap onto more lines when the column is narrow; the
+/// selected one raised (`.tabSelected`, as the tab strip's).
+struct SidebarFilterBar: View {
+    let model: AppModel
+
+    var body: some View {
+        let _ = PerfProbe.count("SidebarFilterBar")
+        let tree = model.sidebar.shape
+        let current = model.sidebarFilter
+        let buttons = SidebarFilterRow.buttons(groups: tree.groups, needsYou: NeedsYou.count(model: model),
+                                               projects: model.sidebar.preferences.groupProjects)
+        GlassEffectContainer(spacing: DesignTokens.Layout.macPlateGlassSpacing) {
+            SidebarFlowLayout(spacing: SidebarFilterRow.spacing, lineSpacing: SidebarFilterRow.lineSpacing) {
+                ForEach(buttons) { b in
+                    switch b.kind {
+                    case .add:
+                        SidebarNewGroupButton(model: model, button: b, groupHome: tree.groupHome)
+                    case .filter(.group(let id)):
+                        if let group = tree.group(id) {
+                            SidebarGroupChip(model: model, button: b, group: group, selected: b.isSelected(current))
+                        }
+                    case .filter(let f):
+                        SidebarFilterChip(button: b, selected: b.isSelected(current)) { SidebarFilterRow.choose(f, model: model) }
+                    }
+                }
+            }
+        }
+        .debugFrame("sidebar-filters")
+    }
+}
+
+/// `+`: a new Workspace Group, kept on the group home, named in a popover (Mac and iPad); selected
+/// when its snapshot arrives. Disabled while no reachable machine keeps groups or this device can
+/// only view the group home; the help tag says why.
+struct SidebarNewGroupButton: View {
+    let model: AppModel
+    let button: SidebarFilterButton
+    let groupHome: String?
+    @State private var naming = false
+    @State private var name = ""
+    @State private var submitting = false
+
+    var body: some View {
+        let availability = GroupEditing.newGroup(groupHome: groupHome) { model.connection.machine($0) }
+        SidebarFilterChip(button: button, selected: false, help: availability.reason) {
+            name = ""
+            naming = true
+        }
+        .disabled(!availability.isEnabled)
+        .popover(isPresented: $naming, arrowEdge: .bottom) {
+            GroupNameForm(name: $name, primary: L10n.t("sheet.group.create"), submitting: submitting) { n in
+                submitting = true
+                Task {
+                    let ok = await model.createGroup(named: n)
+                    submitting = false
+                    if ok { naming = false }
+                }
+            }
+            .presentationCompactAdaptation(.popover)
+            .yahuiThemeRoot()
+        }
+    }
+}
+
+/// A group's button: the filter, and its menu (right-click on the Mac, long-press or right-click on
+/// the iPad): Rename…, Remove Closed Workspaces (N) while N > 0, Delete Group…. Disabled while the
+/// group is not editable; the help tag says why.
+struct SidebarGroupChip: View {
+    let model: AppModel
+    let button: SidebarFilterButton
+    let group: SidebarGroupRow
+    let selected: Bool
+
+    var body: some View {
+        SidebarFilterChip(button: button, selected: selected, help: GroupEditing.availability(group).reason) {
+            SidebarFilterRow.choose(.group(group.id), model: model)
+        }
+        .contextMenu { GroupButtonMenu(model: model, group: group) }
+    }
+}
+
+struct GroupButtonMenu: View {
+    let model: AppModel
+    let group: SidebarGroupRow
+
+    var body: some View {
+        let edit = GroupEditing.availability(group)
+        ActionItem(L10n.t("menu.group.rename"), edit) { model.beginRenameGroup(group) }
+        if let closed = GroupEditing.closedToRemove(group) {
+            ActionItem(L10n.t("menu.group.removeClosed", closed.count), edit) {
+                Task { await model.sidebar.removeFromGroup(group, closed) }
+            }
+        }
+        Divider()
+        ActionItem(L10n.t("menu.group.delete"), edit, role: .destructive) { model.beginDeleteGroup(group) }
+    }
+}
+
+/// A group's name and the primary beside it (`+`'s popover). Return confirms; the line under the
+/// field shows only for a name the protocol refuses.
+struct GroupNameForm: View {
+    @Binding var name: String
+    let primary: String
+    let submitting: Bool
+    let submit: (String) -> Void
+    @FocusState private var focused: Bool
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let check = GroupName.check(name)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                TextField(L10n.t("sheet.group.name"), text: $name)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: Platform.touch(200, pad: 240))
+                    .focused($focused)
+                    .disabled(submitting)
+                    .debugFrame("group-name-field")
+                PrimaryButton(title: primary, submitting: submitting, enabled: check.isOK) {
+                    if case .ok(let n) = check { submit(n) }
+                }
+                .debugFrame("group-name-primary")
+            }
+            if check == .invalid {
+                Text(L10n.t("sheet.group.invalidName"))
+                    .font(.yahui(.macCaption))
+                    .foregroundStyle(theme.color(.danger))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .onAppear { focused = true }
+        .debugFrame("group-name-form")
+    }
+}
+
+extension GroupName.Check {
+    var isOK: Bool { if case .ok = self { return true }; return false }
+}
+
+/// One capsule of the filter row.
+struct SidebarFilterChip: View {
+    let button: SidebarFilterButton
+    let selected: Bool
+    /// The help tag when it is not the button's own label (why it is disabled).
+    var help: String? = nil
+    let action: () -> Void
+    @Environment(\.theme) private var theme
+    @Environment(\.isEnabled) private var isEnabled
+
+    private var label: String {
+        if let n = button.count { return L10n.t("sidebar.filter.needsYouCount", n) }
+        if button.offline { return L10n.t("sidebar.group.offline", button.title) }
+        return button.title
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if button.kind == .add {
+                    Image(systemName: "plus").font(.system(size: 11, weight: .semibold))
+                } else {
+                    Text(button.title).lineLimit(1).truncationMode(.tail)
+                    if let n = button.count {
+                        Text("\(n)").monospacedDigit().foregroundStyle(theme.color(.attention))
+                    }
+                    if button.offline {
+                        Circle().fill(theme.color(.nativeTertiary))
+                            .frame(width: DesignTokens.Layout.macStatusDot, height: DesignTokens.Layout.macStatusDot)
+                    }
+                }
+            }
+            .font(.yahui(.macCaption))
+            .fontWeight(selected ? .semibold : .regular)
+            .foregroundStyle(theme.color(!isEnabled ? .nativeTertiary : selected ? .nativeText : .nativeSecondary))
+            .padding(.horizontal, button.kind == .add ? 0 : SidebarFilterRow.buttonPadding)
+            .frame(minWidth: Platform.touch(SidebarFilterRow.buttonHeight, pad: 36),
+                   minHeight: Platform.touch(SidebarFilterRow.buttonHeight, pad: 36))
+            .background {
+                if selected {
+                    Color.clear.yahuiSurface(.tabSelected, in: Capsule()).yahuiShadow(.tabSelected)
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .yahuiSurface(.roundButton, in: Capsule())
+        .help(help ?? label)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .debugFrame("filter:\(button.id)")
+    }
+}

@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  router/gpt-6-luna[1m] with low effort · API Usage Billing
+ ▝▝   ▝▝   /test/work/claude-effort-yes
+
+
+❯ Reply SHAPE-READY only. Do not use tools.
+
+⏺ SHAPE-READY
+
+✻ Sautéed for 1s · done 6:56 PM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Change effort level?
+  Your next response will be slower and use more tokens
+
+  This conversation is cached for the current effort level. Switching to high means the full history gets re-read.
+
+  ❯ 1. Yes, switch to high
+    2. No, go back
+
+  Enter to confirm · Esc to cancel

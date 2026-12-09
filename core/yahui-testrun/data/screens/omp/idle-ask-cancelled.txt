@@ -1,0 +1,40 @@
+
+
+
+
+
+
+ omp v18.22.2
+
+ Tip: /plan plans before it changes anything.
+
+ Plan mode on. The plan goes to ~/.omp/agent/plans/notes-tags.md.
+
+
+ › Add a --tag filter to `notes list`. Tags are parsed the way @src/store.rs does it.
+
+╭─── ✔ @src/store.rs ─────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  42 lines                                                                                                           │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ Plan the change in three phases.
+
+╭─── ✔ todo init ─────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  Explore                                                                                                            │
+│    ◐ Find where notes are filtered                                                                                  │
+│    ○ Check how tags are parsed                                                                                      │
+│  Implement                                                                                                          │
+│    ○ Add --tag to the list command                                                                                  │
+│    ○ Filter by tag                                                                                                  │
+│  Verify                                                                                                             │
+│    ○ Add tests for --tag                                                                                            │
+│    ○ Run the test suite                                                                                             │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ One question before the plan.
+
+╭─── ✘ ask ───────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  Cancelled                                                                                                          │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ No answer: front matter for now. Tell me if an index is better.
+
+ π > ◔ Model O > 🗺 Plan > 📁 ~/demo > ⑂ main > $0.01 ▶─3%──────────────────┃──272K─
+╰─

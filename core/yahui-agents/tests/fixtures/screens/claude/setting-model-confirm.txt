@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  router/gpt-6-luna[1m] with low effort · API Usage Billing
+ ▝▝   ▝▝   /test/work/claude-model-yes
+
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+
+❯ Reply SHAPE-READY only. Do not use tools.
+
+⏺ SHAPE-READY
+
+✻ Sautéed for 1s · done 6:51 PM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Switch model?
+  Your next response will be slower and use more tokens
+
+  This conversation is cached for the current model. Switching to router/gpt-6-terra means the full history gets re-read.
+
+  ❯ 1. Yes, switch to router/gpt-6-terra
+    2. No, go back
+
+  Enter to confirm · Esc to cancel

@@ -1,0 +1,106 @@
+{
+ "conversation": {
+  "id": "conv-s",
+  "machine_id": "machine-1",
+  "agent": {
+   "kind": "codex",
+   "name": "Codex"
+  },
+  "generation": "g1",
+  "terminal_id": "term-2",
+  "binding": "bind-1"
+ },
+ "revision": "40",
+ "info": {
+  "title": "Small"
+ },
+ "live": {
+  "activity": {
+   "state": "waiting",
+   "observed_at": "2026-11-26T10:00:01Z",
+   "freshness": "live",
+   "turn_id": "t1",
+   "label": "Bash rm -rf build/"
+  },
+  "requests": [
+   {
+    "id": "req-A",
+    "kind": "permission",
+    "title": "Bash",
+    "tool_call": "i2",
+    "subject": {
+     "command": "rm -rf build/"
+    },
+    "options": [
+     {
+      "id": "o-yes",
+      "label": "Yes",
+      "kind": "allow_once"
+     },
+     {
+      "id": "o-no",
+      "label": "No",
+      "kind": "reject_once",
+      "takes_text": true
+     }
+    ]
+   }
+  ]
+ },
+ "capabilities": {
+  "available": [
+   "prompt.submit",
+   "agent.interrupt",
+   "request.answer"
+  ]
+ },
+ "turns": [
+  {
+   "id": "t1",
+   "position": "100",
+   "revision": "1",
+   "state": "running",
+   "origin": {
+    "kind": "prompt",
+    "item_id": "i1"
+   }
+  }
+ ],
+ "items": [
+  {
+   "id": "i1",
+   "position": "100",
+   "revision": "1",
+   "turn_id": "t1",
+   "kind": "user_message",
+   "blocks": [
+    {
+     "type": "text",
+     "body": {
+      "text": "Clean the build."
+     }
+    }
+   ]
+  },
+  {
+   "id": "i2",
+   "position": "200",
+   "revision": "1",
+   "turn_id": "t1",
+   "kind": "tool_call",
+   "call_id": "call-2",
+   "name": "Bash",
+   "tool_kind": "execute",
+   "state": "preparing",
+   "summary": "rm -rf build/",
+   "display": {
+    "type": "shell",
+    "command": "rm -rf build/"
+   }
+  }
+ ],
+ "page": {
+  "has_more": false,
+  "index_state": "ready"
+ }
+}

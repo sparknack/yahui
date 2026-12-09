@@ -1,0 +1,18 @@
+
+
+
+
+
+
+
+
+
+  Setup step 5 of 6
+
+  Pick a theme
+
+  ❯ Match terminal
+    Titanium
+    Light
+
+  ↑/↓ select · enter confirm · esc skip · ctrl+c exit setup

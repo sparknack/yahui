@@ -1,0 +1,30 @@
+[package]
+name = "herdr-wire"
+version = "0.0.0"
+# The upstream files are Rust 2021 (herdr's own edition); they must be
+# compiled with the same edition.
+edition = "2021"
+license.workspace = true
+publish.workspace = true
+description = "Herdr's client protocol (wire.rs, endpoint.rs, surface codecs) and JSON API schema, compiled from the pinned upstream sources"
+
+[lib]
+# Upstream files carry their own `#[cfg(test)] mod tests` that reach into the
+# herdr binary (ghostty, PTY, app state). Unit-test builds of this crate would
+# compile them, so tests live in tests/ (which build the lib without cfg(test)).
+test = false
+doctest = false
+
+[dependencies]
+# Same versions/features as herdr v0.9.5 Cargo.toml, limited to what the
+# included files use.
+base64 = "0.22.1"
+bincode = { version = "2", features = ["serde"] }
+crossterm = "0.29"
+ratatui = { version = "0.30", default-features = false }
+schemars = { version = "1.2.1", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tracing = "0.1.44"
+unicode-width = "0.2"

@@ -1,0 +1,37 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.26
+     ▀▀▀▀▀▀       xxxxxx xxx xxx
+    ▀▀▀▀▀▀▀▀      xxxxxx/codex/gpt-6-luna:low
+   ▄▀▀    ▀▀▄     xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> xx xxxx xxxxxxxxxx xxxxxxxxxx xxxxxx xxxxxx xxxxxxxx xxxxxxxxxx xxxxx tasks xxxxx xxxx xxxxxxxxxxx xxxx xxx xxx
+  xxxxxxxxxxxx xx xxxxxxxxxx xxxxxx. xxx xxxx xxxxx xxxxxxxxx xxxx xxxxxxxx xxxxxxxxx xx xx xxxxxxx xx xxxxxxxx xxx xxx
+  xxxx. xxxxxx xxxx xxxxxxxxxxxxx xx xxx xxxx xxx xxxxxxxxxxx xxx xxxxx xxxxxxx xxxx xxxxxxxxx. xx xxx xxx xxxxxxxxxx
+  filesx xx xxxxxxx xxxxx.
+
+○ xxx xx commands (+x · xxxxx xx · xxxxx xx · xxxxx xx)
+○ Running (xxxxx xx) (ctrl+o to xxxxxx)
+⡿  x/x xxxxx · Running xxxxxxx... xx
+  ⎿  ● xxxxxx xxxxx tasks
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Tasks
+Agent Backgrounded
+> ● [xx:xx:xx] xxxxx xx                                                                                          running
+  ● [xx:xx:xx] xxxxx xx                                                                                          running
+  ● [xx:xx:xx] xxxxx xx                                                                                          running
+  ● [xx:xx:xx] xxxxx xx                                                                                          running
+  ● [xx:xx:xx] xxxxx xx                                                                                          running
+  ● [xx:xx:xx] xxxxx xx                                                                                          running
+  ● [xx:xx:xx] xxxxx xx                                                                                          running
+  ● [xx:xx:xx] xxxxx xx                                                                                          running
+  ● [xx:xx:xx] xxxxx xx                                                                                          running
+  ● [xx:xx:xx] xxxxx xx                                                                                          running
+  ● [xx:xx:xx] xxxxx xx                                                                                          running
+
+Keyboard: ↑/↓ Navigate  ←/→ Page  enter View output  x Kill Task  x Remove Task From List
+
+esc to cancel                                                          xxxxxx/codex/gpt-6-luna:low · 11 task(s) · /tasks

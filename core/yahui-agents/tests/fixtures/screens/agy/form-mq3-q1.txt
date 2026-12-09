@@ -1,0 +1,44 @@
+
+
+
+
+
+      ▄▀▀▄        Antigravity CLI 1.5.25
+     ▀▀▀▀▀▀       Gemini API key
+    ▀▀▀▀▀▀▀▀      router/codex/gpt-6-luna:low
+   ▄▀▀    ▀▀▄     ~/work/w-agy
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Use your question tool once to ask me two questions together: first, Which version is this release? with options
+  0.4.0 and 1.0.0; second, Which sections should the notes have? with options Fixes, Features and Docs, where I may
+  pick several. Do nothing else; then reply with my answers only.
+
+? Which version is this release?
+> 1.0.0
+? Which sections should the notes have?
+> Fixes, Docs, Upgrade notes
+
+  1.0.0; Fixes, Docs, Upgrade notes
+
+────────────────────────────────────────────────────────────
+> Use your question tool once to ask me three questions together: first, Which sections should the notes have? with
+  options Fixes, Features and Docs, where I may pick several; second, Which version is this release? with options 0.4.0
+  and 1.0.0; third, Publish today? with options Yes and No. Do nothing else; then reply with my answers only.
+
+? Which sections should the notes have?
+? Which version is this release?
+? Publish today?
+
+Question
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Question 1/3: Which sections should the notes have?
+
+> 1. [ ] Fixes
+  2. [ ] Features
+  3. [ ] Docs
+  4. Write-in...
+
+  ↑/↓ Navigate · → Next · space Toggle · enter Submit · esc Skip
+esc to cancel                                                                                router/codex/gpt-6-luna:low

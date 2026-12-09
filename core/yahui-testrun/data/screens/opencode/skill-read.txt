@@ -1,0 +1,40 @@
+     Added `--json`:
+
+     - `src/cli.ts` reads the flag and picks the formatter.
+     - `src/format.ts` has `formatJson`, which prints the totals as JSON.
+     - `test/format.test.ts` checks the JSON output.
+
+     Plain text stays the default.
+
+     ▣ Build · demo-large · 14.2s
+
+     $ wc -w docs/*.md
+         412 docs/output-format.md
+         188 docs/usage.md
+         600 total
+
+  ┃
+  ┃  Review src/format.ts. List bugs first, then style problems, with line numbers. Do not change any file.
+  ┃
+
+     → Read src/format.ts
+
+     No bugs. One style problem: line 14 joins the text lines with `+`; a template string reads better.
+
+     ▣ Build · demo-large · 3.4s
+
+  ┃
+  ┃  Add an entry for the --json flag
+  ┃
+
+     ✱ Skill changelog
+
+     → Read CHANGELOG.md [limit=20]
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Demo Large · Example · medium
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ⬝⬝⬝■■■■■ esc interrupt                                                         15.2K (6%) · $0.04  ctrl+p commands
+

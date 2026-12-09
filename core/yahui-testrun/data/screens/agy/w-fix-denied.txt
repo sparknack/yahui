@@ -1,0 +1,30 @@
+
+  Release notes for the next version:
+  - `-v` / `--verbose` prints each step
+  - verbose mode logs each saved note (notes/vlog.py)
+────────────────────────────────────────────────────────────
+> Run make check and tell me what fails.
+● Ran make check
+  ⎿  exit code 2 · 13 passed, 1 failed
+────────────────────────────────────────────────────────────
+> Also list the slowest test.
+● Thought for 3s
+
+● Ran make test ARGS=--durations=3
+
+  One failure: tests/test_store.py::test_save_twice (save() refuses a note file that exists). Slowest: tests/test_sync.py::test_full_sync, 4.1 s.
+────────────────────────────────────────────────────────────
+> Then propose a fix for the failing test.
+● Searched the web: open file for writing fails when the file exists
+● Read https://docs.example.org/io/open-modes
+● Subagent reviewer finished
+  ⎿  2 places
+○ Pending edit notes/store.py
+  ⎿  Interrupted · What should Antigravity CLI do instead?
+────────────────────────────────────────────────────────────
+> (your message)
+⣽  Thinking... 1s
+────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────
+esc to cancel                                                                       model-alpha:high

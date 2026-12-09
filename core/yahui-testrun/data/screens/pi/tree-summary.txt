@@ -1,0 +1,40 @@
+ [skill] release-notes
+
+ ## Unreleased
+
+ - `notes list --json` prints the notes as a JSON array.
+
+ [preview] Preview build ready: http://localhost:4173/notes
+
+ [compaction] Compacted from 48,210 tokens
+
+
+ Open a PR with these changes
+
+ Error: 429 Too Many Requests: rate limit reached for model-x, retry after 20s
+
+
+ Try again
+
+ $ git push -u origin notes-json
+
+ To example.com:notes.git
+  * [new branch]      notes-json -> notes-json
+ branch 'notes-json' set up to track 'origin/notes-json'.
+
+ Took 1.9s
+
+ Pushed notes-json. Open the pull request from the branch page; the release notes above can be its description.
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+ Summarize the branch you are leaving?
+
+→ No summary
+  Summarize
+  Summarize with custom prompt
+
+  Enter to select · Escape to cancel
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/demo (main)
+↑5.4k ↓600 R50k $0.037 2.4%/272k (auto)                                                        (example) model-x • high

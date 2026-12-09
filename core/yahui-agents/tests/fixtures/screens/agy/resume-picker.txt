@@ -1,0 +1,40 @@
+
+x xxxxxx x xxxx xxxxxxxxxxx xxxxxxx xx xxxxxxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+> xxx xxxx xxxxxxxxxxxx xxxx xx xxx xx xxxxx xxxxxx x xxxxxxx xxxx xxx xxxxxxx xxxx xxxxx xxx xxxxx xxxx xxxxx xxxx xx
+  xxxxxx xxxxx
+
+x xxxxx xxxxxx xx xxx xxxxxxx
+> xxxxx
+
+  xxxxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+> xxx xxx xxxxx xxxxxxxx xxxxx xx xx xxxxx xxxxxxxx
+
+  xxxx xxx xxx xxxxxxxxx xxxxxxx xx xxx xxxxxxx xxxxxxxxxx
+
+x xxx xxxxxx xx xx xxxxx xxxxxxxxx xxxxxxx xx xxxxxxx
+
+> xxxxx
+  x  xxxxxx xxxxxxxxxxxxx
+     xx xx xxxxx xxxx xxxxxxx xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+   xxx    xxxxx   xxxx xx xxxxxx
+
+  xxxxxxxxxxxxx
+  xxxx xx xxxxxx xxxxxxxxxxxxxxxx
+> xxxxxxxxx xxxxx xxxx xxx xxxx xx xxxxx                                                         xx xxxxx      xxxx xxx
+  xxxxx xxxx xxx xxxx xx xxxxx                                                                   xx xxxxx        xx xxx
+  xx                                                                                              x xxxxx        xx xxx
+  xxxxx xxxx xxxxxxx xxxxxxxxxx xx xxx xxx xxx xxxxxx                                   xxx       x xxxxx       xxx xxx
+  xxxxx xxxx xxxxxxx xxxxxxxxxx xx xxx xxx xxx xxxxxx                                   xxx       x xxxxx       xxx xxx
+
+Keyboard: ↑/↓ Navigate  ←/→ Page  ctrl+f Grouped View  enter Select  f2 Rename  f4 Delete  tab Switch Tab
+  esc Go back / Clear search
+
+                                                                                            router/codex/gpt-6-luna:low

@@ -1,0 +1,40 @@
+     → Read src/format.ts
+
+     No bugs. One style problem: line 14 joins the text lines with `+`; a template string reads better.
+
+     ▣ Build · demo-large · 3.4s
+
+  ┃
+  ┃  Add an entry for the --json flag
+  ┃
+
+     ✱ Skill changelog
+
+     → Read CHANGELOG.md [limit=20]
+
+     ✗ The provider is overloaded (HTTP 529). Gave up after 3 attempts.
+
+  ┃
+  ┃  Try again
+  ┃
+
+     ← Patch CHANGELOG.md (+2)
+
+     Added the entry under Unreleased.
+
+     ▣ Build · demo-large · 4.0s
+
+  ┃
+  ┃  Run the tests
+  ┃
+
+     $ make test
+       12 passed, 3 skipped (integration tests need a network)
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Demo Large · Example · medium
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ⬝⬝⬝■■■■■ esc interrupt                                                         16.6K (7%) · $0.05  ctrl+p commands
+

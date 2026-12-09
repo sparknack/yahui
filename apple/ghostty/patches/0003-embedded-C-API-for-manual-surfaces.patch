@@ -1,0 +1,214 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Yahui <yahui@localhost>
+Date: Wed, 18 Nov 2026 10:50:11 +0000
+Subject: [PATCH 3/3] embedded: C API for manual surfaces
+
+ghostty_surface_config_s gains io_mode, io_write_cb and io_userdata.
+New functions for manual surfaces, called from one non-main thread per
+surface:
+
+- ghostty_surface_feed: output bytes, as if from a pty.
+- ghostty_surface_reset_terminal: parser and full reset before a new
+  complete screen.
+- ghostty_surface_set_grid: pin the terminal to cols x rows (0 x 0
+  follows the surface size again).
+---
+ include/ghostty.h      | 38 +++++++++++++++++++
+ src/apprt/embedded.zig | 86 ++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 124 insertions(+)
+
+diff --git a/include/ghostty.h b/include/ghostty.h
+index 439195c..4bbe11a 100644
+--- a/include/ghostty.h
++++ b/include/ghostty.h
+@@ -521,6 +521,34 @@ typedef enum {
+   GHOSTTY_SURFACE_CONTEXT_SPLIT = 2,
+ } ghostty_surface_context_e;
+ 
++// Where a surface's terminal data comes from. EXEC starts a command on a
++// pty. MANUAL starts nothing: the host feeds output with
++// ghostty_surface_feed and receives the bytes the terminal writes through
++// io_write_cb.
++typedef enum {
++  GHOSTTY_SURFACE_IO_EXEC = 0,
++  GHOSTTY_SURFACE_IO_MANUAL = 1,
++} ghostty_surface_io_e;
++
++// The origin of bytes passed to io_write_cb. INPUT is encoded user input
++// (keys, text, paste, mouse, and replies the surface sends after a host
++// call such as a confirmed clipboard read). REPLY is an automatic reply the
++// terminal generates itself (device attributes, status/cursor/mode/size
++// reports, color scheme, visibility and focus reports).
++typedef enum {
++  GHOSTTY_SURFACE_IO_WRITE_INPUT = 0,
++  GHOSTTY_SURFACE_IO_WRITE_REPLY = 1,
++} ghostty_surface_io_write_e;
++
++// Receives bytes the terminal writes. The data is only valid during the
++// call. It is called on internal threads, including the thread calling
++// ghostty_surface_feed with internal locks held: copy the data, return
++// quickly, and do not call back into libghostty.
++typedef void (*ghostty_surface_io_write_cb)(void* GHOSTTY_NULLABLE,
++                                            ghostty_surface_io_write_e,
++                                            const uint8_t*,
++                                            uintptr_t);
++
+ typedef struct {
+   ghostty_platform_e platform_tag;
+   ghostty_platform_u platform;
+@@ -534,6 +562,9 @@ typedef struct {
+   const char* GHOSTTY_NULLABLE initial_input;
+   bool wait_after_command;
+   ghostty_surface_context_e context;
++  ghostty_surface_io_e io_mode;
++  ghostty_surface_io_write_cb GHOSTTY_NULLABLE io_write_cb;
++  void* GHOSTTY_NULLABLE io_userdata;
+ } ghostty_surface_config_s;
+ 
+ typedef struct {
+@@ -1217,6 +1248,13 @@ GHOSTTY_API void ghostty_surface_set_focus(ghostty_surface_t, bool);
+ GHOSTTY_API void ghostty_surface_set_occlusion(ghostty_surface_t, bool);
+ GHOSTTY_API void ghostty_surface_set_size(ghostty_surface_t, uint32_t, uint32_t);
+ GHOSTTY_API ghostty_surface_size_s ghostty_surface_size(ghostty_surface_t);
++GHOSTTY_API void ghostty_surface_feed(ghostty_surface_t,
++                                      const uint8_t* GHOSTTY_NULLABLE,
++                                      uintptr_t);
++GHOSTTY_API void ghostty_surface_reset_terminal(ghostty_surface_t);
++GHOSTTY_API bool ghostty_surface_set_grid(ghostty_surface_t,
++                                          uint16_t,
++                                          uint16_t);
+ GHOSTTY_API uint64_t ghostty_surface_foreground_pid(ghostty_surface_t);
+ GHOSTTY_API ghostty_string_s ghostty_surface_tty_name(ghostty_surface_t);
+ GHOSTTY_API void ghostty_surface_set_color_scheme(ghostty_surface_t,
+diff --git a/src/apprt/embedded.zig b/src/apprt/embedded.zig
+index 548169b..b837272 100644
+--- a/src/apprt/embedded.zig
++++ b/src/apprt/embedded.zig
+@@ -16,6 +16,7 @@ const input = @import("../input.zig");
+ const internal_os = @import("../os/main.zig");
+ const renderer = @import("../renderer.zig");
+ const terminal = @import("../terminal/main.zig");
++const termio = @import("../termio.zig");
+ const CoreApp = @import("../App.zig");
+ const CoreInspector = @import("../inspector/main.zig").Inspector;
+ const CoreSurface = @import("../Surface.zig");
+@@ -458,6 +459,9 @@ pub const Surface = struct {
+     /// that getTitle works without the implementer needing to save it.
+     title: ?[:0]const u8 = null,
+ 
++    /// Set if the surface uses the manual termio backend.
++    termio_manual: ?termio.Manual.Config = null,
++
+     /// Surface initialization options.
+     pub const Options = extern struct {
+         /// The platform that this surface is being initialized for and
+@@ -499,6 +503,24 @@ pub const Surface = struct {
+ 
+         /// Context for the new surface
+         context: apprt.surface.NewSurfaceContext = .window,
++
++        /// Where the terminal data comes from. With `manual`, no command
++        /// is started: the host feeds output with ghostty_surface_feed and
++        /// receives the bytes to send with `io_write_cb`. `working_directory`,
++        /// `command`, `env_vars`, `initial_input` and `wait_after_command`
++        /// are then ignored.
++        io_mode: IoMode = .exec,
++
++        /// Manual backend only: receives the bytes the terminal writes.
++        io_write_cb: ?termio.Manual.WriteFn = null,
++
++        /// Manual backend only: passed to `io_write_cb`.
++        io_userdata: ?*anyopaque = null,
++    };
++
++    pub const IoMode = enum(c_int) {
++        exec = 0,
++        manual = 1,
+     };
+ 
+     pub fn init(self: *Surface, app: *App, opts: Options) !void {
+@@ -513,6 +535,13 @@ pub const Surface = struct {
+             },
+             .size = .{ .width = 800, .height = 600 },
+             .cursor_pos = .{ .x = -1, .y = -1 },
++            .termio_manual = switch (opts.io_mode) {
++                .exec => null,
++                .manual => .{
++                    .userdata = opts.io_userdata,
++                    .write_fn = opts.io_write_cb,
++                },
++            },
+         };
+ 
+         // Add ourselves to the list of surfaces on the app.
+@@ -631,6 +660,11 @@ pub const Surface = struct {
+         }
+     }
+ 
++    /// Called by the core surface to choose its termio backend.
++    pub fn termioManual(self: *const Surface) ?termio.Manual.Config {
++        return self.termio_manual;
++    }
++
+     pub fn deinit(self: *Surface) void {
+         // Shut down our inspector
+         self.freeInspector();
+@@ -2010,6 +2044,58 @@ pub const CAPI = struct {
+         };
+     }
+ 
++    /// Feed output to a surface that uses the manual termio backend, as
++    /// if a pty had produced it. Does nothing for other surfaces.
++    ///
++    /// Call this, ghostty_surface_reset_terminal and ghostty_surface_set_grid
++    /// for one surface from a single thread at a time, and never from the
++    /// main thread (parsing may wait for the main thread to drain messages
++    /// in ghostty_app_tick) or from inside the surface's write callback.
++    /// The surface must stay alive until the call returns.
++    export fn ghostty_surface_feed(
++        surface: *Surface,
++        ptr: ?[*]const u8,
++        len: usize,
++    ) void {
++        const io = &surface.core_surface.io;
++        if (io.backend != .manual or len == 0) return;
++        io.processOutput((ptr orelse return)[0..len]);
++    }
++
++    /// Fully reset the terminal of a manual surface, including any
++    /// partially parsed sequence, before feeding a complete new screen.
++    /// Same threading rules as ghostty_surface_feed.
++    export fn ghostty_surface_reset_terminal(surface: *Surface) void {
++        const io = &surface.core_surface.io;
++        if (io.backend != .manual) return;
++        termio.Manual.reset(io);
++    }
++
++    /// Pin the terminal grid of a manual surface to cols x rows,
++    /// independent of the surface size, or follow the surface size again
++    /// with 0 x 0. The grid is anchored at the top left; extra space is
++    /// background and cells beyond the surface are clipped. The resize
++    /// happens before this returns, so output fed afterwards is parsed at
++    /// the new size. Same threading rules as ghostty_surface_feed.
++    /// Returns false if the surface is not manual or the size is invalid.
++    export fn ghostty_surface_set_grid(
++        surface: *Surface,
++        cols: u16,
++        rows: u16,
++    ) bool {
++        const io = &surface.core_surface.io;
++        if (io.backend != .manual) return false;
++        const grid: ?renderer.GridSize = if (cols == 0 and rows == 0)
++            null
++        else
++            .{ .columns = cols, .rows = rows };
++        termio.Manual.setGrid(io, grid) catch |err| {
++            log.warn("error setting grid err={}", .{err});
++            return false;
++        };
++        return true;
++    }
++
+     /// Returns the PID of the foreground process for the surface PTY.
+     export fn ghostty_surface_foreground_pid(surface: *Surface) u64 {
+         return surface.core_surface.getProcessInfo(.foreground_pid) orelse 0;

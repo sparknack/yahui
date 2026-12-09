@@ -1,0 +1,24 @@
+
+
+❯ Plan the storage migration with me.
+
+⏺ A few questions first.
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☒ Scope  ☒ Syntax  ☒ Tests  ✔ Submit  →
+
+Which tests should run before the switch?
+
+  1. [✔] Unit
+         Fast
+  2. [✔] Smoke
+         One run of each command
+  3. [ ] End to end
+         Slow
+  4. [ ] Type something
+❯    Submit
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · Tab/Arrow keys to navigate · Esc to cancel
+

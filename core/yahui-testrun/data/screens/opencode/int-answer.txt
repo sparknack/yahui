@@ -1,0 +1,40 @@
+       Which output format should the config file make the default?
+       json
+
+     → Asked 1 question
+
+       Where should tally look for the config file?
+       Project root
+
+     Plan:
+     1. Read the config file at start-up (the location you chose).
+     2. One key for now: `format` (`text`, `json` or `markdown`).
+     3. Command-line flags win over the file.
+     4. Document it in README.md.
+
+     ▣ Plan · demo-large · 9.6s
+
+  ┃
+  ┃  Run the benchmark and compare it with last week's numbers
+  ┃
+
+     $ make bench
+       warming up (3 runs)…
+       ■ Interrupted
+
+  ┃
+  ┃  Skip the benchmark. Summarize what changed today instead.
+  ┃
+
+     Today: a `--json` flag with a test, a changelog entry, two lint fixes, and a plan for a config file
+     (not written yet).
+
+     ▣ Build · demo-small · 2.2s
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Demo Small · Example · low
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  ~/tally:main                                                                   25.7K (10%) · $0.08  ctrl+p commands
+

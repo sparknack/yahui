@@ -1,0 +1,40 @@
+
+     → Read src/format.ts
+
+     No bugs. One style problem: line 14 joins the text lines with `+`; a template string reads better.
+
+     ▣ Build · demo-large · 3.4s
+
+  ┃
+  ┃  Add an entry for the --json flag
+  ┃
+
+     ✱ Skill changelog
+
+     → Read CHANGELOG.md [limit=20]
+
+     ✗ The provider is overloaded (HTTP 529). Gave up after 3 attempts.
+
+  ┃
+  ┃  Try again
+  ┃
+
+     ← Patch CHANGELOG.md (+2)
+
+     Added the entry under Unreleased.
+
+     ▣ Build · demo-large · 4.0s
+
+  ┃
+  ┃  Run the tests
+  ┃
+
+  ┃
+  ┃  △ Permission required
+  ┃
+  ┃  $ make test
+  ┃
+  ┃
+  ┃  [38;2;255;255;255m[48;2;32;32;32m Allow once [0m[38;2;255;255;255m[48;2;32;32;32m [0m[38;2;255;255;255m[48;2;35;52;75m Always allow [0m[38;2;255;255;255m[48;2;32;32;32m [0m[38;2;255;255;255m[48;2;32;32;32m Reject [0m[38;2;255;255;255m[48;2;32;32;32m                               ctrl+f fullscreen  ⇆ select  enter confirm   [0m
+  ┃
+

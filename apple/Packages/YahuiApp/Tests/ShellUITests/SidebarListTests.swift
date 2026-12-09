@@ -1,0 +1,275 @@
+#if os(macOS)
+import AppKit
+import AppState
+import PaneLayout
+import SwiftUI
+import TerminalKit
+import Testing
+@testable import ShellUI
+
+/// The suites that host the shell's views in a window, one at a time: every shell window records its
+/// frames into the shared `DebugFrames` (while `recordsAll`), so two at once read each other's.
+@Suite(.serialized) @MainActor enum ShellWindowSuites {}
+
+extension ShellWindowSuites {
+/// The sidebar hosted in a window as the app shows it, through the tree changes that broke it
+/// (macOS 27.2.1): SwiftUI's outline list (`List`, an `NSOutlineView`) raised
+/// inside its row updates there and drew rows over rows, blank rows and stale rows. The sidebar
+/// draws its own lines now: no table or outline view in it, and after every change
+/// each row shown is drawn exactly once, in order, without overlapping another.
+@Suite("Sidebar list", .serialized) @MainActor
+struct SidebarListTests {
+    final class Stub: ClientAPI, @unchecked Sendable {
+        let lock = NSLock()
+        var tree: SidebarTree
+        /// The machines' catalogs (none by default).
+        var catalogs: [String: CatalogSnapshot] = [:]
+        private var continuation: AsyncStream<ClientSignal>.Continuation?
+        init(_ tree: SidebarTree) { self.tree = tree }
+
+        func set(_ t: SidebarTree) {
+            lock.withLock { tree = t }
+            continuation?.yield(.lagged)
+        }
+        func signals() -> AsyncStream<ClientSignal> { AsyncStream { c in lock.withLock { continuation = c } } }
+        func hubs() -> [HubInfo] { [HubInfo(index: 0, gatewayId: "g", connected: true)] }
+        func machines() -> [MachineInfo] {
+            ["A", "B"].map { MachineInfo(id: $0, label: $0, reachable: true, link: "online") }
+        }
+        func discoverySettled() -> Bool { true }
+        func catalog(machineId: String) -> CatalogSnapshot? { lock.withLock { catalogs[machineId] } }
+        func watchCatalog(machineId: String) {}
+        func unwatchCatalog(machineId: String) {}
+        func sidebar(preferences: SidebarPreferences) -> SidebarTree {
+            var t = lock.withLock { tree }
+            func mark(_ r: inout SidebarRow) {
+                r.collapsed = preferences.collapsed.contains(r.id)
+                for i in r.children.indices { mark(&r.children[i]) }
+            }
+            for i in t.machines.indices { mark(&t.machines[i]) }
+            return t
+        }
+        func submit(machineId: String, kind: String, inputJSON: String, runtimeId: String?, timeoutMs: UInt32) async throws -> SubmitOutcome {
+            SubmitOutcome(commandId: "c", status: .accepted)
+        }
+        func worktrees(machineId: String, runtimeId: String, workspaceId: String) async throws -> [WorktreeEntry] { [] }
+        func command(machineId: String, commandId: String) async throws -> CommandRecordInfo {
+            CommandRecordInfo(id: commandId, kind: "", state: .accepted)
+        }
+        func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16) async throws -> any TerminalViewHandle {
+            throw ViewInputError.closed(code: "unreachable")
+        }
+        func shutdown() {}
+    }
+
+    static let runtime: GhosttyRuntime? = try? GhosttyRuntime()
+
+    static func ws(_ id: String, _ m: String, linked: Bool = false, children: [SidebarRow] = []) -> SidebarRow {
+        SidebarRow(id: "workspace:\(id)", kind: .workspace, title: "ws \(id)", machineId: m, runtimeId: "rt-\(m)", workspaceId: id,
+                   linkedWorktree: linked, children: children)
+    }
+
+    static func agent(_ t: String, _ state: String = "idle") -> SidebarRow {
+        SidebarRow(id: "agent:\(t)", kind: .agent, title: "agent \(t)", subtitle: "ws / 1", machineId: "A", terminalId: t,
+                   status: SidebarRowStatus(state: state, attention: state == "blocked", terminalId: t))
+    }
+
+    /// Two machines: A with Home, a repository with worktrees and plain workspaces; B with two; three agents.
+    static func tree(worktrees: Int = 3, agents: [SidebarRow] = [agent("t1"), agent("t2"), agent("t3")]) -> SidebarTree {
+        let a = SidebarRow(id: "machine:A", kind: .machine, title: "Mac A", machineId: "A", children: [
+            SidebarRow(id: "machine:A/home", kind: .home, title: "Home", machineId: "A", children: [ws("h1", "A"), ws("h2", "A")]),
+            ws("meadow", "A", children: (0..<worktrees).map { ws("wt\($0)", "A", linked: true) }),
+            ws("support", "A"), ws("docs", "A"),
+        ])
+        let b = SidebarRow(id: "machine:B", kind: .machine, title: "Mac B", machineId: "B", children: [ws("b1", "B"), ws("b2", "B")])
+        return SidebarTree(machines: [a, b], agents: agents)
+    }
+
+    /// Lets the main actor run for `seconds`: the model's flushes are tasks on it. A run loop spun
+    /// inside the test never runs them (the test is itself a job on the main queue), so the stub's
+    /// tree never reached the model and the list stayed empty.
+    private func pump(_ seconds: Double = 0.3) async {
+        try? await Task.sleep(for: .seconds(seconds))
+    }
+
+    private func host(_ stub: Stub) async throws -> (NSWindow, AppModel) {
+        let runtime = try #require(Self.runtime, "a Ghostty runtime for the shell")
+        DebugFrames.recordsAll = true
+        let model = AppModel(storage: MemoryStorage())
+        model.attach(stub)
+        for _ in 0..<50 where model.sidebar.shape.machines.isEmpty { await pump(0.05) }
+        try #require(!model.sidebar.shape.machines.isEmpty, "the stub's tree reached the model")
+        let shell = Shell(model: model, runtime: runtime)
+        let root = SidebarView(shell: shell, visibility: .constant(.all)).frame(width: 280, height: 900)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 280, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = NSHostingController(rootView: root)
+        window.orderFront(nil)
+        await pump(0.6)
+        return (window, model)
+    }
+
+    /// The rows shown, in order: the tree depth first, without the rows below a collapsed one.
+    private func visibleRows(_ model: AppModel) -> [String] {
+        let collapsed = Set(model.sidebar.preferences.collapsed)
+        var out: [String] = []
+        func walk(_ r: SidebarRow) {
+            out.append(r.id)
+            if !collapsed.contains(r.id) { r.children.forEach(walk) }
+        }
+        let t = model.sidebar.shape
+        t.sharedProjects.forEach(walk)
+        t.machines.forEach(walk)
+        t.agents.forEach(walk)
+        return out
+    }
+
+    /// Every row the model shows is drawn once, in its order, none over another; no row that is
+    /// not shown keeps a frame. Returns what differs, empty when nothing does.
+    private func drawnMismatches(_ model: AppModel) -> [String] {
+        let rows = visibleRows(model)
+        let frames = DebugFrames.shared.frames.filter { $0.key.hasPrefix("row:") }
+        var out: [String] = []
+        let drawn = rows.compactMap { id in frames["row:\(id)"].map { (id, $0) } }
+        if drawn.count != rows.count { out.append("drawn \(drawn.count) of \(rows.count) rows: missing \(rows.filter { frames["row:\($0)"] == nil })") }
+        let stale = frames.keys.filter { !rows.contains(String($0.dropFirst(4))) }
+        if !stale.isEmpty { out.append("frames of rows not shown: \(stale.sorted())") }
+        for (a, b) in zip(drawn, drawn.dropFirst()) where a.1.maxY > b.1.minY + 0.5 {
+            out.append("\(a.0) \(a.1) overlaps or follows \(b.0) \(b.1)")
+        }
+        return out
+    }
+
+    private func outlineViews(_ v: NSView) -> [String] {
+        (v is NSTableView ? [String(describing: type(of: v))] : []) + v.subviews.flatMap(outlineViews)
+    }
+
+    @Test func noOutlineViewDrawsTheSidebar() async throws {
+        let (window, _) = try await host(Stub(Self.tree()))
+        defer { window.close() }
+        #expect(outlineViews(window.contentView!).isEmpty, "the sidebar's rows are drawn by an outline or table view")
+    }
+
+    @Test func rowsStayInPlaceThroughCollapsesAndTreeChanges() async throws {
+        let stub = Stub(Self.tree())
+        let (window, model) = try await host(stub)
+        defer { window.close() }
+        #expect(drawnMismatches(model) == [], "first draw")
+
+        model.sidebar.setCollapsed("machine:A", true)
+        await pump()
+        #expect(drawnMismatches(model) == [], "machine A collapsed")
+        #expect(DebugFrames.shared.frames["row:workspace:meadow"] == nil)
+
+        model.sidebar.setCollapsed("machine:A", false)
+        model.sidebar.setCollapsed("workspace:meadow", true)
+        await pump()
+        #expect(drawnMismatches(model) == [], "A open, its repository closed")
+
+        // Worktrees come and go, an agent leaves, another one's status changes, all at once.
+        model.sidebar.setCollapsed("workspace:meadow", false)
+        stub.set(Self.tree(worktrees: 1, agents: [Self.agent("t1", "blocked"), Self.agent("t3")]))
+        await pump()
+        #expect(drawnMismatches(model) == [], "fewer worktrees and agents")
+
+        stub.set(Self.tree(worktrees: 5, agents: [Self.agent("t4", "working"), Self.agent("t1"), Self.agent("t3")]))
+        model.sidebar.setCollapsed("machine:B", true)
+        await pump()
+        #expect(drawnMismatches(model) == [], "more worktrees, a new agent, B closed")
+    }
+
+    /// Machine A's catalog for the support workspace: a shell in tab `main`, and in tab `review`
+    /// a shell and a Claude Code pane titled "Fix tests" that waits on the user (terminal t2).
+    static func catalogA() -> CatalogSnapshot {
+        let rt = "rt-A"
+        return CatalogSnapshot(
+            machineId: "A", runtimes: [RuntimeInfo(id: rt, backend: "herdr")],
+            workspaces: [WorkspaceInfo(id: "support", runtimeId: rt, label: "ws support", tabIds: ["tab1", "tab2"])],
+            tabs: [TabInfo(id: "tab1", workspaceId: "support", runtimeId: rt, label: "main", paneIds: ["p1"]),
+                   TabInfo(id: "tab2", workspaceId: "support", runtimeId: rt, label: "review", paneIds: ["p2", "p3"])],
+            panes: [PaneInfo(id: "p1", runtimeId: rt, workspaceId: "support", tabId: "tab1", content: .terminal("t1")),
+                    PaneInfo(id: "p2", runtimeId: rt, workspaceId: "support", tabId: "tab2", content: .terminal("t3")),
+                    PaneInfo(id: "p3", runtimeId: rt, workspaceId: "support", tabId: "tab2", title: "Fix tests", content: .terminal("t2"))],
+            terminals: [TerminalInfo(id: "t1", runtimeId: rt, label: "zsh", status: "idle", paneIds: ["p1"], workspaceId: "support"),
+                        TerminalInfo(id: "t3", runtimeId: rt, label: "zsh", status: "idle", paneIds: ["p2"], workspaceId: "support"),
+                        TerminalInfo(id: "t2", runtimeId: rt, label: "claude", agentKind: "claude", status: "blocked", paneIds: ["p3"],
+                                     workspaceId: "support")])
+    }
+
+    /// Changing the filter changes only the list: the selected workspace and row stay, and the
+    /// list drawn is the filter's.
+    @Test func aFilterChangeKeepsTheSelectedWorkspace() async throws {
+        let (window, model) = try await host(Stub(Self.tree()))
+        defer { window.close() }
+        model.select(rowId: "workspace:b1")
+        let ref = WorkspaceRef(machineId: "B", workspaceId: "b1")
+        #expect(model.window.selectedWorkspace == ref)
+
+        for filter in [SidebarFilter.needsYou, .projects, .machines, .group("group:A/none"), .all] {
+            SidebarFilterRow.choose(filter, model: model)
+            await pump()
+            #expect(model.window.sidebarFilter == filter)
+            #expect(model.window.selectedWorkspace == ref, "the selected workspace stays under \(filter.key)")
+            #expect(model.window.selectedRowId == "workspace:b1", "the selected row stays under \(filter.key)")
+        }
+        SidebarFilterRow.choose(.needsYou, model: model)
+        await pump()
+        #expect(DebugFrames.shared.frames["row:workspace:b1"] == nil, "Needs You does not list workspaces")
+        SidebarFilterRow.choose(.machines, model: model)
+        await pump()
+        #expect(DebugFrames.shared.frames["row:workspace:b1"] != nil, "Machines lists it again")
+        #expect(DebugFrames.shared.frames["agents-header"] == nil, "Machines alone: no Agents section")
+    }
+
+    /// Needs You lists the agent waiting as "pane · tab"; its line selects the agent's row, which
+    /// opens its workspace on the agent's tab and pane, and the selection shows on that line.
+    @Test func aNeedsYouLineOpensTheAgentsWorkspaceTabAndPane() async throws {
+        let stub = Stub(Self.tree(agents: [Self.agent("t1"), Self.agent("t2", "blocked")]))
+        stub.catalogs = ["A": Self.catalogA()]
+        let (window, model) = try await host(stub)
+        defer { window.close() }
+        model.select(rowId: "workspace:b1")
+        SidebarFilterRow.choose(.needsYou, model: model)
+        await pump()
+
+        let items = model.sidebarItems(filter: model.sidebarFilter, search: "")
+        let line = try #require(items.first { $0.kind == .needsYou })
+        #expect(items.filter { $0.kind == .needsYou }.count == 1, "only the blocked agent waits")
+        #expect(line.needs?.title == "Fix tests · review")
+        #expect(DebugFrames.shared.frames["needs:agent:t2"] != nil, "the Needs You line is drawn")
+
+        // What a click on the line does (`SidebarContent.pick`): the line's row is selected.
+        let row = try #require(SidebarPick.row(line))
+        model.select(rowId: row.id)
+        #expect(model.window.selectedWorkspace == WorkspaceRef(machineId: "A", workspaceId: "support"))
+        #expect(model.window.selectedTabs["support"] == "tab2")
+        #expect(model.window.focusedPanes["tab2"] == "p3")
+        #expect(model.window.sidebarFilter == .needsYou, "the filter stays")
+        #expect(SidebarPick.line(items, selectedRowId: model.window.selectedRowId) == line.id)
+    }
+}
+}
+
+/// ⌘W closes a window of the app other than the main one (Settings), never the main window: the
+/// app quits when its main window closes.
+@Suite("Close Tab and windows") @MainActor
+struct CloseWindowTests {
+    @Test func theMainWindowIsNeverClosedByCloseTab() throws {
+        let runtime = try #require(ShellWindowSuites.SidebarListTests.runtime, "a Ghostty runtime for the shell")
+        let shell = Shell(model: AppModel(storage: MemoryStorage()), runtime: runtime)
+        let main = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: true)
+        main.identifier = NSUserInterfaceItemIdentifier(shell.windowIdentifier)
+        let settings = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: true)
+        // Before the shell knows its window (or after it lost it): no window is closed at all.
+        #expect(!ShellCommands.closesWindow(main, shell))
+        #expect(!ShellCommands.closesWindow(settings, shell))
+        shell.window = main
+        #expect(!ShellCommands.closesWindow(main, shell))
+        #expect(ShellCommands.closesWindow(settings, shell))
+        // A main window known by its identifier only (another object than the one the shell holds).
+        let again = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: true)
+        again.identifier = main.identifier
+        #expect(!ShellCommands.closesWindow(again, shell))
+    }
+}
+#endif

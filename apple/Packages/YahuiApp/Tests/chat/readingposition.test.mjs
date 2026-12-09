@@ -1,0 +1,374 @@
+// node --test apple/Packages/YahuiApp/Tests/chat/readingposition.test.mjs
+// The reading position holds whatever changes around it, and what moves on the screen moves smoothly:
+// - an earlier page arriving above keeps the row being read where it is on the screen (within 1px), at rest
+//   and with a hand on the view (a finger down or its momentum: then without a single scroll write, which on
+//   iOS would stop the momentum dead), several pages in a row of different heights included;
+// - a row above the screen growing after it was drawn (an image, a code block) keeps it in the same frame, not one later;
+//   so does the part above the view of the row the view's top is in: what is seen of it and below it does not move;
+// - a control tapped on the screen (a tool opened in a fold whose header is above the view) stays where it was tapped;
+// - a jump to a row (reveal) draws the rows where they belong at once: nothing slides after it;
+// - a message arriving at the bottom while the user reads above moves nothing;
+// - following the bottom, a new message ends at the bottom, and the rows above slide up to make room over
+//   several frames instead of jumping in one;
+// - a fold opened or closed above keeps the row being read; one opened on the screen pushes the rows below
+//   it down over several frames; with Reduce Motion nothing slides and everything is in place at once.
+// Chromium and WebKit. The hand is simulated with the page's touch events (as bounce.test.mjs does); the real
+// iOS momentum is not reproduced here (only a phone has it).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {openPage, skip, skipWebKit} from './pagekit.mjs';
+
+const text = s => [{type: 'text', body: {text: s}}];
+/** `n` turns of prompt, tool and answer from position `start`, answers of uneven length; `tag` names them. */
+function turns(start, n, tag, long = 1) {
+  const items = [], ts = [];
+  let p = start;
+  const add = x => { p += 256; items.push(Object.assign({position: String(p), revision: '1', created_at: '2026-01-01T10:00:00Z'}, x)); };
+  for (let t = 0; t < n; t++) {
+    const tid = tag + 'T' + t;
+    ts.push({id: tid, position: String(p + 256), revision: '1', state: 'ended', outcome: 'completed', duration_ms: 3000});
+    add({id: tag + 'p' + t, kind: 'user_message', turn_id: tid, blocks: text('Prompt ' + tag + t)});
+    add({id: tag + 'c' + t, kind: 'tool_call', turn_id: tid, name: 'Bash', tool_kind: 'execute', state: 'succeeded', call_id: tag + 'k' + t, locations: [],
+      display: {type: 'shell', command: 'ls ' + t, exit_code: 0}});
+    const body = 'Answer ' + tag + t + '\n\n' + 'Some text. '.repeat(Math.round((8 + (t * 37) % 70) * long)) +
+      (t % 3 === 1 ? '\n\n```\n' + Array.from({length: 4 + t % 9}, (_, i) => 'line ' + i).join('\n') + '\n```\n' : '');
+    add({id: tag + 'a' + t, kind: 'assistant_message', turn_id: tid, phase: 'answer', blocks: text(body)});
+  }
+  return {items, turns: ts};
+}
+const BASE = 5000000;
+
+async function setUp(engine, o = {}) {
+  const t = await openPage({engine, width: 800, height: 700, touch: engine === 'chromium', media: o.media});
+  const c = turns(BASE, 30, 'n');
+  await t.page.evaluate(([c, more]) => {
+    yahuiChat.setMeta({agentName: 'Codex', agentKind: 'codex', provider: 'codex', machine: 'm', home: '/h', markHtml: ''});
+    yahuiChat.reset({});
+    yahuiChat.apply({header: {turns: c.turns, info: {}, live: null, capabilities: {}, has_more: more}, upserts: c.items.map(i => JSON.stringify(i))});
+  }, [c, !!o.hasMore]);
+  for (let i = 0; i < 3; i++) await t.frame();
+  // Every scroll write the page makes is recorded.
+  await t.page.evaluate(() => {
+    const sc = document.getElementById('scroller');
+    const d = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+    window.__writes = [];
+    Object.defineProperty(sc, 'scrollTop', {configurable: true, get() { return d.get.call(this); }, set(v) { window.__writes.push(v); d.set.call(this, v); }});
+  });
+  return t;
+}
+/** A row's top on the screen, from the scroller's top (null: not drawn). */
+const topOf = (page, key) => page.evaluate(k => {
+  const r = document.querySelector(`.row[data-key="${k}"]`);
+  return r ? r.getBoundingClientRect().top - document.getElementById('scroller').getBoundingClientRect().top : null;
+}, key);
+const hand = (page, type = 'touchmove') => page.evaluate(type => document.dispatchEvent(new Event(type, {bubbles: true})), type);
+const writes = page => page.evaluate(() => { const w = window.__writes; window.__writes = []; return w; });
+/** The view on row `key`, at rest, the earlier page asked for (when `hasMore`). */
+async function readAt(t, key) {
+  await t.page.evaluate(k => yahuiChat.reveal(k), key);
+  for (let i = 0; i < 3; i++) await t.frame();
+  await t.page.waitForTimeout(50);
+  await writes(t.page);
+}
+/** The host's answer to `loadEarlier`: page `j` (its own positions below everything so far), then has_more. */
+const earlier = (page, j, n, more, long) => page.evaluate(([c, more]) => {
+  yahuiChat.apply({header: {has_more: more, turns: c.turns}, upserts: c.items.map(i => JSON.stringify(i))});
+  yahuiChat.setLoading(false);
+}, [turns(BASE - (j + 1) * 100000, n, 'o' + j, long), more]);
+const asked = t => t.posted.map(m => typeof m === 'string' ? JSON.parse(m) : m).filter(m => m.type === 'loadEarlier').length;
+const close = (a, b, what) => assert.ok(a != null && b != null && Math.abs(a - b) <= 1, `${what}: ${b} → ${a}`);
+
+for (const engine of ['chromium', 'webkit']) {
+  const sk = engine === 'webkit' ? skipWebKit : skip;
+
+  test(`${engine}: an earlier page arriving above keeps the row being read, at rest`, {skip: sk}, async () => {
+    const t = await setUp(engine, {hasMore: true});
+    try {
+      await readAt(t, 'np2');
+      assert.ok(asked(t) >= 1, 'near the top: the earlier page asked for');
+      const y0 = await topOf(t.page, 'np2');
+      await earlier(t.page, 0, 8, true);
+      await t.frame();
+      close(await topOf(t.page, 'np2'), y0, 'np2 on the screen');
+      assert.deepEqual(t.errors, []);
+    } finally { await t.browser.close(); }
+  });
+
+  test(`${engine}: an earlier page arriving under a finger or its momentum: not one scroll write, the row stays, and stays after`, {skip: sk}, async () => {
+    const t = await setUp(engine, {hasMore: true});
+    try {
+      await readAt(t, 'np2');
+      const y0 = await topOf(t.page, 'np2');
+      await hand(t.page, 'touchstart');
+      await earlier(t.page, 0, 8, true);
+      await t.frame(); await t.frame();
+      close(await topOf(t.page, 'np2'), y0, 'held: np2 on the screen');
+      assert.deepEqual(await writes(t.page), [], 'no scroll write while held');
+      await hand(t.page, 'touchend');
+      // The hold ends 200 ms after the last hand event; the lead goes back into the scroll position.
+      await t.page.waitForTimeout(700);
+      await t.frame(); await t.frame();
+      close(await topOf(t.page, 'np2'), y0, 'released: np2 on the screen');
+      assert.ok((await t.dbg()).scrollTop > 300, 'the earlier page is above the view, reachable');
+      assert.deepEqual(t.errors, []);
+    } finally { await t.browser.close(); }
+  });
+
+  for (const held of [false, true]) {
+    test(`${engine}: several earlier pages of different heights in a row${held ? ', held' : ''}: the row stays each time`, {skip: sk}, async () => {
+      const t = await setUp(engine, {hasMore: true});
+      try {
+        await readAt(t, 'np1');
+        const y0 = await topOf(t.page, 'np1');
+        if (held) await hand(t.page, 'touchstart');
+        const sizes = [[3, 0.3], [12, 1.6], [1, 4], [6, 0.1]];
+        for (let j = 0; j < sizes.length; j++) {
+          if (held) await hand(t.page);
+          await earlier(t.page, j, sizes[j][0], j < sizes.length - 1, sizes[j][1]);
+          await t.frame();
+          close(await topOf(t.page, 'np1'), y0, `page ${j}: np1 on the screen`);
+          // A message arriving at the bottom meanwhile changes nothing up here.
+          if (j === 1) await t.page.evaluate(() => yahuiChat.apply({upserts: [JSON.stringify({id: 'late', kind: 'notice', text: 'late\n\n\n', position: '9000000', revision: '1'})]}));
+        }
+        if (held) assert.deepEqual(await writes(t.page), [], 'no scroll write while held');
+        if (held) await hand(t.page, 'touchend');
+        await t.page.waitForTimeout(held ? 700 : 100);
+        await t.frame(); await t.frame();
+        close(await topOf(t.page, 'np1'), y0, 'after the last page: np1 on the screen');
+        assert.deepEqual(t.errors, []);
+      } finally { await t.browser.close(); }
+    });
+  }
+
+  test(`${engine}: a jump to a row far above draws it where it belongs at once: nothing slides`, {skip: sk}, async () => {
+    const t = await setUp(engine);
+    try {
+      // From the bottom: the rows on the way are measured on arrival (their heights were estimated).
+      await t.page.evaluate(() => yahuiChat.reveal('np20'));
+      await t.frame();
+      const y0 = await topOf(t.page, 'np20');
+      const sliding = await t.page.evaluate(() => document.getAnimations().filter(a => a.effect && a.effect.target && a.effect.target.closest('.row')).length);
+      assert.equal(sliding, 0, 'no row slides after the jump');
+      await t.page.waitForTimeout(300);
+      await t.frame();
+      close(await topOf(t.page, 'np20'), y0, 'np20 where the jump put it');
+      assert.deepEqual(t.errors, []);
+    } finally { await t.browser.close(); }
+  });
+
+  test(`${engine}: a row above growing after it was drawn (an image decoded) keeps the row being read in the same frame`, {skip: sk}, async () => {
+    const t = await setUp(engine);
+    try {
+      await readAt(t, 'np20');
+      // np20 sits 8px below the view's top (reveal's headroom). The row that grows here is the fold before
+      // na19, wholly above the view (the top row growing is the next test).
+      const r = await t.page.evaluate(() => new Promise(done => requestAnimationFrame(() => {
+        const sc = document.getElementById('scroller'), row = document.querySelector('.row[data-key="np20"]');
+        const above = document.querySelector('.row[data-key="fold:nc19"]');
+        const y0 = row.getBoundingClientRect().top - sc.getBoundingClientRect().top;
+        const wholly = !!above && above.getBoundingClientRect().bottom <= sc.getBoundingClientRect().top + 0.5;
+        const img = document.createElement('div');
+        img.style.height = '320px';
+        above.appendChild(img);
+        // The next frame's first callback: what the frame before it painted.
+        requestAnimationFrame(() => done({y0, y1: row.getBoundingClientRect().top - sc.getBoundingClientRect().top, wholly}));
+      })));
+      assert.ok(r.wholly, 'the row that grows is drawn, wholly above the view');
+      close(r.y1, r.y0, 'np20 in the frame the row grew');
+      await t.frame();
+      close(await topOf(t.page, 'np20'), r.y0, 'np20 after');
+      assert.deepEqual(t.errors, []);
+    } finally { await t.browser.close(); }
+  });
+
+  test(`${engine}: an image above the view inside the top row, of which only the end is seen, grows: nothing seen moves`, {skip: sk}, async () => {
+    const t = await setUp(engine);
+    try {
+      await readAt(t, 'np14');
+      // The view's top halfway into na13 (an answer with a code block): its start above the view, its end on it.
+      await t.page.evaluate(() => {
+        const sc = document.getElementById('scroller'), row = document.querySelector('.row[data-key="na13"]');
+        sc.scrollTop -= Math.round(row.getBoundingClientRect().height / 2);
+      });
+      for (let i = 0; i < 3; i++) await t.frame();
+      await t.page.waitForTimeout(50);
+      const r = await t.page.evaluate(() => new Promise(done => requestAnimationFrame(() => {
+        const sc = document.getElementById('scroller'), top = sc.getBoundingClientRect().top;
+        const row = document.querySelector('.row[data-key="na13"]'), below = document.querySelector('.row[data-key="np14"]');
+        const b = row.getBoundingClientRect();
+        const split = b.top < top - 20 && b.bottom > top + 20;
+        const y0 = below.getBoundingClientRect().top - top, end0 = b.bottom - top;
+        // An image decoded at the start of the row, above the view: shorter than the part of the row above it.
+        const img = document.createElement('div');
+        img.style.height = Math.floor((top - b.top) / 2) + 'px';
+        row.firstElementChild.before(img);
+        const above = img.getBoundingClientRect().bottom <= top + 0.5;
+        requestAnimationFrame(() => done({split, above, y0, end0, y1: below.getBoundingClientRect().top - top, end1: row.getBoundingClientRect().bottom - top}));
+      })));
+      assert.ok(r.split, 'na13 starts above the view and ends on it');
+      assert.ok(r.above, 'the image is above the view');
+      close(r.end1, r.end0, 'the end of na13 in the frame it grew');
+      close(r.y1, r.y0, 'np14 in the frame na13 grew');
+      await t.frame();
+      close(await topOf(t.page, 'np14'), r.y0, 'np14 after');
+      assert.deepEqual(t.errors, []);
+    } finally { await t.browser.close(); }
+  });
+
+  test(`${engine}: a tool opened by tapping it in a fold whose header is above the view: the tapped row stays where it was tapped`, {skip: sk}, async () => {
+    const t = await setUp(engine);
+    try {
+      await readAt(t, 'fold:nc14');
+      await t.page.evaluate(() => document.querySelector('.row[data-key="fold:nc14"] .wk-h[data-act="fold"]').click());
+      for (let i = 0; i < 3; i++) await t.frame();
+      await t.page.waitForTimeout(400);
+      // The fold's header just above the view, its tool row (right under the header) on the screen.
+      await t.page.evaluate(() => {
+        const sc = document.getElementById('scroller');
+        const h = document.querySelector('.row[data-key="fold:nc14"] .wk-h[data-act="fold"]');
+        sc.scrollTop += Math.ceil(h.getBoundingClientRect().bottom - sc.getBoundingClientRect().top) + 2;
+      });
+      for (let i = 0; i < 3; i++) await t.frame();
+      await t.page.waitForTimeout(50);
+      const tool = '.row[data-key="fold:nc14"] .wk-r[data-act="tool"]';
+      const s = await t.page.evaluate(tool => {
+        const top = document.getElementById('scroller').getBoundingClientRect().top;
+        const row = document.querySelector('.row[data-key="fold:nc14"]'), r = document.querySelector(tool);
+        const head = row.querySelector('.wk-h[data-act="fold"]').getBoundingClientRect();
+        return {headAbove: head.bottom <= top + 0.5, toolTop: r ? r.getBoundingClientRect().top - top : null,
+          toolSeen: r ? r.getBoundingClientRect().bottom - top : null, h: row.getBoundingClientRect().height};
+      }, tool);
+      assert.ok(s.headAbove, `the fold's header is above the view ${JSON.stringify(s)}`);
+      assert.ok(s.toolTop != null && s.toolTop > -10 && s.toolSeen >= 20, `its tool row is on the screen ${JSON.stringify(s)}`);
+      await t.page.evaluate(tool => document.querySelector(tool).click(), tool);
+      await t.frame(); await t.frame();
+      await t.page.waitForTimeout(400);
+      await t.frame();
+      close(await t.page.evaluate(tool => document.querySelector(tool).getBoundingClientRect().top - document.getElementById('scroller').getBoundingClientRect().top, tool), s.toolTop, 'the tapped tool row on the screen');
+      const h1 = await t.page.evaluate(() => document.querySelector('.row[data-key="fold:nc14"]').getBoundingClientRect().height);
+      assert.ok(h1 > s.h + 10, `the tool opened: ${s.h} → ${h1}`);
+      assert.deepEqual(t.errors, []);
+    } finally { await t.browser.close(); }
+  });
+
+  for (const held of [false, true]) {
+    test(`${engine}: a message at the bottom while reading above${held ? ', held' : ''}: the view does not move`, {skip: sk}, async () => {
+      const t = await setUp(engine);
+      try {
+        await readAt(t, 'np12');
+        const y0 = await topOf(t.page, 'np12');
+        if (held) await hand(t.page, 'touchstart');
+        for (let i = 0; i < 3; i++) {
+          await t.page.evaluate(i => yahuiChat.apply({header: {turns: [{id: 'G' + i, position: String(8000000 + i * 1024), revision: '1', state: 'ended', outcome: 'completed', duration_ms: 1}]},
+            upserts: [JSON.stringify({id: 'g' + i, kind: 'assistant_message', turn_id: 'G' + i, phase: 'answer', position: String(8000000 + i * 1024 + 256), revision: '1', blocks: [{type: 'text', body: {text: 'New '.repeat(200)}}]})]}), i);
+          await t.frame();
+          close(await topOf(t.page, 'np12'), y0, `message ${i}: np12 on the screen`);
+        }
+        assert.deepEqual(await writes(t.page), [], 'no scroll write');
+        const d = await t.dbg();
+        assert.equal(d.following, false);
+        assert.ok(d.newCount > 0);
+        assert.deepEqual(t.errors, []);
+      } finally { await t.browser.close(); }
+    });
+  }
+
+  test(`${engine}: following the bottom, a new message slides the rows up over several frames and ends at the bottom`, {skip: sk}, async () => {
+    const t = await setUp(engine);
+    try {
+      let d = await t.dbg();
+      assert.ok(d.following && d.scrollHeight - d.scrollTop - d.clientHeight < 2);
+      const y0 = await topOf(t.page, 'na29');
+      // Sampled every frame from the frame the message is drawn in.
+      const ys = await t.page.evaluate(() => new Promise(done => {
+        const sc = document.getElementById('scroller'), ys = [];
+        yahuiChat.apply({header: {turns: [{id: 'G', position: '8000000', revision: '1', state: 'ended', outcome: 'completed', duration_ms: 1}]},
+          upserts: [JSON.stringify({id: 'g', kind: 'assistant_message', turn_id: 'G', phase: 'answer', position: '8000256', revision: '1', blocks: [{type: 'text', body: {text: 'New '.repeat(120)}}]})]});
+        let n = 0;
+        const tick = () => {
+          const row = document.querySelector('.row[data-key="na29"]');
+          ys.push(row ? row.getBoundingClientRect().top - sc.getBoundingClientRect().top : NaN);
+          if (++n < 30) requestAnimationFrame(tick); else done(ys);
+        };
+        requestAnimationFrame(() => requestAnimationFrame(tick));
+      }));
+      const end = ys[ys.length - 1];
+      assert.ok(end < y0 - 40, `moved up: ${y0} → ${end}`);
+      // Not in one frame: some frames show it between where it was and where it ends, moving only up.
+      const between = ys.filter(y => y < y0 - 1 && y > end + 1).length;
+      assert.ok(between >= 3, `slid over frames: ${ys.map(Math.round).join(' ')}`);
+      for (let i = 1; i < ys.length; i++) assert.ok(ys[i] <= ys[i - 1] + 0.5, `only up: ${ys.map(Math.round).join(' ')}`);
+      d = await t.dbg();
+      assert.ok(d.following && d.scrollHeight - d.scrollTop - d.clientHeight < 2, 'at the bottom');
+      // Settled: no transform left on any row.
+      assert.equal(await t.page.evaluate(() => [...document.querySelectorAll('#rows > .row')].filter(r => r.getAnimations().length).length), 0);
+      assert.deepEqual(t.errors, []);
+    } finally { await t.browser.close(); }
+  });
+
+  for (const held of [false, true]) {
+    test(`${engine}: a fold opened and closed above the row being read${held ? ', held' : ''} keeps it`, {skip: sk}, async () => {
+      const t = await setUp(engine);
+      try {
+        await readAt(t, 'np15');
+        const y0 = await topOf(t.page, 'np15');
+        const fold = await t.page.evaluate(() => {
+          const h = document.querySelector('.row[data-key="fold:nc14"] .wk-h[data-act="fold"]');
+          return h ? h.dataset.target : null;
+        });
+        assert.equal(fold, 'fold:nc14', 'the fold above is drawn');
+        for (const step of ['open', 'close']) {
+          if (held) await hand(t.page, 'touchstart');
+          await t.page.evaluate(() => document.querySelector('.row[data-key="fold:nc14"] .wk-h[data-act="fold"]').click());
+          await t.frame(); await t.frame();
+          close(await topOf(t.page, 'np15'), y0, `${step}: np15 on the screen`);
+          // Released, the lead goes back into the scroll position with one write; it is not the next step's.
+          if (held) { assert.deepEqual(await writes(t.page), [], 'no scroll write while held'); await hand(t.page, 'touchend'); await t.page.waitForTimeout(600); await t.frame(); await writes(t.page); }
+          close(await topOf(t.page, 'np15'), y0, `${step}, at rest: np15 on the screen`);
+        }
+        assert.deepEqual(t.errors, []);
+      } finally { await t.browser.close(); }
+    });
+  }
+
+  for (const reduce of [false, true]) {
+    test(`${engine}: a fold opened on the screen pushes the rows below ${reduce ? 'at once with Reduce Motion' : 'down over several frames'}, the row being read stays`, {skip: sk}, async () => {
+      const t = await setUp(engine, reduce ? {media: {reducedMotion: 'reduce'}} : {});
+      try {
+        await readAt(t, 'np10');
+        const y0 = await topOf(t.page, 'np10'), below0 = await topOf(t.page, 'na10');
+        const r = await t.page.evaluate(() => new Promise(done => {
+          const sc = document.getElementById('scroller'), ys = [];
+          document.querySelector('.row[data-key="fold:nc10"] .wk-h[data-act="fold"]').click();
+          let n = 0, anims = 0;
+          const tick = () => {
+            const row = document.querySelector('.row[data-key="na10"]');
+            ys.push(row.getBoundingClientRect().top - sc.getBoundingClientRect().top);
+            anims = Math.max(anims, [...document.querySelectorAll('#rows > .row')].filter(x => x.getAnimations().length).length);
+            if (++n < 30) requestAnimationFrame(tick); else done({ys, anims});
+          };
+          requestAnimationFrame(() => requestAnimationFrame(tick));
+        }));
+        const end = r.ys[r.ys.length - 1];
+        assert.ok(end > below0 + 20, `the answer below moved down: ${below0} → ${end}`);
+        close(await topOf(t.page, 'np10'), y0, 'np10 on the screen');
+        if (reduce) {
+          assert.equal(r.anims, 0, 'nothing animated');
+          assert.ok(r.ys.every(y => Math.abs(y - end) <= 0.5), `in place at once: ${r.ys.map(Math.round).join(' ')}`);
+        } else {
+          assert.ok(r.anims > 0, 'rows slide');
+          const between = r.ys.filter(y => y > below0 + 1 && y < end - 1).length;
+          assert.ok(between >= 3, `slid over frames: ${r.ys.map(Math.round).join(' ')}`);
+          for (let i = 1; i < r.ys.length; i++) assert.ok(r.ys[i] >= r.ys[i - 1] - 0.5, `only down: ${r.ys.map(Math.round).join(' ')}`);
+        }
+        // Closed again: back where it was.
+        await t.page.evaluate(() => document.querySelector('.row[data-key="fold:nc10"] .wk-h[data-act="fold"]').click());
+        await t.page.waitForTimeout(400);
+        await t.frame();
+        close(await topOf(t.page, 'na10'), below0, 'closed: na10 back');
+        close(await topOf(t.page, 'np10'), y0, 'closed: np10 on the screen');
+        assert.deepEqual(t.errors, []);
+      } finally { await t.browser.close(); }
+    });
+  }
+}

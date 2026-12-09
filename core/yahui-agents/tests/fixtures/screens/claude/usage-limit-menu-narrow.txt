@@ -1,0 +1,15 @@
+⏺ I'll run the tests first.
+
+  Ran 1 shell command
+  ⎿  You've hit your weekly limit · resets Dec 12 at 1am (Area/City)
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  What do you want to do?
+
+  ❯ 1. Stop and wait for limit to reset
+    2. Wait here, then continue automatically
+       at Dec 12 at 1am
+    3. Switch to usage credits
+    4. Upgrade your plan
+
+  Enter to confirm · Esc to cancel
+

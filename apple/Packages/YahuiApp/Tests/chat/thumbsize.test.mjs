@@ -1,0 +1,89 @@
+// node --test apple/Packages/YahuiApp/Tests/chat/thumbsize.test.mjs
+// An image's thumbnail (a message's image, a Markdown image in an answer) is
+// the image's own shape (at most 160 px high, at most the column wide), not a
+// fixed square with empty space beside a wide or a tall picture; until the
+// image is read, the stand-in keeps the 72 px square. An image smaller than
+// that square in both directions stays centred in it at its own size; one
+// smaller in only one direction (40×160) hugs. CONSTRUCTED data, Chromium and
+// WebKit.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {openPage, load, longConversation, skip, skipWebKit} from './pagekit.mjs';
+
+const SHOTS = [['wide', 400, 100], ['tall', 100, 400], ['narrow', 40, 160], ['small', 60, 30]];
+
+/** The thumbnails `sel` (one per shot, read as `att:<path(name)>`): stand-in squares, then, once the
+ * host answers each read with an image of that shape, the box that fits it. */
+async function checkThumbs(t, sel, path) {
+  await t.page.waitForFunction(sel => document.querySelectorAll(sel).length === 4, sel);
+  const boxes = () => t.page.evaluate(sel => [...document.querySelectorAll(sel)].map(el => {
+    const r = el.getBoundingClientRect(), i = el.querySelector('img'), ir = i && i.getBoundingClientRect();
+    return {w: r.width, h: r.height, img: ir && {w: ir.width, h: ir.height, dx: (ir.left + ir.right - r.left - r.right) / 2, dy: (ir.top + ir.bottom - r.top - r.bottom) / 2}};
+  }), sel);
+  // Before the reads answer: the stand-in squares (72 px and the 1 px border).
+  assert.deepEqual((await boxes()).map(b => [Math.round(b.w), Math.round(b.h)]), [[74, 74], [74, 74], [74, 74], [74, 74]], 'stand-ins');
+  const reads = t.posted.filter(m => m.type === 'readContent' && m.id.startsWith('att:'));
+  for (const [n, w, h] of SHOTS) {
+    const r = reads.find(m => m.id === 'att:' + path(n));
+    assert.ok(r, `${n} is read`);
+    await t.page.evaluate(([req, w, h]) => {
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      const g = cv.getContext('2d'); g.fillStyle = '#3a7'; g.fillRect(0, 0, w, h);
+      yahuiChat.content(req, {eof: true, size: 900, dataUrl: cv.toDataURL('image/png')});
+    }, [r.req, w, h]);
+  }
+  // Each image, once loaded, is marked with how its box fits it.
+  await t.page.waitForFunction(sel => [...document.querySelectorAll(sel)].filter(el => el.querySelector('img[data-fit]')).length === 4, sel);
+  await t.frame();
+  const b = await boxes();
+  for (let k = 0; k < SHOTS.length; k++) {
+    const [n, w, h] = SHOTS[k], x = b[k];
+    const want = Math.min(1, 160 / h);
+    assert.ok(Math.abs(x.img.w - w * want) <= 1 && Math.abs(x.img.h - h * want) <= 1, `${n}: the image at its shape, ${JSON.stringify(x.img)}`);
+    if (w < 72 && h < 72) {
+      // Smaller than the square both ways: the 72 px square (and its 1 px border), the image centred in it.
+      assert.ok(Math.abs(x.w - 74) <= 0.5 && Math.abs(x.h - 74) <= 0.5, `${n}: the 72 px square, ${JSON.stringify(x)}`);
+      assert.ok(Math.abs(x.img.dx) <= 1 && Math.abs(x.img.dy) <= 1, `${n}: the image centred, ${JSON.stringify(x)}`);
+    } else {
+      // The box is the image and its 1 px border: no empty space beside it.
+      assert.ok(Math.abs(x.w - x.img.w) <= 2.5 && Math.abs(x.h - x.img.h) <= 2.5, `${n}: the thumbnail hugs the image, ${JSON.stringify(x)}`);
+    }
+    assert.ok(x.h <= 162.5, `${n}: at most 160 px high`);
+  }
+}
+
+for (const engine of ['chromium', 'webkit']) {
+  const sk = engine === 'webkit' ? skipWebKit : skip;
+
+  test(`${engine}: a message image's thumbnail fits the image, up to 160 px high; a small one sits in the 72 px square`, {skip: sk}, async () => {
+    const t = await openPage({engine, width: 800, height: 800});
+    try {
+      const c = longConversation(1);
+      const path = n => `/h/.yahui/attachments/${n}/${n}.png`;
+      c.items.push({id: 'u9', kind: 'user_message', turn_id: 'T0', position: '99999', revision: '1', blocks: [{type: 'text', body: {text: 'these four'}},
+        ...SHOTS.map(([n]) => ({type: 'image', name: n + '.png', size: 900, mime: 'image/png', path: path(n), attachment_id: n}))]});
+      await load(t.page, c);
+      await t.page.evaluate(() => yahuiChat.reveal('u9'));
+      await checkThumbs(t, '.node-user .yx-thumb[data-act="img"]', path);
+      assert.deepEqual(t.errors, []);
+    } finally { await t.browser.close(); }
+  });
+
+  test(`${engine}: a Markdown image's thumbnail follows the same rule`, {skip: sk}, async () => {
+    const t = await openPage({engine, width: 800, height: 800});
+    try {
+      const path = n => `/work/app/out/${n}.png`;
+      await load(t.page, {
+        info: {cwd: '/work/app'},
+        items: [
+          {id: 'u1', kind: 'user_message', turn_id: 'T1', position: '256', revision: '1', blocks: [{type: 'text', body: {text: 'Plot them'}}]},
+          {id: 'a1', kind: 'assistant_message', phase: 'answer', final: true, turn_id: 'T1', position: '512', revision: '1',
+            blocks: [{type: 'text', body: {text: 'The plots:\n\n' + SHOTS.map(([n]) => `![${n}](out/${n}.png)`).join('\n\n')}}]},
+        ],
+        turns: [{id: 'T1', position: '1', revision: '1', state: 'ended', outcome: 'completed', duration_ms: 1000}],
+      });
+      await checkThumbs(t, '.ans .mdimg-l .yx-thumb[data-act="img"]', path);
+      assert.deepEqual(t.errors, []);
+    } finally { await t.browser.close(); }
+  });
+}

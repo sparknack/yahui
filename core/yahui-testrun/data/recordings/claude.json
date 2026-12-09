@@ -1,0 +1,1077 @@
+{
+  "id": "claude",
+  "agent": "claude",
+  "name": "Claude Code: one conversation",
+  "about": "A session that adds -v/-vv and -q to a small CLI and opens a pull request: Claude Code's message types in the order they come up.",
+  "shapes": "Record shapes as core/yahui-agents/src/claude.rs reads them and as core/yahui-agents/tests (readers.rs, real_claude.rs, claude_task_notifications.rs, subagents.rs, running_work.rs, live_state.rs) use them, Claude Code 2.1.332; screens drawn after core/yahui-agents/tests/fixtures/screens/claude.",
+  "terminal": {"argv": ["claude"], "title": "Claude Code", "cwd": "demo", "report": {"file": "main"}},
+  "files": {
+    "main": {"path": ".claude/projects/-Users-example-demo/3f2a6c1e-0d4b-4c8e-9a51-7b2e8f0c4d11.jsonl", "base": {"isSidechain": false, "sessionId": "3f2a6c1e-0d4b-4c8e-9a51-7b2e8f0c4d11", "cwd": "/Users/example/demo", "version": "2.1.332", "userType": "external"}, "chain": {"id": "uuid", "parent": "parentUuid"}, "clock": {"field": "timestamp"},
+             "times": ["/quotaLimits/resetsAt", "/toolUseResult/nextFireAt"]},
+    "sub": {"path": ".claude/projects/-Users-example-demo/3f2a6c1e-0d4b-4c8e-9a51-7b2e8f0c4d11/subagents/agent-a3f9e1.jsonl", "base": {"isSidechain": true, "sessionId": "3f2a6c1e-0d4b-4c8e-9a51-7b2e8f0c4d11", "cwd": "/Users/example/demo", "gitBranch": "main", "version": "2.1.332", "userType": "external", "agentId": "a3f9e1"}, "chain": {"id": "uuid", "parent": "parentUuid"}, "clock": {"field": "timestamp"}},
+    "sub-meta": {"path": ".claude/projects/-Users-example-demo/3f2a6c1e-0d4b-4c8e-9a51-7b2e8f0c4d11/subagents/agent-a3f9e1.meta.json"},
+    "sub2": {"path": ".claude/projects/-Users-example-demo/3f2a6c1e-0d4b-4c8e-9a51-7b2e8f0c4d11/subagents/agent-b71c04.jsonl", "base": {"isSidechain": true, "sessionId": "3f2a6c1e-0d4b-4c8e-9a51-7b2e8f0c4d11", "cwd": "/Users/example/demo", "gitBranch": "main", "version": "2.1.332", "userType": "external", "agentId": "b71c04"}, "chain": {"id": "uuid", "parent": "parentUuid"}, "clock": {"field": "timestamp"}},
+    "sub2-meta": {"path": ".claude/projects/-Users-example-demo/3f2a6c1e-0d4b-4c8e-9a51-7b2e8f0c4d11/subagents/agent-b71c04.meta.json"}
+  },
+  "screens": {
+    "ask-1": {"file": "screens/claude/ask-1.txt"},
+    "ask-2": {"file": "screens/claude/ask-2.txt"},
+    "ask-3": {"file": "screens/claude/ask-3.txt"},
+    "ask-4": {"file": "screens/claude/ask-4.txt"},
+    "ask2-1": {"file": "screens/claude/ask2-1.txt"},
+    "ask2-2": {"file": "screens/claude/ask2-2.txt"},
+    "ask2-3": {"file": "screens/claude/ask2-3.txt"},
+    "ask2-4": {"file": "screens/claude/ask2-4.txt"},
+    "ask2b-1": {"file": "screens/claude/ask2b-1.txt"},
+    "ask2b-2": {"file": "screens/claude/ask2b-2.txt"},
+    "ask2b-3": {"file": "screens/claude/ask2b-3.txt"},
+    "ask2b-4": {"file": "screens/claude/ask2b-4.txt"},
+    "ask2r-1": {"file": "screens/claude/ask2r-1.txt"},
+    "ask2r-2": {"file": "screens/claude/ask2r-2.txt"},
+    "bash-perm-1": {"file": "screens/claude/bash-perm-1.txt"},
+    "bash-perm-2": {"file": "screens/claude/bash-perm-2.txt"},
+    "bash-perm-3": {"file": "screens/claude/bash-perm-3.txt"},
+    "btw-overlay": {"file": "screens/claude/btw-overlay.txt"},
+    "edit-perm-1": {"file": "screens/claude/edit-perm-1.txt"},
+    "edit-perm-2": {"file": "screens/claude/edit-perm-2.txt"},
+    "edit-perm-3": {"file": "screens/claude/edit-perm-3.txt"},
+    "elicit-form": {"file": "screens/claude/elicit-form.txt"},
+    "idle-accept": {"file": "screens/claude/idle-accept.txt"},
+    "idle-agent-done": {"file": "screens/claude/idle-agent-done.txt"},
+    "idle-api-error": {"file": "screens/claude/idle-api-error.txt"},
+    "idle-auth": {"file": "screens/claude/idle-auth.txt"},
+    "idle-away": {"file": "screens/claude/idle-away.txt"},
+    "idle-bang": {"file": "screens/claude/idle-bang.txt"},
+    "idle-bash-denied": {"file": "screens/claude/idle-bash-denied.txt"},
+    "idle-bench-done": {"file": "screens/claude/idle-bench-done.txt"},
+    "idle-bench-int": {"file": "screens/claude/idle-bench-int.txt"},
+    "idle-ci": {"file": "screens/claude/idle-ci.txt"},
+    "idle-compact": {"file": "screens/claude/idle-compact.txt"},
+    "idle-done": {"file": "screens/claude/idle-done.txt"},
+    "idle-edit-denied": {"file": "screens/claude/idle-edit-denied.txt"},
+    "idle-effort": {"file": "screens/claude/idle-effort.txt"},
+    "idle-free": {"file": "screens/claude/idle-free.txt"},
+    "idle-image": {"file": "screens/claude/idle-image.txt"},
+    "idle-image-draft": {"file": "screens/claude/idle-image-draft.txt"},
+    "idle-impl": {"file": "screens/claude/idle-impl.txt"},
+    "idle-interrupted": {"file": "screens/claude/idle-interrupted.txt"},
+    "idle-issue": {"file": "screens/claude/idle-issue.txt"},
+    "idle-issue-declined": {"file": "screens/claude/idle-issue-declined.txt"},
+    "idle-killed": {"file": "screens/claude/idle-killed.txt"},
+    "idle-limit": {"file": "screens/claude/idle-limit.txt"},
+    "idle-log": {"file": "screens/claude/idle-log.txt"},
+    "idle-login": {"file": "screens/claude/idle-login.txt"},
+    "idle-mention": {"file": "screens/claude/idle-mention.txt"},
+    "idle-model": {"file": "screens/claude/idle-model.txt"},
+    "idle-ms-esc": {"file": "screens/claude/idle-ms-esc.txt"},
+    "idle-notes": {"file": "screens/claude/idle-notes.txt"},
+    "idle-notice": {"file": "screens/claude/idle-notice.txt"},
+    "idle-peer": {"file": "screens/claude/idle-peer.txt"},
+    "idle-plan-esc": {"file": "screens/claude/idle-plan-esc.txt"},
+    "idle-plan-mode": {"file": "screens/claude/idle-plan-mode.txt"},
+    "idle-pr": {"file": "screens/claude/idle-pr.txt"},
+    "idle-readme": {"file": "screens/claude/idle-readme.txt"},
+    "idle-renamed": {"file": "screens/claude/idle-renamed.txt"},
+    "idle-schedules": {"file": "screens/claude/idle-schedules.txt"},
+    "idle-start": {"file": "screens/claude/idle-start.txt"},
+    "idle-suggest": {"file": "screens/claude/idle-suggest.ansi"},
+    "idle-tools": {"file": "screens/claude/idle-tools.txt"},
+    "idle-usage-warn": {"file": "screens/claude/idle-usage-warn.txt"},
+    "idle-wakeup": {"file": "screens/claude/idle-wakeup.txt"},
+    "login-code": {"file": "screens/claude/login-code.txt"},
+    "ms0-1": {"file": "screens/claude/ms0-1.txt"},
+    "ms0-2": {"file": "screens/claude/ms0-2.txt"},
+    "ms0-3": {"file": "screens/claude/ms0-3.txt"},
+    "ms0-4": {"file": "screens/claude/ms0-4.txt"},
+    "ms0-5": {"file": "screens/claude/ms0-5.txt"},
+    "ms0-6": {"file": "screens/claude/ms0-6.txt"},
+    "ms1-1": {"file": "screens/claude/ms1-1.txt"},
+    "ms1-2": {"file": "screens/claude/ms1-2.txt"},
+    "ms1-3": {"file": "screens/claude/ms1-3.txt"},
+    "ms1-4": {"file": "screens/claude/ms1-4.txt"},
+    "ms1-5": {"file": "screens/claude/ms1-5.txt"},
+    "ms1-6": {"file": "screens/claude/ms1-6.txt"},
+    "ms2-1": {"file": "screens/claude/ms2-1.txt"},
+    "ms2-2": {"file": "screens/claude/ms2-2.txt"},
+    "ms2-3": {"file": "screens/claude/ms2-3.txt"},
+    "ms2-4": {"file": "screens/claude/ms2-4.txt"},
+    "ms2-5": {"file": "screens/claude/ms2-5.txt"},
+    "ms2-6": {"file": "screens/claude/ms2-6.txt"},
+    "msr-1": {"file": "screens/claude/msr-1.txt"},
+    "msr-2": {"file": "screens/claude/msr-2.txt"},
+    "plan1-1": {"file": "screens/claude/plan1-1.txt"},
+    "plan1-2": {"file": "screens/claude/plan1-2.txt"},
+    "plan1-3": {"file": "screens/claude/plan1-3.txt"},
+    "plan1-fb": {"file": "screens/claude/plan1-fb.txt"},
+    "plan2-1": {"file": "screens/claude/plan2-1.txt"},
+    "plan2-2": {"file": "screens/claude/plan2-2.txt"},
+    "plan2-3": {"file": "screens/claude/plan2-3.txt"},
+    "plan2-fb": {"file": "screens/claude/plan2-fb.txt"},
+    "q-back": {"file": "screens/claude/q-back.ansi"},
+    "q-back-1": {"file": "screens/claude/q-back-1.ansi"},
+    "q-back-2": {"file": "screens/claude/q-back-2.ansi"},
+    "q-cleared": {"file": "screens/claude/q-cleared.ansi"},
+    "q-run": {"file": "screens/claude/q-run.txt"},
+    "q-sent": {"file": "screens/claude/q-sent.ansi"},
+    "q-sent-a": {"file": "screens/claude/q-sent-a.ansi"},
+    "q-sent-ab": {"file": "screens/claude/q-sent-ab.ansi"},
+    "queued-edited": {"file": "screens/claude/queued-edited.ansi"},
+    "queued-one": {"file": "screens/claude/queued-one.ansi"},
+    "queued-two": {"file": "screens/claude/queued-two.ansi"},
+    "running-bench": {"file": "screens/claude/running-bench.txt"},
+    "working": {"file": "screens/claude/working.txt"},
+    "working-bench-ok": {"file": "screens/claude/working-bench-ok.txt"},
+    "working-image": {"file": "screens/claude/working-image.txt"},
+    "working-image-only": {"file": "screens/claude/working-image-only.txt"},
+    "working-impl": {"file": "screens/claude/working-impl.txt"},
+    "working-issue": {"file": "screens/claude/working-issue.txt"},
+    "working-log": {"file": "screens/claude/working-log.txt"},
+    "working-log-2": {"file": "screens/claude/working-log-2.txt"},
+    "working-mention": {"file": "screens/claude/working-mention.txt"},
+    "working-notes": {"file": "screens/claude/working-notes.txt"},
+    "working-notice": {"file": "screens/claude/working-notice.txt"},
+    "working-peer": {"file": "screens/claude/working-peer.txt"},
+    "working-plan": {"file": "screens/claude/working-plan.txt"},
+    "working-pr": {"file": "screens/claude/working-pr.txt"},
+    "working-retry": {"file": "screens/claude/working-retry.txt"},
+    "working-stop-hook": {"file": "screens/claude/working-stop-hook.txt"},
+    "working-tools": {"file": "screens/claude/working-tools.txt"}
+  },
+  "start": "2026-11-20T09:00:00.000Z",
+  "initial": {"screen": "idle-start", "status": "idle"},
+  "timeline": [
+    {"id": "hello", "kind": "user message", "covers": ["claude-01", "claude-46"], "screen": "working", "status": "working", 
+     "records": [
+       {"type": "user", "uuid": "u-hello", "promptId": "p-u-hello", "origin": {"kind": "human"}, "permissionMode": "default", "message": {"role": "user", "content": "Add a --verbose flag to the demo CLI"}, "gitBranch": "main"}]},
+    {"id": "context", "kind": "injected context (hidden)", "covers": ["claude-37"], "needs": ["hello"], 
+     "records": [
+       {"type": "attachment", "uuid": "at-memory", "attachment": {"type": "nested_memory", "path": "/Users/example/demo/CLAUDE.md", "content": {"path": "/Users/example/demo/CLAUDE.md", "type": "Project", "content": "# demo\n- Run make test before you finish."}}, "gitBranch": "main"},
+       {"type": "attachment", "uuid": "at-skills", "attachment": {"type": "skill_listing", "content": "- release-notes: Write release notes from the changes since the last tag"}, "gitBranch": "main"},
+       {"type": "user", "uuid": "u-reminder", "isMeta": true, "message": {"role": "user", "content": "<system-reminder>\nThe task tools have not been used recently. Consider them for multi-step work.\n</system-reminder>"}, "gitBranch": "main"}]},
+    {"id": "think", "kind": "thinking", "covers": ["claude-09"], "needs": ["hello"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-think", "requestId": "req-msg-1", "thinkingDurationMs": 2000, "message": {"id": "msg-1", "model": "model-x", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "thinking", "thinking": "The parser lives in src/cli.rs; read it before choosing the flag's form.", "signature": "c2lnLTE="}]}, "gitBranch": "main"}]},
+    {"id": "say", "kind": "assistant text", "covers": ["claude-08"], "needs": ["hello"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-say", "requestId": "req-msg-1", "message": {"id": "msg-1", "model": "model-x", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "text", "text": "I'll look at the argument parser first."}]}, "gitBranch": "main"}]},
+    {"id": "read", "kind": "read file", "covers": ["claude-14"], "needs": ["hello"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-read", "requestId": "req-msg-1", "message": {"id": "msg-1", "model": "model-x", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_read", "name": "Read", "input": {"file_path": "/Users/example/demo/src/cli.rs"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-read", "sourceToolAssistantUUID": "a-read", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_read", "content": "use std::path::PathBuf;\n\n#[derive(Parser)]\nstruct Args {\n    path: PathBuf,\n}\n"}]}, "toolUseResult": {"type": "text", "file": {"filePath": "/Users/example/demo/src/cli.rs", "content": "use std::path::PathBuf;\n\n#[derive(Parser)]\nstruct Args {\n    path: PathBuf,\n}\n", "numLines": 42, "startLine": 1, "totalLines": 42}}, "gitBranch": "main"}]},
+    {"id": "ask", "kind": "AskUserQuestion", "covers": ["claude-26"], "needs": ["read"], "status": "blocked", "wait": true, "hint": "Answer the question in the chat (option 2 goes another way; Esc cancels)", "dialog": {"screens": ["ask-1", "ask-2", "ask-3", "ask-4"]}, 
+     "records": [
+       {"type": "assistant", "uuid": "a-ask", "requestId": "req-msg-2", "message": {"id": "msg-2", "model": "model-x", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_ask", "name": "AskUserQuestion", "input": {"questions": [{"question": "Which form should the flag take?", "header": "Flag form", "multiSelect": false, "options": [{"label": "-v and --verbose", "description": "Both the short and the long form"}, {"label": "--verbose only", "description": "Only the long form"}]}]}}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"answer": 0}, "note": "the recorded answer"},
+       {"match": {"answer": 1}, "play": ["ask-long"], "then": "ask2", "note": "the long form only"},
+       {"match": {"key": "esc"}, "play": ["ask-esc"], "note": "cancel: the turn stops"}]},
+    {"id": "ask-answer", "kind": "question answer", "covers": ["claude-26"], "needs": ["ask"], "screen": "working", "status": "working", "gap_ms": 300, 
+     "records": [
+       {"type": "user", "uuid": "r-ask", "sourceToolAssistantUUID": "a-ask", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_ask", "content": "User has answered your questions: \"Which form should the flag take?\"=\"-v and --verbose\". You can now continue with the user's answers in mind."}]}, "toolUseResult": {"questions": [{"question": "Which form should the flag take?"}], "answers": {"Which form should the flag take?": "-v and --verbose"}}, "gitBranch": "main"}]},
+    {"id": "ask2", "kind": "AskUserQuestion: two questions (tab 1)", "covers": ["claude-26"], "needs": ["ask-answer"], "status": "blocked", "wait": true, "hint": "A follow-up with two questions on tabs: answer both in the chat (stderr, then -vv), or in the terminal (option 1, then option 2 on the next tab, then Submit)", "dialog": {"screens": ["ask2-1", "ask2-2", "ask2-3", "ask2-4"]}, 
+     "records": [
+       {"type": "assistant", "uuid": "a-ask2", "requestId": "req-msg-3", "message": {"id": "msg-3", "model": "model-x", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_ask2", "name": "AskUserQuestion", "input": {"questions": [{"question": "Where should verbose output go?", "header": "Output", "multiSelect": false, "options": [{"label": "stderr", "description": "Keeps stdout clean for pipes"}, {"label": "stdout", "description": "Mixed with the normal output"}]}, {"question": "Should -v repeat for more detail?", "header": "Levels", "multiSelect": false, "options": [{"label": "No, one level", "description": "Only -v"}, {"label": "Yes, -vv adds debug output", "description": "-v for steps, -vv for debug output"}]}]}}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"answer": 0}, "note": "stderr: the next tab"},
+       {"match": {"key": "esc"}, "play": ["ask2-esc"], "note": "cancel: the turn stops"}]},
+    {"id": "ask2-tab2", "kind": "AskUserQuestion: two questions (tab 2)", "covers": ["claude-26"], "needs": ["ask2"], "status": "blocked", "wait": true, "gap_ms": 0, "hint": "The second question, in the terminal: option 2", "dialog": {"screens": ["ask2b-1", "ask2b-2", "ask2b-3", "ask2b-4"]}, 
+     "on": [
+       {"match": {"answer": 1}, "note": "-vv: the review tab"},
+       {"match": {"key": "esc"}, "play": ["ask2-esc"], "note": "cancel: the turn stops"}]},
+    {"id": "ask2-review", "kind": "AskUserQuestion: review", "covers": ["claude-26"], "needs": ["ask2-tab2"], "status": "blocked", "wait": true, "gap_ms": 0, "hint": "Submit the answers", "dialog": {"screens": ["ask2r-1", "ask2r-2"]}, 
+     "on": [
+       {"match": {"answer": 0}, "note": "submit"},
+       {"match": {"answer": 1}, "play": ["ask2-esc"], "note": "cancel"},
+       {"match": {"key": "esc"}, "play": ["ask2-esc"], "note": "cancel: the turn stops"}]},
+    {"id": "ask2-answer", "kind": "question answers", "covers": ["claude-26"], "needs": ["ask2-review"], "screen": "working", "status": "working", "gap_ms": 300, 
+     "records": [
+       {"type": "user", "uuid": "r-ask2", "sourceToolAssistantUUID": "a-ask2", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_ask2", "content": "User has answered your questions: \"Where should verbose output go?\"=\"stderr\", \"Should -v repeat for more detail?\"=\"Yes, -vv adds debug output\". You can now continue with the user's answers in mind."}]}, "toolUseResult": {"questions": [{"question": "Where should verbose output go?"}, {"question": "Should -v repeat for more detail?"}], "answers": {"Where should verbose output go?": "stderr", "Should -v repeat for more detail?": "Yes, -vv adds debug output"}}, "gitBranch": "main"}]},
+    {"id": "edit", "kind": "permission request", "covers": ["claude-25"], "needs": ["ask2-answer"], "status": "blocked", "wait": true, "hint": "Allow or deny the edit (No leads to a retry)", "dialog": {"screens": ["edit-perm-1", "edit-perm-2", "edit-perm-3"]}, 
+     "records": [
+       {"type": "assistant", "uuid": "a-edit", "requestId": "req-msg-4", "message": {"id": "msg-4", "model": "model-x", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_edit", "name": "Edit", "input": {"file_path": "/Users/example/demo/src/cli.rs", "old_string": "struct Args {\n", "new_string": "struct Args {\n    /// Print every step (-vv: debug output)\n    #[arg(short, long, action = ArgAction::Count)]\n    verbose: u8,\n"}}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"answer": 0}, "note": "allow: the recorded path"},
+       {"match": {"answer": 1}, "note": "allow and accept edits from now on"},
+       {"match": {"answer": 2}, "play": ["edit-denied"], "note": "deny: the turn stops, a retry follows"},
+       {"match": {"key": "esc"}, "play": ["edit-denied"], "note": "Esc denies too"}]},
+    {"id": "edit-result", "kind": "edit diff", "covers": ["claude-13"], "needs": ["edit"], "screen": "working", "status": "working", 
+     "records": [
+       {"type": "user", "uuid": "r-edit", "sourceToolAssistantUUID": "a-edit", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_edit", "content": "The file /Users/example/demo/src/cli.rs has been updated."}]}, "toolUseResult": {"filePath": "/Users/example/demo/src/cli.rs", "oldString": "struct Args {\n", "newString": "struct Args {\n    /// Print every step (-vv: debug output)\n    #[arg(short, long, action = ArgAction::Count)]\n    verbose: u8,\n", "originalFile": "use std::path::PathBuf;\n\n#[derive(Parser)]\nstruct Args {\n    path: PathBuf,\n}\n", "userModified": false, "replaceAll": false, "structuredPatch": [{"oldStart": 4, "oldLines": 2, "newStart": 4, "newLines": 5, "lines": [" struct Args {", "+    /// Print every step (-vv: debug output)", "+    #[arg(short, long, action = ArgAction::Count)]", "+    verbose: u8,", "     path: PathBuf,"]}]}, "gitBranch": "main"}]},
+    {"id": "hook-post", "kind": "hook output", "covers": ["claude-36"], "needs": ["edit-result"], 
+     "records": [
+       {"type": "attachment", "uuid": "at-hook-fmt", "attachment": {"type": "hook_success", "hookName": "PostToolUse:Edit", "hookEvent": "PostToolUse", "toolUseID": "toolu_edit", "command": "make fmt", "stdout": "Formatted src/cli.rs", "stderr": "", "exitCode": 0, "durationMs": 180, "content": ""}, "gitBranch": "main"}]},
+    {"id": "final", "kind": "final answer", "covers": ["claude-08", "claude-34"], "needs": ["edit-result"], "screen": "idle-done", "status": "idle", 
+     "records": [
+       {"type": "assistant", "uuid": "a-final", "requestId": "req-msg-5", "message": {"id": "msg-5", "model": "model-x", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "The CLI now takes -v / --verbose; -vv adds debug output. Verbose output goes to stderr."}], "usage": {"input_tokens": 1200, "cache_read_input_tokens": 18000, "cache_creation_input_tokens": 300, "output_tokens": 240}}, "gitBranch": "main"}]},
+    {"id": "stop-hook", "kind": "Stop hook", "covers": ["claude-36"], "needs": ["final"], 
+     "records": [
+       {"type": "system", "uuid": "s-stop-1", "subtype": "stop_hook_summary", "hookCount": 1, "hookInfos": [{"command": "./scripts/notify-done.sh", "durationMs": 35}], "hookErrors": [], "hookAdditionalContext": [], "preventedContinuation": false, "stopReason": "", "hasOutput": false, "level": "suggestion", "toolUseID": "toolu_stop_1", "gitBranch": "main"}]},
+    {"id": "duration", "kind": "turn duration", "covers": ["claude-35"], "needs": ["final"], 
+     "records": [
+       {"type": "system", "uuid": "s-dur-1", "subtype": "turn_duration", "durationMs": 41000, "messageCount": 14, "gitBranch": "main"}]},
+    {"id": "title", "kind": "session title", "covers": ["claude-40"], "needs": ["hello"], 
+     "records": [
+       {"type": "ai-title", "aiTitle": "Add a verbose flag to the CLI"}]},
+    {"id": "cost", "kind": "tokens and cost", "covers": ["claude-34"], "needs": ["final"], 
+     "records": [
+       {"type": "cost-state", "totalCostUSD": 0.0842, "modelUsage": {"model-x": {"inputTokens": 3400, "outputTokens": 910, "cacheReadInputTokens": 52000, "cacheCreationInputTokens": 6100, "thinkingTokens": 120, "costUSD": 0.0842}}}]},
+    {"id": "model", "kind": "slash command: /model", "covers": ["claude-03", "claude-10"], "needs": ["final"], "screen": "idle-model", "status": "idle", 
+     "records": [
+       {"type": "system", "uuid": "s-model", "subtype": "local_command", "level": "info", "content": "<command-name>/model</command-name>\n            <command-message>model</command-message>\n            <command-args>model-y</command-args>", "gitBranch": "main"},
+       {"type": "system", "uuid": "s-model-out", "subtype": "local_command", "level": "info", "content": "<local-command-stdout>Set model to model-y</local-command-stdout>", "gitBranch": "main"}]},
+    {"id": "effort", "kind": "slash command: /effort", "covers": ["claude-10"], "needs": ["model"], "screen": "idle-effort", "status": "idle", 
+     "records": [
+       {"type": "system", "uuid": "s-effort", "subtype": "local_command", "level": "info", "content": "<command-name>/effort</command-name>\n            <command-message>effort</command-message>\n            <command-args>high</command-args>", "gitBranch": "main"},
+       {"type": "system", "uuid": "s-effort-out", "subtype": "local_command", "level": "info", "content": "<local-command-stdout>Set effort level to high (this session)</local-command-stdout>", "gitBranch": "main"}]},
+    {"id": "mode", "kind": "permission mode change", "covers": ["claude-10"], "needs": ["effort"], "screen": "idle-accept", "status": "idle", 
+     "records": [
+       {"type": "permission-mode", "permissionMode": "acceptEdits"}]},
+    {"id": "bang", "kind": "! bash mode", "covers": ["claude-04"], "needs": ["mode"], "screen": "idle-bang", "status": "idle", 
+     "records": [
+       {"type": "user", "uuid": "u-caveat", "isMeta": true, "message": {"role": "user", "content": "<local-command-caveat>Caveat: The messages below were generated by the user while running local commands. DO NOT respond to these messages or otherwise consider them in your response unless the user explicitly asks you to.</local-command-caveat>"}, "gitBranch": "main"},
+       {"type": "user", "uuid": "u-bang", "message": {"role": "user", "content": "<bash-input>ls src</bash-input>"}, "gitBranch": "main"},
+       {"type": "user", "uuid": "u-bang-out", "message": {"role": "user", "content": "<bash-stdout>cli.rs\nhelp.rs\nlog.rs\nmain.rs</bash-stdout><bash-stderr></bash-stderr>"}, "gitBranch": "main"}]},
+    {"id": "btw", "kind": "/btw side question (terminal only)", "covers": ["claude-44"], "needs": ["bang"], "screen": "btw-overlay", "status": "working", "hint": "/btw answers in an overlay of the terminal; nothing is written to the session file"},
+    {"id": "btw-closed", "kind": "overlay dismissed", "needs": ["btw"], "screen": "idle-bang", "status": "idle", "gap_ms": 2500},
+    {"id": "mention", "kind": "@ file", "covers": ["claude-07"], "needs": ["bang"], "screen": "working-mention", "status": "working", 
+     "records": [
+       {"type": "user", "uuid": "u-mention", "promptId": "p-u-mention", "origin": {"kind": "human"}, "permissionMode": "acceptEdits", "message": {"role": "user", "content": "Explain how @src/log.rs prints messages"}, "gitBranch": "main"},
+       {"type": "attachment", "uuid": "at-file", "attachment": {"type": "file", "filename": "/Users/example/demo/src/log.rs", "displayPath": "src/log.rs", "content": {"type": "text", "file": {"filePath": "/Users/example/demo/src/log.rs", "content": "pub fn log(msg: &str) {\n    eprintln!(\"{msg}\");\n}\n", "numLines": 20, "startLine": 1, "totalLines": 20}}}, "gitBranch": "main"},
+       {"type": "attachment", "uuid": "at-src-memory", "attachment": {"type": "nested_memory", "path": "/Users/example/demo/src/CLAUDE.md", "content": {"path": "/Users/example/demo/src/CLAUDE.md", "type": "Project", "content": "- Logging goes through src/log.rs."}}, "gitBranch": "main"}]},
+    {"id": "mention-reply", "kind": "answer (new model and effort)", "covers": ["claude-08", "claude-10"], "needs": ["mention"], "screen": "idle-mention", "status": "idle", "wait": true, "hint": "ctrl+v pastes an image into the box", 
+     "records": [
+       {"type": "assistant", "uuid": "a-mention", "requestId": "req-msg-6", "effort": "high", "message": {"id": "msg-6", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "log() writes every message to stderr with eprintln!, with no level and no timestamp."}], "usage": {"input_tokens": 900, "cache_read_input_tokens": 26000, "cache_creation_input_tokens": 800, "output_tokens": 120}}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"key": "ctrl+v"}, "note": "the recorded paste"},
+       {"match": {"prompt": "Look up how other command-line tools describe a verbose flag, then run the tests and the linter"}, "then": "tools", "note": "the next request, without the image"}]},
+    {"id": "paste-image", "kind": "image pasted into the box (screen only)", "covers": ["claude-02"], "needs": ["mention-reply"], "screen": "idle-image-draft", "wait": true, "gap_ms": 0, "hint": "Send \"The help output wraps badly in a narrow terminal. The usage notes are attached.\": it goes with the image. Enter sends the image alone", 
+     "on": [
+       {"match": {"prompt": "The help output wraps badly in a narrow terminal. The usage notes are attached."}, "note": "the recorded message"},
+       {"match": {"key": "enter"}, "play": ["image-only", "image-write-any", "image-reply-any"], "note": "the image alone"},
+       {"match": {"prompt": "*"}, "play": ["image-user-any", "image-write-any", "image-reply-any"], "note": "another message with the image"}]},
+    {"id": "image", "kind": "image and document", "covers": ["claude-02"], "needs": ["paste-image"], "screen": "working-image", "status": "working", 
+     "records": [
+       {"type": "user", "uuid": "u-image", "promptId": "p-u-image", "origin": {"kind": "human"}, "permissionMode": "acceptEdits", "message": {"role": "user", "content": [{"type": "text", "text": "[Image #1] The help output wraps badly in a narrow terminal. The usage notes are attached."}, {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGMwTpsJRwzEcQDrIxMhwmPP/AAAAABJRU5ErkJggg=="}}, {"type": "document", "title": "usage-notes.pdf", "source": {"type": "base64", "media_type": "application/pdf", "data": "JVBERi0xLjQKJcfsj6IKMSAwIG9iago8PC9UeXBlL0NhdGFsb2c+PgplbmRvYmoKdHJhaWxlcgo8PC9Sb290IDEgMCBSPj4KJSVFT0YK"}}]}, "gitBranch": "main"}]},
+    {"id": "write", "kind": "new file", "covers": ["claude-13"], "needs": ["image"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-write", "requestId": "req-msg-7", "effort": "high", "message": {"id": "msg-7", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_write", "name": "Write", "input": {"file_path": "/Users/example/demo/src/help.rs", "content": "pub fn wrap(text: &str, width: usize) -> String {\n    fit_to_width(text, width)\n}\n"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-write", "sourceToolAssistantUUID": "a-write", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_write", "content": "File created successfully at: /Users/example/demo/src/help.rs"}]}, "toolUseResult": {"type": "create", "filePath": "/Users/example/demo/src/help.rs", "content": "pub fn wrap(text: &str, width: usize) -> String {\n    fit_to_width(text, width)\n}\n", "structuredPatch": []}, "gitBranch": "main"}]},
+    {"id": "image-done", "kind": "answer", "covers": ["claude-08"], "needs": ["write"], "screen": "idle-image", "status": "idle", 
+     "records": [
+       {"type": "assistant", "uuid": "a-image", "requestId": "req-msg-8", "effort": "high", "message": {"id": "msg-8", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "Added src/help.rs: the help text now wraps at the terminal width."}], "usage": {"input_tokens": 1400, "cache_read_input_tokens": 31000, "cache_creation_input_tokens": 2100, "output_tokens": 310}}, "gitBranch": "main"},
+       {"type": "system", "uuid": "s-dur-4", "subtype": "turn_duration", "durationMs": 17000, "messageCount": 6, "gitBranch": "main"}]},
+    {"id": "tools", "kind": "user message", "covers": ["claude-01"], "needs": ["image-done"], "screen": "working-tools", "status": "working", 
+     "records": [
+       {"type": "user", "uuid": "u-tools", "promptId": "p-u-tools", "origin": {"kind": "human"}, "permissionMode": "acceptEdits", "message": {"role": "user", "content": "Look up how other command-line tools describe a verbose flag, then run the tests and the linter"}, "gitBranch": "main"}]},
+    {"id": "redacted", "kind": "redacted thinking", "covers": ["claude-09"], "needs": ["tools"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-redacted", "requestId": "req-msg-9", "effort": "high", "thinkingDurationMs": 3000, "message": {"id": "msg-9", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "redacted_thinking", "data": "RWNyeXB0ZWQgdGhpbmtpbmcgKGludmVudGVkIGZvciBUZXN0IFJ1bik="}]}, "gitBranch": "main"}]},
+    {"id": "glob", "kind": "Glob", "covers": ["claude-14"], "needs": ["tools"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-glob", "requestId": "req-msg-9", "effort": "high", "message": {"id": "msg-9", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_glob", "name": "Glob", "input": {"pattern": "src/**/*.rs"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-glob", "sourceToolAssistantUUID": "a-glob", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_glob", "content": "/Users/example/demo/src/cli.rs\n/Users/example/demo/src/help.rs\n/Users/example/demo/src/log.rs\n/Users/example/demo/src/main.rs"}]}, "toolUseResult": {"filenames": ["/Users/example/demo/src/cli.rs", "/Users/example/demo/src/help.rs", "/Users/example/demo/src/log.rs", "/Users/example/demo/src/main.rs"], "durationMs": 4, "numFiles": 4, "truncated": false}, "gitBranch": "main"}]},
+    {"id": "grep", "kind": "Grep", "covers": ["claude-14"], "needs": ["tools"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-grep", "requestId": "req-msg-10", "effort": "high", "message": {"id": "msg-10", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_grep", "name": "Grep", "input": {"pattern": "eprintln!", "path": "src", "output_mode": "content", "-n": true}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-grep", "sourceToolAssistantUUID": "a-grep", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_grep", "content": "src/log.rs:2:    eprintln!(\"{msg}\");\nsrc/main.rs:9:    eprintln!(\"reading {}\", path.display());\nsrc/main.rs:14:    eprintln!(\"done\");"}]}, "toolUseResult": {"mode": "content", "numFiles": 2, "filenames": [], "content": "src/log.rs:2: ...", "numLines": 3}, "gitBranch": "main"}]},
+    {"id": "tool-error", "kind": "tool error", "covers": ["claude-11"], "needs": ["tools"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-missing", "requestId": "req-msg-11", "effort": "high", "message": {"id": "msg-11", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_missing", "name": "Read", "input": {"file_path": "/Users/example/demo/docs/verbosity.md"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-missing", "sourceToolAssistantUUID": "a-missing", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_missing", "content": "<tool_use_error>File does not exist. Current working directory: /Users/example/demo</tool_use_error>", "is_error": true}]}, "toolUseResult": "Error: File does not exist. Current working directory: /Users/example/demo", "gitBranch": "main"}]},
+    {"id": "websearch", "kind": "WebSearch", "covers": ["claude-15"], "needs": ["tools"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-search", "requestId": "req-msg-12", "effort": "high", "message": {"id": "msg-12", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_search", "name": "WebSearch", "input": {"query": "command line verbose flag convention"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-search", "sourceToolAssistantUUID": "a-search", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_search", "content": "Web search results for query: \"command line verbose flag convention\"\n\nLinks: [{\"title\":\"Command line conventions\",\"url\":\"https://docs.example.org/cli/conventions\"},{\"title\":\"Verbosity levels\",\"url\":\"https://guide.example.com/verbosity\"}]\n\nBoth pages make -v repeatable and send diagnostics to stderr."}]}, "toolUseResult": {"query": "command line verbose flag convention", "results": [{"tool_use_id": "srvtoolu_01", "content": [{"title": "Command line conventions", "url": "https://docs.example.org/cli/conventions"}, {"title": "Verbosity levels", "url": "https://guide.example.com/verbosity"}]}, "Both pages make -v repeatable and send diagnostics to stderr."], "durationSeconds": 2.1}, "gitBranch": "main"}]},
+    {"id": "webfetch", "kind": "WebFetch", "covers": ["claude-15"], "needs": ["websearch"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-fetch", "requestId": "req-msg-13", "effort": "high", "message": {"id": "msg-13", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_fetch", "name": "WebFetch", "input": {"url": "https://docs.example.org/cli/conventions", "prompt": "What does the page say about -v and -q?"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-fetch", "sourceToolAssistantUUID": "a-fetch", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_fetch", "content": "The page recommends -v (repeatable) for more output and -q for less, and says the two should not be combined."}]}, "toolUseResult": {"bytes": 18234, "code": 200, "codeText": "OK", "result": "The page recommends -v (repeatable) for more output and -q for less.", "durationMs": 640, "url": "https://docs.example.org/cli/conventions"}, "gitBranch": "main"}]},
+    {"id": "server-search", "kind": "server-side web search", "covers": ["claude-15"], "needs": ["websearch"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-server", "requestId": "req-msg-14", "effort": "high", "message": {"id": "msg-14", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "server_tool_use", "id": "srvtoolu_02", "name": "web_search", "input": {"query": "quiet flag together with verbose"}}, {"type": "web_search_tool_result", "tool_use_id": "srvtoolu_02", "content": [{"type": "web_search_result", "title": "Quiet and verbose together", "url": "https://guide.example.com/quiet", "encrypted_content": "ZW5jcnlwdGVk", "page_age": "2026-10-02"}]}]}, "gitBranch": "main"}]},
+    {"id": "mcp", "kind": "MCP tools", "covers": ["claude-16"], "needs": ["tools"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-mcp", "requestId": "req-msg-15", "effort": "high", "message": {"id": "msg-15", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_mcp", "name": "mcp__tracker__search_issues", "input": {"query": "verbose", "state": "open"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-mcp", "sourceToolAssistantUUID": "a-mcp", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_mcp", "content": [{"type": "text", "text": "#12 Add a verbose mode (open)\n#15 Document the exit codes (open)"}]}]}, "toolUseResult": [{"type": "text", "text": "#12 Add a verbose mode (open)\n#15 Document the exit codes (open)"}], "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-mcp-res", "requestId": "req-msg-16", "effort": "high", "message": {"id": "msg-16", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_mcp_res", "name": "ListMcpResourcesTool", "input": {"server": "tracker"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-mcp-res", "sourceToolAssistantUUID": "a-mcp-res", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_mcp_res", "content": "[{\"uri\":\"tracker://example/demo/labels\",\"name\":\"Labels\",\"server\":\"tracker\"}]"}]}, "toolUseResult": [{"uri": "tracker://example/demo/labels", "name": "Labels", "server": "tracker"}], "gitBranch": "main"}]},
+    {"id": "bash", "kind": "Bash", "covers": ["claude-12"], "needs": ["tools"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-test", "requestId": "req-msg-17", "effort": "high", "message": {"id": "msg-17", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_test", "name": "Bash", "input": {"command": "make test", "description": "Run the tests"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-test", "sourceToolAssistantUUID": "a-test", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_test", "content": "running 14 tests\n..............\ntest result: ok. 14 passed; 0 failed"}]}, "toolUseResult": {"stdout": "running 14 tests\n..............\ntest result: ok. 14 passed; 0 failed", "stderr": "", "interrupted": false, "isImage": false, "durationMs": 5200}, "gitBranch": "main"}]},
+    {"id": "bash-fail", "kind": "Bash: failed", "covers": ["claude-11", "claude-12"], "needs": ["bash"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-lint", "requestId": "req-msg-18", "effort": "high", "message": {"id": "msg-18", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_lint", "name": "Bash", "input": {"command": "make lint", "description": "Run the linter"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-lint", "sourceToolAssistantUUID": "a-lint", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_lint", "content": "Exit code 2\nwarning: unused variable `level` in src/log.rs:12\nerror: warnings are errors", "is_error": true}]}, "toolUseResult": "Error: Exit code 2\nwarning: unused variable `level` in src/log.rs:12\nerror: warnings are errors", "gitBranch": "main"}]},
+    {"id": "image-read", "kind": "tool-returned image", "covers": ["claude-17"], "needs": ["tools"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-png", "requestId": "req-msg-19", "effort": "high", "message": {"id": "msg-19", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_png", "name": "Read", "input": {"file_path": "/Users/example/demo/docs/help-narrow.png"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-png", "sourceToolAssistantUUID": "a-png", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_png", "content": [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGMwTpsJRwzEcQDrIxMhwmPP/AAAAABJRU5ErkJggg=="}}]}]}, "toolUseResult": {"type": "image", "file": {"base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGMwTpsJRwzEcQDrIxMhwmPP/AAAAABJRU5ErkJggg==", "type": "image/png", "originalSize": 2048, "dimensions": {"originalWidth": 4, "originalHeight": 4, "displayWidth": 4, "displayHeight": 4}}}, "gitBranch": "main"}]},
+    {"id": "tools-reply", "kind": "answer", "covers": ["claude-08"], "needs": ["bash-fail"], "screen": "idle-tools", "status": "idle", 
+     "records": [
+       {"type": "assistant", "uuid": "a-tools", "requestId": "req-msg-20", "effort": "high", "message": {"id": "msg-20", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "The tests pass. The linter fails on an unused variable in src/log.rs. Both pages agree: -v repeats, diagnostics go to stderr, and -q is its opposite."}], "usage": {"input_tokens": 2200, "cache_read_input_tokens": 44000, "cache_creation_input_tokens": 3900, "output_tokens": 520}}, "gitBranch": "main"},
+       {"type": "system", "uuid": "s-dur-5", "subtype": "turn_duration", "durationMs": 38000, "messageCount": 22, "gitBranch": "main"}]},
+    {"id": "clean", "kind": "user message", "covers": ["claude-01"], "needs": ["tools-reply"], "screen": "working-tools", "status": "working", 
+     "records": [
+       {"type": "user", "uuid": "u-clean", "promptId": "p-u-clean", "origin": {"kind": "human"}, "permissionMode": "acceptEdits", "message": {"role": "user", "content": "Remove the build directory and run the benchmarks"}, "gitBranch": "main"}]},
+    {"id": "bash-perm", "kind": "permission request: Bash", "covers": ["claude-25", "claude-12"], "needs": ["clean"], "status": "blocked", "wait": true, "hint": "The recorded answer is No (3); Yes runs it", "dialog": {"screens": ["bash-perm-1", "bash-perm-2", "bash-perm-3"]}, 
+     "records": [
+       {"type": "assistant", "uuid": "a-rm", "requestId": "req-msg-21", "effort": "high", "message": {"id": "msg-21", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_rm", "name": "Bash", "input": {"command": "rm -rf target", "description": "Remove the build directory"}}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"answer": 2}, "note": "deny: the recorded path"},
+       {"match": {"key": "esc"}, "note": "Esc denies too"},
+       {"match": {"answer": 0}, "play": ["bash-rm-ok", "bash-rm-go"], "then": "bench-run", "note": "allow: it runs, the benchmarks follow"},
+       {"match": {"answer": 1}, "play": ["bash-rm-ok", "bash-rm-go"], "then": "bench-run", "note": "allow and do not ask again"}]},
+    {"id": "bash-denied", "kind": "Bash: denied", "covers": ["claude-12", "claude-25"], "needs": ["bash-perm"], "screen": "idle-bash-denied", "status": "idle", "wait": true, "gap_ms": 300, "hint": "Tell Claude what to do instead", 
+     "records": [
+       {"type": "user", "uuid": "r-rm", "sourceToolAssistantUUID": "a-rm", "toolDenialKind": "user-rejected", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_rm", "content": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.", "is_error": true}]}, "toolUseResult": "User rejected tool use", "gitBranch": "main"},
+       {"type": "user", "uuid": "i-rm", "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user for tool use]"}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"prompt": "Keep the build directory and only run the benchmarks"}, "note": "the recorded message"},
+       {"match": {"prompt": "*"}, "play": ["user-again", "deny-go"], "then": "bench-run", "note": "another message: the benchmarks run"}]},
+    {"id": "bench-ask", "kind": "user message", "covers": ["claude-01"], "needs": ["bash-denied"], "screen": "running-bench", "status": "working", 
+     "records": [
+       {"type": "user", "uuid": "u-bench", "promptId": "p-u-bench", "origin": {"kind": "human"}, "permissionMode": "acceptEdits", "message": {"role": "user", "content": "Keep the build directory and only run the benchmarks"}, "gitBranch": "main"}]},
+    {"id": "bench-run", "kind": "Bash: running", "covers": ["claude-12"], "needs": ["clean"], "screen": "running-bench", "status": "working", "wait": true, "hint": "Stop it: Esc interrupts the benchmarks", 
+     "records": [
+       {"type": "assistant", "uuid": "a-bench", "requestId": "req-msg-22", "effort": "high", "message": {"id": "msg-22", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_bench", "name": "Bash", "input": {"command": "make bench", "description": "Run the benchmarks", "timeout": 600000}}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"key": "esc"}, "note": "interrupt: the recorded path"},
+       {"match": {"prompt": "*"}, "play": ["held-any"], "then": "stay", "note": "a message while it works: taken into the turn"}]},
+    {"id": "bench-int", "kind": "interrupt", "covers": ["claude-06", "claude-12"], "needs": ["bench-run"], "screen": "idle-bench-int", "status": "idle", "wait": true, "gap_ms": 200, "hint": "Tell Claude what to do instead", 
+     "records": [
+       {"type": "user", "uuid": "r-bench", "sourceToolAssistantUUID": "a-bench", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_bench", "content": "[Request interrupted by user for tool use]", "is_error": true}]}, "toolUseResult": {"stdout": "bench parse_args   1,204 ns/iter\nbench wrap_help    9,881 ns/iter\n", "stderr": "", "interrupted": true, "isImage": false}, "gitBranch": "main"},
+       {"type": "user", "uuid": "i-bench", "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user for tool use]"}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"prompt": "Skip the benchmarks; they take too long"}, "note": "the recorded message"},
+       {"match": {"prompt": "*"}, "play": ["user-again", "int-go"], "then": "bench-done", "note": "another message: Claude answers it"}]},
+    {"id": "bench-skip", "kind": "user message", "covers": ["claude-01"], "needs": ["bench-int"], "screen": "idle-bench-int", "status": "working", 
+     "records": [
+       {"type": "user", "uuid": "u-skip", "promptId": "p-u-skip", "origin": {"kind": "human"}, "permissionMode": "acceptEdits", "message": {"role": "user", "content": "Skip the benchmarks; they take too long"}, "gitBranch": "main"}]},
+    {"id": "bench-done", "kind": "answer", "covers": ["claude-08"], "needs": ["bench-skip"], "screen": "idle-bench-done", "status": "idle", 
+     "records": [
+       {"type": "assistant", "uuid": "a-skip", "requestId": "req-msg-23", "effort": "high", "message": {"id": "msg-23", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "Skipped. The build directory is still there; nothing else changed."}], "usage": {"input_tokens": 600, "cache_read_input_tokens": 47000, "cache_creation_input_tokens": 400, "output_tokens": 60}}, "gitBranch": "main"}]},
+    {"id": "q-ask", "kind": "user message", "covers": ["claude-01"], "needs": ["bench-done"], "screen": "q-run", "status": "working", 
+     "records": [
+       {"type": "user", "uuid": "u-release", "promptId": "p-u-release", "origin": {"kind": "human"}, "permissionMode": "acceptEdits", "message": {"role": "user", "content": "Build the release binary"}, "gitBranch": "main"}]},
+    {"id": "q-run", "kind": "working: a long command", "covers": ["claude-05"], "needs": ["q-ask"], "screen": "q-run", "status": "working", "wait": true, "hint": "Send \"Also run the linter\" while it builds: Claude Code holds it", 
+     "records": [
+       {"type": "assistant", "uuid": "a-release", "requestId": "req-msg-24", "effort": "high", "message": {"id": "msg-24", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "text", "text": "Building the release binary."}]}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-release-cmd", "requestId": "req-msg-24", "effort": "high", "message": {"id": "msg-24", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_release", "name": "Bash", "input": {"command": "make release", "description": "Build the release binary"}}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"prompt": "Also run the linter"}, "note": "the recorded message: held"},
+       {"match": {"prompt": "*"}, "play": ["held-any"], "then": "stay", "note": "another message: taken into the turn"}]},
+    {"id": "q-held1", "kind": "queued message", "covers": ["claude-05"], "needs": ["q-run"], "screen": "queued-one", "status": "working", "wait": true, "gap_ms": 200, "hint": "Send \"Then list the changed files\" (held too), or steer now", 
+     "records": [
+       {"type": "queue-operation", "operation": "enqueue", "content": "Also run the linter"}], 
+     "on": [
+       {"match": {"prompt": "Then list the changed files"}, "note": "the recorded second message"},
+       {"match": {"key": "ctrl+enter"}, "play": ["q-steer-a"], "then": "q-done", "note": "steer: the held message goes into the turn now"},
+       {"match": {"prompt": "*"}, "play": ["held-any"], "then": "stay", "note": "another message: taken into the turn"}]},
+    {"id": "q-held2", "kind": "queued messages", "covers": ["claude-05"], "needs": ["q-held1"], "screen": "queued-two", "status": "working", "wait": true, "gap_ms": 200, "hint": "Edit the held messages (Up takes them back), or steer them now", 
+     "records": [
+       {"type": "queue-operation", "operation": "enqueue", "content": "Then list the changed files"}], 
+     "on": [
+       {"match": {"key": "up"}, "note": "take back: the recorded path"},
+       {"match": {"key": "ctrl+enter"}, "play": ["q-steer-ab"], "then": "q-done", "note": "steer: both go into the turn now"},
+       {"match": {"prompt": "*"}, "play": ["held-any"], "then": "stay", "note": "another message: taken into the turn"}]},
+    {"id": "q-back", "kind": "queued messages taken back", "covers": ["claude-05"], "needs": ["q-held2"], "screen": "q-back", "status": "working", "wait": true, "gap_ms": 0, "hint": "The box holds both messages; ctrl+u, backspace empty it", 
+     "records": [
+       {"type": "queue-operation", "operation": "popAll"}], 
+     "on": [
+       {"match": {"key": "ctrl+u"}, "note": "deletes the second line"},
+       {"match": {"prompt": "*"}, "then": "stay", "note": "the box holds the taken-back text: nothing is sent"}]},
+    {"id": "q-back-1", "kind": "editing the box", "covers": ["claude-05"], "needs": ["q-back"], "screen": "q-back-1", "status": "working", "wait": true, "gap_ms": 0, 
+     "on": [
+       {"match": {"key": "backspace"}, "note": "joins the empty line"}]},
+    {"id": "q-back-2", "kind": "editing the box", "covers": ["claude-05"], "needs": ["q-back-1"], "screen": "q-back-2", "status": "working", "wait": true, "gap_ms": 0, 
+     "on": [
+       {"match": {"key": "ctrl+u"}, "note": "deletes the first line"}]},
+    {"id": "q-back-3", "kind": "box emptied", "covers": ["claude-05"], "needs": ["q-back-2"], "screen": "q-cleared", "status": "working", "wait": true, "gap_ms": 0, "hint": "Send the edited message: \"Also run the linter, then list the changed files\"", 
+     "on": [
+       {"match": {"key": "backspace"}, "then": "stay", "note": "an empty box: nothing to delete"},
+       {"match": {"prompt": "Also run the linter, then list the changed files"}, "note": "the edited message: held"},
+       {"match": {"prompt": "*"}, "play": ["held-any"], "then": "stay", "note": "another message: taken into the turn"}]},
+    {"id": "q-held3", "kind": "edited message queued", "covers": ["claude-05"], "needs": ["q-back-3"], "screen": "queued-edited", "status": "working", "wait": true, "gap_ms": 200, "hint": "Steer it into the turn now", 
+     "records": [
+       {"type": "queue-operation", "operation": "enqueue", "content": "Also run the linter, then list the changed files"}], 
+     "on": [
+       {"match": {"key": "ctrl+enter"}, "note": "steer: the recorded path"},
+       {"match": {"prompt": "*"}, "play": ["held-any"], "then": "stay", "note": "another message: taken into the turn"}]},
+    {"id": "q-steer", "kind": "steer delivered", "covers": ["claude-05"], "needs": ["q-held3"], "screen": "q-sent", "status": "working", "gap_ms": 0, 
+     "records": [
+       {"type": "queue-operation", "operation": "remove", "content": "Also run the linter, then list the changed files"},
+       {"type": "attachment", "uuid": "q-steer-att", "attachment": {"type": "queued_command", "prompt": "Also run the linter, then list the changed files", "commandMode": "prompt", "origin": {"kind": "human"}}, "gitBranch": "main"}]},
+    {"id": "q-done", "kind": "answer and a suggestion in the box", "covers": ["claude-08", "claude-45"], "needs": ["q-run"], "screen": "idle-suggest", "status": "idle", "gap_ms": 1500, 
+     "records": [
+       {"type": "user", "uuid": "r-release", "sourceToolAssistantUUID": "a-release-cmd", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_release", "content": "Finished release target in 41.2s"}]}, "toolUseResult": {"stdout": "Finished release target in 41.2s", "stderr": "", "interrupted": false, "isImage": false, "durationMs": 41200}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-lint2", "requestId": "req-msg-25", "effort": "high", "message": {"id": "msg-25", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_lint2", "name": "Bash", "input": {"command": "make lint", "description": "Run the linter"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-lint2", "sourceToolAssistantUUID": "a-lint2", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_lint2", "content": "lint: ok"}]}, "toolUseResult": {"stdout": "lint: ok", "stderr": "", "interrupted": false, "isImage": false, "durationMs": 3100}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-changed", "requestId": "req-msg-26", "effort": "high", "message": {"id": "msg-26", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_changed", "name": "Bash", "input": {"command": "git status --short", "description": "List the changed files"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-changed", "sourceToolAssistantUUID": "a-changed", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_changed", "content": " M src/cli.rs\n M src/log.rs"}]}, "toolUseResult": {"stdout": " M src/cli.rs\n M src/log.rs", "stderr": "", "interrupted": false, "isImage": false, "durationMs": 40}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-release-done", "requestId": "req-msg-27", "effort": "high", "message": {"id": "msg-27", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "The release build finished, the linter passes, and two files changed: src/cli.rs and src/log.rs."}], "usage": {"input_tokens": 1700, "cache_read_input_tokens": 52000, "cache_creation_input_tokens": 900, "output_tokens": 140}}, "gitBranch": "main"},
+       {"type": "system", "uuid": "s-dur-7", "subtype": "turn_duration", "durationMs": 72000, "messageCount": 12, "gitBranch": "main"}]},
+    {"id": "log-ask", "kind": "user message", "covers": ["claude-01"], "needs": ["q-done"], "screen": "working-log", "status": "working", 
+     "records": [
+       {"type": "user", "uuid": "u-log", "promptId": "p-u-log", "origin": {"kind": "human"}, "permissionMode": "acceptEdits", "message": {"role": "user", "content": "Add log levels to src/log.rs and use them everywhere. Use a sub-agent to find every print call."}, "gitBranch": "main"}]},
+    {"id": "todo", "kind": "TodoWrite", "covers": ["claude-18"], "needs": ["log-ask"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-todo", "requestId": "req-msg-28", "effort": "high", "message": {"id": "msg-28", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_todo", "name": "TodoWrite", "input": {"todos": [{"content": "Find every print call", "status": "in_progress", "activeForm": "Finding print calls"}, {"content": "Add a Level enum to src/log.rs", "status": "pending", "activeForm": "Adding the Level enum"}, {"content": "Replace the print calls", "status": "pending", "activeForm": "Replacing the print calls"}]}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-todo", "sourceToolAssistantUUID": "a-todo", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_todo", "content": "Todos have been modified successfully. Ensure that you continue to use the todo list to track your progress."}]}, "toolUseResult": {"oldTodos": [], "newTodos": [{"content": "Find every print call", "status": "in_progress", "activeForm": "Finding print calls"}, {"content": "Add a Level enum to src/log.rs", "status": "pending", "activeForm": "Adding the Level enum"}, {"content": "Replace the print calls", "status": "pending", "activeForm": "Replacing the print calls"}]}, "gitBranch": "main"}]},
+    {"id": "task-tools", "kind": "TaskCreate, TaskUpdate", "covers": ["claude-18"], "needs": ["todo"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-tcreate", "requestId": "req-msg-29", "effort": "high", "message": {"id": "msg-29", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_tcreate", "name": "TaskCreate", "input": {"subject": "Replace print calls with log()", "description": "Every eprintln! outside src/log.rs goes through log().", "activeForm": "Replacing print calls"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-tcreate", "sourceToolAssistantUUID": "a-tcreate", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_tcreate", "content": "Task #1 created successfully: Replace print calls with log()"}]}, "toolUseResult": {"task": {"id": "1", "subject": "Replace print calls with log()"}}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-tupdate", "requestId": "req-msg-30", "effort": "high", "message": {"id": "msg-30", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_tupdate", "name": "TaskUpdate", "input": {"taskId": "1", "status": "in_progress"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-tupdate", "sourceToolAssistantUUID": "a-tupdate", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_tupdate", "content": "Updated task #1 status"}]}, "toolUseResult": {"success": true, "taskId": "1", "updatedFields": ["status"]}, "gitBranch": "main"}]},
+    {"id": "agent", "kind": "sub-agent running", "covers": ["claude-20"], "needs": ["log-ask"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-agent", "requestId": "req-msg-31", "effort": "high", "message": {"id": "msg-31", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_agent", "name": "Agent", "input": {"description": "Find print calls", "prompt": "List every eprintln! and println! call outside src/log.rs, with file and line.", "subagent_type": "Explore"}}]}, "gitBranch": "main"}], 
+     "write": [{"file": "sub-meta", "records": [
+         {"agentType": "Explore", "toolUseId": "toolu_agent"}]},
+       {"file": "sub", "records": [
+         {"type": "user", "uuid": "s1-u", "message": {"role": "user", "content": "List every eprintln! and println! call outside src/log.rs, with file and line."}},
+         {"type": "assistant", "uuid": "s1-a1", "requestId": "req-s1-1", "message": {"id": "msg-s1-1", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_s1_grep", "name": "Grep", "input": {"pattern": "e?println!", "path": "src", "output_mode": "content", "-n": true}}]}},
+         {"type": "user", "uuid": "s1-r1", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_s1_grep", "content": "src/main.rs:9: eprintln!(\"reading {}\", path.display());\nsrc/main.rs:14: eprintln!(\"done\");\nsrc/help.rs:6: println!(\"{}\", wrap(USAGE, width));\nsrc/cli.rs:30: eprintln!(\"bad flag\");\nsrc/cli.rs:41: eprintln!(\"{err}\");"}]}, "toolUseResult": {"mode": "content", "numFiles": 3, "filenames": [], "content": "", "numLines": 5}}]}]},
+    {"id": "agent-done", "kind": "sub-agent result", "covers": ["claude-20"], "needs": ["agent"], 
+     "records": [
+       {"type": "user", "uuid": "r-agent", "sourceToolAssistantUUID": "a-agent", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_agent", "content": [{"type": "text", "text": "Five print calls outside src/log.rs: src/main.rs:9, src/main.rs:14, src/help.rs:6, src/cli.rs:30, src/cli.rs:41."}]}]}, "toolUseResult": {"status": "completed", "prompt": "List every eprintln! and println! call outside src/log.rs, with file and line.", "agentId": "a3f9e1", "agentType": "Explore", "content": [{"type": "text", "text": "Five print calls outside src/log.rs: src/main.rs:9, src/main.rs:14, src/help.rs:6, src/cli.rs:30, src/cli.rs:41."}], "totalDurationMs": 8400, "totalTokens": 5120, "totalToolUseCount": 1}, "gitBranch": "main"}], 
+     "write": [{"file": "sub", "records": [
+         {"type": "assistant", "uuid": "s1-a2", "requestId": "req-s1-2", "message": {"id": "msg-s1-2", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "Five print calls outside src/log.rs: src/main.rs:9, src/main.rs:14, src/help.rs:6, src/cli.rs:30, src/cli.rs:41."}]}}]}]},
+    {"id": "bg-bash", "kind": "background command", "covers": ["claude-21", "claude-12"], "needs": ["log-ask"], "screen": "working-log-2", 
+     "records": [
+       {"type": "assistant", "uuid": "a-watch", "requestId": "req-msg-32", "effort": "high", "message": {"id": "msg-32", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_watch", "name": "Bash", "input": {"command": "make watch-tests", "description": "Run the tests on every change", "run_in_background": true}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-watch", "sourceToolAssistantUUID": "a-watch", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_watch", "content": "Command running in background with ID: bash_7. Output is being written to: /tmp/example/tasks/bash_7.output"}]}, "toolUseResult": {"stdout": "", "stderr": "", "interrupted": false, "isImage": false, "backgroundTaskId": "bash_7"}, "gitBranch": "main"}]},
+    {"id": "monitor", "kind": "Monitor", "covers": ["claude-21"], "needs": ["bg-bash"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-monitor", "requestId": "req-msg-33", "effort": "high", "message": {"id": "msg-33", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_monitor", "name": "Monitor", "input": {"description": "Watch the test watcher for failures", "task_id": "bash_7", "pattern": "FAILED"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-monitor", "sourceToolAssistantUUID": "a-monitor", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_monitor", "content": "Monitor m_3 started: you will be told when a line of bash_7 matches FAILED."}]}, "toolUseResult": {"monitorId": "m_3", "taskId": "bash_7"}, "gitBranch": "main"}]},
+    {"id": "bg-agent", "kind": "background sub-agent", "covers": ["claude-20", "claude-21"], "needs": ["log-ask"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-bgagent", "requestId": "req-msg-34", "effort": "high", "message": {"id": "msg-34", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_bgagent", "name": "Agent", "input": {"description": "Draft a changelog entry", "prompt": "Draft an Unreleased entry in CHANGELOG.md for -v, -vv and the log levels.", "subagent_type": "general-purpose", "run_in_background": true}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-bgagent", "sourceToolAssistantUUID": "a-bgagent", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_bgagent", "content": [{"type": "text", "text": "Async agent launched successfully.\nagentId: b71c04 (internal ID - do not mention to user. Use SendMessage with to: 'b71c04' to continue this agent.)\nThe agent is working in the background. You will be notified automatically when it completes."}]}]}, "toolUseResult": {"isAsync": true, "status": "async_launched", "agentId": "b71c04", "description": "Draft a changelog entry", "prompt": "Draft an Unreleased entry in CHANGELOG.md for -v, -vv and the log levels.", "outputFile": "/tmp/example/tasks/b71c04.output", "canReadOutputFile": true}, "gitBranch": "main"}], 
+     "write": [{"file": "sub2-meta", "records": [
+         {"agentType": "general-purpose", "toolUseId": "toolu_bgagent"}]},
+       {"file": "sub2", "records": [
+         {"type": "user", "uuid": "s2-u", "message": {"role": "user", "content": "Draft an Unreleased entry in CHANGELOG.md for -v, -vv and the log levels."}}]}]},
+    {"id": "multi-edit", "kind": "MultiEdit", "covers": ["claude-13"], "needs": ["agent-done"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-medit", "requestId": "req-msg-35", "effort": "high", "message": {"id": "msg-35", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_medit", "name": "MultiEdit", "input": {"file_path": "/Users/example/demo/src/log.rs", "edits": [{"old_string": "pub fn log(msg: &str) {\n    eprintln!(\"{msg}\");\n}\n", "new_string": "pub enum Level { Error, Warn, Info, Debug }\n\npub fn log(level: Level, msg: &str) {\n    if level <= max_level() {\n        eprintln!(\"{msg}\");\n    }\n}\n"}]}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-medit", "sourceToolAssistantUUID": "a-medit", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_medit", "content": "Applied 1 edit to /Users/example/demo/src/log.rs"}]}, "toolUseResult": {"filePath": "/Users/example/demo/src/log.rs", "edits": [{"old_string": "pub fn log(msg: &str) {", "new_string": "pub fn log(level: Level, msg: &str) {"}], "originalFileContents": "pub fn log(msg: &str) {\n    eprintln!(\"{msg}\");\n}\n", "userModified": false, "structuredPatch": [{"oldStart": 1, "oldLines": 3, "newStart": 1, "newLines": 7, "lines": ["+pub enum Level { Error, Warn, Info, Debug }", "+", "-pub fn log(msg: &str) {", "-    eprintln!(\"{msg}\");", "+pub fn log(level: Level, msg: &str) {", "+    if level <= max_level() {", "+        eprintln!(\"{msg}\");", "+    }", " }"]}]}, "gitBranch": "main"}]},
+    {"id": "todo-2", "kind": "TodoWrite: progress", "covers": ["claude-18"], "needs": ["todo"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-todo2", "requestId": "req-msg-36", "effort": "high", "message": {"id": "msg-36", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_todo2", "name": "TodoWrite", "input": {"todos": [{"content": "Find every print call", "status": "completed", "activeForm": "Finding print calls"}, {"content": "Add a Level enum to src/log.rs", "status": "completed", "activeForm": "Adding the Level enum"}, {"content": "Replace the print calls", "status": "completed", "activeForm": "Replacing the print calls"}]}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-todo2", "sourceToolAssistantUUID": "a-todo2", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_todo2", "content": "Todos have been modified successfully. Ensure that you continue to use the todo list to track your progress."}]}, "toolUseResult": {"oldTodos": [{"content": "Find every print call", "status": "in_progress", "activeForm": "Finding print calls"}, {"content": "Add a Level enum to src/log.rs", "status": "pending", "activeForm": "Adding the Level enum"}, {"content": "Replace the print calls", "status": "pending", "activeForm": "Replacing the print calls"}], "newTodos": [{"content": "Find every print call", "status": "completed", "activeForm": "Finding print calls"}, {"content": "Add a Level enum to src/log.rs", "status": "completed", "activeForm": "Adding the Level enum"}, {"content": "Replace the print calls", "status": "completed", "activeForm": "Replacing the print calls"}]}, "gitBranch": "main"}]},
+    {"id": "log-reply", "kind": "answer", "covers": ["claude-08"], "needs": ["todo-2"], "screen": "idle-log", "status": "idle", 
+     "records": [
+       {"type": "assistant", "uuid": "a-log", "requestId": "req-msg-37", "effort": "high", "message": {"id": "msg-37", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "Added a Level enum and replaced the five print calls. The test watcher and the changelog agent are still running."}], "usage": {"input_tokens": 2600, "cache_read_input_tokens": 61000, "cache_creation_input_tokens": 4800, "output_tokens": 700}}, "gitBranch": "main"},
+       {"type": "system", "uuid": "s-dur-8", "subtype": "turn_duration", "durationMs": 96000, "messageCount": 26, "gitBranch": "main"}]},
+    {"id": "bg-progress", "kind": "background sub-agent works", "covers": ["claude-20"], "needs": ["bg-agent"], 
+     "write": [{"file": "sub2", "records": [
+         {"type": "assistant", "uuid": "s2-a1", "requestId": "req-s2-1", "message": {"id": "msg-s2-1", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_s2_edit", "name": "Edit", "input": {"file_path": "/Users/example/demo/CHANGELOG.md", "old_string": "## Unreleased\n", "new_string": "## Unreleased\n\n- -v / --verbose, -vv for debug output\n- Log levels\n"}}]}},
+         {"type": "user", "uuid": "s2-r1", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_s2_edit", "content": "The file /Users/example/demo/CHANGELOG.md has been updated."}]}}]}]},
+    {"id": "monitor-event", "kind": "Monitor event", "covers": ["claude-21"], "needs": ["monitor"], "screen": "working-notice", "status": "working", 
+     "records": [
+       {"type": "user", "uuid": "u-event", "origin": {"kind": "task-notification", "producer": "session-task", "runId": "run-3"}, "promptSource": "system", "turnOrigin": "task_notification", "message": {"role": "user", "content": "<task-notification>\n<task-id>m_3</task-id>\n<tool-use-id>toolu_monitor</tool-use-id>\n<event>FAILED log::tests::level_order</event>\n</task-notification>"}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-fix", "requestId": "req-msg-38", "effort": "high", "message": {"id": "msg-38", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_fix", "name": "Edit", "input": {"file_path": "/Users/example/demo/src/log.rs", "old_string": "Error, Warn, Info, Debug", "new_string": "Error, Warn, Info, Debug"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-fix", "sourceToolAssistantUUID": "a-fix", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_fix", "content": "The file /Users/example/demo/src/log.rs has been updated."}]}, "toolUseResult": {"filePath": "/Users/example/demo/src/log.rs", "oldString": "#[derive(PartialEq)]", "newString": "#[derive(PartialEq, PartialOrd)]", "originalFile": "pub enum Level { Error, Warn, Info, Debug }\n\npub fn log(level: Level, msg: &str) {\n    if level <= max_level() {\n        eprintln!(\"{msg}\");\n    }\n}\n", "userModified": false, "replaceAll": false, "structuredPatch": [{"oldStart": 1, "oldLines": 1, "newStart": 1, "newLines": 2, "lines": ["+#[derive(PartialEq, PartialOrd)]", " pub enum Level { Error, Warn, Info, Debug }"]}]}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-fixed", "requestId": "req-msg-39", "effort": "high", "message": {"id": "msg-39", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "level_order failed because Warn sorted before Info; fixed the order."}]}, "gitBranch": "main"}]},
+    {"id": "monitor-idle", "kind": "answer", "covers": ["claude-08"], "needs": ["monitor-event"], "screen": "idle-notice", "status": "idle", 
+     "records": [
+       {"type": "system", "uuid": "s-dur-8b", "subtype": "turn_duration", "durationMs": 9000, "messageCount": 4, "gitBranch": "main"}]},
+    {"id": "bg-agent-done", "kind": "task notification", "covers": ["claude-20", "claude-21"], "needs": ["bg-agent"], "screen": "idle-agent-done", "status": "idle", 
+     "records": [
+       {"type": "user", "uuid": "u-agent-note", "origin": {"kind": "task-notification", "producer": "session-task", "runId": "run-4"}, "promptSource": "system", "turnOrigin": "task_notification", "message": {"role": "user", "content": "<task-notification>\n<task-id>b71c04</task-id>\n<status>completed</status>\n<summary>Agent \"Draft a changelog entry\" completed</summary>\n<result>Added an Unreleased entry for -v, -vv and the log levels.</result>\n</task-notification>"}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-agent-note", "requestId": "req-msg-40", "effort": "high", "message": {"id": "msg-40", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "The changelog agent added an Unreleased entry for -v, -vv and the log levels."}]}, "gitBranch": "main"}], 
+     "write": [{"file": "sub2", "records": [
+         {"type": "assistant", "uuid": "s2-a2", "requestId": "req-s2-2", "message": {"id": "msg-s2-2", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "Added an Unreleased entry for -v, -vv and the log levels."}]}}]}]},
+    {"id": "kill", "kind": "stop a background task", "covers": ["claude-21"], "needs": ["bg-bash"], "screen": "idle-killed", "status": "idle", 
+     "records": [
+       {"type": "user", "uuid": "u-kill", "promptId": "p-u-kill", "origin": {"kind": "human"}, "permissionMode": "acceptEdits", "message": {"role": "user", "content": "Stop the test watcher"}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-kill", "requestId": "req-msg-41", "effort": "high", "message": {"id": "msg-41", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_kill", "name": "TaskStop", "input": {"task_id": "bash_7"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-kill", "sourceToolAssistantUUID": "a-kill", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_kill", "content": "Successfully stopped task: bash_7 (make watch-tests)"}]}, "toolUseResult": {"message": "Successfully stopped task: bash_7 (make watch-tests)", "task_id": "bash_7", "task_type": "local_bash"}, "gitBranch": "main"},
+       {"type": "queue-operation", "operation": "enqueue", "content": "<task-notification>\n<task-id>bash_7</task-id>\n<tool-use-id>toolu_watch</tool-use-id>\n<output-file>/tmp/example/tasks/bash_7.output</output-file>\n<status>killed</status>\n<summary>Background command \"Run the tests on every change\" was stopped</summary>\n</task-notification>"},
+       {"type": "attachment", "uuid": "at-kill-note", "attachment": {"type": "queued_command", "prompt": "<task-notification>\n<task-id>bash_7</task-id>\n<tool-use-id>toolu_watch</tool-use-id>\n<output-file>/tmp/example/tasks/bash_7.output</output-file>\n<status>killed</status>\n<summary>Background command \"Run the tests on every change\" was stopped</summary>\n</task-notification>", "commandMode": "task-notification", "origin": {"kind": "task-notification"}}, "gitBranch": "main"},
+       {"type": "queue-operation", "operation": "remove", "content": "<task-notification>\n<task-id>bash_7</task-id>\n<tool-use-id>toolu_watch</tool-use-id>\n<output-file>/tmp/example/tasks/bash_7.output</output-file>\n<status>killed</status>\n<summary>Background command \"Run the tests on every change\" was stopped</summary>\n</task-notification>"},
+       {"type": "assistant", "uuid": "a-killed", "requestId": "req-msg-42", "effort": "high", "message": {"id": "msg-42", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "Stopped the test watcher."}]}, "gitBranch": "main"}]},
+    {"id": "plan-mode", "kind": "permission mode: plan", "covers": ["claude-10", "claude-19"], "needs": ["kill"], "screen": "idle-plan-mode", "status": "idle", 
+     "records": [
+       {"type": "permission-mode", "permissionMode": "plan"}]},
+    {"id": "plan-ask", "kind": "user message in plan mode", "covers": ["claude-19"], "needs": ["plan-mode"], "screen": "working-plan", "status": "working", 
+     "records": [
+       {"type": "user", "uuid": "u-plan", "promptId": "p-u-plan", "origin": {"kind": "human"}, "permissionMode": "plan", "message": {"role": "user", "content": "Plan a --quiet flag that silences everything except errors"}, "gitBranch": "main"},
+       {"type": "attachment", "uuid": "at-plan-mode", "attachment": {"type": "plan_mode", "reminderType": "full", "isSubAgent": false, "planFilePath": "/Users/example/.claude/plans/quiet-flag.md", "planExists": false}, "gitBranch": "main"}]},
+    {"id": "plan-read", "kind": "read file", "covers": ["claude-14"], "needs": ["plan-ask"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-plan-read", "requestId": "req-msg-43", "effort": "high", "message": {"id": "msg-43", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_plan_read", "name": "Read", "input": {"file_path": "/Users/example/demo/src/main.rs"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-plan-read", "sourceToolAssistantUUID": "a-plan-read", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_plan_read", "content": "fn main() {\n    let args = Args::parse();\n}\n"}]}, "toolUseResult": {"type": "text", "file": {"filePath": "/Users/example/demo/src/main.rs", "content": "fn main() {\n", "numLines": 31, "startLine": 1, "totalLines": 31}}, "gitBranch": "main"}]},
+    {"id": "plan-1", "kind": "ExitPlanMode", "covers": ["claude-19"], "needs": ["plan-read"], "status": "blocked", "wait": true, "dialog": {"screens": ["plan1-1", "plan1-2", "plan1-3"]}, "hint": "The recorded answer is option 3 (feedback, typed in the terminal); Esc rejects and lets you write in the chat", 
+     "records": [
+       {"type": "assistant", "uuid": "a-plan1", "requestId": "req-msg-44", "effort": "high", "message": {"id": "msg-44", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_plan1", "name": "ExitPlanMode", "input": {"plan": "## Context\n-q/--quiet silences everything except errors.\n\n## Steps\n1. Add `quiet: bool` to Args.\n2. Make log() drop every level below Error when quiet is set.\n\n## Verification\n- make test"}}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"answer": 2}, "note": "feedback: the recorded path"},
+       {"match": {"answer": 0}, "play": ["plan1-ok-auto"], "then": "plan-impl", "note": "approve, auto mode"},
+       {"match": {"answer": 1}, "play": ["plan1-ok-manual"], "then": "plan-impl", "note": "approve, edits need approval"},
+       {"match": {"key": "esc"}, "play": ["plan1-esc"], "note": "reject: the turn stops"}]},
+    {"id": "plan-feedback", "kind": "plan feedback (typed in the dialog)", "covers": ["claude-19"], "needs": ["plan-1"], "screen": "plan1-fb", "status": "blocked", "wait": true, "gap_ms": 0, "hint": "Type the feedback in the terminal and press Enter: \"Keep -q and -v mutually exclusive\"", 
+     "on": [
+       {"match": {"prompt": "Keep -q and -v mutually exclusive"}, "note": "the recorded feedback"},
+       {"match": {"prompt": "*"}, "play": ["plan1-rej-any"], "then": "plan-2", "note": "other feedback: the recorded revision follows"}]},
+    {"id": "plan-rejected", "kind": "plan rejected with feedback", "covers": ["claude-19"], "needs": ["plan-feedback"], "screen": "working-plan", "status": "working", "gap_ms": 300, 
+     "records": [
+       {"type": "user", "uuid": "r-plan1", "sourceToolAssistantUUID": "a-plan1", "toolDenialKind": "user-rejected", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_plan1", "content": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.\n\nTo tell you how to proceed, the user said:\nKeep -q and -v mutually exclusive", "is_error": true}]}, "toolUseResult": "User rejected tool use", "gitBranch": "main"}]},
+    {"id": "plan-2", "kind": "ExitPlanMode: revised plan", "covers": ["claude-19"], "needs": ["plan-rejected"], "status": "blocked", "wait": true, "dialog": {"screens": ["plan2-1", "plan2-2", "plan2-3"]}, "hint": "Approve the revised plan (option 1, the recorded answer)", 
+     "records": [
+       {"type": "assistant", "uuid": "a-plan2", "requestId": "req-msg-45", "effort": "high", "message": {"id": "msg-45", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_plan2", "name": "ExitPlanMode", "input": {"plan": "## Context\n-q/--quiet silences everything except errors; -q and -v exclude each other.\n\n## Steps\n1. Add `quiet: bool` to Args with conflicts_with = \"verbose\".\n2. Make log() drop every level below Error when quiet is set.\n3. Add a test that -q -v is rejected.\n\n## Verification\n- make test"}}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"answer": 0}, "note": "approve, auto mode: the recorded path"},
+       {"match": {"answer": 1}, "play": ["plan2-ok-manual"], "then": "plan-impl", "note": "approve, edits need approval"},
+       {"match": {"answer": 2}, "play": ["plan2-fb"], "note": "more feedback"},
+       {"match": {"key": "esc"}, "play": ["plan2-esc"], "note": "reject: the turn stops"}]},
+    {"id": "plan-approved", "kind": "plan approved", "covers": ["claude-19", "claude-10"], "needs": ["plan-2"], "screen": "working-impl", "status": "working", "gap_ms": 300, 
+     "records": [
+       {"type": "user", "uuid": "r-plan2", "sourceToolAssistantUUID": "a-plan2", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_plan2", "content": "User has approved your plan. You can now start coding. Start with updating your todo list if applicable\n\nYour plan has been saved to: /Users/example/.claude/plans/quiet-flag.md\nYou can refer back to it if needed during implementation."}]}, "toolUseResult": {"plan": "## Context\n-q/--quiet silences everything except errors; -q and -v exclude each other.\n\n## Steps\n1. Add `quiet: bool` to Args with conflicts_with = \"verbose\".\n2. Make log() drop every level below Error when quiet is set.\n3. Add a test that -q -v is rejected.\n\n## Verification\n- make test", "isAgent": false, "filePath": "/Users/example/.claude/plans/quiet-flag.md", "planWasEdited": false}, "gitBranch": "main"},
+       {"type": "permission-mode", "permissionMode": "auto"}]},
+    {"id": "plan-impl", "kind": "implementation", "covers": ["claude-13"], "needs": ["plan-approved"], "screen": "working-impl", "status": "working", 
+     "records": [
+       {"type": "assistant", "uuid": "a-quiet", "requestId": "req-msg-46", "effort": "high", "message": {"id": "msg-46", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_quiet", "name": "Edit", "input": {"file_path": "/Users/example/demo/src/cli.rs", "old_string": "struct Args {\n", "new_string": "struct Args {\n    /// Print only errors\n    #[arg(short, long, conflicts_with = \"verbose\")]\n    quiet: bool,\n"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-quiet", "sourceToolAssistantUUID": "a-quiet", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_quiet", "content": "The file /Users/example/demo/src/cli.rs has been updated."}]}, "toolUseResult": {"filePath": "/Users/example/demo/src/cli.rs", "oldString": "struct Args {\n", "newString": "struct Args {\n    /// Print only errors\n    #[arg(short, long, conflicts_with = \"verbose\")]\n    quiet: bool,\n", "originalFile": "use std::path::PathBuf;\n\n#[derive(Parser)]\nstruct Args {\n    path: PathBuf,\n}\n", "userModified": false, "replaceAll": false, "structuredPatch": [{"oldStart": 4, "oldLines": 1, "newStart": 4, "newLines": 5, "lines": [" struct Args {", "+    /// Print only errors", "+    #[arg(short, long, conflicts_with = \"verbose\")]", "+    quiet: bool,"]}]}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-quiet-test", "requestId": "req-msg-47", "effort": "high", "message": {"id": "msg-47", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_quiet_test", "name": "Bash", "input": {"command": "make test", "description": "Run the tests"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-quiet-test", "sourceToolAssistantUUID": "a-quiet-test", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_quiet_test", "content": "test result: ok. 16 passed; 0 failed"}]}, "toolUseResult": {"stdout": "test result: ok. 16 passed; 0 failed", "stderr": "", "interrupted": false, "isImage": false, "durationMs": 5600}, "gitBranch": "main"}]},
+    {"id": "plan-done", "kind": "answer", "covers": ["claude-08"], "needs": ["plan-impl"], "screen": "idle-impl", "status": "idle", 
+     "records": [
+       {"type": "assistant", "uuid": "a-quiet-done", "requestId": "req-msg-48", "effort": "high", "message": {"id": "msg-48", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "-q/--quiet is in; -q -v is rejected with a clear error. Tests pass."}], "usage": {"input_tokens": 1900, "cache_read_input_tokens": 70000, "cache_creation_input_tokens": 2500, "output_tokens": 260}}, "gitBranch": "main"},
+       {"type": "system", "uuid": "s-dur-9", "subtype": "turn_duration", "durationMs": 64000, "messageCount": 14, "gitBranch": "main"}]},
+    {"id": "issue-ask", "kind": "user message", "covers": ["claude-01"], "needs": ["plan-done"], "screen": "working-issue", "status": "working", 
+     "records": [
+       {"type": "user", "uuid": "u-issue", "promptId": "p-u-issue", "origin": {"kind": "human"}, "permissionMode": "auto", "message": {"role": "user", "content": "File an issue for the -vv debug output"}, "gitBranch": "main"}]},
+    {"id": "elicit", "kind": "MCP form", "covers": ["claude-27", "claude-16"], "needs": ["issue-ask"], "screen": "elicit-form", "status": "blocked", "wait": true, "hint": "The MCP server asks for a form: fill it in the terminal (Enter submits, Esc declines)", 
+     "records": [
+       {"type": "assistant", "uuid": "a-issue", "requestId": "req-msg-49", "effort": "high", "message": {"id": "msg-49", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_issue", "name": "mcp__tracker__create_issue", "input": {"repo": "example/demo", "title": "Debug output for -vv"}}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"key": "enter"}, "note": "submit the form: the recorded path"},
+       {"match": {"key": "esc"}, "play": ["elicit-declined", "elicit-declined-reply"], "then": "ms-ask", "note": "decline the form"},
+       {"match": {"prompt": "*"}, "then": "stay", "note": "the form stays open"}]},
+    {"id": "elicit-done", "kind": "MCP result", "covers": ["claude-16"], "needs": ["elicit"], "screen": "working-issue", "status": "working", "gap_ms": 300, 
+     "records": [
+       {"type": "user", "uuid": "r-issue", "sourceToolAssistantUUID": "a-issue", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_issue", "content": [{"type": "text", "text": "Created issue #18: Debug output for -vv\nhttps://tracker.example.com/example/demo/issues/18"}]}]}, "toolUseResult": [{"type": "text", "text": "Created issue #18: Debug output for -vv\nhttps://tracker.example.com/example/demo/issues/18"}], "gitBranch": "main"}]},
+    {"id": "elicit-reply", "kind": "answer", "covers": ["claude-08"], "needs": ["elicit-done"], "screen": "idle-issue", "status": "idle", 
+     "records": [
+       {"type": "assistant", "uuid": "a-issue-done", "requestId": "req-msg-50", "effort": "high", "message": {"id": "msg-50", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "Filed #18: Debug output for -vv."}]}, "gitBranch": "main"}]},
+    {"id": "ms-ask", "kind": "user message", "covers": ["claude-01"], "needs": ["elicit-reply"], "screen": "working-issue", "status": "working", 
+     "records": [
+       {"type": "user", "uuid": "u-ci", "promptId": "p-u-ci", "origin": {"kind": "human"}, "permissionMode": "auto", "message": {"role": "user", "content": "Add a CI config that runs the checks"}, "gitBranch": "main"}]},
+    {"id": "ms", "kind": "AskUserQuestion: multi-select", "covers": ["claude-26"], "needs": ["ms-ask"], "status": "blocked", "wait": true, "dialog": {"screens": ["ms0-1", "ms0-2", "ms0-3", "ms0-4", "ms0-5", "ms0-6"]}, "hint": "Several answers: tick fmt and test in the chat and send them, or in the terminal (Enter on 1, Enter on 3, Tab, Submit)", 
+     "records": [
+       {"type": "assistant", "uuid": "a-ms", "requestId": "req-msg-51", "effort": "high", "message": {"id": "msg-51", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_ms", "name": "AskUserQuestion", "input": {"questions": [{"question": "Which checks should CI run?", "header": "CI checks", "multiSelect": true, "options": [{"label": "fmt", "description": "Check formatting"}, {"label": "lint", "description": "Run the linter"}, {"label": "test", "description": "Run the tests"}]}]}}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"answer": 0}, "note": "Enter ticks fmt"},
+       {"match": {"key": "space", "selected": 0}, "note": "Space ticks fmt"},
+       {"match": {"key": "esc"}, "play": ["ms-esc"], "note": "cancel: the turn stops"}]},
+    {"id": "ms-t1", "kind": "multi-select: fmt ticked", "covers": ["claude-26"], "needs": ["ms"], "status": "blocked", "wait": true, "gap_ms": 0, "dialog": {"screens": ["ms1-1", "ms1-2", "ms1-3", "ms1-4", "ms1-5", "ms1-6"]}, 
+     "on": [
+       {"match": {"answer": 2}, "note": "Enter ticks test"},
+       {"match": {"key": "space", "selected": 2}, "note": "Space ticks test"},
+       {"match": {"key": "esc"}, "play": ["ms-esc"], "note": "cancel: the turn stops"}]},
+    {"id": "ms-t2", "kind": "multi-select: fmt and test ticked", "covers": ["claude-26"], "needs": ["ms-t1"], "status": "blocked", "wait": true, "gap_ms": 0, "dialog": {"screens": ["ms2-1", "ms2-2", "ms2-3", "ms2-4", "ms2-5", "ms2-6"], "selected": 2}, 
+     "on": [
+       {"match": {"key": "tab"}, "note": "Tab: the Submit tab"},
+       {"match": {"key": "right"}, "note": "→: the Submit tab"},
+       {"match": {"answer": 4}, "note": "Enter on Submit: the Submit tab"},
+       {"match": {"key": "esc"}, "play": ["ms-esc"], "note": "cancel: the turn stops"}]},
+    {"id": "ms-review", "kind": "multi-select: review", "covers": ["claude-26"], "needs": ["ms-t2"], "status": "blocked", "wait": true, "gap_ms": 0, "dialog": {"screens": ["msr-1", "msr-2"]}, 
+     "on": [
+       {"match": {"answer": 0}, "note": "submit"},
+       {"match": {"answer": 1}, "play": ["ms-esc"], "note": "cancel"},
+       {"match": {"key": "esc"}, "play": ["ms-esc"], "note": "cancel: the turn stops"}]},
+    {"id": "ms-answer", "kind": "multi-select answer", "covers": ["claude-26"], "needs": ["ms-review"], "screen": "working-issue", "status": "working", "gap_ms": 300, 
+     "records": [
+       {"type": "user", "uuid": "r-ms", "sourceToolAssistantUUID": "a-ms", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_ms", "content": "User has answered your questions: \"Which checks should CI run?\"=\"fmt, test\". You can now continue with the user's answers in mind."}]}, "toolUseResult": {"questions": [{"question": "Which checks should CI run?"}], "answers": {"Which checks should CI run?": "fmt, test"}}, "gitBranch": "main"}]},
+    {"id": "ms-ci", "kind": "new file", "covers": ["claude-13"], "needs": ["ms-answer"], "screen": "idle-ci", "status": "idle", 
+     "records": [
+       {"type": "assistant", "uuid": "a-ci", "requestId": "req-msg-52", "effort": "high", "message": {"id": "msg-52", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_ci", "name": "Write", "input": {"file_path": "/Users/example/demo/.ci/checks.yml", "content": "checks:\n  - make fmt-check\n  - make test\n"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-ci", "sourceToolAssistantUUID": "a-ci", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_ci", "content": "File created successfully at: /Users/example/demo/.ci/checks.yml"}]}, "toolUseResult": {"type": "create", "filePath": "/Users/example/demo/.ci/checks.yml", "content": "checks:\n  - make fmt-check\n  - make test\n", "structuredPatch": []}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-ci-done", "requestId": "req-msg-53", "effort": "high", "message": {"id": "msg-53", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "Added .ci/checks.yml with fmt and test."}]}, "gitBranch": "main"}]},
+    {"id": "notes-ask", "kind": "user message", "covers": ["claude-01"], "needs": ["ms-ci"], "screen": "working-notes", "status": "working", 
+     "records": [
+       {"type": "user", "uuid": "u-notes", "promptId": "p-u-notes", "origin": {"kind": "human"}, "permissionMode": "auto", "message": {"role": "user", "content": "Write release notes for the flag changes"}, "gitBranch": "main"}]},
+    {"id": "skill", "kind": "skill", "covers": ["claude-23"], "needs": ["notes-ask"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-skill", "requestId": "req-msg-54", "effort": "high", "message": {"id": "msg-54", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_skill", "name": "Skill", "input": {"skill": "release-notes"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-skill", "sourceToolAssistantUUID": "a-skill", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_skill", "content": "Launching skill: release-notes"}]}, "toolUseResult": {"success": true, "commandName": "release-notes"}, "gitBranch": "main"},
+       {"type": "user", "uuid": "u-skill-body", "isMeta": true, "sourceToolUseID": "toolu_skill", "message": {"role": "user", "content": [{"type": "text", "text": "Base directory for this skill: /Users/example/demo/.claude/skills/release-notes\n\n# Release notes\nCollect the changes since the last tag and add them under Unreleased in CHANGELOG.md."}]}, "gitBranch": "main"}]},
+    {"id": "notes-edit", "kind": "edit diff", "covers": ["claude-13"], "needs": ["skill"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-notes", "requestId": "req-msg-55", "effort": "high", "message": {"id": "msg-55", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_notes", "name": "Edit", "input": {"file_path": "/Users/example/demo/CHANGELOG.md", "old_string": "## Unreleased\n", "new_string": "## Unreleased\n\n- -q / --quiet (excludes -v)\n- CI runs fmt and test (#18)\n"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-notes", "sourceToolAssistantUUID": "a-notes", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_notes", "content": "The file /Users/example/demo/CHANGELOG.md has been updated."}]}, "toolUseResult": {"filePath": "/Users/example/demo/CHANGELOG.md", "oldString": "## Unreleased\n", "newString": "## Unreleased\n\n- -q / --quiet (excludes -v)\n- CI runs fmt and test (#18)\n", "originalFile": "## Unreleased\n", "userModified": false, "replaceAll": false, "structuredPatch": [{"oldStart": 1, "oldLines": 1, "newStart": 1, "newLines": 4, "lines": [" ## Unreleased", "+", "+- -q / --quiet (excludes -v)", "+- CI runs fmt and test (#18)"]}]}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-notes-done", "requestId": "req-msg-56", "effort": "high", "message": {"id": "msg-56", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "Release notes are in CHANGELOG.md under Unreleased."}]}, "gitBranch": "main"}]},
+    {"id": "stop-blocked", "kind": "Stop hook blocks", "covers": ["claude-36"], "needs": ["notes-edit"], "screen": "working-stop-hook", "status": "working", 
+     "records": [
+       {"type": "system", "uuid": "s-stop-2", "subtype": "stop_hook_summary", "hookCount": 1, "hookInfos": [{"command": "./scripts/check-links.sh", "durationMs": 220}], "hookErrors": ["CHANGELOG.md: issue #18 has no link"], "hookAdditionalContext": [], "preventedContinuation": true, "stopReason": "CHANGELOG.md: issue #18 has no link", "hasOutput": true, "level": "suggestion", "toolUseID": "toolu_stop_2", "gitBranch": "main"},
+       {"type": "user", "uuid": "u-stop-feedback", "isMeta": true, "message": {"role": "user", "content": "Stop hook feedback:\n- CHANGELOG.md: issue #18 has no link"}, "gitBranch": "main"}]},
+    {"id": "stop-fix", "kind": "work after the Stop hook", "covers": ["claude-36"], "needs": ["stop-blocked"], "screen": "idle-notes", "status": "idle", 
+     "records": [
+       {"type": "assistant", "uuid": "a-link", "requestId": "req-msg-57", "effort": "high", "message": {"id": "msg-57", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_link", "name": "Edit", "input": {"file_path": "/Users/example/demo/CHANGELOG.md", "old_string": "(#18)", "new_string": "([#18](https://tracker.example.com/example/demo/issues/18))"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-link", "sourceToolAssistantUUID": "a-link", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_link", "content": "The file /Users/example/demo/CHANGELOG.md has been updated."}]}, "toolUseResult": {"filePath": "/Users/example/demo/CHANGELOG.md", "oldString": "(#18)", "newString": "([#18](https://tracker.example.com/example/demo/issues/18))", "originalFile": "- CI runs fmt and test (#18)\n", "userModified": false, "replaceAll": false, "structuredPatch": [{"oldStart": 4, "oldLines": 1, "newStart": 4, "newLines": 1, "lines": ["-- CI runs fmt and test (#18)", "+- CI runs fmt and test ([#18](https://tracker.example.com/example/demo/issues/18))"]}]}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-link-done", "requestId": "req-msg-58", "effort": "high", "message": {"id": "msg-58", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "Added the link to #18."}]}, "gitBranch": "main"},
+       {"type": "system", "uuid": "s-stop-3", "subtype": "stop_hook_summary", "hookCount": 1, "hookInfos": [{"command": "./scripts/check-links.sh", "durationMs": 190}], "hookErrors": [], "hookAdditionalContext": [], "preventedContinuation": false, "stopReason": "", "hasOutput": false, "level": "suggestion", "toolUseID": "toolu_stop_3", "gitBranch": "main"},
+       {"type": "system", "uuid": "s-dur-11", "subtype": "turn_duration", "durationMs": 33000, "messageCount": 10, "gitBranch": "main"}]},
+    {"id": "peer", "kind": "teammate message", "covers": ["claude-24"], "needs": ["stop-fix"], "screen": "working-peer", "status": "working", 
+     "records": [
+       {"type": "user", "uuid": "u-peer", "origin": {"kind": "peer", "name": "reviewer", "body": "Please add a test that -q wins over -v"}, "message": {"role": "user", "content": "<teammate-message teammate_id=\"reviewer\">Please add a test that -q wins over -v</teammate-message>"}, "gitBranch": "main"}]},
+    {"id": "peer-work", "kind": "SendMessage", "covers": ["claude-24"], "needs": ["peer"], "screen": "idle-peer", "status": "idle", 
+     "records": [
+       {"type": "assistant", "uuid": "a-peer-edit", "requestId": "req-msg-59", "effort": "high", "message": {"id": "msg-59", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_peer_edit", "name": "Edit", "input": {"file_path": "/Users/example/demo/tests/cli.rs", "old_string": "// tests\n", "new_string": "// tests\n#[test]\nfn quiet_conflicts_with_verbose() {\n    assert!(Args::try_parse_from([\"demo\", \"-q\", \"-v\", \"f\"]).is_err());\n}\n"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-peer-edit", "sourceToolAssistantUUID": "a-peer-edit", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_peer_edit", "content": "The file /Users/example/demo/tests/cli.rs has been updated."}]}, "toolUseResult": {"filePath": "/Users/example/demo/tests/cli.rs", "oldString": "// tests\n", "newString": "// tests\n#[test]\nfn quiet_conflicts_with_verbose() {\n    assert!(Args::try_parse_from([\"demo\", \"-q\", \"-v\", \"f\"]).is_err());\n}\n", "originalFile": "// tests\n", "userModified": false, "replaceAll": false, "structuredPatch": [{"oldStart": 1, "oldLines": 1, "newStart": 1, "newLines": 5, "lines": [" // tests", "+#[test]", "+fn quiet_conflicts_with_verbose() {", "+    assert!(Args::try_parse_from([\"demo\", \"-q\", \"-v\", \"f\"]).is_err());", "+}"]}]}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-send", "requestId": "req-msg-60", "effort": "high", "message": {"id": "msg-60", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_send", "name": "SendMessage", "input": {"to": "reviewer", "summary": "Test added", "message": "Added quiet_conflicts_with_verbose in tests/cli.rs."}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-send", "sourceToolAssistantUUID": "a-send", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_send", "content": "Message sent to reviewer"}]}, "toolUseResult": {"success": true, "message": "Message sent to reviewer"}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-peer-done", "requestId": "req-msg-61", "effort": "high", "message": {"id": "msg-61", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "Added quiet_conflicts_with_verbose and told the reviewer."}]}, "gitBranch": "main"}]},
+    {"id": "wakeup", "kind": "ScheduleWakeup", "covers": ["claude-22"], "needs": ["peer-work"], "screen": "idle-schedules", "status": "idle", 
+     "records": [
+       {"type": "user", "uuid": "u-wakeup", "promptId": "p-u-wakeup", "origin": {"kind": "human"}, "permissionMode": "auto", "message": {"role": "user", "content": "Check again in half an hour whether the nightly build passed"}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-wakeup", "requestId": "req-msg-62", "effort": "high", "message": {"id": "msg-62", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_wakeup", "name": "ScheduleWakeup", "input": {"delaySeconds": 1800, "reason": "Check the nightly build", "prompt": "Check whether the nightly build passed"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-wakeup", "sourceToolAssistantUUID": "a-wakeup", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_wakeup", "content": "Wakeup scheduled in 1800s."}]}, "toolUseResult": {"clampedDelaySeconds": 1800, "wasClamped": false}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-wakeup-done", "requestId": "req-msg-63", "effort": "high", "message": {"id": "msg-63", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "I'll check the nightly build in 30 minutes."}]}, "gitBranch": "main"}]},
+    {"id": "cron", "kind": "CronCreate", "covers": ["claude-22"], "needs": ["wakeup"], "screen": "idle-schedules", "status": "idle", 
+     "records": [
+       {"type": "user", "uuid": "u-cron", "promptId": "p-u-cron", "origin": {"kind": "human"}, "permissionMode": "auto", "message": {"role": "user", "content": "Every Monday at 9, summarize the open issues"}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-cron", "requestId": "req-msg-64", "effort": "high", "message": {"id": "msg-64", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_cron", "name": "CronCreate", "input": {"cron": "0 9 * * 1", "prompt": "Summarize the open issues in the tracker", "recurring": true}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-cron", "sourceToolAssistantUUID": "a-cron", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_cron", "content": "Scheduled cron_4b1: Every Monday at 09:00"}]}, "toolUseResult": {"id": "cron_4b1", "humanSchedule": "Every Monday at 09:00", "recurring": true, "nextFireAt": "2026-11-23T09:00:00.000Z"}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-cron-done", "requestId": "req-msg-65", "effort": "high", "message": {"id": "msg-65", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "Scheduled: every Monday at 09:00."}]}, "gitBranch": "main"}]},
+    {"id": "wakeup-fire", "kind": "wakeup fires", "covers": ["claude-22"], "needs": ["wakeup"], "screen": "idle-wakeup", "status": "idle", "gap_ms": 4000, "wait": true, "hint": "Send \"Check the nightly build again in 30 minutes\": a wakeup from now on (the recorded ones are past)", 
+     "records": [
+       {"type": "system", "uuid": "s-fire", "subtype": "scheduled_task_fire", "level": "info", "content": "Check whether the nightly build passed", "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-nightly", "requestId": "req-msg-66", "effort": "high", "message": {"id": "msg-66", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_nightly", "name": "mcp__tracker__get_build", "input": {"name": "nightly"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-nightly", "sourceToolAssistantUUID": "a-nightly", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_nightly", "content": [{"type": "text", "text": "nightly #311: passed"}]}]}, "toolUseResult": [{"type": "text", "text": "nightly #311: passed"}], "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-nightly-done", "requestId": "req-msg-67", "effort": "high", "message": {"id": "msg-67", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "Nightly build: passed (build 311)."}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"prompt": "Run the full test suite once more"}, "note": "the recorded message"},
+       {"match": {"prompt": "Check the nightly build again in 30 minutes"}, "play": ["user-again", "wakeup-again"], "then": "stay", "note": "a wakeup set now"}]},
+    {"id": "retry-ask", "kind": "user message", "covers": ["claude-01"], "needs": ["wakeup-fire"], "screen": "working-retry", "status": "working", 
+     "records": [
+       {"type": "user", "uuid": "u-retry", "promptId": "p-u-retry", "origin": {"kind": "human"}, "permissionMode": "auto", "message": {"role": "user", "content": "Run the full test suite once more"}, "gitBranch": "main"}]},
+    {"id": "api-retry", "kind": "API error, retrying", "covers": ["claude-31"], "needs": ["retry-ask"], "gap_ms": 1500, 
+     "records": [
+       {"type": "system", "uuid": "s-retry-1", "subtype": "api_error", "level": "error", "error": {"status": 529, "error": {"type": "overloaded_error", "message": "Overloaded"}}, "retryInMs": 1800, "retryAttempt": 1, "maxRetries": 10, "gitBranch": "main"},
+       {"type": "system", "uuid": "s-retry-2", "subtype": "api_error", "level": "error", "error": {"status": 529, "error": {"type": "overloaded_error", "message": "Overloaded"}}, "retryInMs": 3900, "retryAttempt": 2, "maxRetries": 10, "gitBranch": "main"}]},
+    {"id": "retry-ok", "kind": "answer after retries", "covers": ["claude-31", "claude-08"], "needs": ["api-retry"], "screen": "idle-api-error", "status": "idle", "gap_ms": 4000, 
+     "records": [
+       {"type": "assistant", "uuid": "a-suite", "requestId": "req-msg-68", "effort": "high", "message": {"id": "msg-68", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_suite", "name": "Bash", "input": {"command": "make test", "description": "Run the tests"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-suite", "sourceToolAssistantUUID": "a-suite", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_suite", "content": "test result: ok. 17 passed; 0 failed"}]}, "toolUseResult": {"stdout": "test result: ok. 17 passed; 0 failed", "stderr": "", "interrupted": false, "isImage": false, "durationMs": 6000}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-suite-done", "requestId": "req-msg-69", "effort": "high", "message": {"id": "msg-69", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "All 17 tests pass."}]}, "gitBranch": "main"}]},
+    {"id": "api-fail", "kind": "API error: the turn fails", "covers": ["claude-31"], "needs": ["retry-ok"], "screen": "idle-api-error", "status": "idle", 
+     "records": [
+       {"type": "user", "uuid": "u-readme", "promptId": "p-u-readme", "origin": {"kind": "human"}, "permissionMode": "auto", "message": {"role": "user", "content": "Update the README with the new flags"}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-500", "requestId": "req-msg-500", "effort": "high", "isApiErrorMessage": true, "error": "server_error", "message": {"id": "msg-500", "model": "<synthetic>", "role": "assistant", "stop_reason": "stop_sequence", "content": [{"type": "text", "text": "API Error: 500 {\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"Internal server error\"}}"}]}, "gitBranch": "main"}]},
+    {"id": "usage-warn", "kind": "informational notice", "covers": ["claude-38", "claude-32"], "needs": ["api-fail"], "screen": "idle-usage-warn", "status": "idle", 
+     "records": [
+       {"type": "system", "uuid": "s-warn", "subtype": "informational", "level": "warning", "content": "You've used 95% of your session limit · resets 3pm", "gitBranch": "main"}]},
+    {"id": "limit", "kind": "usage limit reached", "covers": ["claude-32"], "needs": ["usage-warn"], "screen": "idle-limit", "status": "idle", 
+     "records": [
+       {"type": "user", "uuid": "u-again-1", "promptId": "p-u-again-1", "origin": {"kind": "human"}, "permissionMode": "auto", "message": {"role": "user", "content": "Try again"}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-limit", "requestId": "req-msg-limit", "effort": "high", "isApiErrorMessage": true, "error": "rate_limit", "quotaLimits": {"window": "five_hour", "resetsAt": "2026-11-20T15:00:00Z"}, "message": {"id": "msg-limit", "model": "<synthetic>", "role": "assistant", "stop_reason": "stop_sequence", "content": [{"type": "text", "text": "Usage limit reached ∙ resets 3pm"}]}, "gitBranch": "main"}]},
+    {"id": "auth", "kind": "signed out", "covers": ["claude-29"], "needs": ["limit"], "screen": "idle-auth", "status": "idle", "wait": true, "hint": "Send /login", 
+     "records": [
+       {"type": "user", "uuid": "u-again-2", "promptId": "p-u-again-2", "origin": {"kind": "human"}, "permissionMode": "auto", "message": {"role": "user", "content": "Continue with the README"}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-401", "requestId": "req-msg-401", "effort": "high", "isApiErrorMessage": true, "error": "authentication_failed", "message": {"id": "msg-401", "model": "<synthetic>", "role": "assistant", "stop_reason": "stop_sequence", "content": [{"type": "text", "text": "Please run /login · API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"OAuth token has expired.\"}}"}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"prompt": "/login"}, "note": "the recorded command"},
+       {"match": {"prompt": "*"}, "play": ["user-again", "auth-fail-again"], "then": "stay", "note": "a message before /login fails again"}]},
+    {"id": "login", "kind": "/login", "covers": ["claude-29"], "needs": ["auth"], "screen": "login-code", "status": "blocked", "wait": true, "gap_ms": 600, "hint": "Sign in in the browser, then paste the code in the terminal", 
+     "on": [
+       {"match": {"any": true}, "note": "the code is pasted: signed in"}]},
+    {"id": "login-ok", "kind": "signed in", "covers": ["claude-29", "claude-03"], "needs": ["login"], "screen": "idle-login", "status": "idle", "gap_ms": 1200, 
+     "records": [
+       {"type": "system", "uuid": "s-login", "subtype": "local_command", "level": "info", "content": "<command-name>/login</command-name>\n            <command-message>login</command-message>\n            <command-args></command-args>", "gitBranch": "main"},
+       {"type": "system", "uuid": "s-login-out", "subtype": "local_command", "level": "info", "content": "<local-command-stdout>Login successful</local-command-stdout>", "gitBranch": "main"}]},
+    {"id": "readme", "kind": "answer", "covers": ["claude-08"], "needs": ["login-ok"], "screen": "idle-readme", "status": "idle", 
+     "records": [
+       {"type": "user", "uuid": "u-readme-2", "promptId": "p-u-readme-2", "origin": {"kind": "human"}, "permissionMode": "auto", "message": {"role": "user", "content": "Continue with the README"}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-readme", "requestId": "req-msg-70", "effort": "high", "message": {"id": "msg-70", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_readme", "name": "Edit", "input": {"file_path": "/Users/example/demo/README.md", "old_string": "## Usage\n", "new_string": "## Usage\n\n-v, -vv  more output (stderr)\n-q       errors only\n"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-readme", "sourceToolAssistantUUID": "a-readme", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_readme", "content": "The file /Users/example/demo/README.md has been updated."}]}, "toolUseResult": {"filePath": "/Users/example/demo/README.md", "oldString": "## Usage\n", "newString": "## Usage\n\n-v, -vv  more output (stderr)\n-q       errors only\n", "originalFile": "## Usage\n", "userModified": false, "replaceAll": false, "structuredPatch": [{"oldStart": 8, "oldLines": 1, "newStart": 8, "newLines": 4, "lines": [" ## Usage", "+", "+-v, -vv  more output (stderr)", "+-q       errors only"]}]}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-readme-done", "requestId": "req-msg-71", "effort": "high", "message": {"id": "msg-71", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "The README documents -v, -vv and -q."}], "usage": {"input_tokens": 2100, "cache_read_input_tokens": 98000, "cache_creation_input_tokens": 1200, "output_tokens": 180}}, "gitBranch": "main"}]},
+    {"id": "compact", "kind": "compaction", "covers": ["claude-30", "claude-03"], "needs": ["readme"], "screen": "idle-compact", "status": "idle", 
+     "records": [
+       {"type": "system", "uuid": "s-compact", "subtype": "compact_boundary", "content": "Conversation compacted", "level": "info", "logicalParentUuid": "a-readme-done", "compactMetadata": {"trigger": "manual", "preTokens": 148000, "postTokens": 18500, "durationMs": 21000}, "gitBranch": "main"},
+       {"type": "user", "uuid": "u-summary", "isCompactSummary": true, "isVisibleInTranscriptOnly": true, "message": {"role": "user", "content": "This session is being continued from a previous conversation that ran out of context. The conversation is summarized below:\n\n1. -v/--verbose and -vv write to stderr; -q/--quiet excludes -v.\n2. Log levels in src/log.rs; CI runs fmt and test; README updated.\n3. Next: open a pull request."}, "gitBranch": "main"},
+       {"type": "system", "uuid": "s-compact-cmd", "subtype": "local_command", "level": "info", "content": "<command-name>/compact</command-name>\n            <command-message>compact</command-message>\n            <command-args></command-args>", "gitBranch": "main"},
+       {"type": "system", "uuid": "s-compact-cmd-out", "subtype": "local_command", "level": "info", "content": "<local-command-stdout>Compacted. ctrl+o to see full summary</local-command-stdout>", "gitBranch": "main"}]},
+    {"id": "away", "kind": "away summary", "covers": ["claude-39"], "needs": ["compact"], "screen": "idle-away", "status": "idle", "gap_ms": 3000, 
+     "records": [
+       {"type": "system", "uuid": "s-away", "subtype": "away_summary", "content": "The README documents -v, -vv and -q and the tests pass. Next: open a pull request. (disable recaps in /config)", "level": "info", "gitBranch": "main"}]},
+    {"id": "goal", "kind": "/goal", "covers": ["claude-41", "claude-03"], "needs": ["away"], "screen": "working-pr", "status": "working", 
+     "records": [
+       {"type": "system", "uuid": "s-goal", "subtype": "local_command", "level": "info", "content": "<command-name>/goal</command-name>\n            <command-message>goal</command-message>\n            <command-args>A pull request with the flag changes is open</command-args>", "gitBranch": "main"},
+       {"type": "system", "uuid": "s-goal-out", "subtype": "local_command", "level": "info", "content": "<local-command-stdout>Goal set: A pull request with the flag changes is open</local-command-stdout>", "gitBranch": "main"},
+       {"type": "attachment", "uuid": "at-goal-1", "attachment": {"type": "goal_status", "met": false, "condition": "A pull request with the flag changes is open", "tokens": 0}, "gitBranch": "main"}]},
+    {"id": "branch", "kind": "git branch change", "covers": ["claude-43"], "needs": ["goal"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-switch", "requestId": "req-msg-72", "effort": "high", "message": {"id": "msg-72", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_switch", "name": "Bash", "input": {"command": "git switch -c verbose-flag", "description": "Create the branch"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-switch", "sourceToolAssistantUUID": "a-switch", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_switch", "content": "Switched to a new branch 'verbose-flag'"}]}, "toolUseResult": {"stdout": "Switched to a new branch 'verbose-flag'", "stderr": "", "interrupted": false, "isImage": false, "durationMs": 60}, "gitBranch": "main"}]},
+    {"id": "push", "kind": "Bash", "covers": ["claude-12"], "needs": ["branch"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-push", "requestId": "req-msg-73", "effort": "high", "message": {"id": "msg-73", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_push", "name": "Bash", "input": {"command": "git push -u origin verbose-flag", "description": "Push the branch"}}]}, "gitBranch": "verbose-flag"},
+       {"type": "user", "uuid": "r-push", "sourceToolAssistantUUID": "a-push", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_push", "content": "branch 'verbose-flag' set up to track 'origin/verbose-flag'."}]}, "toolUseResult": {"stdout": "branch 'verbose-flag' set up to track 'origin/verbose-flag'.", "stderr": "", "interrupted": false, "isImage": false, "durationMs": 1900}, "gitBranch": "verbose-flag"}]},
+    {"id": "pr", "kind": "PR link", "covers": ["claude-48", "claude-16"], "needs": ["push"], 
+     "records": [
+       {"type": "assistant", "uuid": "a-pr", "requestId": "req-msg-74", "effort": "high", "message": {"id": "msg-74", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_pr", "name": "mcp__forge__create_pull_request", "input": {"repo": "example/demo", "title": "Add -v/-vv and -q", "head": "verbose-flag", "base": "main"}}]}, "gitBranch": "verbose-flag"},
+       {"type": "user", "uuid": "r-pr", "sourceToolAssistantUUID": "a-pr", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_pr", "content": [{"type": "text", "text": "Opened pull request #42: https://git.example.com/example/demo/pull/42"}]}]}, "toolUseResult": [{"type": "text", "text": "Opened pull request #42: https://git.example.com/example/demo/pull/42"}], "gitBranch": "verbose-flag"},
+       {"type": "pr-link", "prNumber": 42, "prUrl": "https://git.example.com/example/demo/pull/42", "prRepository": "example/demo"}]},
+    {"id": "goal-met", "kind": "goal met", "covers": ["claude-41"], "needs": ["pr"], "screen": "idle-pr", "status": "idle", 
+     "records": [
+       {"type": "attachment", "uuid": "at-goal-2", "attachment": {"type": "goal_status", "met": true, "condition": "A pull request with the flag changes is open", "tokens": 4100}, "gitBranch": "verbose-flag"},
+       {"type": "assistant", "uuid": "a-pr-done", "requestId": "req-msg-75", "effort": "high", "message": {"id": "msg-75", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "Pull request #42 is open: https://git.example.com/example/demo/pull/42"}], "usage": {"input_tokens": 1500, "cache_read_input_tokens": 21000, "cache_creation_input_tokens": 900, "output_tokens": 90}}, "gitBranch": "verbose-flag"},
+       {"type": "system", "uuid": "s-dur-12", "subtype": "turn_duration", "durationMs": 27000, "messageCount": 8, "gitBranch": "verbose-flag"}]},
+    {"id": "rename", "kind": "/rename", "covers": ["claude-40", "claude-03"], "needs": ["goal-met"], "screen": "idle-renamed", "status": "idle", 
+     "records": [
+       {"type": "system", "uuid": "s-rename", "subtype": "local_command", "level": "info", "content": "<command-name>/rename</command-name>\n            <command-message>rename</command-message>\n            <command-args>Verbose and quiet flags</command-args>", "gitBranch": "verbose-flag"},
+       {"type": "system", "uuid": "s-rename-out", "subtype": "local_command", "level": "info", "content": "<local-command-stdout>Session renamed to: Verbose and quiet flags</local-command-stdout>", "gitBranch": "verbose-flag"},
+       {"type": "custom-title", "customTitle": "Verbose and quiet flags"}]},
+    {"id": "cost-end", "kind": "tokens and cost", "covers": ["claude-34"], "needs": ["goal-met"], 
+     "records": [
+       {"type": "cost-state", "totalCostUSD": 1.9314, "modelUsage": {"model-x": {"inputTokens": 3400, "outputTokens": 910, "cacheReadInputTokens": 52000, "cacheCreationInputTokens": 6100, "thinkingTokens": 120, "costUSD": 0.0842}, "model-y": {"inputTokens": 24100, "outputTokens": 5600, "cacheReadInputTokens": 640000, "cacheCreationInputTokens": 41000, "thinkingTokens": 2300, "costUSD": 1.8472}}}]}
+  ],
+  "nodes": {
+    "ask-long": {"id": "ask-long", "kind": "question answer", "screen": "working", "status": "working", "gap_ms": 300, 
+     "records": [
+       {"type": "user", "uuid": "r-ask-long", "sourceToolAssistantUUID": "a-ask", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_ask", "content": "User has answered your questions: \"Which form should the flag take?\"=\"--verbose only\". You can now continue with the user's answers in mind."}]}, "toolUseResult": {"questions": [{"question": "Which form should the flag take?"}], "answers": {"Which form should the flag take?": "--verbose only"}}, "gitBranch": "main"}]},
+    "ask-esc": {"id": "ask-esc", "kind": "question cancelled", "screen": "idle-interrupted", "status": "idle", "wait": true, "gap_ms": 300, "hint": "Send a message: the agent goes on with it", 
+     "records": [
+       {"type": "user", "uuid": "r-ask-esc", "sourceToolAssistantUUID": "a-ask", "toolDenialKind": "user-rejected", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_ask", "content": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.", "is_error": true}]}, "toolUseResult": "User rejected tool use", "gitBranch": "main"},
+       {"type": "user", "uuid": "i-ask-esc", "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user for tool use]"}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"prompt": "*"}, "play": ["user-again", "ask-esc-go"], "then": "edit", "note": "a message after the cancel: the agent goes on"}]},
+    "ask2-esc": {"id": "ask2-esc", "kind": "questions cancelled", "screen": "idle-interrupted", "status": "idle", "wait": true, "gap_ms": 300, "hint": "Send a message: the agent goes on with it", 
+     "records": [
+       {"type": "user", "uuid": "r-ask2-esc", "sourceToolAssistantUUID": "a-ask2", "toolDenialKind": "user-rejected", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_ask2", "content": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.", "is_error": true}]}, "toolUseResult": "User rejected tool use", "gitBranch": "main"},
+       {"type": "user", "uuid": "i-ask2-esc", "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user for tool use]"}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"prompt": "*"}, "play": ["user-again", "ask-esc-go"], "then": "edit", "note": "a message after the cancel: the agent goes on"}]},
+    "user-again": {"id": "user-again", "kind": "user message", "screen": "working", "status": "working", 
+     "records": [
+       {"type": "user", "uuid": "u-again-{{n}}", "promptId": "p-again-{{n}}", "origin": {"kind": "human"}, "message": {"role": "user", "content": "{{text}}"}, "gitBranch": "main"}]},
+    "ask-esc-go": {"id": "ask-esc-go", "kind": "assistant text", 
+     "records": [
+       {"type": "assistant", "uuid": "a-esc-go-{{n}}", "requestId": "req-msg-esc-{{n}}", "message": {"id": "msg-esc-{{n}}", "model": "model-x", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "text", "text": "Understood. I'll add both forms and print to stderr."}]}, "gitBranch": "main"}]},
+    "edit-denied": {"id": "edit-denied", "kind": "permission denied", "screen": "idle-edit-denied", "status": "idle", "wait": true, "gap_ms": 300, "hint": "Tell the agent what to do instead: it retries the edit", 
+     "records": [
+       {"type": "user", "uuid": "r-edit-denied", "sourceToolAssistantUUID": "a-edit", "toolDenialKind": "user-rejected", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_edit", "content": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.", "is_error": true}]}, "toolUseResult": "User rejected tool use", "gitBranch": "main"},
+       {"type": "user", "uuid": "i-edit-denied", "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user for tool use]"}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"prompt": "*"}, "play": ["user-again", "edit-retry"], "note": "the agent retries the edit"}]},
+    "edit-retry": {"id": "edit-retry", "kind": "permission request", "status": "blocked", "wait": true, "dialog": {"screens": ["edit-perm-1", "edit-perm-2", "edit-perm-3"]}, "hint": "The retried edit: allow it (No denies again)", 
+     "records": [
+       {"type": "assistant", "uuid": "a-retry-{{n}}", "requestId": "req-msg-retry-{{n}}", "message": {"id": "msg-retry-{{n}}", "model": "model-x", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_retry_{{n}}", "name": "Edit", "input": {"file_path": "/Users/example/demo/src/cli.rs", "old_string": "struct Args {\n", "new_string": "struct Args {\n    /// Print every step (-vv: debug output)\n    #[arg(short, long, action = ArgAction::Count)]\n    verbose: u8,\n"}}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"answer": 0}, "play": ["edit-retry-ok"], "then": "final", "note": "allow the retry"},
+       {"match": {"answer": 1}, "play": ["edit-retry-ok"], "then": "final", "note": "allow and accept edits"},
+       {"match": {"answer": 2}, "play": ["edit-retry-denied"], "note": "deny again"},
+       {"match": {"key": "esc"}, "play": ["edit-retry-denied"], "note": "Esc denies again"}]},
+    "edit-retry-denied": {"id": "edit-retry-denied", "kind": "permission denied", "screen": "idle-edit-denied", "status": "idle", "wait": true, "gap_ms": 300, "hint": "Tell the agent what to do instead: it retries the edit", 
+     "records": [
+       {"type": "user", "uuid": "r-retry-denied-{{n}}", "toolDenialKind": "user-rejected", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_retry_{{n}}", "content": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.", "is_error": true}]}, "toolUseResult": "User rejected tool use", "gitBranch": "main"},
+       {"type": "user", "uuid": "i-retry-denied-{{n}}", "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user for tool use]"}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"prompt": "*"}, "play": ["user-again", "edit-retry"], "note": "the agent retries the edit"}]},
+    "edit-retry-ok": {"id": "edit-retry-ok", "kind": "edit diff", "screen": "working", "status": "working", "gap_ms": 300, 
+     "records": [
+       {"type": "user", "uuid": "r-retry-{{n}}", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_retry_{{n}}", "content": "The file /Users/example/demo/src/cli.rs has been updated."}]}, "toolUseResult": {"filePath": "/Users/example/demo/src/cli.rs", "oldString": "struct Args {\n", "newString": "struct Args {\n    /// Print every step (-vv: debug output)\n    #[arg(short, long, action = ArgAction::Count)]\n    verbose: u8,\n", "originalFile": "use std::path::PathBuf;\n\n#[derive(Parser)]\nstruct Args {\n    path: PathBuf,\n}\n", "userModified": false, "replaceAll": false, "structuredPatch": [{"oldStart": 4, "oldLines": 1, "newStart": 4, "newLines": 4, "lines": [" struct Args {", "+    /// Print every step (-vv: debug output)", "+    #[arg(short, long, action = ArgAction::Count)]", "+    verbose: u8,"]}]}, "gitBranch": "main"}]},
+    "image-user-any": {"id": "image-user-any", "kind": "user message: image and document", "screen": "working-image", "status": "working", 
+     "records": [
+       {"type": "user", "uuid": "u-image-{{n}}", "promptId": "p-image-{{n}}", "origin": {"kind": "human"}, "permissionMode": "acceptEdits", "message": {"role": "user", "content": [{"type": "text", "text": "[Image #1] {{text}}"}, {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGMwTpsJRwzEcQDrIxMhwmPP/AAAAABJRU5ErkJggg=="}}, {"type": "document", "title": "usage-notes.pdf", "source": {"type": "base64", "media_type": "application/pdf", "data": "JVBERi0xLjQKJcfsj6IKMSAwIG9iago8PC9UeXBlL0NhdGFsb2c+PgplbmRvYmoKdHJhaWxlcgo8PC9Sb290IDEgMCBSPj4KJSVFT0YK"}}]}, "gitBranch": "main"}]},
+    "image-only": {"id": "image-only", "kind": "user message: image", "screen": "working-image-only", "status": "working", 
+     "records": [
+       {"type": "user", "uuid": "u-image-{{n}}", "promptId": "p-image-{{n}}", "origin": {"kind": "human"}, "permissionMode": "acceptEdits", "message": {"role": "user", "content": [{"type": "text", "text": "[Image #1]"}, {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGMwTpsJRwzEcQDrIxMhwmPP/AAAAABJRU5ErkJggg=="}}]}, "gitBranch": "main"}]},
+    "image-write-any": {"id": "image-write-any", "kind": "new file", 
+     "records": [
+       {"type": "assistant", "uuid": "a-write-{{n}}", "requestId": "req-msg-write-{{n}}", "effort": "high", "message": {"id": "msg-write-{{n}}", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_write_{{n}}", "name": "Write", "input": {"file_path": "/Users/example/demo/src/help.rs", "content": "pub fn wrap(text: &str, width: usize) -> String {\n    fit_to_width(text, width)\n}\n"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-write-{{n}}", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_write_{{n}}", "content": "File created successfully at: /Users/example/demo/src/help.rs"}]}, "toolUseResult": {"type": "create", "filePath": "/Users/example/demo/src/help.rs", "content": "pub fn wrap(text: &str, width: usize) -> String {\n    fit_to_width(text, width)\n}\n", "structuredPatch": []}, "gitBranch": "main"}]},
+    "image-reply-any": {"id": "image-reply-any", "kind": "answer", "screen": "idle-image", "status": "idle", "wait": true, "hint": "Send the next request to go back on the recorded path", 
+     "records": [
+       {"type": "assistant", "uuid": "a-image-{{n}}", "requestId": "req-msg-image-{{n}}", "effort": "high", "message": {"id": "msg-image-{{n}}", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "Added src/help.rs: the help text now wraps at the terminal width."}], "usage": {"input_tokens": 1400, "cache_read_input_tokens": 31000, "cache_creation_input_tokens": 2100, "output_tokens": 310}}, "gitBranch": "main"},
+       {"type": "system", "uuid": "s-dur-image-{{n}}", "subtype": "turn_duration", "durationMs": 17000, "messageCount": 6, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"prompt": "Look up how other command-line tools describe a verbose flag, then run the tests and the linter"}, "then": "tools", "note": "back on the recorded path"}]},
+    "bash-rm-ok": {"id": "bash-rm-ok", "kind": "Bash", "screen": "working-bench-ok", "status": "working", "gap_ms": 300, 
+     "records": [
+       {"type": "user", "uuid": "r-rm-ok", "sourceToolAssistantUUID": "a-rm", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_rm", "content": "(No content)"}]}, "toolUseResult": {"stdout": "", "stderr": "", "interrupted": false, "isImage": false, "durationMs": 90}, "gitBranch": "main"}]},
+    "bash-rm-go": {"id": "bash-rm-go", "kind": "assistant text", 
+     "records": [
+       {"type": "assistant", "uuid": "a-rm-go", "requestId": "req-msg-21b", "effort": "high", "message": {"id": "msg-21b", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "text", "text": "Removed target/. Running the benchmarks."}]}, "gitBranch": "main"}]},
+    "deny-go": {"id": "deny-go", "kind": "assistant text", "screen": "running-bench", 
+     "records": [
+       {"type": "assistant", "uuid": "a-deny-go-{{n}}", "requestId": "req-msg-deny-{{n}}", "effort": "high", "message": {"id": "msg-deny-{{n}}", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "text", "text": "Understood. Running only the benchmarks."}]}, "gitBranch": "main"}]},
+    "int-go": {"id": "int-go", "kind": "answer", "screen": "idle-bench-done", "status": "idle", 
+     "records": [
+       {"type": "assistant", "uuid": "a-int-go-{{n}}", "requestId": "req-msg-int-{{n}}", "effort": "high", "message": {"id": "msg-int-{{n}}", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "Understood. I stopped the benchmarks and changed nothing else."}]}, "gitBranch": "main"}]},
+    "held-any": {"id": "held-any", "kind": "held message taken into the turn", "gap_ms": 300, 
+     "records": [
+       {"type": "queue-operation", "operation": "enqueue", "content": "{{text}}"},
+       {"type": "queue-operation", "operation": "remove", "content": "{{text}}"},
+       {"type": "attachment", "uuid": "q-any-{{n}}", "attachment": {"type": "queued_command", "prompt": "{{text}}", "commandMode": "prompt", "origin": {"kind": "human"}}, "gitBranch": "main"}]},
+    "q-steer-a": {"id": "q-steer-a", "kind": "steer delivered", "screen": "q-sent-a", "gap_ms": 0, 
+     "records": [
+       {"type": "queue-operation", "operation": "remove", "content": "Also run the linter"},
+       {"type": "attachment", "uuid": "q-steer-a-{{n}}", "attachment": {"type": "queued_command", "prompt": "Also run the linter", "commandMode": "prompt", "origin": {"kind": "human"}}, "gitBranch": "main"}]},
+    "q-steer-ab": {"id": "q-steer-ab", "kind": "steer delivered", "screen": "q-sent-ab", "gap_ms": 0, 
+     "records": [
+       {"type": "queue-operation", "operation": "remove", "content": "Also run the linter"},
+       {"type": "queue-operation", "operation": "remove", "content": "Then list the changed files"},
+       {"type": "attachment", "uuid": "q-steer-ab1-{{n}}", "attachment": {"type": "queued_command", "prompt": "Also run the linter", "commandMode": "prompt", "origin": {"kind": "human"}}, "gitBranch": "main"},
+       {"type": "attachment", "uuid": "q-steer-ab2-{{n}}", "attachment": {"type": "queued_command", "prompt": "Then list the changed files", "commandMode": "prompt", "origin": {"kind": "human"}}, "gitBranch": "main"}]},
+    "plan1-ok-auto": {"id": "plan1-ok-auto", "kind": "plan approved", "screen": "working-impl", "status": "working", "gap_ms": 300, 
+     "records": [
+       {"type": "user", "uuid": "r-plan1-ok-auto-{{n}}", "sourceToolAssistantUUID": "a-plan1", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_plan1", "content": "User has approved your plan. You can now start coding. Start with updating your todo list if applicable\n\nYour plan has been saved to: /Users/example/.claude/plans/quiet-flag.md\nYou can refer back to it if needed during implementation."}]}, "toolUseResult": {"plan": "## Context\n-q/--quiet silences everything except errors; -q and -v exclude each other.\n\n## Steps\n1. Add `quiet: bool` to Args with conflicts_with = \"verbose\".\n2. Make log() drop every level below Error when quiet is set.\n3. Add a test that -q -v is rejected.\n\n## Verification\n- make test", "isAgent": false, "filePath": "/Users/example/.claude/plans/quiet-flag.md", "planWasEdited": false}, "gitBranch": "main"},
+       {"type": "permission-mode", "permissionMode": "auto"}]},
+    "plan1-ok-manual": {"id": "plan1-ok-manual", "kind": "plan approved", "screen": "working-impl", "status": "working", "gap_ms": 300, 
+     "records": [
+       {"type": "user", "uuid": "r-plan1-ok-manual-{{n}}", "sourceToolAssistantUUID": "a-plan1", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_plan1", "content": "User has approved your plan. You can now start coding. Start with updating your todo list if applicable\n\nYour plan has been saved to: /Users/example/.claude/plans/quiet-flag.md\nYou can refer back to it if needed during implementation."}]}, "toolUseResult": {"plan": "## Context\n-q/--quiet silences everything except errors; -q and -v exclude each other.\n\n## Steps\n1. Add `quiet: bool` to Args with conflicts_with = \"verbose\".\n2. Make log() drop every level below Error when quiet is set.\n3. Add a test that -q -v is rejected.\n\n## Verification\n- make test", "isAgent": false, "filePath": "/Users/example/.claude/plans/quiet-flag.md", "planWasEdited": false}, "gitBranch": "main"},
+       {"type": "permission-mode", "permissionMode": "default"}]},
+    "plan2-ok-manual": {"id": "plan2-ok-manual", "kind": "plan approved", "screen": "working-impl", "status": "working", "gap_ms": 300, 
+     "records": [
+       {"type": "user", "uuid": "r-plan2-ok-manual-{{n}}", "sourceToolAssistantUUID": "a-plan2", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_plan2", "content": "User has approved your plan. You can now start coding. Start with updating your todo list if applicable\n\nYour plan has been saved to: /Users/example/.claude/plans/quiet-flag.md\nYou can refer back to it if needed during implementation."}]}, "toolUseResult": {"plan": "## Context\n-q/--quiet silences everything except errors; -q and -v exclude each other.\n\n## Steps\n1. Add `quiet: bool` to Args with conflicts_with = \"verbose\".\n2. Make log() drop every level below Error when quiet is set.\n3. Add a test that -q -v is rejected.\n\n## Verification\n- make test", "isAgent": false, "filePath": "/Users/example/.claude/plans/quiet-flag.md", "planWasEdited": false}, "gitBranch": "main"},
+       {"type": "permission-mode", "permissionMode": "default"}]},
+    "plan-retry-ok-auto": {"id": "plan-retry-ok-auto", "kind": "plan approved", "screen": "working-impl", "status": "working", "gap_ms": 300, 
+     "records": [
+       {"type": "user", "uuid": "r-plan-retry-ok-auto-{{n}}", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_plan_r{{n}}", "content": "User has approved your plan. You can now start coding. Start with updating your todo list if applicable\n\nYour plan has been saved to: /Users/example/.claude/plans/quiet-flag.md\nYou can refer back to it if needed during implementation."}]}, "toolUseResult": {"plan": "## Context\n-q/--quiet silences everything except errors; -q and -v exclude each other.\n\n## Steps\n1. Add `quiet: bool` to Args with conflicts_with = \"verbose\".\n2. Make log() drop every level below Error when quiet is set.\n3. Add a test that -q -v is rejected.\n\n## Verification\n- make test", "isAgent": false, "filePath": "/Users/example/.claude/plans/quiet-flag.md", "planWasEdited": false}, "gitBranch": "main"},
+       {"type": "permission-mode", "permissionMode": "auto"}]},
+    "plan-retry-ok-manual": {"id": "plan-retry-ok-manual", "kind": "plan approved", "screen": "working-impl", "status": "working", "gap_ms": 300, 
+     "records": [
+       {"type": "user", "uuid": "r-plan-retry-ok-manual-{{n}}", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_plan_r{{n}}", "content": "User has approved your plan. You can now start coding. Start with updating your todo list if applicable\n\nYour plan has been saved to: /Users/example/.claude/plans/quiet-flag.md\nYou can refer back to it if needed during implementation."}]}, "toolUseResult": {"plan": "## Context\n-q/--quiet silences everything except errors; -q and -v exclude each other.\n\n## Steps\n1. Add `quiet: bool` to Args with conflicts_with = \"verbose\".\n2. Make log() drop every level below Error when quiet is set.\n3. Add a test that -q -v is rejected.\n\n## Verification\n- make test", "isAgent": false, "filePath": "/Users/example/.claude/plans/quiet-flag.md", "planWasEdited": false}, "gitBranch": "main"},
+       {"type": "permission-mode", "permissionMode": "default"}]},
+    "plan1-esc": {"id": "plan1-esc", "kind": "plan rejected", "screen": "idle-plan-esc", "status": "idle", "wait": true, "gap_ms": 300, "hint": "Write what to change: Claude plans again", 
+     "records": [
+       {"type": "user", "uuid": "r-plan1-esc", "sourceToolAssistantUUID": "a-plan1", "toolDenialKind": "user-rejected", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_plan1", "content": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.", "is_error": true}]}, "toolUseResult": "User rejected tool use", "gitBranch": "main"},
+       {"type": "user", "uuid": "i-plan1-esc", "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user for tool use]"}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"prompt": "*"}, "play": ["user-again", "plan-retry"], "note": "a message: a new plan"}]},
+    "plan2-esc": {"id": "plan2-esc", "kind": "plan rejected", "screen": "idle-plan-esc", "status": "idle", "wait": true, "gap_ms": 300, "hint": "Write what to change: Claude plans again", 
+     "records": [
+       {"type": "user", "uuid": "r-plan2-esc", "sourceToolAssistantUUID": "a-plan2", "toolDenialKind": "user-rejected", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_plan2", "content": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.", "is_error": true}]}, "toolUseResult": "User rejected tool use", "gitBranch": "main"},
+       {"type": "user", "uuid": "i-plan2-esc", "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user for tool use]"}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"prompt": "*"}, "play": ["user-again", "plan-retry"], "note": "a message: a new plan"}]},
+    "plan1-rej-any": {"id": "plan1-rej-any", "kind": "plan rejected with feedback", "screen": "working-plan", "status": "working", "gap_ms": 300, 
+     "records": [
+       {"type": "user", "uuid": "r-plan1-any-{{n}}", "sourceToolAssistantUUID": "a-plan1", "toolDenialKind": "user-rejected", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_plan1", "content": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.\n\nTo tell you how to proceed, the user said:\n{{text}}", "is_error": true}]}, "toolUseResult": "User rejected tool use", "gitBranch": "main"}]},
+    "plan2-fb": {"id": "plan2-fb", "kind": "plan feedback (typed in the dialog)", "screen": "plan2-fb", "status": "blocked", "wait": true, "gap_ms": 0, "hint": "Type the feedback in the terminal and press Enter", 
+     "on": [
+       {"match": {"prompt": "*"}, "play": ["plan2-rej", "plan-retry"], "note": "feedback: a new plan"}]},
+    "plan2-rej": {"id": "plan2-rej", "kind": "plan rejected with feedback", "screen": "working-plan", "status": "working", "gap_ms": 300, 
+     "records": [
+       {"type": "user", "uuid": "r-plan2-rej-{{n}}", "sourceToolAssistantUUID": "a-plan2", "toolDenialKind": "user-rejected", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_plan2", "content": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.\n\nTo tell you how to proceed, the user said:\n{{text}}", "is_error": true}]}, "toolUseResult": "User rejected tool use", "gitBranch": "main"}]},
+    "plan-retry": {"id": "plan-retry", "kind": "ExitPlanMode: revised plan", "status": "blocked", "wait": true, "dialog": {"screens": ["plan2-1", "plan2-2", "plan2-3"]}, "hint": "Approve the plan (option 1 or 2); Esc rejects it again", 
+     "records": [
+       {"type": "assistant", "uuid": "a-plan-r{{n}}", "requestId": "req-msg-plan-r{{n}}", "effort": "high", "message": {"id": "msg-plan-r{{n}}", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_plan_r{{n}}", "name": "ExitPlanMode", "input": {"plan": "## Context\n-q/--quiet silences everything except errors; -q and -v exclude each other.\n\n## Steps\n1. Add `quiet: bool` to Args with conflicts_with = \"verbose\".\n2. Make log() drop every level below Error when quiet is set.\n3. Add a test that -q -v is rejected.\n\n## Verification\n- make test"}}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"answer": 0}, "play": ["plan-retry-ok-auto"], "then": "plan-impl", "note": "approve, auto mode"},
+       {"match": {"answer": 1}, "play": ["plan-retry-ok-manual"], "then": "plan-impl", "note": "approve, edits need approval"},
+       {"match": {"key": "esc"}, "play": ["plan-retry-esc"], "note": "reject: the turn stops"}]},
+    "plan-retry-esc": {"id": "plan-retry-esc", "kind": "plan rejected", "screen": "idle-plan-esc", "status": "idle", "wait": true, "gap_ms": 300, "hint": "Write what to change: Claude plans again", 
+     "records": [
+       {"type": "user", "uuid": "r-plan-r-esc-{{n}}", "toolDenialKind": "user-rejected", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_plan_r{{n}}", "content": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.", "is_error": true}]}, "toolUseResult": "User rejected tool use", "gitBranch": "main"},
+       {"type": "user", "uuid": "i-plan-r-esc-{{n}}", "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user for tool use]"}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"prompt": "*"}, "play": ["user-again", "plan-retry"], "note": "a message: a new plan"}]},
+    "elicit-declined": {"id": "elicit-declined", "kind": "MCP form declined", "screen": "working-issue", "status": "working", "gap_ms": 300, 
+     "records": [
+       {"type": "user", "uuid": "r-issue-declined", "sourceToolAssistantUUID": "a-issue", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_issue", "content": "MCP error -32600: The user declined the request for input", "is_error": true}]}, "toolUseResult": "Error: MCP error -32600: The user declined the request for input", "gitBranch": "main"}]},
+    "elicit-declined-reply": {"id": "elicit-declined-reply", "kind": "answer", "screen": "idle-issue-declined", "status": "idle", 
+     "records": [
+       {"type": "assistant", "uuid": "a-issue-declined", "requestId": "req-msg-50b", "effort": "high", "message": {"id": "msg-50b", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "Not filed: the form was declined."}]}, "gitBranch": "main"}]},
+    "ms-esc": {"id": "ms-esc", "kind": "questions cancelled", "screen": "idle-ms-esc", "status": "idle", "wait": true, "gap_ms": 300, "hint": "Send a message: the agent goes on with it", 
+     "records": [
+       {"type": "user", "uuid": "r-ms-esc", "sourceToolAssistantUUID": "a-ms", "toolDenialKind": "user-rejected", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_ms", "content": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.", "is_error": true}]}, "toolUseResult": "User rejected tool use", "gitBranch": "main"},
+       {"type": "user", "uuid": "i-ms-esc", "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user for tool use]"}]}, "gitBranch": "main"}], 
+     "on": [
+       {"match": {"prompt": "*"}, "play": ["user-again", "ms-esc-go"], "then": "ms-ci", "note": "a message after the cancel: the agent goes on"}]},
+    "ms-esc-go": {"id": "ms-esc-go", "kind": "assistant text", 
+     "records": [
+       {"type": "assistant", "uuid": "a-ms-go-{{n}}", "requestId": "req-msg-ms-go-{{n}}", "effort": "high", "message": {"id": "msg-ms-go-{{n}}", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "text", "text": "Understood. I'll run fmt and test in CI."}]}, "gitBranch": "main"}]},
+    "wakeup-again": {"id": "wakeup-again", "kind": "ScheduleWakeup", "screen": "idle-schedules", "status": "idle", 
+     "records": [
+       {"type": "assistant", "uuid": "a-wakeup-{{n}}", "requestId": "req-msg-wakeup-{{n}}", "effort": "high", "message": {"id": "msg-wakeup-{{n}}", "model": "model-y", "role": "assistant", "stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "toolu_wakeup_{{n}}", "name": "ScheduleWakeup", "input": {"delaySeconds": 1800, "reason": "Check the nightly build again", "prompt": "Check whether the nightly build passed"}}]}, "gitBranch": "main"},
+       {"type": "user", "uuid": "r-wakeup-{{n}}", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_wakeup_{{n}}", "content": "Wakeup scheduled in 1800s."}]}, "toolUseResult": {"clampedDelaySeconds": 1800, "wasClamped": false}, "gitBranch": "main"},
+       {"type": "assistant", "uuid": "a-wakeup-done-{{n}}", "requestId": "req-msg-wakeup-done-{{n}}", "effort": "high", "message": {"id": "msg-wakeup-done-{{n}}", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "I'll check the nightly build again in 30 minutes."}]}, "gitBranch": "main"}]},
+    "auth-fail-again": {"id": "auth-fail-again", "kind": "signed out", "screen": "idle-auth", "status": "idle", 
+     "records": [
+       {"type": "assistant", "uuid": "a-401-{{n}}", "requestId": "req-msg-401-{{n}}", "effort": "high", "isApiErrorMessage": true, "error": "authentication_failed", "message": {"id": "msg-401-{{n}}", "model": "<synthetic>", "role": "assistant", "stop_reason": "stop_sequence", "content": [{"type": "text", "text": "Please run /login · API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"OAuth token has expired.\"}}"}]}, "gitBranch": "main"}]},
+    "free-user": {"id": "free-user", "kind": "user message", "screen": "working", "status": "working", 
+     "records": [
+       {"type": "user", "uuid": "u-free-{{n}}", "promptId": "p-free-{{n}}", "origin": {"kind": "human"}, "message": {"role": "user", "content": "{{text}}"}}]},
+    "free-reply": {"id": "free-reply", "kind": "assistant text", "screen": "idle-free", "status": "idle", 
+     "records": [
+       {"type": "assistant", "uuid": "a-free-{{n}}", "requestId": "req-msg-free-{{n}}", "effort": "high", "message": {"id": "msg-free-{{n}}", "model": "model-y", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "(Test Run has no script for this message; the recording goes on from where it was.)"}]}}]}
+  },
+  "unscripted": ["free-user", "free-reply"],
+  "paths": [
+    {"name": "question: the recorded answers, then two questions on tabs", "from": "ask", "steps": [
+      {"do": {"answer": 0}, "reaction": "rule", "at": "ask"},
+      {"do": "run", "at": "ask2", "waiting": true, "screen": "dialog", "shows": ["-v and --verbose"]},
+      {"do": {"answer": 0}, "reaction": "rule", "at": "ask2"},
+      {"do": "run", "at": "ask2-tab2", "waiting": true, "screen": "dialog"},
+      {"do": {"answer": 1}, "reaction": "rule", "at": "ask2-tab2"},
+      {"do": "run", "at": "ask2-review", "waiting": true, "screen": "dialog"},
+      {"do": {"answer": 0}, "reaction": "rule", "at": "ask2-review"},
+      {"do": "run", "at": "edit", "waiting": true, "screen": "dialog", "shows": ["Yes, -vv adds debug output"]}]},
+    {"name": "question: the other option", "from": "ask", "steps": [
+      {"do": {"answer": 1}, "reaction": "rule", "at": "ask-long", "shows": ["--verbose only"]},
+      {"do": "run", "at": "ask2", "waiting": true, "screen": "dialog"}]},
+    {"name": "question: Esc, then a message", "from": "ask", "steps": [
+      {"do": {"key": "esc"}, "reaction": "rule", "at": "ask-esc", "waiting": true, "screen": "input_empty"},
+      {"do": {"send": "Go with both forms"}, "reaction": "rule", "at": "ask-esc-go", "shows": ["Go with both forms"]},
+      {"do": "run", "at": "edit", "waiting": true, "screen": "dialog"}]},
+    {"name": "two questions: both answered in the chat in one action", "from": "ask2", "steps": [
+      {"do": {"answers": [0, 1]}, "reaction": "rule", "at": "ask2-review"},
+      {"do": "run", "at": "edit", "waiting": true, "screen": "dialog", "shows": ["Yes, -vv adds debug output"]}]},
+    {"name": "two questions: Cancel on the review tab, then a message", "from": "ask2-review", "steps": [
+      {"do": {"answer": 1}, "reaction": "rule", "at": "ask2-esc", "waiting": true, "screen": "input_empty"},
+      {"do": {"send": "Use stderr and a single level"}, "reaction": "rule", "at": "ask-esc-go"},
+      {"do": "run", "at": "edit", "waiting": true, "screen": "dialog", "shows": ["Use stderr and a single level"]}]},
+    {"name": "question: a key the dialog does not take", "from": "ask", "off": true, "steps": [
+      {"do": {"key": "tab"}, "reaction": "ignored", "at": "ask", "waiting": true, "screen": "dialog"}]},
+    {"name": "two questions: an option without a branch", "from": "ask2", "off": true, "steps": [
+      {"do": {"answer": 1}, "reaction": "ignored", "at": "ask2", "waiting": true, "screen": "dialog"}]},
+    {"name": "two questions in one action: the first tab does not move on (the walk stops, nothing sent)", "from": "ask2", "off": true, "steps": [
+      {"do": {"answers": [1, 0]}, "reaction": "ignored", "at": "ask2", "waiting": true, "screen": "dialog"}]},
+    {"name": "permission: deny, retry, deny, retry, allow", "from": "edit", "steps": [
+      {"do": {"answer": 2}, "reaction": "rule", "at": "edit-denied", "waiting": true, "screen": "input_empty"},
+      {"do": {"send": "Add a doc comment to the flag"}, "reaction": "rule", "at": "edit-retry", "waiting": true, "screen": "dialog"},
+      {"do": {"answer": 2}, "reaction": "rule", "at": "edit-retry-denied", "waiting": true},
+      {"do": {"send": "Fine, go ahead"}, "reaction": "rule", "at": "edit-retry", "waiting": true, "screen": "dialog"},
+      {"do": {"answer": 0}, "reaction": "rule", "at": "edit-retry-ok"},
+      {"do": "run", "at": "mention-reply", "waiting": true, "screen": "input_empty", "shows": ["The CLI now takes -v / --verbose"]}]},
+    {"name": "image: paste, send it with the recorded message", "from": "mention-reply", "steps": [
+      {"do": {"key": "ctrl+v"}, "reaction": "rule", "at": "mention-reply"},
+      {"do": "run", "at": "paste-image", "waiting": true, "screen": "draft"},
+      {"do": {"send": "The help output wraps badly in a narrow terminal. The usage notes are attached."}, "reaction": "rule", "at": "paste-image"},
+      {"do": "run", "at": "bash-perm", "waiting": true, "screen": "dialog", "shows": ["[Image #1] The help output wraps badly", "usage-notes.pdf", "src/help.rs", "The tests pass."]}]},
+    {"name": "image: Enter sends the image alone", "from": "paste-image", "steps": [
+      {"do": {"key": "enter"}, "reaction": "rule", "at": "image-reply-any", "waiting": true, "screen": "input_empty", "shows": ["Added src/help.rs"]},
+      {"do": {"send": "Look up how other command-line tools describe a verbose flag, then run the tests and the linter"}, "reaction": "rule", "at": "image-reply-any"},
+      {"do": "run", "at": "bash-perm", "waiting": true, "screen": "dialog"}]},
+    {"name": "image: another message with the image", "from": "paste-image", "steps": [
+      {"do": {"send": "Make it wrap at 60 columns"}, "reaction": "rule", "at": "image-reply-any", "waiting": true, "screen": "input_empty", "shows": ["[Image #1] Make it wrap at 60 columns"]}]},
+    {"name": "image: the next request without pasting", "from": "mention-reply", "steps": [
+      {"do": {"send": "Look up how other command-line tools describe a verbose flag, then run the tests and the linter"}, "reaction": "rule", "at": "mention-reply"},
+      {"do": "run", "at": "bash-perm", "waiting": true, "screen": "dialog"}]},
+    {"name": "image: a key the box with the image has no script for", "from": "paste-image", "off": true, "steps": [
+      {"do": {"key": "tab"}, "reaction": "ignored", "at": "paste-image", "waiting": true, "screen": "draft"}]},
+    {"name": "Bash: deny, a message, interrupt, a message", "from": "bash-perm", "steps": [
+      {"do": {"answer": 2}, "reaction": "rule", "at": "bash-perm"},
+      {"do": "run", "at": "bash-denied", "waiting": true, "screen": "input_empty"},
+      {"do": {"send": "Keep the build directory and only run the benchmarks"}, "reaction": "rule", "at": "bash-denied"},
+      {"do": "run", "at": "bench-run", "waiting": true, "screen": "input_empty"},
+      {"do": "stop", "reaction": "rule", "at": "bench-run"},
+      {"do": "run", "at": "bench-int", "waiting": true, "screen": "input_empty"},
+      {"do": {"send": "Skip the benchmarks; they take too long"}, "reaction": "rule", "at": "bench-int"},
+      {"do": "run", "at": "q-run", "waiting": true, "shows": ["Skipped. The build directory is still there"]}]},
+    {"name": "Bash: allow", "from": "bash-perm", "steps": [
+      {"do": {"answer": 0}, "reaction": "rule", "at": "bash-rm-go", "shows": ["Removed target/"]},
+      {"do": "run", "at": "bench-run", "waiting": true}]},
+    {"name": "Bash: another message after the denial, then one while it runs", "from": "bash-denied", "steps": [
+      {"do": {"send": "Just the benchmarks, please"}, "reaction": "rule", "at": "deny-go"},
+      {"do": "run", "at": "bench-run", "waiting": true},
+      {"do": {"send": "Print the slowest one first"}, "reaction": "rule", "at": "held-any", "waiting": true, "shows": ["Print the slowest one first"]}]},
+    {"name": "Bash permission: Tab (amend) has no script", "from": "bash-perm", "off": true, "steps": [
+      {"do": {"key": "tab"}, "reaction": "ignored", "at": "bash-perm", "waiting": true, "screen": "dialog"}]},
+    {"name": "interrupted: Esc while idle", "from": "bench-int", "off": true, "steps": [
+      {"do": "stop", "reaction": "ignored", "at": "bench-int", "waiting": true, "screen": "input_empty"}]},
+    {"name": "queue: hold two, take them back, edit, steer", "from": "q-run", "steps": [
+      {"do": {"send": "Also run the linter"}, "reaction": "rule", "at": "q-run"},
+      {"do": "run", "at": "q-held1", "waiting": true, "screen": "input_empty"},
+      {"do": {"send": "Then list the changed files"}, "reaction": "rule", "at": "q-held1"},
+      {"do": "run", "at": "q-held2", "waiting": true, "screen": "input_empty"},
+      {"do": {"key": "up"}, "reaction": "rule", "at": "q-held2"},
+      {"do": "run", "at": "q-back", "waiting": true, "screen": "draft"},
+      {"do": {"key": "ctrl+u"}, "reaction": "rule", "at": "q-back"},
+      {"do": "run", "at": "q-back-1", "waiting": true, "screen": "draft"},
+      {"do": {"key": "backspace"}, "reaction": "rule", "at": "q-back-1"},
+      {"do": "run", "at": "q-back-2", "waiting": true, "screen": "draft"},
+      {"do": {"key": "ctrl+u"}, "reaction": "rule", "at": "q-back-2"},
+      {"do": "run", "at": "q-back-3", "waiting": true, "screen": "input_empty"},
+      {"do": {"key": "backspace"}, "reaction": "rule", "at": "q-back-3", "waiting": true, "screen": "input_empty"},
+      {"do": {"send": "Also run the linter, then list the changed files"}, "reaction": "rule", "at": "q-back-3"},
+      {"do": "run", "at": "q-held3", "waiting": true, "screen": "input_empty"},
+      {"do": {"key": "ctrl+enter"}, "reaction": "rule", "at": "q-held3"},
+      {"do": "run", "at": "plan-1", "waiting": true, "screen": "dialog", "shows": ["Also run the linter, then list the changed files", "two files changed"]}]},
+    {"name": "queue: steer two held messages", "from": "q-held1", "steps": [
+      {"do": {"send": "Then list the changed files"}, "reaction": "rule", "at": "q-held1"},
+      {"do": "run", "at": "q-held2", "waiting": true},
+      {"do": {"key": "ctrl+enter"}, "reaction": "rule", "at": "q-steer-ab", "shows": ["Then list the changed files"]},
+      {"do": "run", "at": "plan-1", "waiting": true}]},
+    {"name": "queue: steer one held message", "from": "q-held1", "steps": [
+      {"do": {"key": "ctrl+enter"}, "reaction": "rule", "at": "q-steer-a", "screen": "input_empty"},
+      {"do": "run", "at": "plan-1", "waiting": true}]},
+    {"name": "queue: steer with nothing held", "from": "q-run", "off": true, "steps": [
+      {"do": {"key": "ctrl+enter"}, "reaction": "ignored", "at": "q-run", "waiting": true}]},
+    {"name": "queue: another message while two are held", "from": "q-held2", "off": true, "steps": [
+      {"do": {"send": "Use the debug profile"}, "reaction": "rule", "at": "held-any", "waiting": true, "shows": ["Use the debug profile"]}]},
+    {"name": "plan: feedback, revised plan, approve", "from": "plan-1", "steps": [
+      {"do": {"answer": 2}, "reaction": "rule", "at": "plan-1"},
+      {"do": "run", "at": "plan-feedback", "waiting": true, "screen": "dialog"},
+      {"do": {"send": "Keep -q and -v mutually exclusive"}, "reaction": "rule", "at": "plan-feedback"},
+      {"do": "run", "at": "plan-2", "waiting": true, "screen": "dialog", "shows": ["Keep -q and -v mutually exclusive"]},
+      {"do": {"answer": 0}, "reaction": "rule", "at": "plan-2"},
+      {"do": "run", "at": "elicit", "waiting": true, "shows": ["-q/--quiet is in"]}]},
+    {"name": "plan: Esc, a message, the plan again, approve manually", "from": "plan-1", "steps": [
+      {"do": {"key": "esc"}, "reaction": "rule", "at": "plan1-esc", "waiting": true, "screen": "input_empty"},
+      {"do": {"send": "Also cover -q in the help text"}, "reaction": "rule", "at": "plan-retry", "waiting": true, "screen": "dialog"},
+      {"do": {"answer": 1}, "reaction": "rule", "at": "plan-retry-ok-manual"},
+      {"do": "run", "at": "elicit", "waiting": true}]},
+    {"name": "plan: more feedback on the revised plan, then Esc and approve", "from": "plan-2", "steps": [
+      {"do": {"answer": 2}, "reaction": "rule", "at": "plan2-fb", "waiting": true, "screen": "dialog"},
+      {"do": {"send": "Name the field quiet, not silent"}, "reaction": "rule", "at": "plan-retry", "waiting": true, "screen": "dialog"},
+      {"do": {"key": "esc"}, "reaction": "rule", "at": "plan-retry-esc", "waiting": true, "screen": "input_empty"},
+      {"do": {"send": "Fine as it is"}, "reaction": "rule", "at": "plan-retry", "waiting": true},
+      {"do": {"answer": 0}, "reaction": "rule", "at": "plan-retry-ok-auto"},
+      {"do": "run", "at": "elicit", "waiting": true}]},
+    {"name": "plan: the feedback option on a retried plan has no script", "from": "plan-2", "off": true, "steps": [
+      {"do": {"key": "esc"}, "reaction": "rule", "at": "plan2-esc", "waiting": true},
+      {"do": {"send": "Start over"}, "reaction": "rule", "at": "plan-retry", "waiting": true},
+      {"do": {"answer": 2}, "reaction": "ignored", "at": "plan-retry", "waiting": true, "screen": "dialog"}]},
+    {"name": "MCP form: submit", "from": "elicit", "steps": [
+      {"do": {"key": "enter"}, "reaction": "rule", "at": "elicit"},
+      {"do": "run", "at": "ms", "waiting": true, "screen": "dialog", "shows": ["Created issue #18"]}]},
+    {"name": "MCP form: decline", "from": "elicit", "steps": [
+      {"do": {"key": "esc"}, "reaction": "rule", "at": "elicit-declined-reply", "shows": ["Not filed"]},
+      {"do": "run", "at": "ms", "waiting": true}]},
+    {"name": "MCP form: a message while the form is open", "from": "elicit", "off": true, "steps": [
+      {"do": {"send": "Use the label bug"}, "reaction": "rule", "at": "elicit", "waiting": true}]},
+    {"name": "multi-select: tick two, submit", "from": "ms", "steps": [
+      {"do": {"answer": 0}, "reaction": "rule", "at": "ms"},
+      {"do": "run", "at": "ms-t1", "waiting": true, "screen": "dialog"},
+      {"do": {"answer": 2}, "reaction": "rule", "at": "ms-t1"},
+      {"do": "run", "at": "ms-t2", "waiting": true, "screen": "dialog"},
+      {"do": {"key": "tab"}, "reaction": "rule", "at": "ms-t2"},
+      {"do": "run", "at": "ms-review", "waiting": true, "screen": "dialog"},
+      {"do": {"answer": 0}, "reaction": "rule", "at": "ms-review"},
+      {"do": "run", "at": "wakeup-fire", "waiting": true, "screen": "input_empty", "shows": ["fmt, test", "Nightly build: passed"]}]},
+    {"name": "multi-select: ticked and sent from the chat in one action", "from": "ms", "steps": [
+      {"do": {"answers": [{"options": [0, 2]}]}, "reaction": "rule", "at": "ms-review"},
+      {"do": "run", "at": "wakeup-fire", "waiting": true, "screen": "input_empty", "shows": ["fmt, test"]}]},
+    {"name": "multi-select in one action: a tick without a branch (the walk stops, nothing sent)", "from": "ms", "off": true, "steps": [
+      {"do": {"answers": [{"options": [1]}]}, "reaction": "ignored", "at": "ms", "waiting": true, "screen": "dialog"}]},
+    {"name": "multi-select: Esc, then a message", "from": "ms-t1", "steps": [
+      {"do": {"key": "esc"}, "reaction": "rule", "at": "ms-esc", "waiting": true, "screen": "input_empty"},
+      {"do": {"send": "Just fmt and test"}, "reaction": "rule", "at": "ms-esc-go"},
+      {"do": "run", "at": "wakeup-fire", "waiting": true}]},
+    {"name": "wakeup: one set from now, then the recorded message", "from": "wakeup-fire", "steps": [
+      {"do": {"send": "Check the nightly build again in 30 minutes"}, "reaction": "rule", "at": "wakeup-again", "waiting": true, "screen": "input_empty", "shows": ["I'll check the nightly build again in 30 minutes."]},
+      {"do": {"send": "Run the full test suite once more"}, "reaction": "rule", "at": "wakeup-again"},
+      {"do": "run", "at": "auth", "waiting": true, "screen": "input_empty", "shows": ["All 17 tests pass."]}]},
+    {"name": "wakeup: a message without a script", "from": "wakeup-fire", "off": true, "steps": [
+      {"do": {"send": "Is the cron still set?"}, "reaction": "unscripted", "at": "free-reply", "waiting": true, "screen": "input_empty", "shows": ["Is the cron still set?"]}]},
+    {"name": "multi-select: an option without a branch", "from": "ms", "off": true, "steps": [
+      {"do": {"answer": 1}, "reaction": "ignored", "at": "ms", "waiting": true, "screen": "dialog"}]},
+    {"name": "login: /login, paste the code", "from": "auth", "steps": [
+      {"do": {"send": "/login"}, "reaction": "rule", "at": "auth"},
+      {"do": "run", "at": "login", "waiting": true},
+      {"do": {"paste": "code-7Q2X-91LM"}, "reaction": "rule", "at": "login"},
+      {"do": "run", "at": "cost-end", "waiting": false, "screen": "input_empty", "shows": ["Login successful", "Pull request #42 is open"]}]},
+    {"name": "login: a message before /login", "from": "auth", "off": true, "steps": [
+      {"do": {"send": "Continue"}, "reaction": "rule", "at": "auth-fail-again", "waiting": true, "screen": "input_empty"}]},
+    {"name": "after the end: a message without a script", "from": "cost-end", "off": true, "steps": [
+      {"do": {"send": "Thanks"}, "reaction": "unscripted", "at": "free-reply", "screen": "input_empty", "shows": ["Thanks"]}]}
+  ]
+}

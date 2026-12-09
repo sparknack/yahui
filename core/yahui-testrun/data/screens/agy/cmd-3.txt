@@ -1,0 +1,29 @@
+      ▄▀▀▄        Antigravity CLI 1.5.18
+     ▀▀▀▀▀▀       API key
+    ▀▀▀▀▀▀▀▀      model-alpha:high
+   ▄▀▀    ▀▀▄     /Users/example/demo
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Add a --verbose flag to the notes CLI.
+
+● Thought for 2s
+● Found 4 files matching *.py
+● Read notes/cli.py (lines 1-40)
+● Searched for add_option in notes/ (2 matches)
+● Edited notes/cli.py (+1)
+
+Command
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Requesting permission for:
+   make test
+
+Run this command?
+  1. Yes, run command
+  2. Yes, and always allow in this conversation for commands that start with 'make'
+  3. Yes, and always allow for commands that start with 'make' (Persist to settings.json)
+> 4. No, cancel
+
+  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command
+esc to cancel                                                                       model-alpha:high

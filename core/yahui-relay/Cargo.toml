@@ -1,0 +1,45 @@
+[package]
+name = "yahui-relay"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+license.workspace = true
+publish.workspace = true
+description = "The relay transport (step 3, docs/02-gateway/02.08-relay.md): a byte stream over a relayed WebSocket for hubs (listener) and clients (dial), the self-hosted relay server and a test relay."
+
+[features]
+# The self-hosted relay (`yahui-gateway relay serve`).
+server = ["dep:httparse", "tokio/signal"]
+# The test relay: the server in process, or `relay serve` as a process.
+test-server = ["server"]
+
+[dependencies]
+tokio = { version = "1", features = ["rt", "macros", "net", "io-util", "sync", "time"] }
+tokio-tungstenite = { version = "0.26", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "logging", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
+webpki-roots = "0.26"
+serde_json = "1"
+sha2 = "0.10"
+getrandom = "0.3"
+thiserror = "2"
+tracing = "0.1"
+httparse = { version = "1", optional = true }
+
+[dev-dependencies]
+rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "test-util"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+
+[[test]]
+name = "serve"
+required-features = ["server"]
+
+[[test]]
+name = "serve_tls"
+required-features = ["server"]
+
+[[test]]
+name = "pairing"
+required-features = ["test-server"]

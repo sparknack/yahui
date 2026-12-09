@@ -1,0 +1,44 @@
+
+
+
+
+
+
+
+
+
+
+      ▄▀▀▄        Antigravity CLI 1.5.25
+     ▀▀▀▀▀▀       Gemini API key
+    ▀▀▀▀▀▀▀▀      router/codex/gpt-6-luna:low
+   ▄▀▀    ▀▀▄     ~/work/w-agy
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Use your question tool once to ask me two questions together: first, Which version is this release? with options
+  0.4.0 and 1.0.0; second, Which sections should the notes have? with options Fixes, Features and Docs, where I may
+  pick several. Do nothing else; then reply with my answers only.
+
+? Which version is this release?
+? Which sections should the notes have?
+
+Question
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Question 1/2: Which version is this release?
+
+  1. 0.4.0
+> 2. 1.0.0
+  3. Write-in...
+
+  ↑/↓ Navigate · → Next · enter Select · esc Skip
+esc to cancel                                                                                router/codex/gpt-6-luna:low
+
+
+
+
+
+
+
+
+

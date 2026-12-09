@@ -1,0 +1,31 @@
+/* The iPhone layout of the chat page (loaded only by the iPhone app,
+ * ChatPhoneHost.swift; the design's `.v-body.phone` rules in design.css apply
+ * too). Design: Workspace window › iPhone "Agent pane: one pane at a time",
+ * Composer › iPhone. One pane fills the screen under the top bar; the
+ * composer sits at the bottom above the home indicator or the keyboard. */
+html[data-platform="phone"] { -webkit-text-size-adjust: 100%; }
+html[data-platform="phone"] body { overscroll-behavior: none; }
+.kf-pane.v-body.phone { font-size: 15px; }
+.v-body.phone .col { padding-left: 16px; padding-right: 16px; max-width: none; }
+.v-body.phone .dock-wrap .pdock-col { max-width: none; padding: 6px 10px 8px; }
+/* Over the native composer (meta.nativeComposer) the page ends under the dock: room for the strips'
+ * and cards' shadow (3 px down, 12 px blur) to fade out in the page, not to be cut at its edge. */
+.v-body.phone .dock-wrap .pdock-col:has(> #composer[hidden]) { padding-bottom: 16px; }
+/* The composer: the message on its own line, the controls under it (design:
+ * "Write a message, or type / for commands…", then + · model · effort · send). */
+.v-body.phone #composer:not(.ro) { display: flex; flex-wrap: wrap; align-items: center; border-radius: 22px; padding: 10px 10px 8px 14px; row-gap: 6px; }
+.v-body.phone #composer .mc-ctl { display: contents; }
+.v-body.phone #composer .mc-ctx { margin-bottom: 6px; }
+.v-body.phone #composer textarea { flex: 1 0 100%; order: -1; font-size: 16px; line-height: 1.4; max-height: 30vh; padding: 2px 0 4px; }
+.v-body.phone #composer .chips-c { height: 32px; }
+.v-body.phone #composer button:not(.mc-ctx), .v-body.phone #composer .snd { min-width: 32px; min-height: 32px; }
+.v-body.phone #composer .snd { margin-left: auto; }
+/* Menus over the keyboard take the column's width. */
+.v-body.phone #cmdmenu .cmdm { max-height: 36vh; }
+.v-body.phone .transcript-latest { bottom: calc(var(--dock-h) + 8px); }
+/* A request card's kicker ("Needs permission · <the dialog's title>") wraps:
+ * the design's nowrap kept a long title past the card's edge on iPhone. */
+.v-body.phone .yx-card.req .yx-kicker { white-space: normal; }
+/* The user's bubble on the iPhone's opaque ground (white, or OLED black in dark mode): the glass-ground
+ * fill (--user-bubble, 12%) was nearly invisible there; the opaque-ground token keeps >= 1.25:1. */
+.v-body.phone .node-user { background: var(--user-bubble-opaque); }

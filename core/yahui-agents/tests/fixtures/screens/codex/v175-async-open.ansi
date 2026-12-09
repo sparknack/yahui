@@ -1,0 +1,40 @@
+ 
+  [0m[38;2;99;168;248m>_ [0m[1mOpenAI Codex[0m[2m (v0.175.0)[0m
+     [0m[2m~/work/demo[0m
+ 
+[0m[38;2;238;238;238m[48;2;68;68;68m                                                                                                                       [0m
+[0m[1m[2m[38;2;238;238;238m[48;2;68;68;68m› [0m[38;2;238;238;238m[48;2;68;68;68mSynthetic UI test. First call request_user_input_async exactly once, title "Which test harbor?", options East and    [0m
+[0m[38;2;238;238;238m[48;2;68;68;68m  West. After it returns accepted, immediately run exactly sleep 20 in the terminal as a timing hold. After it         [0m
+[0m[38;2;238;238;238m[48;2;68;68;68m  finishes reply only ASYNC2-DONE.                                                                                     [0m
+[0m[38;2;238;238;238m[48;2;68;68;68m                                                                                                                       [0m
+ 
+[0m[2m• [0mI’ll ask the requested harbor question once, then use the terminal for the 20-second timing hold after your answer is
+  accepted.
+ 
+[0m[38;2;99;168;248m? Which test harbor?[0m
+ 
+  [0m[38;2;148;226;213m• [0mEast
+  [0m[38;2;148;226;213m• [0mWest
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+[0m[1m[38;2;128;128;128m• [0m[2mWorking (3s • [0m[1mesc[0m[2m to interrupt)[0m
+ 
+[0m[2m• [0mQueued follow-up inputs
+ 
+ 
+  [0m[38;2;99;168;248mWhich test harbor?[0m
+ 
+  [0m[1m[7m› 1. East                                                                                                          [0m
+    2. West
+    3. Other
+ 
+  [0m[1menter[0m submit   [0m[1m⌃][0m skip   [0m[1m⇧→[0m main prompt
+ 

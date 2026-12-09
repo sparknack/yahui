@@ -1,0 +1,17 @@
+ Plan the release notes.
+
+ I wrote the plan and started the checks.
+
+ π > ◔ GPT-6-Luna · Codex > 📁 ~/work/demo > ⑂ main > $0.00
+╰─
+ Checks
+   ✔ format
+   ✔ lint
+   ◌ unit tests       running
+   ◌ integration      waiting
+   ◌ docs             waiting
+   ◌ package          waiting
+ Todo
+   ☐ write the summary
+   ☐ list the fixes
+   ☐ thank the reviewers

@@ -1,0 +1,210 @@
+/* The file viewer page (viewer.js): the tab row, the editor, the Markdown
+ * preview, the image, the quiet state screens and the status line. Tokens only
+ * (../Chat/tokens.css); the copy buttons, loading skeleton, Markdown and links
+ * from ../Chat/shared.css. The page is transparent: the host's panel (Mac) or
+ * sheet (iPhone) draws the background; the code (the editor and the diff) sits on
+ * one plate of its own, the chat's inline diff's (`.yx-diff`), so it reads on the
+ * translucent window. Icons are drawn here (16×16 view box,
+ * stroke 1.4, round caps and joins, like the copy icon). */
+:root { color-scheme: light dark; --font-ui: var(--font-sans); --vw-font-size: 12px; --vw-bar-h: 34px; --vw-status-h: 22px;
+  --vw-code-bg: color-mix(in srgb, Canvas 70%, transparent); }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+body { color: var(--text); font: 12.5px/1.45 var(--font-sans); -webkit-font-smoothing: antialiased; }
+::selection { background: var(--selection); }
+[hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 3px; }
+
+.vw { position: absolute; inset: 0; display: flex; flex-direction: column; min-width: 0; }
+
+/* The tab row (Mac, iPad): tabs scroll sideways; the tools stay at its right end. */
+.vw-bar { flex: none; display: flex; align-items: stretch; height: var(--vw-bar-h); border-bottom: 1px solid var(--neutral-hairline); }
+.vw-tabs { flex: 1 1 auto; display: flex; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.vw-tabs::-webkit-scrollbar { display: none; }
+/* A tab cut by an edge of the scrolled row fades out there. The Mac only:
+ * iOS WebKit keeps a scrolling element's mask at the content's start (the chat list went blank). */
+body:not(.ios) .vw-tabs.fl { -webkit-mask-image: linear-gradient(to right, transparent, #000 24px); mask-image: linear-gradient(to right, transparent, #000 24px); }
+body:not(.ios) .vw-tabs.fr { -webkit-mask-image: linear-gradient(to left, transparent, #000 24px); mask-image: linear-gradient(to left, transparent, #000 24px); }
+body:not(.ios) .vw-tabs.fl.fr { -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent); }
+.vw-tab { flex: none; display: flex; align-items: center; gap: 6px; max-width: 220px; padding: 0 6px 0 12px; border-right: 1px solid var(--neutral-hairline);
+  color: var(--secondary); cursor: default; user-select: none; -webkit-user-select: none; position: relative; }
+.vw-tab:hover { background: var(--neutral-hover); }
+.vw-tab.on { color: var(--text); background: var(--neutral-hover); }
+.vw-tab.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--link); }
+.vw-tab .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vw-tab.pv .nm { font-style: italic; }
+.vw-tab.gone .nm { text-decoration: line-through; text-decoration-color: var(--secondary); }
+.vw-tab .dir { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--secondary); opacity: .8; }
+.vw-tab .x { appearance: none; flex: none; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--secondary); cursor: pointer; opacity: 0; display: grid; place-items: center; }
+.vw-tab .x::before { content: ''; width: 10px; height: 10px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M3.5 3.5l9 9M12.5 3.5l-9 9'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M3.5 3.5l9 9M12.5 3.5l-9 9'/%3E%3C/svg%3E") center/contain no-repeat; }
+.vw-tab:hover .x, .vw-tab.on .x, .vw-tab .x:focus-visible { opacity: 1; }
+.vw-tab .x:hover { background: var(--neutral-hover); color: var(--text); }
+
+.vw-title { display: none; }
+.vw-tools { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 8px; }
+.vw-ic { appearance: none; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--secondary); cursor: pointer; }
+.vw-ic:hover { background: var(--neutral-hover); color: var(--text); }
+.vw-ic[aria-pressed="true"] { color: var(--text); background: var(--neutral-hover); }
+.vw-ic > i { width: 15px; height: 15px; background: currentColor; -webkit-mask: var(--ic) center/contain no-repeat; mask: var(--ic) center/contain no-repeat; }
+.vw-ic-wrap { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3.5h12M2 8h9.5a2.25 2.25 0 0 1 0 4.5H8M9.5 10.8L7.8 12.5l1.7 1.7M2 12.5h3'/%3E%3C/svg%3E"); }
+.vw-ic-max { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 2h4.5v4.5M14 2L9 7M6.5 14H2V9.5M2 14l5-5'/%3E%3C/svg%3E"); }
+.vw-ic-max[aria-pressed="true"] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13.5 7H9V2.5M9 7l5-5M2.5 9H7v4.5M7 9l-5 5'/%3E%3C/svg%3E"); background: transparent; }
+.vw-tools .cpy { width: 24px; height: 24px; }
+.vw-tools .cpy:disabled { opacity: .4; cursor: default; }
+
+/* A diff tab: a ± before its name (told apart from the file of the same path). */
+.vw-tab .gl { flex: none; font: 600 12px var(--font-mono); color: var(--secondary); margin-right: -2px; }
+.vw-tab.on .gl { color: var(--text); }
+.vw-ic-up { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 10l4.5-4.5 4.5 4.5'/%3E%3C/svg%3E"); }
+.vw-ic-down { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6l4.5 4.5 4.5-4.5'/%3E%3C/svg%3E"); }
+.vw-txt { appearance: none; height: 22px; padding: 0 8px; border: 1px solid var(--neutral-border); border-radius: var(--radius-option); background: transparent;
+  color: var(--text); font: 500 11.5px var(--font-sans); cursor: pointer; white-space: nowrap; }
+.vw-txt:hover { background: var(--neutral-hover); }
+
+/* The diff: one quiet line about the change, then the merge view (unified or side by side). */
+.vw-diff { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.vw-dhead { flex: none; display: flex; gap: 10px; align-items: baseline; padding: 4px 12px; font-size: 11.5px; color: var(--text); border-bottom: 1px solid var(--neutral-hairline);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vw-dhead:empty { display: none; }
+.vw-dhead .q { color: var(--secondary); overflow: hidden; text-overflow: ellipsis; }
+.vw-dhead .ad { color: var(--diff-add-text); }
+.vw-dhead .dl { color: var(--diff-remove-text); }
+.vw-dview { position: relative; flex: 1 1 auto; min-height: 0; }
+.vw-dview > .cm-editor { height: 100%; }
+.vw-dview > .cm-mergeView { height: 100%; overflow: auto; overscroll-behavior: contain; }
+.vw-dview > .cm-mergeView .cm-editor { height: auto; }
+.vw-diff.deleted .vw-dview { opacity: var(--opacity-compacted-context, .7); }
+.vw-dview .cm-changedLine, .vw-dview .cm-inlineChangedLine, .vw-dview .cm-merge-b .cm-changedLine { background: var(--diff-add-bg) !important; }
+.vw-dview .cm-merge-a .cm-changedLine, .vw-dview .cm-deletedChunk { background: var(--diff-remove-bg) !important; }
+.vw-dview .cm-merge-b .cm-changedText, .vw-dview .cm-insertedLine { background: color-mix(in srgb, var(--diff-add-text) 22%, transparent) !important; }
+.vw-dview .cm-merge-a .cm-changedText, .vw-dview .cm-deletedChunk .cm-deletedText { background: color-mix(in srgb, var(--diff-remove-text) 22%, transparent) !important; }
+.vw-dview .cm-deletedLine, .vw-dview .cm-deletedLine del { text-decoration: none; }
+.vw-dview .cm-merge-b .cm-changedLineGutter, .vw-dview .cm-changedLineGutter { background: var(--diff-add-text) !important; }
+.vw-dview .cm-merge-a .cm-changedLineGutter, .vw-dview .cm-deletedLineGutter { background: var(--diff-remove-text) !important; }
+.vw-dview .cm-collapsedLines { background: var(--neutral-hover) !important; color: var(--secondary) !important; font: 11.5px var(--font-sans); padding: 3px 12px;
+  border-block: 1px solid var(--neutral-hairline); cursor: pointer; }
+.vw-dview .cm-collapsedLines::before, .vw-dview .cm-collapsedLines::after { content: none !important; }
+.vw-dview .cm-collapsedLines:hover { color: var(--text) !important; }
+.vw-dview .cm-mergeSpacer { background: var(--neutral-hover); }
+.vw-dview .cm-conflictMarker { background: color-mix(in srgb, var(--attention) 28%, transparent); color: var(--text); font-weight: 600; }
+.vw-dview .cm-conflict-ours { background: color-mix(in srgb, var(--attention) 9%, transparent); }
+.vw-dview .cm-conflict-base { background: var(--neutral-hover); }
+.vw-dview .cm-conflict-theirs { background: color-mix(in srgb, var(--link) 9%, transparent); }
+/* Images: before and after, side by side. */
+.vw-dimg { position: absolute; inset: 0; display: flex; gap: 12px; padding: 12px; box-sizing: border-box; overflow: auto; }
+.vw-dimg figure { flex: 1 1 0; min-width: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.vw-dimg figcaption { font-size: 11.5px; color: var(--secondary); }
+.vw-dimg-c { flex: 1 1 auto; display: grid; place-items: center; border-radius: var(--radius-image); background: repeating-conic-gradient(var(--neutral-hover) 0% 25%, transparent 0% 50%) 0 0 / 16px 16px; }
+.vw-dimg img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.vw-sdiff .ad { color: var(--diff-add-text); font-weight: 600; }
+.vw-sdiff .dl { color: var(--diff-remove-text); font-weight: 600; }
+
+/* Source | Preview (Markdown). */
+.vw-seg { display: inline-flex; height: 22px; padding: 1px; border-radius: var(--radius-option); border: 1px solid var(--neutral-border); margin-right: 4px; }
+.vw-seg button { appearance: none; border: 0; background: transparent; color: var(--secondary); font: 500 11.5px var(--font-sans); padding: 0 9px; border-radius: 6px; cursor: pointer; }
+.vw-seg button[aria-pressed="true"] { background: var(--neutral-hover); color: var(--text); }
+.vw-seg button:disabled { opacity: .45; cursor: default; }
+
+/* Banners: changed on disk, deleted, offline, reloading. */
+.vw-banner { flex: none; display: flex; align-items: center; gap: 10px; padding: 5px 12px; font-size: 12px; border-bottom: 1px solid var(--neutral-hairline);
+  background: color-mix(in srgb, var(--attention) 14%, transparent); }
+.vw-banner > span:first-child, .vw-banner > span:nth-child(2) { flex: 1 1 auto; }
+.vw-banner.deleted { background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.vw-banner.reloading { background: var(--neutral-hover); color: var(--secondary); }
+.vw-banner.reloading > .yx-spin { flex: none; }
+.vw-banner .yx-btn { height: 22px; padding: 0 10px; font-size: 12px; }
+
+.vw-body { position: relative; flex: 1 1 auto; min-height: 0; }
+.vw-editor, .vw-md, .vw-img, .vw-screen { position: absolute; inset: 0; }
+.vw-editor .cm-editor { height: 100%; }
+/* The code's plate: line numbers and highlighting on it, the diff's added and removed lines over it. */
+.vw-editor, .vw-dview { background: var(--vw-code-bg); }
+.vw.dim .vw-editor, .vw.dim .vw-md { opacity: var(--opacity-compacted-context, .55); }
+
+/* Loading progress: a hairline at the top of the content. */
+.vw-progress { position: absolute; left: 0; right: 0; top: 0; height: 2px; pointer-events: none; z-index: 5; }
+.vw-progress > i { display: block; height: 100%; width: 0; background: var(--link); transition: width var(--dur-fast, .15s) linear; }
+
+/* Highlighting: CodeMirror's class names (@lezer/highlight classHighlighter), the terminal palette. */
+.tok-comment { color: var(--ansi-08); font-style: italic; }
+.tok-keyword, .tok-modifier, .tok-controlKeyword, .tok-operatorKeyword { color: var(--ansi-05); }
+.tok-string, .tok-string2, .tok-inserted, .tok-regexp { color: var(--ansi-02); }
+.tok-number, .tok-bool, .tok-atom, .tok-literal { color: var(--ansi-03); }
+.tok-typeName, .tok-className, .tok-namespace { color: var(--ansi-06); }
+.tok-variableName.tok-definition, .tok-function, .tok-macroName { color: var(--ansi-04); }
+.tok-propertyName { color: var(--ansi-04); }
+.tok-labelName, .tok-attributeName { color: var(--ansi-03); }
+.tok-tagName, .tok-heading { color: var(--ansi-01); font-weight: 600; }
+.tok-deleted, .tok-invalid { color: var(--ansi-01); }
+.tok-meta, .tok-processingInstruction { color: var(--secondary); }
+.tok-link, .tok-url { color: var(--link); text-decoration: underline; }
+.tok-emphasis { font-style: italic; }
+.tok-strong { font-weight: 650; }
+.tok-strikethrough { text-decoration: line-through; }
+/* Opened at a line or a range: its lines stay marked until another range or file is opened. */
+.cm-line.cm-flash { background: var(--flash-fill); }
+/* The search and go-to-line panels in the app's type. */
+.cm-panel input, .cm-panel button, .cm-panel label { font: 12px var(--font-sans); color: var(--text); }
+.cm-panel input[type="text"], .cm-panel .cm-textfield { background: var(--terminal-background); border: 1px solid var(--control-border); border-radius: 5px; padding: 2px 6px; }
+.cm-panel button, .cm-panel .cm-button { background: transparent; background-image: none; border: 1px solid var(--neutral-border); border-radius: 5px; padding: 1px 8px; cursor: pointer; }
+.cm-panel button:hover, .cm-panel .cm-button:hover { background: var(--neutral-hover); }
+.cm-panel.cm-search label { color: var(--secondary); }
+.cm-panel button[name="close"] { border: 0; color: var(--secondary); font-size: 15px; }
+
+/* Markdown preview: the chat's Markdown, in a reading column. */
+.vw-md { overflow: auto; overscroll-behavior: contain; }
+.vw-md-col { max-width: var(--chat-content-max-width); margin: 0 auto; padding: 14px var(--chat-content-gutter) 40px; font-size: 13.5px; line-height: 1.5; }
+
+/* An image: fitted, centred, over a quiet checkerboard; a click shows it at its size.
+ * Fitted: the one cell is the view's size (an auto row would grow to the image and push it down). */
+.vw-img { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: auto; padding: 16px; box-sizing: border-box; cursor: zoom-in;
+  background: repeating-conic-gradient(var(--neutral-hover) 0% 25%, transparent 0% 50%) 0 0 / 16px 16px; }
+.vw-img img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--radius-image); }
+.vw-img.actual { grid-template: none; place-items: start; cursor: zoom-out; }
+.vw-img.actual img { max-width: none; max-height: none; }
+
+/* Quiet screens: loading, too large, binary, not found, permission, offline, folder gone. */
+.vw-screen { display: flex; flex-direction: column; overflow: auto; padding: 0 20px; }
+.vw-loading { width: min(520px, 100%); margin: 0 auto; }
+.vw-empty { --agent: var(--neutral-muted); max-width: 420px; margin: auto; }
+.vw-empty .acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 10px; }
+.vw-mk > i { width: 18px; height: 18px; background: var(--secondary); -webkit-mask: var(--mk) center/contain no-repeat; mask: var(--mk) center/contain no-repeat;
+  --mk: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 1.5H4.5A1.5 1.5 0 0 0 3 3v10a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 13 13V5.5z'/%3E%3Cpath d='M9 1.5v4h4'/%3E%3C/svg%3E"); }
+.vw-mk-notFound > i, .vw-mk-rootGone > i, .vw-mk-error > i, .vw-mk-image > i {
+  --mk: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 1.5H4.5A1.5 1.5 0 0 0 3 3v10a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 13 13V5.5z'/%3E%3Cpath d='M9 1.5v4h4M6 8.5l4 4M10 8.5l-4 4'/%3E%3C/svg%3E"); }
+.vw-mk-permissionDenied > i { --mk: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='7' width='10' height='7.5' rx='1.5'/%3E%3Cpath d='M5.5 7V5a2.5 2.5 0 0 1 5 0v2'/%3E%3C/svg%3E"); }
+.vw-mk-offline > i { --mk: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 6a9.5 9.5 0 0 1 13 0M4 8.7a6 6 0 0 1 8 0M6.4 11.3a2.5 2.5 0 0 1 3.2 0M2 2l12 12'/%3E%3C/svg%3E"); }
+
+/* The status line. */
+.vw-status { flex: none; display: flex; align-items: center; gap: 12px; height: var(--vw-status-h); padding: 0 6px 0 12px; border-top: 1px solid var(--neutral-hairline);
+  font-size: 11px; color: var(--secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The path keeps its end: cut from the left with an ellipsis (viewer.js fitPath). */
+.vw-status .vw-path { min-width: 0; overflow: hidden; white-space: nowrap; margin-right: -8px; }
+.vw-status .cpy { width: 20px; height: 20px; }
+.vw-status .cpy > i { width: 13px; height: 13px; }
+.vw-status .sp { flex: 1 1 auto; }
+.vw-status > span:empty { display: none; }
+
+/* No tab row when nothing is open; the maximise button only on the Mac and iPad. */
+.vw[data-kind="none"] .vw-status { visibility: hidden; }
+
+/* The iPhone sheet: one file, a title bar (the sheet draws its own close affordance), larger targets. */
+body.phone .vw-tabs, body.phone #max, body.phone #dseg { display: none; }
+body.phone .vw-txt { height: 28px; }
+body.phone .vw-bar { height: 44px; padding-left: 16px; }
+body.phone .vw-title { display: flex; flex-direction: column; justify-content: center; flex: 1 1 auto; min-width: 0; }
+body.phone .vw-title b { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.phone .vw-title span { font-size: 11.5px; color: var(--secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+body.phone .vw-title span:empty { display: none; }
+body.phone .vw-ic, body.phone .vw-tools .cpy { width: 32px; height: 32px; }
+body.phone .vw-seg { height: 28px; }
+body.phone .vw-status .vw-path, body.phone #copypath { display: none; }
+body.phone .vw-status { height: calc(var(--vw-status-h) + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body.phone .vw-md-col { padding-left: 16px; padding-right: 16px; font-size: 15px; }
+html[data-platform="phone"] { -webkit-text-size-adjust: 100%; }
+html[data-platform="phone"] body { overscroll-behavior: none; }

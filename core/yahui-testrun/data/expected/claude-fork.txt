@@ -1,0 +1,25 @@
+# claude-fork: the whole timeline (3 points)
+info {"branch":"main","context":{"used_tokens":32100},"cwd":"/Users/example/demo","settings":[{"category":"mode","observed_at":"2026-11-21T10:00:01.400Z","value":"default"},{"category":"model","observed_at":"2026-11-21T10:00:02.100Z","value":"model-y"}],"started_at":"2026-11-21T10:00:00.700Z"}
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }
+turn turn:s-branch "ended" "completed"
+turn turn:u-fork "ended" "completed"
+boundary b0 {"detail":"48 messages of context","reason":"forked"}
+command c:s-branch {"name":"/branch","output":{"text":"Branched conversation. You are now in the branch."}}
+user_message u:u-fork {"blocks":[{"body":{"text":"Try a --silent alias for -q in this branch"},"type":"text"}]}
+tool_call t:toolu_silent {"call_id":"toolu_silent","display":{"files":[{"added":1,"diff":{"text":"--- a/Users/example/demo/src/cli.rs\n+++ b/Users/example/demo/src/cli.rs\n@@ -6,1 +6,1 @@\n-    #[arg(short, long, conflicts_with = \"verbose\")]\n+    #[arg(short, lo…
+assistant_message m:msg-2 {"blocks":[{"body":{"text":"Added --silent as an alias for -q in this branch."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
+
+# path branch: a message without a script [off the script] (from fork-reply)
+step 1 Send("Keep it") → unscripted at free-reply
+info {"branch":"main","context":{"used_tokens":32100},"cwd":"/Users/example/demo","settings":[{"category":"mode","observed_at":"2026-11-21T10:00:01.400Z","value":"default"},{"category":"model","observed_at":"2026-11-21T10:00:02.100Z","value":"model-y"}],"started_at":"2026-11-21T10:00:00.700Z"}
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }
+turn turn:s-branch "ended" "completed"
+turn turn:u-fork "ended" "completed"
+turn turn:u-free-1 "ended" "completed"
+boundary b0 {"detail":"48 messages of context","reason":"forked"}
+command c:s-branch {"name":"/branch","output":{"text":"Branched conversation. You are now in the branch."}}
+user_message u:u-fork {"blocks":[{"body":{"text":"Try a --silent alias for -q in this branch"},"type":"text"}]}
+tool_call t:toolu_silent {"call_id":"toolu_silent","display":{"files":[{"added":1,"diff":{"text":"--- a/Users/example/demo/src/cli.rs\n+++ b/Users/example/demo/src/cli.rs\n@@ -6,1 +6,1 @@\n-    #[arg(short, long, conflicts_with = \"verbose\")]\n+    #[arg(short, lo…
+assistant_message m:msg-2 {"blocks":[{"body":{"text":"Added --silent as an alias for -q in this branch."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
+user_message u:u-free-1 {"blocks":[{"body":{"text":"Keep it"},"type":"text"}]}
+assistant_message m:msg-free-1 {"blocks":[{"body":{"text":"(Test Run has no script for this message; the recording goes on from where it was.)"},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}

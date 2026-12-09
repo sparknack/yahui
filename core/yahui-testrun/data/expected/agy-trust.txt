@@ -1,0 +1,51 @@
+# agy-trust: the whole timeline (6 points)
+info {"context":{"used_tokens":3400},"started_at":"2026-11-20T09:00:03Z"}
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }
+turn turn:0 "ended" "completed"
+user_message u:0 {"blocks":[{"body":{"text":"List the files here."},"type":"text"}]}
+tool_call t:1.0 {"call_id":"t:1.0","display":{"mode":"files","root":"/Users/example/fresh","type":"search"},"duration_ms":1000,"ended_at":"2026-11-20T09:00:06Z","input":{"text":"{\n  \"DirectoryPath\": \"/Users/example/fresh\"\n}"},"name":"list_dir","outpu…
+assistant_message m:3 {"blocks":[{"body":{"text":"Three entries: README.md, Makefile and notes/."},"type":"text"}],"phase":"answer"}
+
+# path trust: yes, then the recorded first message (from trust)
+step 1 Answer(0) → rule at trust
+step 2 Run → - at ready
+step 3 Send("List the files here.") → rule at ready
+step 4 Run → - at first-answer
+info {"context":{"used_tokens":3400},"started_at":"2026-11-20T09:00:03Z"}
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }
+turn turn:0 "ended" "completed"
+user_message u:0 {"blocks":[{"body":{"text":"List the files here."},"type":"text"}]}
+tool_call t:1.0 {"call_id":"t:1.0","display":{"mode":"files","root":"/Users/example/fresh","type":"search"},"duration_ms":1000,"ended_at":"2026-11-20T09:00:06Z","input":{"text":"{\n  \"DirectoryPath\": \"/Users/example/fresh\"\n}"},"name":"list_dir","outpu…
+assistant_message m:3 {"blocks":[{"body":{"text":"Three entries: README.md, Makefile and notes/."},"type":"text"}],"phase":"answer"}
+
+# path trust: yes, then another first message (from trust)
+step 1 Answer(0) → rule at trust
+step 2 Run → - at ready
+step 3 Send("What is in this folder?") → rule at first-user
+step 4 Run → - at first-answer
+info {"context":{"used_tokens":3400},"started_at":"2026-11-20T09:00:02Z"}
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }
+turn turn:0 "ended" "completed"
+user_message u:0 {"blocks":[{"body":{"text":"What is in this folder?"},"type":"text"}]}
+tool_call t:1.0 {"call_id":"t:1.0","display":{"mode":"files","root":"/Users/example/fresh","type":"search"},"duration_ms":1000,"ended_at":"2026-11-20T09:00:06Z","input":{"text":"{\n  \"DirectoryPath\": \"/Users/example/fresh\"\n}"},"name":"list_dir","outpu…
+assistant_message m:3 {"blocks":[{"body":{"text":"Three entries: README.md, Makefile and notes/."},"type":"text"}],"phase":"answer"}
+
+# path trust: 'No, exit' has no script (it ends agy) [off the script] (from trust)
+step 1 Answer(1) → ignored at trust
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }
+
+# path trust: a message while the question shows [off the script] (from trust)
+step 1 Send("hello") → ignored at trust
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }
+
+# path after the end: a message without a script [off the script] (from first-answer)
+step 1 Send("Thanks") → unscripted at free-reply
+info {"context":{"used_tokens":3400},"started_at":"2026-11-20T09:00:03Z"}
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }
+turn turn:0 "ended" "completed"
+turn turn:9100 "ended" "completed"
+user_message u:0 {"blocks":[{"body":{"text":"List the files here."},"type":"text"}]}
+tool_call t:1.0 {"call_id":"t:1.0","display":{"mode":"files","root":"/Users/example/fresh","type":"search"},"duration_ms":1000,"ended_at":"2026-11-20T09:00:06Z","input":{"text":"{\n  \"DirectoryPath\": \"/Users/example/fresh\"\n}"},"name":"list_dir","outpu…
+assistant_message m:3 {"blocks":[{"body":{"text":"Three entries: README.md, Makefile and notes/."},"type":"text"}],"phase":"answer"}
+user_message u:9100 {"blocks":[{"body":{"text":"Thanks"},"type":"text"}]}
+assistant_message m:9101 {"blocks":[{"body":{"text":"(Test Run has no script for this message; the recording goes on from where it was.)"},"type":"text"}],"phase":"answer"}

@@ -1,0 +1,17 @@
+example@machine-a app % claude --dangerously-skip-permissions
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ WARNING: Claude Code running in Bypass Permissions mode
+
+ In this mode the agent runs commands and changes files without asking first. Use it in a sandbox, a container
+ or a virtual machine, where a wrong step does no lasting harm.
+
+ By going on, you take responsibility for what it does in this mode.
+
+ Security guide
+
+ ❯ No, exit
+   Yes, I accept
+
+ Enter to confirm · Esc to exit
+

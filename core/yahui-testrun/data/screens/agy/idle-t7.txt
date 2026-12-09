@@ -1,0 +1,30 @@
+
+  Fixed: save() now overwrites (notes/store.py:31). notes/sync.py:58 writes a fresh temporary file, so it stays.
+────────────────────────────────────────────────────────────
+> Start the dev server in the background and check it in 30 seconds.
+● Ran make serve (background)
+● Scheduled a 30s timer
+
+  The dev server runs in the background; I'll check it when the 30-second timer fires.
+
+● Task task-74: Check that the dev server answers on http://localhost:8000/health.
+● Ran ./scripts/health.sh http://localhost:8000/health
+
+  The dev server answers: 200, status ok.
+────────────────────────────────────────────────────────────
+> Stop the dev server.
+● Stopped task task-72
+
+  Stopped the dev server.
+────────────────────────────────────────────────────────────
+> Run the integration tests.
+○ Running (make integration)
+  ⎿  Interrupted · What should Antigravity CLI do instead?
+────────────────────────────────────────────────────────────
+> Skip the integration tests; summarise the session instead.
+
+  This session: `-v` / `--verbose` (notes/cli.py), a verbose log of saved notes (notes/vlog.py), save() overwrites an existing note (notes/store.py). The integration tests did not run.
+────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                                                     model-alpha:high

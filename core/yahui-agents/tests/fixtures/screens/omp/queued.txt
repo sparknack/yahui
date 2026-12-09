@@ -1,0 +1,40 @@
+
+ ✔ xxxx xxxxx.xxx
+
+╭─── ✎ xxxx: 🗒 ~/xxxxxxxx/xxxxxxxx/xxxxx/xxxxxxx/xxxxx/xxxxx-xxx/xxxx-xxxxxx/xxxx/xxx/xxxxx.xxx ⟦+x⟧ ─────────────────╮
+│   x│xxxx xxxxx                                                                                                      │
+│  +x│xxxxxx                                                                                                          │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+╭─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│   xx  xxx                                                                                                           │
+├─── xxxxxx ──────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ xxxxx.xxx                                                                                                           │
+╰─── xxxx: x.xxx · xxxxxxx: xxxx ─────────────────────────────────────────────────────────────────────────────────────╯
+
+ ✔ xxxx xxxxx.xxx
+
+🔍 xxxx: xxxxx xx xxxxx.xxx x xxxxx
+└─ *x│xxxx xxxxx
+
+ xxxxxxxxxxxx xxxxx.xxx；xx xxxxxxxxxx，xxxxxxxxxx“xxxx xxxxx”xx“xxxxxx”，xxxxxx xxxxx。
+
+
+ xxx xxx xxxx xxxxxxx xxxxx xx xxx xxxx xxxxx xxxx xxx xxxx xxxx.
+
+
+╭─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ ▶ xxxxx xx                                                                                                          │
+├─── xxxxxx ──────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ xxxxxxxxxxxx xxxxx xx xxxxxx xx xxxxxxxx xxxxxxx; xxx xxxxxxx xxxxx xxxxxxx.                                        │
+╰─── xxxxxxxxxxxx: xx_x · xxxxxxx: xxx ───────────────────────────────────────────────────────────────────────────────╯
+
+
+ Also add the word banana to your final reply.
+
+
+ done banana
+
+  ⎋ Waiting for background job bg_1                                                      📄 HELLO: 创建并检查 hello.txt
+ ⠹ 10s > ◔ GPT-6-Luna · Codex > 📁 ……………………………………………………………………work/omp > ⑂ main > $0.00 ▶─5%───────┃─272K─◀ ⚙ 1
+╰─

@@ -1,0 +1,40 @@
+ $ make test
+ $ make test
+
+ building notes
+ running tests/store
+ Command aborted
+
+ Operation aborted
+
+
+ Run only the list tests
+
+ $ make test T='json list'
+
+ running 5 tests
+ .....
+ test result: ok. 5 passed; 0 failed; 0 ignored
+
+ Took 3.1s
+
+ `notes list --json` prints the notes as a JSON array; the table stays the default. tests/json.rs covers an empty
+ list. The full run was stopped; the json and list tests pass.
+
+ $ git diff --stat
+
+  src/list.rs   |  9 +++++++--
+  src/main.rs   |  4 +++-
+  tests/json.rs | 13 +++++++++++++
+  3 files changed, 23 insertions(+), 3 deletions(-)
+
+ Took 0.1s
+
+
+ [skill] release-notes
+
+── ⠙ Working ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/demo (main)
+↑4.7k ↓480 R43k $0.031 9.6%/272k (auto)                                                        (example) model-x • high

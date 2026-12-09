@@ -1,0 +1,25 @@
+[workspace]
+resolver = "2"
+members = [
+    "herdr-wire",
+    "herdr-client",
+    "hc-client",
+    "hc-backend",
+    "herdr-app-doc",
+    "yahui-protocol",
+    "yahui-agents",
+    "yahui-testrun",
+    "yahui-source",
+    "yahui-backend-herdr",
+    "yahui-backend-core",
+    "yahui-relay",
+    "yahui-hub",
+    "yahui-client",
+    "yahui-cli",
+    "yahui-gateway",
+    "yahui-ffi",
+]
+
+[workspace.package]
+license = "MIT"
+publish = false

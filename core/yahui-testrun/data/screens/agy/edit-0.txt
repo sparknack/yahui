@@ -1,0 +1,28 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.18
+     ▀▀▀▀▀▀       API key
+    ▀▀▀▀▀▀▀▀      model-alpha:high
+   ▄▀▀    ▀▀▄     /Users/example/demo
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Add a --verbose flag to the notes CLI.
+
+● Thought for 2s
+● Found 4 files matching *.py
+● Read notes/cli.py (lines 1-40)
+● Searched for add_option in notes/ (2 matches)
+
+Pending edit
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/Users/example/demo/notes/cli.py  +1
+  9  +      parser.add_option("-v", "--verbose", flag=True, help="print each step")
+
+  shift+tab to auto-approve file edits
+Accept this file edit?
+> 1. Yes, accept this change
+  2. No, reject this change
+
+  ↑/↓ Navigate · f full diff
+esc to cancel                                                                       model-alpha:high

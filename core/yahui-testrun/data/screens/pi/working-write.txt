@@ -1,0 +1,40 @@
+
+ web_search pretty-print a JSON array of records
+
+ 1. Pretty-printing JSON arrays
+    Indent nested values by two spaces; keep one record per array element.
+ 2. Serializing a Vec<T>
+    With T: Serialize, a Vec<T> serializes as a JSON array.
+
+ The screenshot of today's table, for the field order:
+
+ read ~/demo/docs/list-table.png
+
+ Read image file [image/png]
+ [image 1x1]
+
+ Adding the flag and a JSON printer next to the table.
+
+ edit ~/demo/src/list.rs
+
+  2 
+ -3 pub fn run(notes: &[Note]) {
+ +3 pub fn run(notes: &[Note], json: bool) {
+ +4     if json {
+ +5         println!("{}", json::pretty(notes));
+ +6         return;
+ +7     }
+
+ write ~/demo/tests/json.rs
+
+ use notes::list;
+ 
+ #[test]
+ fn prints_json() {
+ … (3 more lines)
+
+── ⠇ Working ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/demo (main)
+↑2.1k ↓310 R18k $0.006 6.8%/272k (auto)                                                      (example) model-x • medium

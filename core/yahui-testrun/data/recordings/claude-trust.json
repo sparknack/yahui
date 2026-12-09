@@ -1,0 +1,51 @@
+{
+  "id": "claude-trust",
+  "agent": "claude",
+  "name": "Claude Code: folder trust",
+  "about": "The first start in a folder: Claude Code asks whether to trust it before any session file exists.",
+  "shapes": "Record shapes as core/yahui-agents/src/claude.rs reads them and as core/yahui-agents/tests (readers.rs, real_claude.rs, claude_task_notifications.rs, subagents.rs, running_work.rs, live_state.rs) use them, Claude Code 2.1.332; screens drawn after core/yahui-agents/tests/fixtures/screens/claude.",
+  "terminal": {"argv": ["claude"], "title": "Claude Code", "cwd": "demo", "report": {"file": "main"}},
+  "files": {
+    "main": {"path": ".claude/projects/-Users-example-demo/7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f.jsonl", "base": {"isSidechain": false, "sessionId": "7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f", "cwd": "/Users/example/demo", "gitBranch": "main", "version": "2.1.332", "userType": "external"}, "chain": {"id": "uuid", "parent": "parentUuid"}, "clock": {"field": "timestamp"}}
+  },
+  "screens": {
+    "idle-free": {"file": "screens/claude/idle-free.txt"},
+    "trust-idle": {"file": "screens/claude/trust-idle.txt"},
+    "trust-idle-start": {"file": "screens/claude/idle-start.txt"},
+    "trust-no": {"file": "screens/claude/trust-no.txt"},
+    "trust-working": {"file": "screens/claude/trust-working.txt"},
+    "trust-yes": {"file": "screens/claude/trust-yes.txt"}
+  },
+  "start": "2026-11-21T10:00:00.000Z",
+  "initial": {"screen": "trust-no", "status": "blocked"},
+  "timeline": [
+    {"id": "trust", "kind": "folder trust", "covers": ["claude-28"], "status": "blocked", "wait": true, "dialog": {"screens": ["trust-no", "trust-yes"]}, "hint": "Trust the folder (option 2); \"No, exit\" ends Claude Code and is never pressed", 
+     "on": [
+       {"match": {"answer": 1}, "note": "trust: Claude Code starts"}]},
+    {"id": "started", "kind": "ready", "needs": ["trust"], "screen": "trust-idle-start", "status": "idle", "gap_ms": 400},
+    {"id": "first", "kind": "user message", "needs": ["started"], "screen": "trust-working", "status": "working", 
+     "records": [
+       {"type": "user", "uuid": "u-first", "promptId": "p-u-first", "origin": {"kind": "human"}, "permissionMode": "default", "message": {"role": "user", "content": "What does this project do?"}}]},
+    {"id": "first-reply", "kind": "answer", "needs": ["first"], "screen": "trust-idle", "status": "idle", 
+     "records": [
+       {"type": "assistant", "uuid": "a-first", "requestId": "req-msg-1", "message": {"id": "msg-1", "model": "model-x", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "It is a small command-line tool that prints a file's lines with optional logging."}], "usage": {"input_tokens": 800, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 9000, "output_tokens": 40}}}]}
+  ],
+  "nodes": {
+    "free-user": {"id": "free-user", "kind": "user message", "status": "working", 
+     "records": [
+       {"type": "user", "uuid": "u-free-{{n}}", "promptId": "p-free-{{n}}", "origin": {"kind": "human"}, "message": {"role": "user", "content": "{{text}}"}}]},
+    "free-reply": {"id": "free-reply", "kind": "assistant text", "screen": "idle-free", "status": "idle", 
+     "records": [
+       {"type": "assistant", "uuid": "a-free-{{n}}", "requestId": "req-msg-free-{{n}}", "message": {"id": "msg-free-{{n}}", "model": "model-x", "role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "(Test Run has no script for this message; the recording goes on from where it was.)"}]}}]}
+  },
+  "unscripted": ["free-user", "free-reply"],
+  "paths": [
+    {"name": "trust: yes", "from": "trust", "steps": [
+      {"do": {"answer": 1}, "reaction": "rule", "at": "trust"},
+      {"do": "run", "at": "first-reply", "waiting": false, "screen": "input_empty", "shows": ["small command-line tool"]}]},
+    {"name": "trust: Esc has no script", "from": "trust", "off": true, "steps": [
+      {"do": {"key": "esc"}, "reaction": "ignored", "at": "trust", "waiting": true, "screen": "dialog"}]},
+    {"name": "trust: \"No, exit\" has no branch", "from": "trust", "off": true, "steps": [
+      {"do": {"answer": 0}, "reaction": "ignored", "at": "trust", "waiting": true, "screen": "dialog"}]}
+  ]
+}

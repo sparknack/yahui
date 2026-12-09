@@ -1,0 +1,15 @@
+{
+  "jsonrpc": "2.0",
+  "method": "command.updated",
+  "params": {
+    "id": "cmd-9",
+    "kind": "prompt.submit",
+    "state": "outcome_unknown",
+    "created_at": "2026-11-16T08:00:00Z",
+    "dispatch_deadline": "2026-11-16T08:00:05Z",
+    "updated_at": "2026-11-16T08:00:03Z",
+    "target": {"terminal_id": "term-1"},
+    "result": null,
+    "error": {"code": "outcome_unknown", "message": "Upstream may have executed the prompt", "retry": "never"}
+  }
+}

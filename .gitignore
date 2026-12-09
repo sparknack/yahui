@@ -1,0 +1,29 @@
+.DS_Store
+**/.build/
+**/target/
+**/xcuserdata/
+*.xcuserstate
+/apple/build/
+/build/
+/dist/
+/.yahui-state/
+__pycache__/
+*.pyc
+
+# Credentials and exported signing material
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.mobileprovision
+*.p8
+*.certSigningRequest
+*.keychain-db
+
+# Local iPhone signing (team id, app id) and build stamps: never committed
+/apple/YahuiPhone/Signing.local.xcconfig
+/apple/COMMIT
+/apple/YahuiPhone/BuildInfo.plist

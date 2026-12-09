@@ -1,0 +1,69 @@
+# pi-fork: the whole timeline (3 points)
+info {"context":{"used_tokens":8600},"cwd":"/Users/example/demo","settings":[{"category":"model","observed_at":"2026-11-21T11:00:00.700Z","value":"example/model-x"},{"category":"effort","observed_at":"2026-11-21T11:00:00.700Z","value":"medium"}],"started_at":"2026-11-21T11:00:00.700Z","usage":{"cache_rea…
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }
+turn turn:b2029b8a "ended" "interrupted"
+turn turn:6b2b8bc5 "ended" "completed"
+boundary b0 {"reason":"forked"}
+user_message u:b2029b8a {"blocks":[{"body":{"text":"`notes list` should print JSON when asked. Add a --json flag; docs/list-table.png shows the table it prints today."},"type":"text"}]}
+tool_call t:call_7698ab7588ae {"call_id":"call_7698ab7588ae","display":{"path":"/Users/example/demo/src/list.rs","type":"read"},"ended_at":"2026-11-21T11:00:00.700Z","input":{"text":"{\n  \"path\": \"/Users/example/demo/src/list.rs\"\n}"},"name":"read","output":{"text":…
+assistant_message m:8f38ad75 {"blocks":[{"body":{"text":"I'll start with the list command."},"type":"text"}],"model":"model-x","phase":"commentary"}
+tool_call t:call_4f485a67ddb6 {"call_id":"call_4f485a67ddb6","display":{"files":[{"added":1,"diff":{"text":"--- a/src/list.rs\n+++ b/src/list.rs\n@@ -3,1 +3,1 @@\n-pub fn run(notes: &[Note]) {\n+pub fn run(notes: &[Note], json: bool) {\n"},"op":"modify","path":"/Users/e…
+assistant_message m:97b738b5 {"blocks":[{"body":{"text":"Adding the flag and a JSON printer next to the table."},"type":"text"}],"model":"model-x","phase":"commentary"}
+tool_call t:call_959a9fddef1d {"call_id":"call_959a9fddef1d","display":{"command":"make test","type":"shell"},"ended_at":"2026-11-21T11:00:00.700Z","input":{"text":"{\n  \"command\": \"make test\"\n}"},"name":"bash","output":{"text":"Command aborted"},"started_at":"2026…
+user_message u:6b2b8bc5 {"blocks":[{"body":{"text":"Run only the list tests"},"type":"text"}]}
+tool_call t:call_b6d5b72542db {"call_id":"call_b6d5b72542db","display":{"command":"make test T='json list'","type":"shell"},"ended_at":"2026-11-21T11:00:06.700Z","input":{"text":"{\n  \"command\": \"make test T='json list'\"\n}"},"name":"bash","output":{"text":"running …
+assistant_message m:114630e9 {"blocks":[{"body":{"text":"The json and list tests pass."},"type":"text"}],"final":true,"model":"model-x","phase":"answer"}
+
+# path fork: send the restored message (from forked)
+step 1 Key("enter") → rule at forked
+step 2 Run → - at fork-answer
+info {"context":{"used_tokens":8600},"cwd":"/Users/example/demo","settings":[{"category":"model","observed_at":"2026-11-21T11:00:00.700Z","value":"example/model-x"},{"category":"effort","observed_at":"2026-11-21T11:00:00.700Z","value":"medium"}],"started_at":"2026-11-21T11:00:00.700Z","usage":{"cache_rea…
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }
+turn turn:b2029b8a "ended" "interrupted"
+turn turn:6b2b8bc5 "ended" "completed"
+boundary b0 {"reason":"forked"}
+user_message u:b2029b8a {"blocks":[{"body":{"text":"`notes list` should print JSON when asked. Add a --json flag; docs/list-table.png shows the table it prints today."},"type":"text"}]}
+tool_call t:call_7698ab7588ae {"call_id":"call_7698ab7588ae","display":{"path":"/Users/example/demo/src/list.rs","type":"read"},"ended_at":"2026-11-21T11:00:00.700Z","input":{"text":"{\n  \"path\": \"/Users/example/demo/src/list.rs\"\n}"},"name":"read","output":{"text":…
+assistant_message m:8f38ad75 {"blocks":[{"body":{"text":"I'll start with the list command."},"type":"text"}],"model":"model-x","phase":"commentary"}
+tool_call t:call_4f485a67ddb6 {"call_id":"call_4f485a67ddb6","display":{"files":[{"added":1,"diff":{"text":"--- a/src/list.rs\n+++ b/src/list.rs\n@@ -3,1 +3,1 @@\n-pub fn run(notes: &[Note]) {\n+pub fn run(notes: &[Note], json: bool) {\n"},"op":"modify","path":"/Users/e…
+assistant_message m:97b738b5 {"blocks":[{"body":{"text":"Adding the flag and a JSON printer next to the table."},"type":"text"}],"model":"model-x","phase":"commentary"}
+tool_call t:call_959a9fddef1d {"call_id":"call_959a9fddef1d","display":{"command":"make test","type":"shell"},"ended_at":"2026-11-21T11:00:00.700Z","input":{"text":"{\n  \"command\": \"make test\"\n}"},"name":"bash","output":{"text":"Command aborted"},"started_at":"2026…
+user_message u:6b2b8bc5 {"blocks":[{"body":{"text":"Run only the list tests"},"type":"text"}]}
+tool_call t:call_b6d5b72542db {"call_id":"call_b6d5b72542db","display":{"command":"make test T='json list'","type":"shell"},"ended_at":"2026-11-21T11:00:06.700Z","input":{"text":"{\n  \"command\": \"make test T='json list'\"\n}"},"name":"bash","output":{"text":"running …
+assistant_message m:114630e9 {"blocks":[{"body":{"text":"The json and list tests pass."},"type":"text"}],"final":true,"model":"model-x","phase":"answer"}
+
+# path fork: another message instead [off the script] (from forked)
+step 1 Send("Run the doc tests instead") → rule at fork-reply
+info {"context":{"used_tokens":100},"cwd":"/Users/example/demo","settings":[{"category":"model","observed_at":"2026-11-21T11:00:00.700Z","value":"example/model-x"},{"category":"effort","observed_at":"2026-11-21T11:00:00.700Z","value":"medium"}],"started_at":"2026-11-21T11:00:00.700Z","usage":{"cache_read…
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }
+turn turn:b2029b8a "ended" "interrupted"
+turn turn:0542724a-1 "ended" "completed"
+boundary b0 {"reason":"forked"}
+user_message u:b2029b8a {"blocks":[{"body":{"text":"`notes list` should print JSON when asked. Add a --json flag; docs/list-table.png shows the table it prints today."},"type":"text"}]}
+tool_call t:call_7698ab7588ae {"call_id":"call_7698ab7588ae","display":{"path":"/Users/example/demo/src/list.rs","type":"read"},"ended_at":"2026-11-21T11:00:00.700Z","input":{"text":"{\n  \"path\": \"/Users/example/demo/src/list.rs\"\n}"},"name":"read","output":{"text":…
+assistant_message m:8f38ad75 {"blocks":[{"body":{"text":"I'll start with the list command."},"type":"text"}],"model":"model-x","phase":"commentary"}
+tool_call t:call_4f485a67ddb6 {"call_id":"call_4f485a67ddb6","display":{"files":[{"added":1,"diff":{"text":"--- a/src/list.rs\n+++ b/src/list.rs\n@@ -3,1 +3,1 @@\n-pub fn run(notes: &[Note]) {\n+pub fn run(notes: &[Note], json: bool) {\n"},"op":"modify","path":"/Users/e…
+assistant_message m:97b738b5 {"blocks":[{"body":{"text":"Adding the flag and a JSON printer next to the table."},"type":"text"}],"model":"model-x","phase":"commentary"}
+tool_call t:call_959a9fddef1d {"call_id":"call_959a9fddef1d","display":{"command":"make test","type":"shell"},"ended_at":"2026-11-21T11:00:00.700Z","input":{"text":"{\n  \"command\": \"make test\"\n}"},"name":"bash","output":{"text":"Command aborted"},"started_at":"2026…
+user_message u:0542724a-1 {"blocks":[{"body":{"text":"Run the doc tests instead"},"type":"text"}]}
+assistant_message m:d1609426-1 {"blocks":[{"body":{"text":"(Test Run has no script for this message.)"},"type":"text"}],"final":true,"model":"model-x","phase":"answer"}
+
+# path fork: after the end, a message without a script [off the script] (from fork-answer)
+step 1 Send("Thanks") → unscripted at fork-reply
+info {"context":{"used_tokens":100},"cwd":"/Users/example/demo","settings":[{"category":"model","observed_at":"2026-11-21T11:00:00.700Z","value":"example/model-x"},{"category":"effort","observed_at":"2026-11-21T11:00:00.700Z","value":"medium"}],"started_at":"2026-11-21T11:00:00.700Z","usage":{"cache_read…
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }
+turn turn:b2029b8a "ended" "interrupted"
+turn turn:6b2b8bc5 "ended" "completed"
+turn turn:0542724a-1 "ended" "completed"
+boundary b0 {"reason":"forked"}
+user_message u:b2029b8a {"blocks":[{"body":{"text":"`notes list` should print JSON when asked. Add a --json flag; docs/list-table.png shows the table it prints today."},"type":"text"}]}
+tool_call t:call_7698ab7588ae {"call_id":"call_7698ab7588ae","display":{"path":"/Users/example/demo/src/list.rs","type":"read"},"ended_at":"2026-11-21T11:00:00.700Z","input":{"text":"{\n  \"path\": \"/Users/example/demo/src/list.rs\"\n}"},"name":"read","output":{"text":…
+assistant_message m:8f38ad75 {"blocks":[{"body":{"text":"I'll start with the list command."},"type":"text"}],"model":"model-x","phase":"commentary"}
+tool_call t:call_4f485a67ddb6 {"call_id":"call_4f485a67ddb6","display":{"files":[{"added":1,"diff":{"text":"--- a/src/list.rs\n+++ b/src/list.rs\n@@ -3,1 +3,1 @@\n-pub fn run(notes: &[Note]) {\n+pub fn run(notes: &[Note], json: bool) {\n"},"op":"modify","path":"/Users/e…
+assistant_message m:97b738b5 {"blocks":[{"body":{"text":"Adding the flag and a JSON printer next to the table."},"type":"text"}],"model":"model-x","phase":"commentary"}
+tool_call t:call_959a9fddef1d {"call_id":"call_959a9fddef1d","display":{"command":"make test","type":"shell"},"ended_at":"2026-11-21T11:00:00.700Z","input":{"text":"{\n  \"command\": \"make test\"\n}"},"name":"bash","output":{"text":"Command aborted"},"started_at":"2026…
+user_message u:6b2b8bc5 {"blocks":[{"body":{"text":"Run only the list tests"},"type":"text"}]}
+tool_call t:call_b6d5b72542db {"call_id":"call_b6d5b72542db","display":{"command":"make test T='json list'","type":"shell"},"ended_at":"2026-11-21T11:00:06.700Z","input":{"text":"{\n  \"command\": \"make test T='json list'\"\n}"},"name":"bash","output":{"text":"running …
+assistant_message m:114630e9 {"blocks":[{"body":{"text":"The json and list tests pass."},"type":"text"}],"final":true,"model":"model-x","phase":"answer"}
+user_message u:0542724a-1 {"blocks":[{"body":{"text":"Thanks"},"type":"text"}]}
+assistant_message m:d1609426-1 {"blocks":[{"body":{"text":"(Test Run has no script for this message.)"},"type":"text"}],"final":true,"model":"model-x","phase":"answer"}

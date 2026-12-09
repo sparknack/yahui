@@ -1,0 +1,350 @@
+{
+  "conversation": {
+    "id": "conv-c1",
+    "machine_id": "machine-1",
+    "agent": {"kind": "claude", "name": "Claude", "version": "2.1.328"},
+    "generation": "gen-1",
+    "terminal_id": "term-1",
+    "binding": "bind-7",
+    "session_id": "native-session-0001"
+  },
+  "revision": "40",
+  "info": {
+    "title": "Reader cache",
+    "cwd": "/home/u/src/yahui",
+    "branch": "reader-cache",
+    "started_at": "2026-11-26T09:00:00Z",
+    "settings": [
+      {"category": "model", "value": "model-a", "label": "Model A", "observed_at": "2026-11-26T09:00:01Z"},
+      {"category": "effort", "value": "high"},
+      {"category": "mode", "value": "acceptEdits", "label": "accept edits"}
+    ],
+    "context": {"used_tokens": 122000, "window_tokens": 200000, "window_estimated": true},
+    "usage": {"input_tokens": 410000, "output_tokens": 21000, "cache_read_tokens": 380000, "cost": {"amount": 1.42, "currency": "USD"}},
+    "rate_limits": [
+      {"window": "five_hour", "used_percent": 86.0, "resets_at": "2026-11-26T13:00:00Z"},
+      {"window": "seven_day", "used_percent": 31.5}
+    ],
+    "account": "0f3a9c2b7d1e4f6a8b5c3d2e1f0a9b8c",
+    "links": [{"kind": "pull_request", "url": "https://example.invalid/pr/482", "label": "#482"}]
+  },
+  "live": {
+    "activity": {
+      "state": "waiting",
+      "label": "Bash make proto",
+      "turn_id": "t4",
+      "since": "2026-11-26T09:41:00Z",
+      "observed_at": "2026-11-26T09:41:02Z",
+      "freshness": "live",
+      "source": "backend_detected"
+    },
+    "requests": [
+      {
+        "id": "req-1",
+        "kind": "permission",
+        "title": "Bash",
+        "message": {"text": "Regenerate the protocol files."},
+        "tool_call": "i33",
+        "subject": {"command": "make proto", "cwd": "/home/u/src/yahui"},
+        "options": [
+          {"id": "opt-1", "label": "Yes", "kind": "allow_once"},
+          {"id": "opt-2", "label": "Yes, and don't ask again for make commands", "kind": "allow_always", "scope": "This project", "rule": "Bash(make:*)"},
+          {"id": "opt-3", "label": "No, and tell Claude what to do differently", "kind": "reject_once", "takes_text": true}
+        ],
+        "created_at": "2026-11-26T09:41:00Z"
+      },
+      {
+        "id": "req-2",
+        "kind": "question",
+        "title": "Store",
+        "questions": [
+          {
+            "id": "q-1",
+            "header": "Store",
+            "text": "Where should the cache live?",
+            "options": [
+              {"id": "q1-a", "label": "SQLite", "description": "One file per machine"},
+              {"id": "q1-b", "label": "Memory"}
+            ],
+            "multi_select": false,
+            "allows_text": true
+          }
+        ],
+        "options": [
+          {"id": "submit", "label": "Submit", "kind": "submit"},
+          {"id": "skip", "label": "Skip", "kind": "skip"}
+        ],
+        "requester": {"task_id": "task-1", "name": "Explore gateway reader", "agent_type": "Explore"},
+        "deadline": "2026-11-26T09:45:00Z",
+        "default_option": "q1-a",
+        "unavailable": "dialog_unreadable"
+      }
+    ],
+    "queue": [
+      {"id": "queue-1", "text": {"text": "Also update the docs."}, "delivery": "queued"}
+    ],
+    "plan": {
+      "kind": "todo",
+      "entries": [
+        {"content": "Read the reader", "status": "completed"},
+        {"content": "Add the cache", "status": "in_progress", "active_form": "Adding the cache", "priority": "high"},
+        {"content": "Write tests", "status": "pending"}
+      ],
+      "updated_at": "2026-11-26T09:20:00Z",
+      "source_item": "i09"
+    },
+    "tasks": [
+      {
+        "id": "task-1",
+        "kind": "subagent",
+        "state": "waiting",
+        "title": "Explore gateway reader",
+        "agent": {"task_id": "task-1", "name": "Explore gateway reader", "agent_type": "Explore"},
+        "model": "model-b",
+        "launched_by": "i11",
+        "child_conversation": "conv-c1-sub1",
+        "started_at": "2026-11-26T09:22:00Z",
+        "progress": {"tool_calls": 7, "tokens": 18000, "current": "Grep cache"}
+      },
+      {
+        "id": "task-2",
+        "kind": "background_shell",
+        "state": "running",
+        "title": "go test ./...",
+        "launched_by": "i07",
+        "background": true,
+        "output": {"id": "content-task2-out", "version": "3", "size": 81234, "mime": "text/plain"}
+      }
+    ],
+    "goal": {"status": "active", "objective": "Ship the reader cache", "tokens_used": 48000, "time_used_s": 720},
+    "schedules": [
+      {"id": "sched-1", "kind": "wakeup", "label": "Check CI", "next_at": "2026-11-26T14:30:00Z"},
+      {"id": "sched-2", "kind": "cron", "label": "nightly-review", "next_at": "2026-11-27T03:00:00Z", "recurring": true, "expression": "0 3 * * *"}
+    ]
+  },
+  "capabilities": {
+    "available": ["prompt.submit", "agent.interrupt", "request.answer"],
+    "unavailable": {"config.set": "not_supported"},
+    "attachments": {"mime_types": ["text/plain", "application/json", "application/pdf"], "max_bytes": 33554432, "max_count": 16}
+  },
+  "turns": [
+    {
+      "id": "t1", "position": "1000", "revision": "6", "state": "ended",
+      "origin": {"kind": "prompt", "item_id": "i01"},
+      "outcome": "completed", "end_reason": "end_turn",
+      "started_at": "2026-11-26T09:10:00Z", "ended_at": "2026-11-26T09:23:12Z", "duration_ms": 792000,
+      "usage": {"input_tokens": 120000, "output_tokens": 9000},
+      "summary": {"tool_calls": 11, "files_changed": 1, "added_lines": 18, "removed_lines": 4}
+    },
+    {
+      "id": "t2", "position": "18000", "revision": "3", "state": "ended",
+      "origin": {"kind": "prompt", "item_id": "i18"},
+      "outcome": "failed", "end_reason": "api_error",
+      "error": {"category": "transient", "code": "overloaded", "message": {"text": "Overloaded"}, "retryable": true}
+    },
+    {
+      "id": "t3", "position": "23000", "revision": "4", "state": "ended",
+      "origin": {"kind": "prompt", "item_id": "i23"},
+      "outcome": "interrupted", "end_reason": "aborted", "duration_ms": 64000
+    },
+    {
+      "id": "t4", "position": "32000", "revision": "2", "state": "running",
+      "origin": {"kind": "prompt", "item_id": "i32"},
+      "started_at": "2026-11-26T09:40:00Z"
+    }
+  ],
+  "items": [
+    {
+      "id": "i01", "position": "1000", "revision": "1", "turn_id": "t1", "created_at": "2026-11-26T09:10:00Z",
+      "kind": "user_message",
+      "blocks": [
+        {"type": "text", "body": {"text": "Add a cache to the reader. See"}},
+        {"type": "mention", "path": "gateway/reader/pages.go", "target": "file"},
+        {"type": "paste", "body": {"content": {"id": "content-paste-1", "version": "1", "size": 9120, "mime": "text/plain"}, "preview": "goroutine 1 [running]:"}},
+        {"type": "image", "mime": "image/png", "name": "screen.png", "width": 1280, "height": 800, "content": {"id": "content-img-1", "version": "1", "size": 204800, "mime": "image/png"}},
+        {"type": "file", "name": "notes.pdf", "mime": "application/pdf", "size": 51200, "attachment_id": "att-1"}
+      ]
+    },
+    {
+      "id": "i02", "position": "2000", "revision": "2", "turn_id": "t1",
+      "kind": "reasoning", "visibility": "full", "duration_ms": 14000,
+      "body": {"content": {"id": "content-think-1", "version": "2", "size": 4100}, "preview": "The reader pages are..."}
+    },
+    {
+      "id": "i03", "position": "3000", "revision": "1", "turn_id": "t1",
+      "kind": "assistant_message", "phase": "commentary", "model": "model-a",
+      "blocks": [{"type": "text", "body": {"text": "Let me look at the reader first."}}]
+    },
+    {
+      "id": "i04", "position": "4000", "revision": "2", "turn_id": "t1",
+      "kind": "tool_call", "call_id": "toolu_01", "name": "Read", "tool_kind": "read", "state": "succeeded",
+      "summary": "gateway/reader/pages.go",
+      "input": {"text": "{\"file_path\":\"/home/u/src/yahui/gateway/reader/pages.go\",\"offset\":40,\"limit\":80}"},
+      "output": {"content": {"id": "content-out-04", "version": "1", "size": 3300, "mime": "text/plain"}},
+      "display": {"type": "read", "path": "gateway/reader/pages.go", "start_line": 40, "end_line": 120, "total_lines": 600, "media": "text"},
+      "locations": [{"path": "gateway/reader/pages.go", "line": 40}],
+      "duration_ms": 12
+    },
+    {
+      "id": "i05", "position": "5000", "revision": "2", "turn_id": "t1",
+      "kind": "tool_call", "call_id": "toolu_02", "name": "Grep", "tool_kind": "search", "state": "succeeded",
+      "summary": "\"PageCache\" in gateway/",
+      "display": {"type": "search", "mode": "content", "pattern": "PageCache", "root": "gateway/", "matches": 12, "files": 4,
+        "hits": {"id": "content-hits-05", "version": "1", "size": 1800, "mime": "application/json"}}
+    },
+    {
+      "id": "i06", "position": "6000", "revision": "3", "turn_id": "t1",
+      "kind": "tool_call", "call_id": "toolu_03", "name": "Edit", "tool_kind": "edit", "state": "succeeded",
+      "summary": "gateway/reader/pages.go",
+      "decision": {"outcome": "allowed", "label": "Allowed once"},
+      "display": {"type": "diff", "files": [
+        {"path": "gateway/reader/pages.go", "op": "modify", "added": 18, "removed": 4,
+         "diff": {"text": "@@ -40,4 +40,18 @@\n-old\n+new\n"}}
+      ]},
+      "locations": [{"path": "gateway/reader/pages.go", "line": 40}]
+    },
+    {
+      "id": "i07", "position": "7000", "revision": "3", "turn_id": "t1",
+      "kind": "tool_call", "call_id": "toolu_04", "name": "Bash", "tool_kind": "execute", "state": "succeeded",
+      "summary": "go test ./...",
+      "output": {
+        "content": {"id": "content-out-07", "version": "1", "size": 6291456, "mime": "text/plain"},
+        "preview": "=== RUN   TestPages\n--- PASS: TestPages (0.01s)",
+        "truncated": {"by": "Bash", "limit": "30000 characters"}
+      },
+      "display": {"type": "shell", "command": "go test ./...", "cwd": "/home/u/src/yahui", "exit_code": 0, "task_id": "task-2"},
+      "duration_ms": 4100
+    },
+    {
+      "id": "i08", "position": "8000", "revision": "2", "turn_id": "t1",
+      "kind": "tool_call", "call_id": "toolu_05", "name": "WebFetch", "tool_kind": "fetch", "state": "succeeded",
+      "summary": "https://pkg.go.dev/sync",
+      "display": {"type": "web", "op": "fetch", "url": "https://pkg.go.dev/sync", "status_code": 200, "bytes": 81000}
+    },
+    {
+      "id": "i09", "position": "9000", "revision": "2", "turn_id": "t1",
+      "kind": "tool_call", "call_id": "toolu_06", "name": "TodoWrite", "tool_kind": "plan", "state": "succeeded",
+      "display": {"type": "todo", "entries": [
+        {"content": "Read the reader", "status": "completed"},
+        {"content": "Add the cache", "status": "in_progress", "active_form": "Adding the cache"},
+        {"content": "Write tests", "status": "pending"}
+      ]}
+    },
+    {
+      "id": "i10", "position": "10000", "revision": "2", "turn_id": "t1",
+      "kind": "tool_call", "call_id": "toolu_07", "name": "mcp__github__create_issue", "tool_kind": "mcp", "state": "failed",
+      "error": "Bad credentials",
+      "display": {"type": "mcp", "server": "github", "tool": "create_issue"}
+    },
+    {
+      "id": "i11", "position": "11000", "revision": "2", "turn_id": "t1",
+      "kind": "tool_call", "call_id": "toolu_08", "name": "Agent", "tool_kind": "agent", "state": "running",
+      "summary": "Explore gateway reader",
+      "display": {"type": "task", "task_id": "task-1", "agent_type": "Explore", "description": "Explore gateway reader", "background": true}
+    },
+    {
+      "id": "i12", "position": "12000", "revision": "3", "turn_id": "t1",
+      "kind": "tool_call", "call_id": "toolu_09", "name": "AskUserQuestion", "tool_kind": "other", "state": "succeeded",
+      "display": {"type": "question",
+        "questions": [{"id": "q-9", "header": "Retention", "text": "How long to keep pages?", "options": [{"id": "r-1", "label": "30 days"}, {"id": "r-2", "label": "Forever"}]}],
+        "answers": [{"question_id": "q-9", "question": "How long to keep pages?", "answers": ["30 days"]}]
+      },
+      "decision": {"outcome": "answered"}
+    },
+    {
+      "id": "i13", "position": "13000", "revision": "3", "turn_id": "t1",
+      "kind": "tool_call", "call_id": "toolu_10", "name": "ExitPlanMode", "tool_kind": "plan", "state": "succeeded",
+      "display": {"type": "plan", "body": {"text": "1. Add PageCache\n2. Wire it\n3. Test"}, "path": "plans/reader-cache.md"},
+      "decision": {"outcome": "allowed", "label": "accept edits"}
+    },
+    {
+      "id": "i14", "position": "14000", "revision": "2", "turn_id": "t1",
+      "kind": "tool_call", "call_id": "toolu_11", "name": "deploy_preview", "tool_kind": "other", "state": "succeeded",
+      "summary": "staging",
+      "input": {"text": "{\"env\":\"staging\"}"},
+      "output": {"text": "deployed"}
+    },
+    {
+      "id": "i15", "position": "15000", "revision": "1", "turn_id": "t1",
+      "kind": "hook", "outcome": "passed", "event": "PostToolUse", "name": "fmt", "exit_code": 0, "duration_ms": 220, "target": "i06"
+    },
+    {
+      "id": "i16", "position": "16000", "revision": "4", "turn_id": "t1",
+      "kind": "assistant_message", "phase": "answer", "model": "model-a",
+      "blocks": [{"type": "text", "body": {"text": "The cache is in place; tests pass."}}]
+    },
+    {
+      "id": "i17", "position": "17000", "revision": "1",
+      "kind": "task_notice", "task_id": "task-3", "state": "completed", "title": "lint", "launched_by": "i07", "duration_ms": 190000
+    },
+    {
+      "id": "i18", "position": "18000", "revision": "1", "turn_id": "t2",
+      "kind": "user_message", "blocks": [{"type": "text", "body": {"text": "Now benchmark it."}}], "delivery": "queued"
+    },
+    {
+      "id": "i19", "position": "19000", "revision": "1", "turn_id": "t2",
+      "kind": "notice", "level": "warning", "text": "Overloaded · retrying", "attempt": 2, "max_attempts": 5
+    },
+    {
+      "id": "i20", "position": "20000", "revision": "1", "turn_id": "t2",
+      "kind": "config_change", "category": "model", "value": "model-b", "previous": "model-a", "by": "fallback", "reason": "overloaded"
+    },
+    {
+      "id": "i21", "position": "21000", "revision": "2",
+      "kind": "compaction", "state": "completed", "trigger": "auto", "tokens_before": 182000, "tokens_after": 31000, "duration_ms": 14000,
+      "summary": {"content": {"id": "content-summary-21", "version": "1", "size": 7000}}
+    },
+    {
+      "id": "i22", "position": "22000", "revision": "1",
+      "kind": "recap", "body": {"text": "You were adding a page cache; tests pass."}
+    },
+    {
+      "id": "i23", "position": "23000", "revision": "1", "turn_id": "t3",
+      "kind": "user_message", "blocks": [{"type": "command", "name": "/review", "args": "gateway/reader"}]
+    },
+    {
+      "id": "i24", "position": "24000", "revision": "2", "turn_id": "t3",
+      "kind": "tool_call", "call_id": "toolu_12", "name": "Bash", "tool_kind": "execute", "state": "interrupted",
+      "display": {"type": "shell", "command": "go test -run Bench ./..."}
+    },
+    {
+      "id": "i25", "position": "25000", "revision": "2",
+      "kind": "command", "name": "/model", "args": "model-a", "output": {"text": "Set model to Model A"}
+    },
+    {
+      "id": "i26", "position": "26000", "revision": "1",
+      "kind": "peer_message", "state": "delivered", "from": "milvus", "from_session": "conv-other", "body": {"text": "bench numbers are in"}
+    },
+    {
+      "id": "i27", "position": "27000", "revision": "1",
+      "kind": "request_record", "request_kind": "url", "title": "Sign in to Linear", "decision": {"outcome": "completed"}
+    },
+    {
+      "id": "i28", "position": "28000", "revision": "1",
+      "kind": "reasoning", "visibility": "encrypted"
+    },
+    {
+      "id": "i29", "position": "29000", "revision": "1",
+      "kind": "boundary", "reason": "rolled_back", "detail": "Rolled back 2 turns in the terminal", "turns_hidden": 2
+    },
+    {
+      "id": "i30", "position": "30000", "revision": "1",
+      "kind": "gap", "reason": "unreadable", "bytes": 12288, "records": 3, "retryable": false
+    },
+    {
+      "id": "i31", "position": "31000", "revision": "1",
+      "kind": "unsupported", "label": "custom:deploy-status", "size": 420, "preview": "{\n  \"env\": \"staging\",\n  \"token\": \"hidden\"\n}"
+    },
+    {
+      "id": "i32", "position": "32000", "revision": "1", "turn_id": "t4",
+      "kind": "user_message", "blocks": [{"type": "text", "body": {"text": "Regenerate the protocol."}}]
+    },
+    {
+      "id": "i33", "position": "33000", "revision": "1", "turn_id": "t4",
+      "kind": "tool_call", "call_id": "toolu_13", "name": "Bash", "tool_kind": "execute", "state": "preparing",
+      "summary": "make proto",
+      "display": {"type": "shell", "command": "make proto"}
+    }
+  ],
+  "page": {"before": "cursor-0999", "has_more": true, "index_state": "partial"}
+}

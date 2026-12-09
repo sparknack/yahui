@@ -1,0 +1,40 @@
+
+  src/list.rs   |  9 +++++++--
+  src/main.rs   |  4 +++-
+  tests/json.rs | 13 +++++++++++++
+  3 files changed, 23 insertions(+), 3 deletions(-)
+
+ Took 0.1s
+
+
+ [skill] release-notes
+
+ ## Unreleased
+
+ - `notes list --json` prints the notes as a JSON array.
+
+ [preview] Preview build ready: http://localhost:4173/notes
+
+ [compaction] Compacted from 48,210 tokens
+
+
+ Open a PR with these changes
+
+ Error: 429 Too Many Requests: rate limit reached for model-x, retry after 20s
+
+
+ Try again
+
+ $ git push -u origin notes-json
+
+ To example.com:notes.git
+  * [new branch]      notes-json -> notes-json
+ branch 'notes-json' set up to track 'origin/notes-json'.
+
+ Took 1.9s
+
+── ⠼ Working ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/demo (main)
+↑5.4k ↓560 R50k $0.036 2.4%/272k (auto)                                                        (example) model-x • high

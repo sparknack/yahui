@@ -1,0 +1,7 @@
+# Relay
+
+What a relay is, its protocol, users and how it is deployed: [docs/02-gateway/02.08-relay.md](../docs/02-gateway/02.08-relay.md). **How to set one up** (Cloudflare Worker, own server, joining someone else's relay, rotation, users, removal): [docs/guides/relay-setup.md](../docs/guides/relay-setup.md), written for the user's coding agent and for people; the Mac app ships it next to the files it names and gives the agent a prompt pointing at it (`yahui-gateway relay prompt`).
+
+- [`cloudflare/`](cloudflare/): the relay as a Cloudflare Worker with one Durable Object, which the user deploys into their own Cloudflare account (`cf deploy`). The Mac app bundles this project (`scripts/apple-mac-package.py`). `cloudflare/test-local.sh` runs the Worker locally and drives the Rust side through it; `node --test` (in `cloudflare/`) tests its users and binding against a small fake of the runtime.
+- [`selfhost/`](selfhost/): the kit for running `yahui-gateway relay serve` on one's own server (Docker Compose with Caddy, or systemd); its README is the reference for the files, the users file and the options.
+- The client side lives in the Rust workspace, in [`core/yahui-relay`](../core/yahui-relay/): a machine's listener, a device's session, `relay check`, the byte stream over a relayed WebSocket, and the self-hosted server (`serve`). Its `test-server` feature is the test relay used by the tests.

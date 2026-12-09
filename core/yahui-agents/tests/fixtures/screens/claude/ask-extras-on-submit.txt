@@ -1,0 +1,44 @@
+
+
+❯ xxxx xxx xxxxxxxxxxxxxxx xxxx xxxx xxxx xxxxxxx xxx xxxxxxxx xxx xxxxxxx xxxx: xxxxxx "xxxxx", xxxxxxxx "xxxxx
+  xxxxx?", xxxxxxxxxxx xxxxx, xxxxxxx "xxxxx" (xxxxxxxxxxx "xxxxx"), "xxxx" (xxxxxxxxxxx "xxxx"). xxxxx xxx xxxxxx
+  xxxxx xxxx, xxxxx xxxx xxx xxxx xxxxxx xxxx xxx xxx.
+
+⏺ xxxxxxxx xxxxxx'x xxxxxxxxx:
+  ⎿  · xxxxx xxxxx? → xxxxx
+
+⏺ xxxxx: xxxxx.
+
+✻ xxxxxx xxx xx · xxxx x:xx xx
+
+❯ xxxx xxx xxxxxxxxxxxxxxx xxxx xxxx xxxx xxxxxxx xxx xxxxxxxx xxx xxxxxxx xxxx: xxxxxx "xxxxx", xxxxxxxx "xxxxx xxxxx
+  xx xxx xxx?", xxxxxxxxxxx xxxx, xxxxxxx "xxxxxx" (xxxxxxxxxxx "xxxxx"), "xxx" (xxxxxxxxxxx "xxxxx"), "xxxx"
+  (xxxxxxxxxxx "xxxxxx"). xxxxx xxx xxxxxx xxxxx xxxx, xxxxx xxxx xxx xxxx xxxxxx xxxx xxx xxx.
+
+⏺ xxxxxxxx xxxxxx'x xxxxxxxxx:
+  ⎿  · xxxxx xxxxx xx xxx xxx? → xxxxxx, xxxx, xxxx
+
+⏺ xxxxx: xxxxxx, xxxx, xxxx.
+
+✻ xxxxxx xxx xx · xxxx x:xx xx
+
+❯ xxxx xxx xxxxxxxxxxxxxxx xxxx xxxx xxxx xxxxxxx xxxxx xxx xxxxxxxxx xxx xxxxxxx xxxx. xxxxxxxx x: xxxxxx "xxxx",
+  xxxxxxxx "xxxxx xxxx?", xxxxxxxxxxx xxxxx, xxxxxxx "xxxx" (xxxxxxxxxxx "xxxxx"), "xxxx" (xxxxxxxxxxx "xxxxxxx").
+  xxxxxxxx x: xxxxxx "xxxxxx", xxxxxxxx "xxxxx xxxxxx?", xxxxxxxxxxx xxxx, xxxxxxx "xxxx" (xxxxxxxxxxx "xxxx xxxxxx"),
+  "xxxx" (xxxxxxxxxxx "xxxxx"). xxxxx xxx xxxxxx xxxxx xxxx, xxxxx xxxx xxx xxxx xxxxxx xxxx xxx xxx.
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☒ Mode  ☒ Extras  ✔ Submit  →
+
+Which extras?
+
+  1. [✔] Logs
+         More output
+  2. [ ] Docs
+         Notes
+  3. [✔] one
+         two
+❯    Submit
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  4. Chat about this
+
+Enter to select · Tab/Arrow keys to navigate · ctrl+g to edit in Vim · Esc to cancel

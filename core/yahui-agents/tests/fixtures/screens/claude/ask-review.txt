@@ -1,0 +1,44 @@
+
+ ▐▛███▛█   xxxxxx xxxx xx.x.xxx
+▝▜██████▀  xxx-x-xxxx · xxxxx xxxx xxx xxxxxx · xxx xxxxx xxxxxxx
+ ▝▝   ▝▝   ~/xxxxxxxx/xxxxxxxx/xxxxx/xxxxxxx/xxxxx/xxxxx-xxx/xxxxxxx-xxx-xxxxxx/xxxx
+
+
+❯ xxxx xxx xxxxxxxxxxxxxxx xxxx xxxx xxxx xxxxxxx xxxxx xxxxx xxxxxxxxx xxx xxxxxxx xxxx. xxxxxxxx x: xxxxxx "xxxxxx",
+  xxxxxxxx "xxxxx xxxxxx xxxxxx xxxxxx?", xxxxxxxxxxx xxxx, xxxxxxx "xxxxxxx" (xxxxxxxxxxx "xxxxxx xxxxxx xxx xxxx"),
+  "xxxxxxxx" (xxxxxxxxxxx "xxxxxx xxx xxxxxxx"), "xxxx" (xxxxxxxxxxx "xxx xxxxxxxx xxxx"). xxxxxxxx x: xxxxxx
+  "xxxxx", xxxxxxxx "xxxxx xxxxx xxxx xxxxx?", xxxxxxxxxxx xxxxx, xxxxxxx "xxxxx" (xxxxxxxxxxx "xxx xxxxx xxx"),
+  "xxxx" (xxxxxxxxxxx "xxx xxxxxx xxx"). xxxxxxxx x: xxxxxx "xxxxxx", xxxxxxxx "xxx xx xx xxxxxxxx?", xxxxxxxxxxx
+  xxxxx, xxxxxxx "xxxx xxxxx" (xxxxxxxxxxx "xxxxxxxx xxxx"), "xx xxxx" (xxxxxxxxxxx "x xxxx xxx"). xxxxx xxx xxxxxxx
+  xxxx xxxx, xxxxx xxxx xxx xxxx xxxxxxxxx xxxx.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☒ Layers  ☒ Agent  ☒ Checks  ✔ Submit  →
+
+Review your answers
+
+ ● Which layers should change?
+   → Protocol, Page, Docs too and notessecond line
+ ● Which agent goes first?
+   → Gamma first
+ ● How is it verified?
+   → By hand
+
+❯ 1. Submit answers
+  2. Cancel
+
+
+

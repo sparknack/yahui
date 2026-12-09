@@ -1,0 +1,40 @@
+  "Which test snack?", options Apple and Pear with short descriptions. Give the second id drink, header Drink, text
+  "Which test drink?", options Tea and Water with short descriptions. Wait for the tool, then reply only FORM-DONE.
+
+
+• Questions 2/2 answered
+  • Which test snack?
+    answer: None of the above
+    note: plum local
+  • Which test drink?
+    answer: Water
+
+• FORM-DONE
+
+  Worked for 38s • 20:04
+
+• Model changed to gpt-6-luna low for Default mode.
+
+
+› Synthetic UI test. First call request_user_input_async once with title "Which test route?" and options North and
+  South. After it returns accepted, immediately run exactly sleep 25 in the terminal as a timing hold. Do not finish
+  the turn while the tool runs. After it finishes reply only ASYNC-DONE.
+
+
+▸ Worked for 30s • 20:05
+
+? Which test route?
+
+  • North
+  • South
+
+• ASYNC-DONE
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› > Which test route?
+
+  aux
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  gpt-6-luna low · ~/work/demo · This is a synthetic question-editor UI test. Before
+  any ans…
+                                                                                              ⚠ 1 warning · f2 to view

@@ -1,0 +1,41 @@
+  ⎿  xxxxxxxx xxxxxx xx xxxxx.xxx
+      x -xxxxx
+      x +xxxxx
+      x  xxxx
+      x  xxxxx
+
+❯ xxx xxx xxxxxxxxxxxxxxx xxxx xx xxx xx xxx xxxxxx-xxxxxx xxxxxxxx: xx xxxxxxxxx xxxxxx, xxxx xxx xxxxxxx xxx, xxxxx
+  xxx xxxx. xxxx xxxxx xxxx xx xxxxxx.
+
+⏺ xxxxxxxx xxxxxx'x xxxxxxxxx:
+  ⎿  · xxxx xx xxxx xxxxxxxxx xxxxxx? → xxxxx
+
+⏺ xxxxx
+
+✻ xxxxxx xxx xx · xxxx xx:xx xx
+
+❯ xxx xxx xxxxxxxxxxxxxxx xxxx xx xxx xx xxx xxxxx-xxxxxx xxxxxxxx (xxxxxxxxxxx xxxx): xxxxx xxxxxx x xxxx, xxxx xxx
+  xxxxxxx xxxxx, xxxxxx xxx xxxxxx. xxxx xxxxx xxxx xx xxxxxx.
+
+⏺ xxxxxxxx xx xxxxxx xxxxxx'x xxxxxxxxx:
+  ⎿  · xxxxx xxxxxx xx xxx xxxx? (xxxxx / xxxxxx / xxxxxx)
+
+❯ xxx xxx xxxxxxxxxxxxxxx xxxx xxxx xxxx xxx xxxxxxxxx xx xxx xxxx xxxx: x) xx xxxxxxxxx xxxxxx (xxx, xxxxx, xxxx) x)
+  xx xxxxxxxxx xxx (xxx, xxx). xxxx xxxxx xxxx xx xxxxxxx.
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☐ Favourite colour  ☐ Favourite pet  ✔ Submit  →
+
+What is your favourite colour?
+
+❯ 1. Red
+     Red
+  2. Green
+     Green
+  3. Blue
+     Blue
+  4. Type something.
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · Tab/Arrow keys to navigate · Esc to cancel
+

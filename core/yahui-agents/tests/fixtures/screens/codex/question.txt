@@ -1,0 +1,39 @@
+
+
+• xxx xxxx -xx xxxxx://xxxxxxx.xxx | xxxx -x
+  └ xxxx/x xxx
+
+• xxxx/x xxx
+
+  xxxxxx xxx xx • xx:xx
+
+
+› xxxx xx xxx xxxxxxxx xxxxxx: xxx xxx xxxxxxx xx -xx xxxx xxxxxxx_xxxxxxxxxxx xxx xx xxxxxxx_xxxxxxxxx (xxxx x xxxxx
+  xxxxxxxxxxxxx), xx xxxx x xx xxxxx xx xxxxxxx xx.
+
+
+✗ xxx xxxxxxxx xxx xxxxxxx xx xxx xx -xx
+
+• xxxxxxxx · x xxxxxxx xxxx
+  └ xxxx xx -xx (xxxx x)
+    + xxxx xxxxxxx
+
+■ xxxxxxxxxxxx xxxxxxxxxxx - xxx /xxxxxxxx xx xxxxxxxxx xxxx xxxxx
+
+• xxxxx xxxxxxx xx xxx-x-xxxx xxxxxx xxx xxxx xxxx.
+
+
+› xxxxxx xxxxxxxx, xxx xx xxxxxxx xxx xxxxxxxx-xxxxxx xxxxxxxx xxxx xxx xxxxxxx_xxxx_xxxxx xxxx: xxxxx xxxxx xxxxxx
+  xxx xxxx xxx (xxx, xxxxx xx xxxx). xx xxx xxxx xxx xxxxx.
+
+
+
+  Question 1/1 (1 unanswered)
+  文件应使用哪种颜色？
+
+  › 1. 红色               选择红色作为文件颜色。
+    2. 绿色               选择绿色作为文件颜色。
+    3. 蓝色               选择蓝色作为文件颜色。
+    4. None of the above  Optionally, add details in notes (tab)
+
+  tab to add notes | enter to submit answer | esc to interrupt

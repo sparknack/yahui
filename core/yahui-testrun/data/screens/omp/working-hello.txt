@@ -1,0 +1,40 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ omp v18.22.2
+
+ Tip: /plan plans before it changes anything.
+
+ Plan mode on. The plan goes to ~/.omp/agent/plans/notes-tags.md.
+
+
+ › Add a --tag filter to `notes list`. Tags are parsed the way @src/store.rs does it.
+
+╭─── ✔ @src/store.rs ─────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  42 lines                                                                                                           │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ⠋ 1s > ◔ Model O > 🗺 Plan > 📁 ~/demo > ⑂ main > $0.00 ▶─2%──────────────────┃──272K─
+╰─

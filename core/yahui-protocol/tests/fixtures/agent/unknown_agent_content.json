@@ -1,0 +1,42 @@
+{
+  "items": [
+    {
+      "id": "u1", "position": "5", "revision": "1",
+      "kind": "tool_call", "call_id": "c-1", "name": "NotebookEdit", "tool_kind": "notebook", "state": "paused_by_policy",
+      "summary": "analysis.ipynb · cell 4",
+      "input": {"content": {"id": "content-u1-in", "version": "1", "size": 70000, "mime": "application/json"}, "preview": "{\"cell_id\": \"4\""}
+    },
+    {
+      "id": "u2", "position": "6", "revision": "1",
+      "kind": "notice", "text": "Try /compact soon", "level": "suggestion", "ephemeral": true
+    },
+    {
+      "id": "u3", "position": "7", "revision": "1",
+      "kind": "unsupported", "label": "realtime_item", "size": 2048,
+      "preview": "{\n  \"type\": \"realtime_item\",\n  \"audio\": \"...\"\n}"
+    },
+    {
+      "id": "u4", "position": "8", "revision": "1",
+      "kind": "unsupported", "label": "thinking_signature", "size": 512, "encrypted": true
+    }
+  ],
+  "request": {
+    "id": "req-u", "kind": "network_access",
+    "options": [
+      {"id": "o1", "label": "Allow for this turn", "kind": "allow_for_turn"},
+      {"id": "o2", "label": "Deny", "kind": "reject_once"}
+    ]
+  },
+  "plan": {
+    "kind": "phases",
+    "entries": [{"content": "Benchmark", "status": "deferred", "priority": "urgent"}]
+  },
+  "raw_record": {
+    "type": "custom_message",
+    "customType": "deploy-status",
+    "env": "staging",
+    "apiToken": "abc",
+    "nested": {"signature": "zzz", "ok": true},
+    "line5": 5, "line6": 6, "line7": 7
+  }
+}

@@ -1,0 +1,40 @@
+
+ [compaction] Compacted from 48,210 tokens
+
+
+ Open a PR with these changes
+
+ Error: 429 Too Many Requests: rate limit reached for model-x, retry after 20s
+
+
+ Try again
+
+ $ git push -u origin notes-json
+
+ To example.com:notes.git
+  * [new branch]      notes-json -> notes-json
+ branch 'notes-json' set up to track 'origin/notes-json'.
+
+ Took 1.9s
+
+ Pushed notes-json. Open the pull request from the branch page; the release notes above can be its description.
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+ Session tree
+
+  ├─ user: `notes list` should print JSON when asked. Add a --json flag; …
+  │  ├─ assistant: I'll start with the list command.
+  │  │  … 24 entries
+  │  └─ assistant: `notes list --json` prints the notes as a JSON array; …
+  │     ├─ $ git diff --stat
+  │     ├─ user: [skill] release-notes
+  │     ├─ custom: [preview] Preview build ready
+→ │     └─ compaction: Compacted from 48,210 tokens
+  │        └─ user: Open a PR with these changes
+  │           └─ assistant: Pushed notes-json. Open the pull request …  ← current
+
+  ↑/↓ move · ←/→ fold · Enter select · Escape to cancel
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/demo (main)
+↑5.4k ↓600 R50k $0.037 2.4%/272k (auto)                                                        (example) model-x • high

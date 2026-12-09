@@ -1,0 +1,819 @@
+{
+ "taken_at_unix_ms": 1764489600000,
+ "coverage": {
+  "note": "Application bytes, not OS network usage: Yahui frames (4-byte length + JSON) counted where they are written and read.",
+  "measured": [
+   "app ↔ hub, as the app sees it: every frame it writes and reads, with request round trips",
+   "app ↔ hub, as the hub sees it: every connected device (local socket or TLS)",
+   "hub ↔ source, as the hub sees it: each machine's link (local bridge or ssh), with round trips of the requests it sends",
+   "hub ↔ source, as the source sees it: each of its connections, with its own handling time",
+   "source ↔ Herdr (local, not network): backend calls with their latency and payload bytes (screen text, terminal output, typed input; catalog reads count calls only)"
+  ],
+  "excluded": [
+   "TLS records and handshakes, SSH framing, encryption and keepalives",
+   "TCP/IP headers, retransmissions, other processes' traffic",
+   "the bridge processes' own buffering (they copy the frames unchanged)",
+   "the source's reads of agent transcript files and /proc (local disk, not Herdr)",
+   "the JSON of Herdr's API itself: the Herdr figures are payload sizes at the backend boundary"
+  ]
+ },
+ "hubs": [
+  {
+   "index": 0,
+   "gateway_id": "gw_test",
+   "route": "local_socket",
+   "connected": true,
+   "last_error": null,
+   "traffic": {
+    "age_ms": 30000,
+    "latency": "round_trip",
+    "purposes": [
+     {
+      "purpose": "catalog",
+      "in": {
+       "bytes": 8000,
+       "messages": 2
+      },
+      "out": {
+       "bytes": 200,
+       "messages": 2
+      },
+      "recent": [
+       {
+        "window": 1,
+        "secs": 1,
+        "in": {
+         "bytes": 0,
+         "messages": 0
+        },
+        "out": {
+         "bytes": 0,
+         "messages": 0
+        }
+       },
+       {
+        "window": 10,
+        "secs": 10,
+        "in": {
+         "bytes": 1000,
+         "messages": 1
+        },
+        "out": {
+         "bytes": 100,
+         "messages": 1
+        }
+       },
+       {
+        "window": 60,
+        "secs": 30,
+        "in": {
+         "bytes": 8000,
+         "messages": 2
+        },
+        "out": {
+         "bytes": 200,
+         "messages": 2
+        }
+       }
+      ],
+      "requests": {
+       "count": 2,
+       "errors": 0,
+       "avg_us": 1500,
+       "p50_us": 1000,
+       "p95_us": 2000,
+       "max_us": 2000,
+       "last_us": 1000
+      }
+     },
+     {
+      "purpose": "terminal_input",
+      "in": {
+       "bytes": 100,
+       "messages": 2
+      },
+      "out": {
+       "bytes": 600,
+       "messages": 2
+      },
+      "recent": [
+       {
+        "window": 1,
+        "secs": 1,
+        "in": {
+         "bytes": 0,
+         "messages": 0
+        },
+        "out": {
+         "bytes": 0,
+         "messages": 0
+        }
+       },
+       {
+        "window": 10,
+        "secs": 10,
+        "in": {
+         "bytes": 0,
+         "messages": 1
+        },
+        "out": {
+         "bytes": 0,
+         "messages": 1
+        }
+       },
+       {
+        "window": 60,
+        "secs": 30,
+        "in": {
+         "bytes": 100,
+         "messages": 2
+        },
+        "out": {
+         "bytes": 600,
+         "messages": 2
+        }
+       }
+      ],
+      "requests": {
+       "count": 2,
+       "errors": 1,
+       "avg_us": 800,
+       "p50_us": 700,
+       "p95_us": 900,
+       "max_us": 900,
+       "last_us": 700
+      }
+     },
+     {
+      "purpose": "debug",
+      "in": {
+       "bytes": 50000,
+       "messages": 10
+      },
+      "out": {
+       "bytes": 300,
+       "messages": 10
+      },
+      "recent": [
+       {
+        "window": 1,
+        "secs": 1,
+        "in": {
+         "bytes": 0,
+         "messages": 0
+        },
+        "out": {
+         "bytes": 0,
+         "messages": 0
+        }
+       },
+       {
+        "window": 10,
+        "secs": 10,
+        "in": {
+         "bytes": 20000,
+         "messages": 1
+        },
+        "out": {
+         "bytes": 200,
+         "messages": 1
+        }
+       },
+       {
+        "window": 60,
+        "secs": 30,
+        "in": {
+         "bytes": 50000,
+         "messages": 10
+        },
+        "out": {
+         "bytes": 300,
+         "messages": 10
+        }
+       }
+      ],
+      "requests": {
+       "count": 10,
+       "errors": 0,
+       "avg_us": 3000,
+       "p50_us": 3000,
+       "p95_us": 4000,
+       "max_us": 5000,
+       "last_us": 3000
+      }
+     }
+    ]
+   },
+   "hub": {
+    "process": {
+     "role": "hub",
+     "process_id": "p1",
+     "uptime_ms": 60000
+    },
+    "coverage": {
+     "note": "Application bytes, not OS network usage: Yahui frames (4-byte length + JSON) counted where they are written and read.",
+     "measured": [
+      "app ↔ hub, as the app sees it: every frame it writes and reads, with request round trips",
+      "app ↔ hub, as the hub sees it: every connected device (local socket or TLS)",
+      "hub ↔ source, as the hub sees it: each machine's link (local bridge or ssh), with round trips of the requests it sends",
+      "hub ↔ source, as the source sees it: each of its connections, with its own handling time",
+      "source ↔ Herdr (local, not network): backend calls with their latency and payload bytes (screen text, terminal output, typed input; catalog reads count calls only)"
+     ],
+     "excluded": [
+      "TLS records and handshakes, SSH framing, encryption and keepalives",
+      "TCP/IP headers, retransmissions, other processes' traffic",
+      "the bridge processes' own buffering (they copy the frames unchanged)",
+      "the source's reads of agent transcript files and /proc (local disk, not Herdr)",
+      "the JSON of Herdr's API itself: the Herdr figures are payload sizes at the backend boundary"
+     ]
+    },
+    "clients": [
+     {
+      "id": "conn-1",
+      "device_id": "local-owner",
+      "route": "local_socket",
+      "requester": true,
+      "connected_ms": 30000,
+      "traffic": {
+       "age_ms": 30000,
+       "latency": "none",
+       "purposes": [
+        {
+         "purpose": "catalog",
+         "in": {
+          "bytes": 200,
+          "messages": 2
+         },
+         "out": {
+          "bytes": 8000,
+          "messages": 2
+         },
+         "recent": [
+          {
+           "window": 1,
+           "secs": 1,
+           "in": {
+            "bytes": 0,
+            "messages": 0
+           },
+           "out": {
+            "bytes": 0,
+            "messages": 0
+           }
+          },
+          {
+           "window": 10,
+           "secs": 10,
+           "in": {
+            "bytes": 100,
+            "messages": 1
+           },
+           "out": {
+            "bytes": 1000,
+            "messages": 1
+           }
+          },
+          {
+           "window": 60,
+           "secs": 30,
+           "in": {
+            "bytes": 200,
+            "messages": 2
+           },
+           "out": {
+            "bytes": 8000,
+            "messages": 2
+           }
+          }
+         ]
+        },
+        {
+         "purpose": "debug",
+         "in": {
+          "bytes": 300,
+          "messages": 10
+         },
+         "out": {
+          "bytes": 50000,
+          "messages": 10
+         },
+         "recent": [
+          {
+           "window": 1,
+           "secs": 1,
+           "in": {
+            "bytes": 0,
+            "messages": 0
+           },
+           "out": {
+            "bytes": 0,
+            "messages": 0
+           }
+          },
+          {
+           "window": 10,
+           "secs": 10,
+           "in": {
+            "bytes": 200,
+            "messages": 1
+           },
+           "out": {
+            "bytes": 20000,
+            "messages": 1
+           }
+          },
+          {
+           "window": 60,
+           "secs": 30,
+           "in": {
+            "bytes": 300,
+            "messages": 10
+           },
+           "out": {
+            "bytes": 50000,
+            "messages": 10
+           }
+          }
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "conn-2",
+      "device_id": "dev_phone",
+      "route": "tls",
+      "requester": false,
+      "connected_ms": 5000,
+      "traffic": {
+       "age_ms": 30000,
+       "latency": "none",
+       "purposes": [
+        {
+         "purpose": "agent",
+         "in": {
+          "bytes": 400,
+          "messages": 1
+         },
+         "out": {
+          "bytes": 4000,
+          "messages": 1
+         },
+         "recent": [
+          {
+           "window": 1,
+           "secs": 1,
+           "in": {
+            "bytes": 0,
+            "messages": 0
+           },
+           "out": {
+            "bytes": 0,
+            "messages": 0
+           }
+          },
+          {
+           "window": 10,
+           "secs": 10,
+           "in": {
+            "bytes": 0,
+            "messages": 1
+           },
+           "out": {
+            "bytes": 0,
+            "messages": 1
+           }
+          },
+          {
+           "window": 60,
+           "secs": 30,
+           "in": {
+            "bytes": 400,
+            "messages": 1
+           },
+           "out": {
+            "bytes": 4000,
+            "messages": 1
+           }
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "sources": [
+     {
+      "key": "local",
+      "label": "box",
+      "machine_id": "m_box",
+      "transport": "ssh",
+      "connection": "online",
+      "last_error": null,
+      "traffic": {
+       "age_ms": 30000,
+       "latency": "round_trip",
+       "purposes": [
+        {
+         "purpose": "catalog",
+         "in": {
+          "bytes": 7000,
+          "messages": 2
+         },
+         "out": {
+          "bytes": 150,
+          "messages": 2
+         },
+         "recent": [
+          {
+           "window": 1,
+           "secs": 1,
+           "in": {
+            "bytes": 0,
+            "messages": 0
+           },
+           "out": {
+            "bytes": 0,
+            "messages": 0
+           }
+          },
+          {
+           "window": 10,
+           "secs": 10,
+           "in": {
+            "bytes": 0,
+            "messages": 1
+           },
+           "out": {
+            "bytes": 0,
+            "messages": 1
+           }
+          },
+          {
+           "window": 60,
+           "secs": 30,
+           "in": {
+            "bytes": 7000,
+            "messages": 2
+           },
+           "out": {
+            "bytes": 150,
+            "messages": 2
+           }
+          }
+         ],
+         "requests": {
+          "count": 2,
+          "errors": 0,
+          "avg_us": 1200,
+          "p50_us": 900,
+          "p95_us": 1500,
+          "max_us": 1500,
+          "last_us": 900
+         }
+        },
+        {
+         "purpose": "debug",
+         "in": {
+          "bytes": 9000,
+          "messages": 5
+         },
+         "out": {
+          "bytes": 120,
+          "messages": 5
+         },
+         "recent": [
+          {
+           "window": 1,
+           "secs": 1,
+           "in": {
+            "bytes": 0,
+            "messages": 0
+           },
+           "out": {
+            "bytes": 0,
+            "messages": 0
+           }
+          },
+          {
+           "window": 10,
+           "secs": 10,
+           "in": {
+            "bytes": 0,
+            "messages": 1
+           },
+           "out": {
+            "bytes": 0,
+            "messages": 1
+           }
+          },
+          {
+           "window": 60,
+           "secs": 30,
+           "in": {
+            "bytes": 9000,
+            "messages": 5
+           },
+           "out": {
+            "bytes": 120,
+            "messages": 5
+           }
+          }
+         ],
+         "requests": {
+          "count": 5,
+          "errors": 0,
+          "avg_us": 800,
+          "p50_us": 700,
+          "p95_us": 900,
+          "max_us": 900,
+          "last_us": 700
+         }
+        }
+       ]
+      },
+      "source": {
+       "process": {
+        "role": "source",
+        "process_id": "p2",
+        "uptime_ms": 90000
+       },
+       "machine_id": "m_box",
+       "connections": [
+        {
+         "id": "conn-3",
+         "this_link": true,
+         "connected_ms": 30000,
+         "traffic": {
+          "age_ms": 30000,
+          "latency": "handling",
+          "purposes": [
+           {
+            "purpose": "catalog",
+            "in": {
+             "bytes": 150,
+             "messages": 2
+            },
+            "out": {
+             "bytes": 7000,
+             "messages": 2
+            },
+            "recent": [
+             {
+              "window": 1,
+              "secs": 1,
+              "in": {
+               "bytes": 0,
+               "messages": 0
+              },
+              "out": {
+               "bytes": 0,
+               "messages": 0
+              }
+             },
+             {
+              "window": 10,
+              "secs": 10,
+              "in": {
+               "bytes": 0,
+               "messages": 1
+              },
+              "out": {
+               "bytes": 0,
+               "messages": 1
+              }
+             },
+             {
+              "window": 60,
+              "secs": 30,
+              "in": {
+               "bytes": 150,
+               "messages": 2
+              },
+              "out": {
+               "bytes": 7000,
+               "messages": 2
+              }
+             }
+            ],
+            "requests": {
+             "count": 2,
+             "errors": 0,
+             "avg_us": 300,
+             "p50_us": 200,
+             "p95_us": 400,
+             "max_us": 400,
+             "last_us": 200
+            }
+           }
+          ]
+         }
+        },
+        {
+         "id": "conn-9",
+         "this_link": false,
+         "connected_ms": 1000,
+         "traffic": {
+          "age_ms": 30000,
+          "latency": "handling",
+          "purposes": [
+           {
+            "purpose": "other",
+            "in": {
+             "bytes": 50,
+             "messages": 1
+            },
+            "out": {
+             "bytes": 90,
+             "messages": 1
+            },
+            "recent": [
+             {
+              "window": 1,
+              "secs": 1,
+              "in": {
+               "bytes": 0,
+               "messages": 0
+              },
+              "out": {
+               "bytes": 0,
+               "messages": 0
+              }
+             },
+             {
+              "window": 10,
+              "secs": 10,
+              "in": {
+               "bytes": 0,
+               "messages": 1
+              },
+              "out": {
+               "bytes": 0,
+               "messages": 1
+              }
+             },
+             {
+              "window": 60,
+              "secs": 30,
+              "in": {
+               "bytes": 50,
+               "messages": 1
+              },
+              "out": {
+               "bytes": 90,
+               "messages": 1
+              }
+             }
+            ]
+           }
+          ]
+         }
+        }
+       ],
+       "herdr": {
+        "age_ms": 30000,
+        "latency": "call",
+        "purposes": [
+         {
+          "purpose": "catalog",
+          "in": {
+           "bytes": 0,
+           "messages": 4
+          },
+          "out": {
+           "bytes": 0,
+           "messages": 4
+          },
+          "recent": [
+           {
+            "window": 1,
+            "secs": 1,
+            "in": {
+             "bytes": 0,
+             "messages": 0
+            },
+            "out": {
+             "bytes": 0,
+             "messages": 0
+            }
+           },
+           {
+            "window": 10,
+            "secs": 10,
+            "in": {
+             "bytes": 0,
+             "messages": 1
+            },
+            "out": {
+             "bytes": 0,
+             "messages": 1
+            }
+           },
+           {
+            "window": 60,
+            "secs": 30,
+            "in": {
+             "bytes": 0,
+             "messages": 4
+            },
+            "out": {
+             "bytes": 0,
+             "messages": 4
+            }
+           }
+          ],
+          "requests": {
+           "count": 4,
+           "errors": 0,
+           "avg_us": 500,
+           "p50_us": 400,
+           "p95_us": 700,
+           "max_us": 800,
+           "last_us": 400
+          }
+         },
+         {
+          "purpose": "screen",
+          "in": {
+           "bytes": 12000,
+           "messages": 6
+          },
+          "out": {
+           "bytes": 0,
+           "messages": 6
+          },
+          "recent": [
+           {
+            "window": 1,
+            "secs": 1,
+            "in": {
+             "bytes": 0,
+             "messages": 0
+            },
+            "out": {
+             "bytes": 0,
+             "messages": 0
+            }
+           },
+           {
+            "window": 10,
+            "secs": 10,
+            "in": {
+             "bytes": 4000,
+             "messages": 1
+            },
+            "out": {
+             "bytes": 0,
+             "messages": 1
+            }
+           },
+           {
+            "window": 60,
+            "secs": 30,
+            "in": {
+             "bytes": 12000,
+             "messages": 6
+            },
+            "out": {
+             "bytes": 0,
+             "messages": 6
+            }
+           }
+          ],
+          "requests": {
+           "count": 6,
+           "errors": 0,
+           "avg_us": 900,
+           "p50_us": 800,
+           "p95_us": 1200,
+           "max_us": 1300,
+           "last_us": 800
+          }
+         }
+        ]
+       }
+      },
+      "source_error": null
+     },
+     {
+      "key": "far",
+      "label": "far",
+      "machine_id": null,
+      "transport": "ssh",
+      "connection": "reconnecting",
+      "last_error": "ssh: connection refused",
+      "traffic": {
+       "age_ms": 30000,
+       "latency": "round_trip",
+       "purposes": []
+      },
+      "source": null,
+      "source_error": null
+     }
+    ]
+   },
+   "hub_age_ms": 120,
+   "hub_error": null
+  }
+ ]
+}

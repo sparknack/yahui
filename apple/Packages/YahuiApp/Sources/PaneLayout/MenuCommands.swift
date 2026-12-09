@@ -1,0 +1,195 @@
+import AppState
+import SwiftUI
+
+/// The objects a registry command acts on: a context menu's (the row, tab or pane it was opened
+/// on), or the window's current ones for the menu bar and the keyboard (`AppModel.currentMenuTarget`).
+public struct MenuTarget: Equatable, Sendable {
+    public var machineId: String?
+    public var workspaceId: String?
+    public var tabId: String?
+    public var paneId: String?
+
+    public init(machineId: String? = nil, workspaceId: String? = nil, tabId: String? = nil, paneId: String? = nil) {
+        self.machineId = machineId; self.workspaceId = workspaceId; self.tabId = tabId; self.paneId = paneId
+    }
+
+    public init(_ ws: WorkspaceRef) { self.init(machineId: ws.machineId, workspaceId: ws.workspaceId) }
+
+    public var workspace: WorkspaceRef? {
+        guard let machineId, let workspaceId else { return nil }
+        return WorkspaceRef(machineId: machineId, workspaceId: workspaceId)
+    }
+}
+
+/// One registry command on one target: whether it is offered now, and what it does.
+public struct CommandEntry {
+    public let availability: Availability
+    public let run: @MainActor () -> Void
+
+    public init(_ availability: Availability, run: @escaping @MainActor () -> Void = {}) {
+        self.availability = availability; self.run = run
+    }
+}
+
+extension AppModel {
+    /// What the menu bar and the keyboard act on: the menu bar's workspace (`menuWorkspace`), the
+    /// displayed tab and its focused pane.
+    public var currentMenuTarget: MenuTarget {
+        let ws = menuWorkspace
+        return MenuTarget(machineId: ws?.machineId, workspaceId: ws?.workspaceId, tabId: displayedTab?.id, paneId: focusedPaneId)
+    }
+
+    /// Runs `command` on `target` when it is offered now; false when it is not (nothing runs).
+    @discardableResult
+    public func perform(_ command: ShortcutCommand, on target: MenuTarget) -> Bool {
+        let e = entry(command, on: target)
+        guard e.availability.isEnabled else { return false }
+        e.run()
+        return true
+    }
+
+    /// Every registry command, the one place its availability and its action are read from: the
+    /// context menus, the menu bar and the key monitor all go through here. The window's own commands
+    /// (Close Window, Network Debug, Settings) are the shell's: hidden here.
+    public func entry(_ command: ShortcutCommand, on t: MenuTarget) -> CommandEntry {
+        let noSelection = Availability.disabled(L10n.t("availability.noSelection"))
+        let noPane = Availability.disabled(L10n.t("availability.noPane"))
+        let ws = t.workspace
+        switch command {
+        // File and Workspace
+        case .newWorkspace:
+            return CommandEntry(canNewWorkspace) { self.openNewWorkspace(machineId: t.machineId, from: ws) }
+        case .newTab:
+            guard let ws else { return CommandEntry(noSelection) }
+            // ⌥ read as the command runs: the key that ran it is gone once the task starts.
+            return CommandEntry(canNewTab(ws)) { let inv = self.agentChoiceInverted(); Task { await self.newTab(in: ws, inverted: inv) } }
+        case .newWorktree:
+            guard let ws else { return CommandEntry(noSelection) }
+            return CommandEntry(canNewWorktree(ws)) { self.openNewWorktree(ws) }
+        case .openWorktree:
+            guard let ws else { return CommandEntry(noSelection) }
+            return CommandEntry(canOpenWorktree(ws)) { self.openOpenWorktree(ws) }
+        case .renameWorkspace:
+            guard let ws else { return CommandEntry(noSelection) }
+            return CommandEntry(canRenameWorkspace(ws)) { self.beginRename(.workspace, machineId: ws.machineId, id: ws.workspaceId) }
+        case .moveWorkspaceUp, .moveWorkspaceDown:
+            guard let ws else { return CommandEntry(noSelection) }
+            let up = command == .moveWorkspaceUp
+            return CommandEntry(canMoveWorkspace(ws, up: up)) { Task { await self.moveWorkspace(ws, up: up) } }
+        case .copyPath:
+            guard let ws, let path = workspacePath(ws) else { return CommandEntry(.hidden) }
+            return CommandEntry(.enabled) { Platform.copy(path) }
+        case .revealInFinder:
+            return CommandEntry(.hidden)
+        case .removeWorktree:
+            guard let ws else { return CommandEntry(noSelection) }
+            return CommandEntry(canRemoveWorktree(ws)) { self.openRemoveWorktree(ws) }
+        case .closeWorkspace:
+            guard let ws else { return CommandEntry(noSelection) }
+            return CommandEntry(canCloseWorkspace(ws)) { self.requestCloseWorkspace(ws) }
+        // Tab
+        case .closeTab, .renameTab, .moveTabLeft, .moveTabRight, .closeOtherTabs:
+            guard let m = t.machineId, let tab = t.tabId else { return CommandEntry(noSelection) }
+            switch command {
+            case .closeTab: return CommandEntry(canCloseTab(m, tab)) { Task { await self.requestCloseTab(m, tab) } }
+            case .renameTab: return CommandEntry(canRenameTab(m, tab)) { self.beginRename(.tab, machineId: m, id: tab) }
+            case .closeOtherTabs: return CommandEntry(canCloseOtherTabs(m, tab)) { Task { await self.requestCloseOtherTabs(m, tab) } }
+            default:
+                let left = command == .moveTabLeft
+                return CommandEntry(canMoveTab(m, tab, left: left)) { Task { await self.moveTab(m, tab, left: left) } }
+            }
+        // Pane
+        case .closePane, .closePaneEndTerminal, .splitRight, .splitDown, .renamePane, .toggleMaximize,
+             .toggleChatTerminal, .toggleComposer, .copyWorkingDirectory, .swapLeft, .swapRight, .swapUp, .swapDown:
+            guard let m = t.machineId, let p = t.paneId else { return CommandEntry(noPane) }
+            switch command {
+            case .closePane: return CommandEntry(canClosePane(m, p)) { Task { await self.requestClosePane(m, p) } }
+            case .closePaneEndTerminal:
+                return CommandEntry(canClosePaneEndingTerminal(m, p)) { Task { await self.requestClosePane(m, p, endTerminal: true) } }
+            case .splitRight, .splitDown:
+                let direction: SplitDirection = command == .splitRight ? .right : .down
+                return CommandEntry(canSplit(m, p)) { let inv = self.agentChoiceInverted(); Task { await self.split(m, p, direction, inverted: inv) } }
+            case .renamePane: return CommandEntry(canRenamePane(m, p)) { self.beginRename(.pane, machineId: m, id: p) }
+            case .toggleMaximize: return CommandEntry(canMaximize(m, p)) { self.toggleMaximize(m, p) }
+            case .toggleChatTerminal: return CommandEntry(canToggleChat(m, p)) { self.togglePaneMode(m, p) }
+            case .toggleComposer:
+                // The pane's chat page shown: its composer hidden or shown again (per pane, kept with its page).
+                // Hidden where Show Chat is (no chat to show), disabled while the pane shows its terminal.
+                if canToggleChat(m, p).isHidden { return CommandEntry(.hidden) }
+                guard paneMode(m, p) == .chat, let chat = ChatViewRegistry.shared.existing(machineId: m, paneId: p, model: self) else {
+                    return CommandEntry(.disabled(L10n.t("menu.noChat")))
+                }
+                return CommandEntry(.enabled) { chat.toggleComposerHidden() }
+            case .copyWorkingDirectory:
+                guard let cwd = paneWorkingDirectory(m, p) else { return CommandEntry(.hidden) }
+                return CommandEntry(.enabled) { Platform.copy(cwd) }
+            default:
+                let d = Self.direction(command)
+                return CommandEntry(canSwapPane(m, p)) { Task { await self.swapPane(d) } }
+            }
+        case .focusLeft, .focusRight, .focusUp, .focusDown:
+            guard let m = t.machineId, let tabId = t.tabId, t.paneId != nil, let tab = catalog.catalog(m)?.tab(tabId) else {
+                return CommandEntry(noPane)
+            }
+            let d = Self.direction(command)
+            return CommandEntry(tab.paneIds.count > 1 ? .enabled : .disabled(L10n.t("availability.onlyPane"))) { self.focusPane(d) }
+        // View
+        case .toggleSidebar:
+            return CommandEntry(.enabled) {
+                DebugFrames.shared.event("sidebar toggled (command)")
+                self.window.sidebarVisible.toggle()
+            }
+        case .toggleInspector:
+            return CommandEntry(.enabled) { self.window.inspectorVisible.toggle() }
+        case .goBack:
+            return CommandEntry(canGoBack ? .enabled : .disabled(L10n.t("availability.noHistory"))) { self.goBack() }
+        case .goForward:
+            return CommandEntry(canGoForward ? .enabled : .disabled(L10n.t("availability.noHistory"))) { self.goForward() }
+        // Window
+        case .nextTab, .previousTab:
+            let offset = command == .nextTab ? 1 : -1
+            return CommandEntry(tabs.count > 1 ? .enabled : .disabled(L10n.t("availability.noOtherTabs"))) { self.selectTab(offset: offset) }
+        case .nextWorkspace, .previousWorkspace:
+            let offset = command == .nextWorkspace ? 1 : -1
+            return CommandEntry(workspaceOrder.count > 1 ? .enabled : noSelection) { self.selectWorkspace(offset: offset) }
+        case .tab1, .tab2, .tab3, .tab4, .tab5, .tab6, .tab7, .tab8, .tab9:
+            let n = command.number ?? 0
+            return CommandEntry(n <= tabs.count ? .enabled : .disabled(L10n.t("availability.noOtherTabs"))) { self.selectTab(number: n) }
+        case .workspace1, .workspace2, .workspace3, .workspace4, .workspace5, .workspace6, .workspace7, .workspace8, .workspace9:
+            let n = command.number ?? 0
+            return CommandEntry(n <= workspaceOrder.count ? .enabled : noSelection) { self.selectWorkspace(number: n) }
+        case .closeWindow, .networkDebug, .settings:
+            return CommandEntry(.hidden)
+        }
+    }
+
+    private static func direction(_ command: ShortcutCommand) -> PaneDirection {
+        switch command {
+        case .focusLeft, .swapLeft: .left
+        case .focusRight, .swapRight: .right
+        case .focusUp, .swapUp: .up
+        default: .down
+        }
+    }
+}
+
+/// A registry command's menu entry on `target` (a context menu's object, or the menu bar's current
+/// one): the title and shortcut from the registry, the availability and action from `AppModel.entry`.
+/// The action is read again when it runs, so a menu evaluated earlier never runs a stale one.
+public struct CommandItem: View {
+    let command: ShortcutCommand
+    let model: AppModel
+    let target: MenuTarget
+    let title: String?
+    let role: ButtonRole?
+
+    public init(_ command: ShortcutCommand, _ model: AppModel, on target: MenuTarget, title: String? = nil, role: ButtonRole? = nil) {
+        self.command = command; self.model = model; self.target = target; self.title = title; self.role = role
+    }
+
+    public var body: some View {
+        ActionItem(command, model.shortcuts, model.entry(command, on: target).availability, title: title, role: role) {
+            model.perform(command, on: target)
+        }
+    }
+}

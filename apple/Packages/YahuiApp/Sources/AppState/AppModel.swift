@@ -1,0 +1,591 @@
+import Foundation
+import Observation
+
+/// The app's state root: the stores, the client, and the one bridge task
+/// that pulls the client's change signals and applies them to the stores
+/// once per main-actor turn (every signal that arrived in between is folded
+/// into one refresh).
+@MainActor @Observable public final class AppModel {
+    public let connection = ConnectionStore()
+    public let sidebar: SidebarStore
+    public let catalog = CatalogStore()
+    public let commands = CommandRunner()
+    public let dialogs = DialogStore()
+    public let shortcuts: ShortcutStore
+    public let terminalSettings: TerminalSettings
+    /// The app icon chosen in Settings (Cursor by default).
+    public let appIcon: AppIconPreference
+    public let preferences: AppPreferences
+    public let window: WindowState
+    /// Chat sessions, pane modes and drafts.
+    public let chats: ChatStore
+    /// Settings › Agents, launch placeholders and the launch commands' late answers (AgentLaunch.swift).
+    public let launches: LaunchStore
+    /// Panes shown from the moment a create is confirmed until the catalog lists them (PendingPanes.swift).
+    public let pendingPanes = PendingPaneStore()
+    /// This platform draws the agent choice (New Tab, Split, Start Agent… and the
+    /// Agent row of New Workspace / New Worktree). Without it every create opens a shell.
+    @ObservationIgnored public var offersAgentPick = false
+    /// The Option key is held now: a create inverts Settings › Agents (the platform reads its keyboard),
+    /// unless ⌥ is part of the shortcut that ran it (`keyPressed`, `agentChoiceInverted`).
+    @ObservationIgnored public var optionKeyHeld: @MainActor () -> Bool = { false }
+    /// The key being handled now (the platform's current key press), nil while a click runs a command.
+    @ObservationIgnored public var keyPressed: @MainActor () -> KeyChord? = { nil }
+    /// The file panel: its width state, the rows of file tabs, the tree's side (docs/01-overview/01.04).
+    public let filePanel: FilePanelStore
+    /// Tests: a files API instead of the client's.
+    @ObservationIgnored public var filesOverride: (any FilesAPI)?
+    /// Tests: a git API instead of the client's.
+    @ObservationIgnored public var gitOverride: (any GitAPI)?
+    /// Forwards of localhost links (docs/01-overview/01.06; the sidebar's ⇄).
+    public let forwards = ForwardStore()
+    /// Every provider's rate limits and the sidebar footer's meters (Usage.swift).
+    public let usage = UsageStore()
+    /// Account usage: the assignments, the readings, each machine's tokscale (AccountUsage.swift).
+    public let accountUsage = AccountUsageStore()
+    /// The preload watches of neighbouring panes' conversations (Preload.swift).
+    public let preloads = PreloadStore()
+    /// Settings' hidden switches (five taps on the version number): Network debug, Latency debug.
+    public let debug: DebugSwitches
+    /// The user actions being traced (Latency debug; LatencyTraces.swift).
+    public let traces = TraceBook()
+    /// The Changes models of the workspaces last shown (`changesModel`).
+    @ObservationIgnored var changesModels: [String: ChangesModel] = [:]
+    @ObservationIgnored var changesOrder: [String] = []
+    /// Back / Forward over focused panes (NavigationHistory.swift). Not persisted.
+    public internal(set) var history = NavigationHistory<PaneLocation>()
+    @ObservationIgnored var historyRecordPending = false
+    @ObservationIgnored var historySkipNext = false
+    /// A focused pane the catalog does not list yet, and until when its tab's fallback is not recorded.
+    @ObservationIgnored var historyAwaiting: (pane: String, until: Date)?
+    /// Where the keyboard focus is (menu-bar targeting). Not persisted.
+    public var focusArea: FocusArea = .sidebar
+    /// The Settings page to show when Settings opens (a menu asked for it).
+    public var settingsPage: String?
+    public private(set) var client: (any ClientAPI)?
+    /// How many refreshes the bridge applied (diagnostics, tests).
+    public private(set) var refreshCount = 0
+    /// How long the last and the longest refresh took on the main actor, in ms (diagnostics).
+    @ObservationIgnored public private(set) var refreshMs: (last: Double, max: Double) = (0, 0)
+    @ObservationIgnored private var lastFlushNs: UInt64 = 0
+    /// The invite file the client was started from, for display.
+    public private(set) var inviteSource: String?
+    /// The machines the user added, when the app runs its own hub (the
+    /// normal Mac app; nil when started from an invite: tests, the iPad).
+    public var machineStore: MachineStore? {
+        didSet {
+            // A machine removed there leaves the machine list (the client
+            // otherwise keeps a machine once seen, as unreachable).
+            machineStore?.forgetter = { [weak self] hubKey in
+                guard let self, let id = self.connection.machines.first(where: { $0.hubKey == hubKey })?.id else { return nil }
+                return { [weak self] in self?.client?.forgetMachine(id) }
+            }
+        }
+    }
+    /// The app's own hub is starting or could not start (built-in hub only).
+    public var hubProblem: SetupProblem?
+    /// The hub, its listener and the paired devices (the Mac app only).
+    public var deviceStore: DeviceStore?
+    /// The relay (Settings › Remote Access; the Mac app only).
+    public var remoteAccess: RemoteAccessStore?
+    /// Project icons from GitHub (ProjectIcons.swift); set by the app (nil in tests and previews).
+    public var projectIcons: ProjectIconStore?
+    /// The hub credentials changed (new addresses, a machine's own hub
+    /// added or retired): the phone saves them all (a JSON array).
+    @ObservationIgnored public var onHubCredentials: ((String) -> Void)?
+
+    @ObservationIgnored private var bridgeTask: Task<Void, Never>?
+    @ObservationIgnored private let inbox = SignalInbox()
+    /// Signals of a flush held back after a return to the foreground (`resumed()`).
+    @ObservationIgnored private var held = SignalInbox.Dirty()
+    /// Until when a connection that turns worse is held back from the screens (nil: no return under way).
+    @ObservationIgnored private var resumeUntil: Date?
+    /// When the flush now held back was first held back.
+    @ObservationIgnored private var heldSince: Date?
+    /// The clock of the return's grace (tests set it).
+    @ObservationIgnored var now: () -> Date = Date.init
+
+    public init(storage: PreferenceStorage, windowId: String = "main", terminalFontSize: Double? = nil) {
+        sidebar = SidebarStore(storage: storage)
+        window = WindowState(id: windowId, storage: storage)
+        shortcuts = ShortcutStore(storage: storage)
+        terminalSettings = TerminalSettings(storage: storage, defaultFontSize: terminalFontSize)
+        appIcon = AppIconPreference(storage: storage)
+        preferences = AppPreferences(storage: storage)
+        chats = ChatStore(storage: storage)
+        debug = DebugSwitches(storage: storage)
+        launches = LaunchStore(storage: storage)
+        filePanel = FilePanelStore(storage: storage, windowId: windowId)
+        // "Show right sidebar on launch" decides the inspector at launch.
+        window.inspectorVisible = preferences.showInspectorOnLaunch
+        // "Show Home first" shapes the sidebar projection (Mac, iPad and iPhone share it).
+        sidebar.setHomeFirst(preferences.showHomeFirst)
+        preferences.onShowHomeFirst = { [weak self] in self?.sidebar.setHomeFirst($0) }
+        // "Group matching projects across machines" shapes it too.
+        sidebar.setGroupProjects(preferences.groupProjects)
+        preferences.onGroupProjects = { [weak self] in self?.sidebar.setGroupProjects($0) }
+        sidebar.toasts = commands.toasts
+        commands.catalogOf = { [weak self] m in self?.catalog.catalog(m) }
+        commands.isShown = { [weak self] m, k, id in self?.isShown(m, k, id) ?? false }
+        commands.showObject = { [weak self] m, k, id in self?.showObject(m, k, id) }
+        forwards.model = self
+        window.onChange = { [weak self] in self?.scheduleHistoryRecord(); self?.preloads.schedule() }
+        traces.model = self
+        debug.onLatencyTracing = { [weak self] on in self?.traces.setEnabled(on) }
+        chats.onHeader = { [weak self] m, conv, caps in
+            self?.traces.chatRefreshed(machineId: m, conversationId: conv, capabilitiesJSON: caps)
+            self?.preloads.refreshed(machineId: m, conversationId: conv)
+        }
+        chats.adoptPreload = { [weak self] m, conv, ordinary in self?.preloads.handOver(machineId: m, conversationId: conv, ordinary: ordinary) }
+        preloads.plan = { [weak self] in self?.planPreloads() }
+        preferences.onReducedPreload = { [weak self] in self?.preloads.schedule() }
+    }
+
+    // MARK: - Lifecycle
+
+    /// Starts the client from invite text through `makeClient` (YahuiBridge
+    /// in the app, a fake in tests).
+    public func start(invites: String, source: String?, makeClient: (String) throws -> any ClientAPI) {
+        stop()
+        inviteSource = source
+        do {
+            let client = try makeClient(invites)
+            attach(client)
+        } catch {
+            connection.phase = .failed("\(error)")
+        }
+    }
+
+    /// Uses an already started client.
+    public func attach(_ client: any ClientAPI) {
+        self.client = client
+        sidebar.client = client
+        catalog.client = client
+        commands.client = client
+        chats.client = client
+        preloads.open = { [weak client] t in
+            guard let client else { throw ChatSendError(code: "offline", message: "the client ended") }
+            return try client.preloadConversation(machineId: t.machineId, conversationId: t.conversationId, limit: PreloadPolicy.limit)
+        }
+        traces.attached(client)
+        client.watchAccountUsage()
+        connection.phase = .connecting
+        let signals = client.signals()
+        let inbox = inbox
+        // The reader is not on the main actor: it folds every signal into the
+        // inbox and wakes the main actor only when the inbox goes from empty to
+        // pending, so all signals that arrive before that turn runs are applied
+        // together.
+        bridgeTask = Task.detached { [weak self] in
+            for await signal in signals {
+                if inbox.add(signal) { self?.wake() }
+            }
+        }
+        inbox.addAll()
+        scheduleFlush()
+    }
+
+    /// Waiting for the app's own hub to start.
+    public func connecting() {
+        stop()
+        connection.phase = .connecting
+    }
+
+    public func noInvite() {
+        stop()
+        connection.phase = .noInvite
+    }
+
+    public func failed(_ message: String) {
+        stop()
+        connection.phase = .failed(message)
+    }
+
+    public func stop() {
+        bridgeTask?.cancel()
+        bridgeTask = nil
+        held = SignalInbox.Dirty()
+        resumeUntil = nil
+        heldSince = nil
+        client?.shutdown()
+        client = nil
+        traces.clientEnded()
+        sidebar.client = nil
+        catalog.client = nil
+        commands.clientEnded()
+        commands.client = nil
+        preloads.closeAll()
+        preloads.open = nil
+        chats.closeAll()
+        chats.client = nil
+        usage.clear()
+        accountUsage.clear()
+    }
+
+    // MARK: - Bridge
+
+    /// Runs a flush on the main actor soon (from the reader).
+    nonisolated func wake() {
+        Task { @MainActor [weak self] in self?.flush() }
+    }
+
+    private func scheduleFlush() {
+        Task { @MainActor [weak self] in self?.flush() }
+    }
+
+    /// Applies everything the inbox holds, in one turn.
+    func flush() {
+        PerfProbe.interval("flush") { flushInbox() }
+    }
+
+    private func flushInbox() {
+        var d = held
+        held = SignalInbox.Dirty()
+        d.merge(inbox.take())
+        guard let client, d.any else { return }
+        if holdsBack(client) {
+            held = d
+            return
+        }
+        if d.usage || d.all {
+            accountUsage.refresh(from: client)
+            usage.refresh(from: client, account: accountUsage.info)
+        }
+        // Only the rate limits changed: nothing else to read.
+        guard d.anyButUsage else {
+            usage.choose(catalogs: catalog.catalogs)
+            return
+        }
+        let started = Date()
+        defer {
+            let ms = Date().timeIntervalSince(started) * 1000
+            refreshMs = (ms, max(refreshMs.max, ms))
+        }
+        refreshCount += 1
+        #if DEBUG
+        // Flushes and those within a frame (16.7 ms) of the one before (counted for performance runs).
+        PerfProbe.count("flush")
+        let now = DispatchTime.now().uptimeNanoseconds
+        if now &- lastFlushNs < 16_700_000 { PerfProbe.count("flush.sameFrame") }
+        lastFlushNs = now
+        #endif
+        let before = catalog.catalogs
+        let beforeOrder = workspaceOrder
+        let beforeTab = displayedTab
+        let beforeFocus = beforeTab.flatMap { window.focusedPane(in: $0) }
+        let beforeTabs = tabs.map(\.id)
+        connection.refresh(from: client)
+        machineStore?.hubListChanged(connection.hubLinks)
+        catalog.setDisplayed(Set(connection.machines.map(\.id)))
+        if d.all || d.connection {
+            catalog.refresh(catalog.watched, from: client)
+        } else {
+            catalog.refresh(d.machines, from: client)
+        }
+        sidebar.refresh(from: client)
+        pendingPanes.catalogChanged(catalog.catalogs)
+        attachSelectedRow()
+        pruneWindow()
+        fallBackIfSelectionGone(before: before, order: beforeOrder)
+        fallBackIfTabOrPaneGone(tab: beforeTab, tabOrder: beforeTabs, focused: beforeFocus)
+        let catalogs = catalog.catalogs
+        commands.catalogChanged(catalogs)
+        launches.catalogChanged(catalogs)
+        usage.choose(catalogs: catalogs)
+        pruneChats()
+        pruneChats()
+        reconcileDialogs(before: before)
+        scheduleHistoryRecord()
+        for (_, record) in d.resolved { commands.resolved(record); launches.resolved(record) }
+        for id in d.unconfirmed { commands.unconfirmed(commandId: id); launches.unconfirmed(id) }
+        if d.lagged, let following = client.followedCommands() { commands.reconcileFollowed(Set(following)) }
+        if d.credentials, let text = client.hubCredentials() { onHubCredentials?(text) }
+        traces.catalogChanged()
+        preloads.schedule()
+    }
+
+    /// The selected workspace left a current catalog (closed, a worktree
+    /// removed): select its repository's main workspace when there is one,
+    /// else the next workspace on the same machine, else the previous, else
+    /// the machine's row, never a row that no longer exists.
+    private func fallBackIfSelectionGone(before: [String: CatalogSnapshot], order: [WorkspaceRef]) {
+        guard let ref = window.selectedWorkspace, let c = catalog.catalog(ref.machineId),
+              c.workspace(ref.workspaceId) == nil, !c.stale,
+              let gone = before[ref.machineId]?.workspace(ref.workspaceId) else { return }
+        if gone.isLinkedWorktree, let key = gone.repoKey,
+           let main = c.workspaces.first(where: { $0.repoKey == key && !$0.isLinkedWorktree }) ?? c.workspaces.first(where: { $0.repoKey == key }) {
+            select(workspace: WorkspaceRef(machineId: ref.machineId, workspaceId: main.id))
+            return
+        }
+        let sameMachine = order.filter { $0.machineId == ref.machineId }.map(\.workspaceId)
+        let alive = Set(c.workspaces.map(\.id))
+        if let next = SelectionPolicy.neighbour(of: ref.workspaceId, in: sameMachine, stillThere: alive) {
+            select(workspace: WorkspaceRef(machineId: ref.machineId, workspaceId: next))
+        } else {
+            let machineRow = sidebar.tree.allRows.first { $0.kind == .machine && $0.machineId == ref.machineId }
+            window.select(row: machineRow, workspace: nil)
+        }
+    }
+
+    /// A workspace selected before the sidebar had its row (New Workspace
+    /// selects the result as the catalog reports it; the sidebar's tree may
+    /// follow a refresh later) gets its row once the row exists. Without it
+    /// the list highlighted nothing and Return on the row renamed nothing
+    /// (`selectedRow` was nil).
+    private func attachSelectedRow() {
+        guard let ref = window.selectedWorkspace, selectedRow == nil,
+              let row = sidebar.tree.allRows.first(where: { $0.kind == .workspace && $0.machineId == ref.machineId && $0.workspaceId == ref.workspaceId })
+        else { return }
+        window.select(row: row, workspace: ref)
+    }
+
+    /// The displayed tab closed: its right neighbour, else the left.
+    /// The focused pane closed: the next pane in the tab's order, else the previous.
+    /// Tabs and panes as shown (a pending pane is not gone).
+    private func fallBackIfTabOrPaneGone(tab: TabInfo?, tabOrder: [String], focused: String?) {
+        guard let tab, let ref = window.selectedWorkspace, ref.workspaceId == tab.workspaceId,
+              let c = catalog.catalog(ref.machineId), !c.stale, c.workspace(ref.workspaceId) != nil else { return }
+        let shown = shownTabs(ref)
+        if !shown.contains(where: { $0.id == tab.id }) {
+            if let next = SelectionPolicy.neighbour(of: tab.id, in: tabOrder, stillThere: Set(shown.map(\.id))) {
+                window.selectTab(next, in: ref.workspaceId)
+            }
+        } else if let focused, let now = shown.first(where: { $0.id == tab.id }), !now.paneIds.contains(focused) {
+            if let next = SelectionPolicy.neighbour(of: focused, in: tab.paneIds, stillThere: Set(now.paneIds)) {
+                window.focusPane(next, in: tab.id)
+            }
+        }
+    }
+
+    /// Runs a pending flush now (tests).
+    public func flushNow() { flush() }
+
+    /// Re-reads everything now (the debug control socket after a fault change).
+    public func refreshAll() {
+        inbox.addAll()
+        flush()
+    }
+
+    // MARK: - Back in the foreground
+
+    /// How long a connection that turned worse after a return to the
+    /// foreground is held back from the screens. A link that died while the
+    /// app was suspended is dialled again at once and is usually back within
+    /// it: four round trips (TCP, TLS, the hello with the machine list, the
+    /// catalog), 0.2–0.6 s at 50–150 ms, about twice that through the relay.
+    /// Longer would hide a real outage; shorter would flash "offline" over a
+    /// reconnect that is about to succeed.
+    public static let resumeGrace: TimeInterval = 1.5
+    /// How long after the return a newly worse connection is still held
+    /// back: the client's check of the links that look alive (a `hub.ping`
+    /// unanswered within 2 s drops the link and dials again) plus a margin.
+    public static let resumeWindow: TimeInterval = 3
+
+    /// Back in the foreground (iPhone, iPad): the client checks every link
+    /// at once (dials what is down without waiting, pings what is up), and
+    /// the screens go on showing what they showed: a worse state (a hub,
+    /// machine or catalog that was live and is not) is shown only if it
+    /// lasts `resumeGrace`. Everything is re-read now.
+    public func resumed() {
+        resumeUntil = now().addingTimeInterval(Self.resumeWindow)
+        heldSince = nil
+        client?.recheckConnections()
+        refreshAll()
+    }
+
+    /// Whether this flush is held back (`resumed()`): it would show a worse
+    /// connection than the screens show, within the window after the return
+    /// and for at most the grace. A held-back flush runs again with the
+    /// next signal, and once the grace has passed.
+    private func holdsBack(_ client: any ClientAPI) -> Bool {
+        guard let until = resumeUntil else { return false }
+        let t = now()
+        if let since = heldSince, t.timeIntervalSince(since) >= Self.resumeGrace {
+            // Still worse after the grace: shown as it is.
+            resumeUntil = nil
+            heldSince = nil
+            return false
+        }
+        guard isWorse(client) else {
+            heldSince = nil
+            if t >= until { resumeUntil = nil }
+            return false
+        }
+        if heldSince == nil {
+            guard t < until else {
+                resumeUntil = nil
+                return false
+            }
+            heldSince = t
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(Self.resumeGrace))
+                self?.flush()
+            }
+        }
+        return true
+    }
+
+    /// The client's state is worse than the screens show: a hub shown
+    /// connected is not, a machine shown reachable is not, or a catalog
+    /// shown current is stale or gone.
+    private func isWorse(_ client: any ClientAPI) -> Bool {
+        let hubs = client.hubs()
+        for h in connection.hubs where h.connected {
+            if !hubs.contains(where: { $0.gatewayId == h.gatewayId && $0.connected }) { return true }
+        }
+        let machines = client.machines()
+        for m in connection.machines where m.reachable {
+            if machines.contains(where: { $0.id == m.id && !$0.reachable }) { return true }
+        }
+        for m in catalog.watched where catalog.catalog(m)?.stale == false {
+            if client.catalog(machineId: m)?.stale != false { return true }
+        }
+        return false
+    }
+
+    private func pruneWindow() {
+        // Only once every displayed machine has a catalog: a missing catalog is not a deletion.
+        guard !catalog.watched.isEmpty, catalog.watched.allSatisfy({ catalog.catalogs[$0] != nil }) else { return }
+        let all = catalog.catalogs.values
+        window.prune(knownTabs: Set(all.flatMap { $0.tabs.map(\.id) }).union(pendingPanes.tabIds),
+                     knownWorkspaces: Set(all.flatMap { $0.workspaces.map(\.id) }).union(pendingPanes.workspaceIds))
+        handOverMaximizes()
+    }
+
+    // MARK: - Selection
+
+    /// The selected row without its status (from the sidebar's shape): its readers (menus, the
+    /// footer, the inspector) are not evaluated again when an agent's status changes.
+    public var selectedRow: SidebarRow? { window.selectedRowId.flatMap { sidebar.shape.row($0) } }
+
+    public var selectedWorkspaceRef: WorkspaceRef? { window.selectedWorkspace }
+
+    public var selectedWorkspace: WorkspaceInfo? { window.selectedWorkspace.flatMap { catalog.workspace($0) } }
+
+    public var selectedMachine: MachineInfo? { window.selectedWorkspace.flatMap { connection.machine($0.machineId) } }
+
+    /// The selected workspace's tabs in order, with the panes being created here (`shownTabs`).
+    public var tabs: [TabInfo] { window.selectedWorkspace.map { shownTabs($0) } ?? [] }
+
+    /// The tab the window displays.
+    public var displayedTab: TabInfo? {
+        guard window.selectedWorkspace != nil else { return nil }
+        return window.displayedTab(in: tabs, workspace: selectedWorkspace)
+    }
+
+    public var displayedCatalog: CatalogSnapshot? { window.selectedWorkspace.flatMap { catalog.catalog($0.machineId) } }
+
+    /// The runtime of the selected workspace.
+    public var selectedRuntime: RuntimeInfo? {
+        guard let ref = window.selectedWorkspace, let ws = selectedWorkspace else { return nil }
+        return catalog.runtime(machineId: ref.machineId, runtimeId: ws.runtimeId)
+    }
+
+    /// Commands may go to the selected workspace's runtime (reachable, live, current catalog).
+    public var selectionWritable: Bool {
+        guard let m = selectedMachine, m.reachable, !m.needsUpgrade, !m.readOnly, let rt = selectedRuntime, rt.live,
+              let c = displayedCatalog, !c.stale else { return false }
+        return true
+    }
+
+    public func select(rowId: String?) {
+        guard let rowId, let row = sidebar.tree.row(rowId) else {
+            window.select(row: nil, workspace: nil)
+            return
+        }
+        switch row.kind {
+        case .workspace:
+            if let m = row.machineId, let w = row.workspaceId {
+                window.select(row: row, workspace: WorkspaceRef(machineId: m, workspaceId: w))
+            } else {
+                window.select(row: row, workspace: nil)
+            }
+        case .agent:
+            // An agent row shows the workspace and tab of its first pane, focused on it.
+            if let m = row.machineId, let t = row.terminalId, let c = catalog.catalog(m), let term = c.terminal(t),
+               let paneId = term.paneIds.first, let pane = c.pane(paneId) {
+                window.select(row: row, workspace: WorkspaceRef(machineId: m, workspaceId: pane.workspaceId))
+                window.selectTab(pane.tabId, in: pane.workspaceId)
+                window.focusPane(paneId, in: pane.tabId)
+            } else {
+                window.select(row: row, workspace: nil)
+            }
+        case .project, .machine, .home:
+            window.select(row: row, workspace: nil)
+        }
+    }
+
+    /// Selects a workspace directly (restoration, the control socket).
+    public func select(workspace ref: WorkspaceRef) {
+        let row = sidebar.tree.allRows.first { $0.kind == .workspace && $0.machineId == ref.machineId && $0.workspaceId == ref.workspaceId }
+        window.select(row: row, workspace: ref)
+    }
+
+    public func selectTab(_ tab: TabInfo) { window.selectTab(tab.id, in: tab.workspaceId) }
+}
+
+/// Signals folded until the main actor takes them (thread-safe).
+final class SignalInbox: @unchecked Sendable {
+    struct Dirty {
+        var connection = false
+        var all = false
+        var machines: Set<String> = []
+        var resolved: [(String, CommandRecordInfo)] = []
+        var unconfirmed: [String] = []
+        /// Events were lost (the library's outcomes among them, maybe).
+        var lagged = false
+        var credentials = false
+        /// A provider's rate limits changed.
+        var usage = false
+        /// A store's Workspace Groups changed (the sidebar is re-read).
+        var groups = false
+        var anyButUsage: Bool { connection || all || !machines.isEmpty || !resolved.isEmpty || !unconfirmed.isEmpty || credentials || groups }
+        var any: Bool { anyButUsage || usage }
+
+        /// Adds what came later (`newer`).
+        mutating func merge(_ newer: Dirty) {
+            connection = connection || newer.connection
+            all = all || newer.all
+            machines.formUnion(newer.machines)
+            resolved += newer.resolved
+            unconfirmed += newer.unconfirmed
+            lagged = lagged || newer.lagged
+            credentials = credentials || newer.credentials
+            usage = usage || newer.usage
+            groups = groups || newer.groups
+        }
+    }
+
+    private let lock = NSLock()
+    private var dirty = Dirty()
+
+    /// Adds a signal; true when the inbox was empty (the caller wakes the main actor).
+    func add(_ signal: ClientSignal) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        let wasEmpty = !dirty.any
+        switch signal {
+        case .hubs, .discoverySettled, .route: dirty.connection = true
+        case .machines: dirty.all = true
+        case .lagged: dirty.all = true; dirty.lagged = true
+        case .catalogs(let ids): dirty.machines.formUnion(ids)
+        case let .commandResolved(m, record): dirty.resolved.append((m, record))
+        case let .commandUnconfirmed(_, id, _): dirty.unconfirmed.append(id)
+        case .hubCredentials: dirty.credentials = true; dirty.connection = true
+        case .usage: dirty.usage = true
+        case .groups: dirty.groups = true
+        }
+        return wasEmpty
+    }
+
+    func addAll() {
+        lock.lock(); defer { lock.unlock() }
+        dirty.all = true
+    }
+
+    func take() -> Dirty {
+        lock.lock(); defer { lock.unlock() }
+        let d = dirty
+        dirty = Dirty()
+        return d
+    }
+}

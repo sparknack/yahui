@@ -1,0 +1,918 @@
+{
+  "id": "codex",
+  "agent": "codex",
+  "name": "Codex: one conversation",
+  "about": "A session in a small task-log CLI: summary, serve and export commands, then the session's lifecycle (goal, compaction, review, failures, rollback, fork). The message types of Codex in the order they come up.",
+  "shapes": "Codex 0.172 rollouts with paginated items (history_mode paginated: item_completed turn items next to the response items) as core/yahui-agents/src/codex.rs reads them and core/yahui-agents/tests/{readers,codex_goal,subagents,running_work,live_state}.rs build them. Inferred: a CommandExecution, FileChange, McpToolCall, WebSearch or ImageView item carries its call's id; a finding's fields in a review's review_output (the observed review had none) and how Codex renders findings into the review's message. Observed (0.170): the user shell command (a CommandExecution with source user_shell in a task of its own, then its history message) and review mode (EnteredReviewMode with target and user_facing_hint starting the turn, the review sub-agent's turn and items, ExitedReviewMode with review_output, the rendered review as the turn's message). Screens drawn after core/yahui-agents/tests/fixtures/screens/codex.",
+  "terminal": {"argv": ["codex"], "title": "Codex", "cwd": "tasklog", "report": {"file": "main"}},
+  "start": "2026-11-20T09:00:00.000Z",
+  "initial": {"screen": "idle-start", "status": "idle"},
+  "files": {
+    "main": {"path": ".codex/sessions/2026/11/20/rollout-2026-11-20T09-00-00-019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50.jsonl", "clock": {"field": "timestamp", "format": "iso_ms"},
+             "times": ["/payload/timestamp", "/payload/rate_limits/primary/resets_at", "/payload/rate_limits/secondary/resets_at", "/payload/goal/createdAt", "/payload/goal/updatedAt"]},
+    "child": {"path": ".codex/sessions/2026/11/20/rollout-2026-11-20T09-41-12-019a6f35-2b8e-7c14-a0d3-6f1e9b2c7a42.jsonl", "clock": {"field": "timestamp", "format": "iso_ms"}, "times": ["/payload/timestamp"]},
+    "fork": {"path": ".codex/sessions/2026/11/20/rollout-2026-11-20T10-22-40-019a6f52-9e71-7f05-b2c8-1d4a6e3f8b13.jsonl", "clock": {"field": "timestamp", "format": "iso_ms"}, "times": ["/payload/timestamp"]},
+    "models": {"path": ".codex/models_cache.json"}
+  },
+  "screens": {
+    "ae-1": {"file": "screens/codex/ae-1.txt"},
+    "ae-2": {"file": "screens/codex/ae-2.txt"},
+    "ae-3": {"file": "screens/codex/ae-3.txt"},
+    "ap-1": {"file": "screens/codex/ap-1.txt"},
+    "ap-2": {"file": "screens/codex/ap-2.txt"},
+    "ap-3": {"file": "screens/codex/ap-3.txt"},
+    "ap2-1": {"file": "screens/codex/ap2-1.txt"},
+    "ap2-2": {"file": "screens/codex/ap2-2.txt"},
+    "ap2-3": {"file": "screens/codex/ap2-3.txt"},
+    "aq-1": {"file": "screens/codex/aq-1.txt"},
+    "aq-2": {"file": "screens/codex/aq-2.txt"},
+    "aq-3": {"file": "screens/codex/aq-3.txt"},
+    "async-collapsed": {"file": "screens/codex/async-collapsed.ansi"},
+    "fork-1": {"file": "screens/codex/fork-1.txt"},
+    "fork-2": {"file": "screens/codex/fork-2.txt"},
+    "idle-auth": {"file": "screens/codex/idle-auth.ansi"},
+    "idle-auth-ok": {"file": "screens/codex/idle-auth-ok.ansi"},
+    "idle-bang": {"file": "screens/codex/idle-bang.ansi"},
+    "idle-compact": {"file": "screens/codex/idle-compact.ansi"},
+    "idle-denied": {"file": "screens/codex/idle-denied.ansi"},
+    "idle-edit-denied": {"file": "screens/codex/idle-edit-denied.ansi"},
+    "idle-edit-skipped": {"file": "screens/codex/idle-edit-skipped.ansi"},
+    "idle-error": {"file": "screens/codex/idle-error.ansi"},
+    "idle-error-ok": {"file": "screens/codex/idle-error-ok.ansi"},
+    "idle-fork": {"file": "screens/codex/idle-fork.ansi"},
+    "idle-free": {"file": "screens/codex/idle-free.ansi"},
+    "idle-full-access": {"file": "screens/codex/idle-full-access.ansi"},
+    "idle-goal": {"file": "screens/codex/idle-goal.ansi"},
+    "idle-goal-cleared": {"file": "screens/codex/idle-goal-cleared.ansi"},
+    "idle-goal-done": {"file": "screens/codex/idle-goal-done.ansi"},
+    "idle-goal-paused": {"file": "screens/codex/idle-goal-paused.ansi"},
+    "idle-impl": {"file": "screens/codex/idle-impl.ansi"},
+    "idle-interrupted": {"file": "screens/codex/idle-interrupted.ansi"},
+    "idle-limit": {"file": "screens/codex/idle-limit.ansi"},
+    "idle-plan": {"file": "screens/codex/idle-plan.ansi"},
+    "idle-plan-esc": {"file": "screens/codex/idle-plan-esc.ansi"},
+    "idle-retry-denied": {"file": "screens/codex/idle-retry-denied.ansi"},
+    "idle-review": {"file": "screens/codex/idle-review.ansi"},
+    "idle-rollback": {"file": "screens/codex/idle-rollback.ansi"},
+    "idle-sa": {"file": "screens/codex/idle-sa.ansi"},
+    "idle-start": {"file": "screens/codex/idle-start.ansi"},
+    "idle-t1": {"file": "screens/codex/idle-t1.ansi"},
+    "idle-t2": {"file": "screens/codex/idle-t2.ansi"},
+    "idle-t3": {"file": "screens/codex/idle-t3.ansi"},
+    "idle-t3-xhigh": {"file": "screens/codex/idle-t3-xhigh.ansi"},
+    "idle-t3-y": {"file": "screens/codex/idle-t3-y.ansi"},
+    "idle-t3-yhigh": {"file": "screens/codex/idle-t3-yhigh.ansi"},
+    "idle-t6": {"file": "screens/codex/idle-t6.ansi"},
+    "pa-1": {"file": "screens/codex/pa-1.txt"},
+    "pa-2": {"file": "screens/codex/pa-2.txt"},
+    "pa-3": {"file": "screens/codex/pa-3.txt"},
+    "pa2-1": {"file": "screens/codex/pa2-1.txt"},
+    "pa2-2": {"file": "screens/codex/pa2-2.txt"},
+    "pa2-3": {"file": "screens/codex/pa2-3.txt"},
+    "perm-picker": {"file": "screens/codex/perm-picker.txt"},
+    "q1-1": {"file": "screens/codex/q1-1.txt"},
+    "q1-2": {"file": "screens/codex/q1-2.txt"},
+    "q1-3": {"file": "screens/codex/q1-3.txt"},
+    "q2-1": {"file": "screens/codex/q2-1.txt"},
+    "q2-2": {"file": "screens/codex/q2-2.txt"},
+    "q2-3": {"file": "screens/codex/q2-3.txt"},
+    "working-edit": {"file": "screens/codex/working-edit.ansi"},
+    "working-free": {"file": "screens/codex/working-free.ansi"},
+    "working-goal": {"file": "screens/codex/working-goal.ansi"},
+    "working-impl": {"file": "screens/codex/working-impl.ansi"},
+    "working-plan": {"file": "screens/codex/working-plan.ansi"},
+    "working-plan-a1": {"file": "screens/codex/working-plan-a1.ansi"},
+    "working-reconnect": {"file": "screens/codex/working-reconnect.ansi"},
+    "working-retry": {"file": "screens/codex/working-retry.ansi"},
+    "working-sa": {"file": "screens/codex/working-sa.ansi"},
+    "working-t1": {"file": "screens/codex/working-t1.ansi"},
+    "working-t2": {"file": "screens/codex/working-t2.ansi"},
+    "working-t2-long": {"file": "screens/codex/working-t2-long.ansi"},
+    "working-t3": {"file": "screens/codex/working-t3.ansi"},
+    "working-t3-bg": {"file": "screens/codex/working-t3-bg.ansi"},
+    "working-t6": {"file": "screens/codex/working-t6.ansi"}
+  },
+  "timeline": [
+    {"id": "t1-prompt", "kind": "user message (session start, turn start)", "covers": ["codex-01", "codex-32", "codex-39", "codex-42"], "gap_ms": 0, "screen": "working-t1", "status": "working",
+     "records": [
+       {"type": "session_meta", "payload": {"id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "timestamp": "2026-11-20T09:00:00.000Z", "cwd": "/Users/example/tasklog", "originator": "codex-tui", "cli_version": "0.172.0", "source": "cli", "thread_source": "user", "history_mode": "paginated", "multi_agent_version": "v2", "git": {"commit_hash": "8c1f0e2b7a9d4c6e5f3a1b2c0d9e8f7a6b5c4d3e", "branch": "main", "repository_url": "git@example.com:example/tasklog.git"}}},
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-01", "model_context_window": 258400}},
+       {"type": "turn_context", "payload": {"turn_id": "turn-01", "cwd": "/Users/example/tasklog", "approval_policy": "on-request", "sandbox_policy": {"type": "workspace-write", "writable_roots": [], "network_access": false}, "model": "model-x", "effort": "low", "summary": "auto", "collaboration_mode": {"mode": "default", "settings": {"model": "model-x", "reasoning_effort": "low"}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "developer", "content": [{"type": "input_text", "text": "<permissions instructions>\nApprovals: on request. Sandbox: writes inside the workspace.\n</permissions instructions>"}]}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "# AGENTS.md instructions for /Users/example/tasklog\n\n<INSTRUCTIONS>\nRun python -m pytest -q before you finish.\n</INSTRUCTIONS>"}, {"type": "input_text", "text": "<environment_context>\n  <cwd>/Users/example/tasklog</cwd>\n  <shell>zsh</shell>\n</environment_context>"}]}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Add a `summary` command that prints how many tasks were done per day."}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-01", "item": {"type": "UserMessage", "id": "item-u01", "content": [{"type": "text", "text": "Add a `summary` command that prints how many tasks were done per day.", "text_elements": []}]}}}],
+     "write": [
+       {"file": "models", "records": [
+         {"models": [{"slug": "model-x", "display_name": "Model-X", "visibility": "list", "supported_reasoning_levels": [{"effort": "low", "description": "Fast answers"}, {"effort": "medium", "description": "Balanced"}, {"effort": "high", "description": "Most thorough"}]}, {"slug": "model-y", "display_name": "Model-Y", "visibility": "list", "supported_reasoning_levels": [{"effort": "low", "description": "Fast answers"}, {"effort": "medium", "description": "Balanced"}, {"effort": "high", "description": "Most thorough"}]}]}]}]},
+    {"id": "t1-think", "kind": "reasoning (summary)", "covers": ["codex-08"], "needs": ["t1-prompt"],
+     "records": [
+       {"type": "response_item", "payload": {"type": "reasoning", "id": "rs_01", "summary": [{"type": "summary_text", "text": "**Finding where commands are registered**\n\nThe CLI lives in tasklog/cli.py; the counting belongs next to the stats helpers."}], "encrypted_content": "gAAAAB-invented-opaque-rs_01"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-01", "item": {"type": "Reasoning", "id": "rs_01", "summary_text": ["**Finding where commands are registered**\n\nThe CLI lives in tasklog/cli.py; the counting belongs next to the stats helpers."], "raw_content": []}}}]},
+    {"id": "t1-say", "kind": "reply text (commentary)", "covers": ["codex-07"], "needs": ["t1-prompt"],
+     "records": [
+       {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "I'll read the CLI module and the stats helpers first."}], "phase": "commentary"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-01", "item": {"type": "AgentMessage", "id": "msg_01", "content": [{"type": "Text", "text": "I'll read the CLI module and the stats helpers first."}], "phase": "commentary"}}}]},
+    {"id": "t1-explore", "kind": "read and search through the shell", "covers": ["codex-13"], "needs": ["t1-prompt"],
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call", "name": "exec_command", "arguments": "{\"cmd\": \"sed -n '1,60p' tasklog/cli.py\", \"workdir\": \"/Users/example/tasklog\", \"yield_time_ms\": 10000}", "call_id": "call_read_01"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-01", "item": {"type": "CommandExecution", "id": "call_read_01", "process_id": "5112", "command": ["/bin/zsh", "-lc", "sed -n '1,60p' tasklog/cli.py"], "cwd": "/Users/example/tasklog", "parsed_cmd": [{"type": "read", "cmd": "sed -n '1,60p' tasklog/cli.py", "name": "cli.py", "path": "tasklog/cli.py"}], "source": "unified_exec_startup", "status": "completed", "aggregated_output": "import argparse\n\nfrom tasklog import stats, store\n\nCOMMANDS = [\"add\", \"done\", \"list\"]\n\n\ndef main(argv=None):\n    parser = argparse.ArgumentParser(prog=\"tasklog\")\n    sub = parser.add_subparsers(dest=\"command\", required=True)\n    ...\n", "exit_code": 0, "duration": {"secs": 0, "nanos": 41000000}}}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_read_01", "output": "Chunk ID: 7c1e0a\nWall time: 0.0410 seconds\nProcess exited with code 0\nOriginal token count: 58\nOutput:\nimport argparse\n\nfrom tasklog import stats, store\n\nCOMMANDS = [\"add\", \"done\", \"list\"]\n\n\ndef main(argv=None):\n    parser = argparse.ArgumentParser(prog=\"tasklog\")\n    sub = parser.add_subparsers(dest=\"command\", required=True)\n    ...\n"}},
+       {"type": "response_item", "payload": {"type": "function_call", "name": "exec_command", "arguments": "{\"cmd\": \"rg -n \\\"def count_\\\" tasklog\", \"workdir\": \"/Users/example/tasklog\", \"yield_time_ms\": 10000}", "call_id": "call_search_01"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-01", "item": {"type": "CommandExecution", "id": "call_search_01", "process_id": "5114", "command": ["/bin/zsh", "-lc", "rg -n \"def count_\" tasklog"], "cwd": "/Users/example/tasklog", "parsed_cmd": [{"type": "search", "cmd": "rg -n \"def count_\" tasklog", "query": "def count_", "path": "tasklog"}], "source": "unified_exec_startup", "status": "completed", "aggregated_output": "tasklog/stats.py:9:def count_open(tasks):\ntasklog/stats.py:13:def count_done(tasks):\n", "exit_code": 0, "duration": {"secs": 0, "nanos": 63000000}}}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_search_01", "output": "Chunk ID: 7c1e0a\nWall time: 0.0630 seconds\nProcess exited with code 0\nOriginal token count: 21\nOutput:\ntasklog/stats.py:9:def count_open(tasks):\ntasklog/stats.py:13:def count_done(tasks):\n"}}]},
+    {"id": "t1-plan-bad", "kind": "tool error (arguments that do not parse)", "covers": ["codex-10"], "needs": ["t1-prompt"],
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call", "name": "update_plan", "arguments": "{\"explanation\":\"Count per day\",\"steps\":[]}", "call_id": "call_plan_00"}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_plan_00", "output": "failed to parse function arguments: missing field `plan` at line 1 column 41"}}]},
+    {"id": "t1-plan", "kind": "update_plan", "covers": ["codex-17"], "needs": ["t1-prompt"],
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call", "name": "update_plan", "arguments": "{\"explanation\": \"Count done tasks per day, then expose it as a command.\", \"plan\": [{\"step\": \"Add count_done_per_day to tasklog/stats.py\", \"status\": \"in_progress\"}, {\"step\": \"Register the summary command in tasklog/cli.py\", \"status\": \"pending\"}, {\"step\": \"Run the tests\", \"status\": \"pending\"}]}", "call_id": "call_plan_01"}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_plan_01", "output": "Plan updated"}}]},
+    {"id": "t1-patch", "kind": "apply_patch", "covers": ["codex-12"], "needs": ["t1-explore"],
+     "records": [
+       {"type": "response_item", "payload": {"type": "custom_tool_call", "status": "completed", "call_id": "call_patch_01", "name": "apply_patch", "input": "*** Begin Patch\n*** Update File: tasklog/stats.py\n@@ def count_done(tasks):\n     return sum(1 for t in tasks if t.done)\n+\n+\n+def count_done_per_day(tasks):\n+    days = Counter(t.done_on for t in tasks if t.done)\n+    return sorted(days.items())\n*** Update File: tasklog/cli.py\n@@\n-COMMANDS = [\"add\", \"done\", \"list\"]\n+COMMANDS = [\"add\", \"done\", \"list\", \"summary\"]\n*** End Patch\n"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-01", "item": {"type": "FileChange", "id": "call_patch_01", "changes": {"/Users/example/tasklog/tasklog/stats.py": {"type": "update", "unified_diff": "@@ -13,2 +13,7 @@ def count_done(tasks):\n     return sum(1 for t in tasks if t.done)\n+\n+\n+def count_done_per_day(tasks):\n+    days = Counter(t.done_on for t in tasks if t.done)\n+    return sorted(days.items())\n", "move_path": null}, "/Users/example/tasklog/tasklog/cli.py": {"type": "update", "unified_diff": "@@ -5 +5 @@\n-COMMANDS = [\"add\", \"done\", \"list\"]\n+COMMANDS = [\"add\", \"done\", \"list\", \"summary\"]\n", "move_path": null}}, "status": "completed", "stdout": "Success. Updated the following files:\nM tasklog/stats.py\nM tasklog/cli.py\n", "stderr": ""}}},
+       {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "call_patch_01", "output": "Exit code: 0\nWall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\nM tasklog/stats.py\nM tasklog/cli.py\n"}}]},
+    {"id": "t1-test-fail", "kind": "command with exit code 1 and duration", "covers": ["codex-11"], "needs": ["t1-patch"],
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call", "name": "exec_command", "arguments": "{\"cmd\": \"python -m pytest -q\", \"workdir\": \"/Users/example/tasklog\", \"yield_time_ms\": 10000}", "call_id": "call_test_01"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-01", "item": {"type": "CommandExecution", "id": "call_test_01", "process_id": "5112", "command": ["/bin/zsh", "-lc", "python -m pytest -q"], "cwd": "/Users/example/tasklog", "parsed_cmd": [{"type": "unknown", "cmd": "python -m pytest -q"}], "source": "unified_exec_startup", "status": "completed", "aggregated_output": "F............\n=================================== FAILURES ===================================\n__________________________ test_help_lists_commands ___________________________\n    assert cli.COMMANDS == [\"add\", \"done\", \"list\"]\nE   AssertionError: assert ['add', 'done', 'list', 'summary'] == ['add', 'done', 'list']\n1 failed, 11 passed in 0.84s\n", "exit_code": 1, "duration": {"secs": 1, "nanos": 120000000}}}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_test_01", "output": "Chunk ID: 7c1e1a\nWall time: 1.1200 seconds\nProcess exited with code 1\nOriginal token count: 86\nOutput:\nF............\n=================================== FAILURES ===================================\n__________________________ test_help_lists_commands ___________________________\n    assert cli.COMMANDS == [\"add\", \"done\", \"list\"]\nE   AssertionError: assert ['add', 'done', 'list', 'summary'] == ['add', 'done', 'list']\n1 failed, 11 passed in 0.84s\n"}}]},
+    {"id": "t1-think-full", "kind": "reasoning (full text)", "covers": ["codex-08"], "needs": ["t1-test-fail"],
+     "records": [
+       {"type": "response_item", "payload": {"type": "reasoning", "id": "rs_02", "summary": [], "encrypted_content": "gAAAAB-invented-opaque-rs_02", "content": [{"type": "reasoning_text", "text": "The help test pins the list of commands. The new command belongs in it: update the expected list and add a test for the per-day counts."}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-01", "item": {"type": "Reasoning", "id": "rs_02", "summary_text": [], "raw_content": ["The help test pins the list of commands. The new command belongs in it: update the expected list and add a test for the per-day counts."]}}}]},
+    {"id": "t1-fix", "kind": "apply_patch (update and new file)", "needs": ["t1-think-full"],
+     "records": [
+       {"type": "response_item", "payload": {"type": "custom_tool_call", "status": "completed", "call_id": "call_patch_02", "name": "apply_patch", "input": "*** Begin Patch\n*** Update File: tests/test_cli.py\n@@\n-    assert cli.COMMANDS == [\"add\", \"done\", \"list\"]\n+    assert cli.COMMANDS == [\"add\", \"done\", \"list\", \"summary\"]\n*** Add File: tests/test_summary.py\n+from tasklog.stats import count_done_per_day\n+from tasklog.store import Task\n+\n+\n+def test_counts_per_day():\n+    tasks = [\n+        Task(\"a\", done=True, done_on=\"2026-11-18\"),\n+        Task(\"b\", done=True, done_on=\"2026-11-18\"),\n+        Task(\"c\", done=True, done_on=\"2026-11-19\"),\n+        Task(\"d\", done=False),\n+    ]\n+    assert count_done_per_day(tasks) == [(\"2026-11-18\", 2), (\"2026-11-19\", 1)]\n*** End Patch\n"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-01", "item": {"type": "FileChange", "id": "call_patch_02", "changes": {"/Users/example/tasklog/tests/test_cli.py": {"type": "update", "unified_diff": "@@ -7 +7 @@\n-    assert cli.COMMANDS == [\"add\", \"done\", \"list\"]\n+    assert cli.COMMANDS == [\"add\", \"done\", \"list\", \"summary\"]\n", "move_path": null}, "/Users/example/tasklog/tests/test_summary.py": {"type": "add", "content": "from tasklog.stats import count_done_per_day\nfrom tasklog.store import Task\n\n\ndef test_counts_per_day():\n    tasks = [\n        Task(\"a\", done=True, done_on=\"2026-11-18\"),\n        Task(\"b\", done=True, done_on=\"2026-11-18\"),\n        Task(\"c\", done=True, done_on=\"2026-11-19\"),\n        Task(\"d\", done=False),\n    ]\n    assert count_done_per_day(tasks) == [(\"2026-11-18\", 2), (\"2026-11-19\", 1)]\n"}}, "status": "completed", "stdout": "Success. Updated the following files:\nM tests/test_cli.py\nA tests/test_summary.py\n", "stderr": ""}}},
+       {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "call_patch_02", "output": "Exit code: 0\nWall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\nM tests/test_cli.py\nA tests/test_summary.py\n"}}]},
+    {"id": "t1-test-ok", "kind": "command (exit 0)", "needs": ["t1-fix"],
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call", "name": "exec_command", "arguments": "{\"cmd\": \"python -m pytest -q\", \"workdir\": \"/Users/example/tasklog\", \"yield_time_ms\": 10000}", "call_id": "call_test_02"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-01", "item": {"type": "CommandExecution", "id": "call_test_02", "process_id": "5112", "command": ["/bin/zsh", "-lc", "python -m pytest -q"], "cwd": "/Users/example/tasklog", "parsed_cmd": [{"type": "unknown", "cmd": "python -m pytest -q"}], "source": "unified_exec_startup", "status": "completed", "aggregated_output": ".............\n13 passed in 0.79s\n", "exit_code": 0, "duration": {"secs": 0, "nanos": 980000000}}}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_test_02", "output": "Chunk ID: 7c1e0a\nWall time: 0.9800 seconds\nProcess exited with code 0\nOriginal token count: 8\nOutput:\n.............\n13 passed in 0.79s\n"}}]},
+    {"id": "t1-plan-done", "kind": "update_plan (all done)", "needs": ["t1-plan"],
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call", "name": "update_plan", "arguments": "{\"plan\": [{\"step\": \"Add count_done_per_day to tasklog/stats.py\", \"status\": \"completed\"}, {\"step\": \"Register the summary command in tasklog/cli.py\", \"status\": \"completed\"}, {\"step\": \"Run the tests\", \"status\": \"completed\"}]}", "call_id": "call_plan_02"}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_plan_02", "output": "Plan updated"}}]},
+    {"id": "t1-final", "kind": "final answer, tokens, rate limits, turn end", "covers": ["codex-07", "codex-30", "codex-31", "codex-32", "codex-43"], "needs": ["t1-test-ok"], "screen": "idle-t1", "status": "done",
+     "records": [
+       {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Added `tasklog summary`: it counts done tasks per day (`count_done_per_day` in tasklog/stats.py) and prints one line per day. The help test now lists the new command, and tests/test_summary.py covers the counting. All 13 tests pass."}], "phase": "final_answer"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-01", "item": {"type": "AgentMessage", "id": "msg_02", "content": [{"type": "Text", "text": "Added `tasklog summary`: it counts done tasks per day (`count_done_per_day` in tasklog/stats.py) and prints one line per day. The help test now lists the new command, and tests/test_summary.py covers the counting. All 13 tests pass."}], "phase": "final_answer"}}},
+       {"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {"input_tokens": 48210, "cached_input_tokens": 39424, "output_tokens": 2310, "reasoning_output_tokens": 896, "total_tokens": 50520}, "last_token_usage": {"input_tokens": 19870, "cached_input_tokens": 17883, "output_tokens": 412, "reasoning_output_tokens": 0, "total_tokens": 20282}, "model_context_window": 258400}, "rate_limits": {"limit_id": "codex", "primary": {"used_percent": 12.0, "window_minutes": 300, "resets_at": 1795182000}, "secondary": {"used_percent": 31.0, "window_minutes": 10080, "resets_at": 1795500000}, "rate_limit_reached_type": null}}},
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-01", "last_agent_message": "Added `tasklog summary`: it counts done tasks per day (`count_done_per_day` in tasklog/stats.py) and prints one line per day. The help test now lists the new command, and tests/test_summary.py covers the counting. All 13 tests pass.", "duration_ms": 52400}}]},
+    {"id": "t2-prompt", "kind": "user message with an image", "covers": ["codex-02"], "needs": ["t1-final"], "screen": "working-t2", "status": "working",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-02", "model_context_window": 258400}},
+       {"type": "turn_context", "payload": {"turn_id": "turn-02", "cwd": "/Users/example/tasklog", "approval_policy": "on-request", "sandbox_policy": {"type": "workspace-write", "writable_roots": [], "network_access": false}, "model": "model-x", "effort": "low", "summary": "auto", "collaboration_mode": {"mode": "default", "settings": {"model": "model-x", "reasoning_effort": "low"}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Make the output look like this mock-up, with a bar per day."}, {"type": "input_image", "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAYAAAAECAIAAAAiZtkUAAAAEklEQVR42mPQwAAMzzAAA1GqAKWEJfmfYz/9AAAAAElFTkSuQmCC"}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-02", "item": {"type": "UserMessage", "id": "item-u02", "content": [{"type": "text", "text": "Make the output look like this mock-up, with a bar per day.", "text_elements": []}, {"type": "local_image", "path": "/Users/example/Desktop/summary-mock.png"}]}}}]},
+    {"id": "t2-view", "kind": "view_image", "covers": ["codex-16"], "needs": ["t2-prompt"], "wait": true, "hint": "Codex is working: send a message to steer it, press Esc to interrupt, or step on",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call", "name": "view_image", "arguments": "{\"path\": \"/Users/example/Desktop/summary-mock.png\"}", "call_id": "call_view_02"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-02", "item": {"type": "ImageView", "id": "call_view_02", "path": "/Users/example/Desktop/summary-mock.png"}}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_view_02", "output": [{"type": "input_image", "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAYAAAAECAIAAAAiZtkUAAAAEklEQVR42mPQwAAMzzAAA1GqAKWEJfmfYz/9AAAAAElFTkSuQmCC"}]}}],
+     "on": [
+       {"match": {"prompt": "*"}, "play": ["steer-user"], "then": "t2-steer-ack", "note": "a message while Codex works: taken into the turn (steer)"},
+       {"match": {"key": "esc"}, "play": ["int-early"], "note": "interrupt now"}]},
+    {"id": "t2-steer", "kind": "steer (a message taken into the running turn)", "covers": ["codex-05"], "needs": ["t2-prompt"],
+     "records": [
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Plain text only, no colours."}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-02", "item": {"type": "UserMessage", "id": "item-u02b", "content": [{"type": "text", "text": "Plain text only, no colours.", "text_elements": []}]}}}]},
+    {"id": "t2-steer-ack", "kind": "reasoning (encrypted only), commentary", "covers": ["codex-08"], "needs": ["t2-prompt"],
+     "records": [
+       {"type": "response_item", "payload": {"type": "reasoning", "id": "rs_03", "summary": [], "encrypted_content": "gAAAAB-invented-opaque-rs_03"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-02", "item": {"type": "Reasoning", "id": "rs_03", "summary_text": [], "raw_content": []}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Plain text it is: one row per day with a bar of # characters. A quick preview of the layout first."}], "phase": "commentary"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-02", "item": {"type": "AgentMessage", "id": "msg_03", "content": [{"type": "Text", "text": "Plain text it is: one row per day with a bar of # characters. A quick preview of the layout first."}], "phase": "commentary"}}}]},
+    {"id": "t2-image", "kind": "generated image", "covers": ["codex-16"], "needs": ["t2-steer-ack"],
+     "records": [
+       {"type": "response_item", "payload": {"type": "image_generation_call", "id": "ig_02", "status": "completed", "revised_prompt": "Plain-text bar chart of tasks done per day, monospace, light background", "result": "iVBORw0KGgoAAAANSUhEUgAAAAoAAAAICAIAAABPmPnhAAAAIElEQVR42mP4+vUDHsRAjrRNVA8QQaXhHJpKYzIISAMAFr23cRhAu88AAAAASUVORK5CYII="}}]},
+    {"id": "t2-long", "kind": "a long command (Esc interrupts it)", "needs": ["t2-image"], "screen": "working-t2-long", "wait": true, "hint": "Press Esc to interrupt the command (the recorded path), or send a message",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call", "name": "exec_command", "arguments": "{\"cmd\": \"python -m tasklog summary --data samples/year.csv\", \"workdir\": \"/Users/example/tasklog\", \"yield_time_ms\": 30000}", "call_id": "call_long_02"}}],
+     "on": [
+       {"match": {"key": "esc"}, "note": "interrupt: the recorded path"},
+       {"match": {"prompt": "*"}, "play": ["steer-user"], "then": "stay", "note": "a steer: the command goes on"}]},
+    {"id": "t2-interrupt", "kind": "user interrupt (turn_aborted)", "covers": ["codex-06"], "needs": ["t2-long"], "screen": "idle-interrupted", "status": "idle", "wait": true, "hint": "Tell Codex what to do instead",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_long_02", "output": "aborted by user after 6.2s"}},
+       {"type": "event_msg", "payload": {"type": "turn_aborted", "turn_id": "turn-02", "reason": "interrupted", "duration_ms": 21800}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<turn_aborted>\nThe user interrupted the previous turn on purpose. Any running tool calls were stopped.\n</turn_aborted>"}]}}],
+     "on": [
+       {"match": {"prompt": "*"}, "play": ["turn-user"], "then": "t2-followup-reply", "note": "a new turn with this message"}]},
+    {"id": "t2-followup", "kind": "user message after the interrupt", "needs": ["t2-interrupt"], "screen": "working-t2", "status": "working",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-03", "model_context_window": 258400}},
+       {"type": "turn_context", "payload": {"turn_id": "turn-03", "cwd": "/Users/example/tasklog", "approval_policy": "on-request", "sandbox_policy": {"type": "workspace-write", "writable_roots": [], "network_access": false}, "model": "model-x", "effort": "low", "summary": "auto", "collaboration_mode": {"mode": "default", "settings": {"model": "model-x", "reasoning_effort": "low"}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Skip the full-year run; check the output on samples/week.csv instead."}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-03", "item": {"type": "UserMessage", "id": "item-u03", "content": [{"type": "text", "text": "Skip the full-year run; check the output on samples/week.csv instead.", "text_elements": []}]}}}]},
+    {"id": "t2-followup-reply", "kind": "command and final answer", "needs": ["t2-followup"], "screen": "idle-t2", "status": "idle",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call", "name": "exec_command", "arguments": "{\"cmd\": \"python -m tasklog summary --data samples/week.csv\", \"workdir\": \"/Users/example/tasklog\", \"yield_time_ms\": 10000}", "call_id": "call_week_03"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-03", "item": {"type": "CommandExecution", "id": "call_week_03", "process_id": "5112", "command": ["/bin/zsh", "-lc", "python -m tasklog summary --data samples/week.csv"], "cwd": "/Users/example/tasklog", "parsed_cmd": [{"type": "unknown", "cmd": "python -m tasklog summary --data samples/week.csv"}], "source": "unified_exec_startup", "status": "completed", "aggregated_output": "2026-11-16  ###  3\n2026-11-17  #    1\n2026-11-18  ##   2\n2026-11-19  #    1\n", "exit_code": 0, "duration": {"secs": 0, "nanos": 212000000}}}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_week_03", "output": "Chunk ID: 7c1e0a\nWall time: 0.2120 seconds\nProcess exited with code 0\nOriginal token count: 19\nOutput:\n2026-11-16  ###  3\n2026-11-17  #    1\n2026-11-18  ##   2\n2026-11-19  #    1\n"}},
+       {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "The summary now prints a bar of # per day, plain text only (samples/week.csv above)."}], "phase": "final_answer"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-03", "item": {"type": "AgentMessage", "id": "msg_04", "content": [{"type": "Text", "text": "The summary now prints a bar of # per day, plain text only (samples/week.csv above)."}], "phase": "final_answer"}}},
+       {"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {"input_tokens": 61022, "cached_input_tokens": 52096, "output_tokens": 3120, "reasoning_output_tokens": 1120, "total_tokens": 64142}, "last_token_usage": {"input_tokens": 25840, "cached_input_tokens": 23256, "output_tokens": 470, "reasoning_output_tokens": 0, "total_tokens": 26310}, "model_context_window": 258400}, "rate_limits": {"limit_id": "codex", "primary": {"used_percent": 14.0, "window_minutes": 300, "resets_at": 1795182000}, "secondary": {"used_percent": 32.0, "window_minutes": 10080, "resets_at": 1795500000}, "rate_limit_reached_type": null}}},
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-03", "last_agent_message": "The summary now prints a bar of # per day, plain text only.", "duration_ms": 18300}}]},
+    {"id": "t3-prompt", "kind": "user message with a hook's prompt", "covers": ["codex-33"], "needs": ["t2-followup-reply"], "screen": "working-t3", "status": "working",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-04", "model_context_window": 258400}},
+       {"type": "turn_context", "payload": {"turn_id": "turn-04", "cwd": "/Users/example/tasklog", "approval_policy": "on-request", "sandbox_policy": {"type": "workspace-write", "writable_roots": [], "network_access": false}, "model": "model-x", "effort": "low", "summary": "auto", "collaboration_mode": {"mode": "default", "settings": {"model": "model-x", "reasoning_effort": "low"}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Serve the summary over HTTP for the dashboard; check issue 41 in the tracker first."}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-04", "item": {"type": "UserMessage", "id": "item-u04", "content": [{"type": "text", "text": "Serve the summary over HTTP for the dashboard; check issue 41 in the tracker first.", "text_elements": []}]}}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-04", "item": {"type": "HookPrompt", "id": "hook-04", "fragments": [{"text": "Project hook (UserPromptSubmit): the dashboard reads summaries from port 8765.", "hook_run_id": "hr-04"}]}}}]},
+    {"id": "t3-mcp", "kind": "MCP tool", "covers": ["codex-15"], "needs": ["t3-prompt"],
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call", "name": "mcp__tracker__get_issue", "arguments": "{\"id\": 41}", "call_id": "call_mcp_04"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-04", "item": {"type": "McpToolCall", "id": "call_mcp_04", "server": "tracker", "tool": "get_issue", "status": "completed", "arguments": {"id": 41}, "result": {"content": [{"type": "text", "text": "#41 Summary endpoint for the dashboard\nState: open\nThe dashboard polls GET /summary and expects JSON: [{\"day\": \"2026-11-18\", \"done\": 2}]."}]}, "duration": {"secs": 0, "nanos": 340000000}}}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_mcp_04", "output": "#41 Summary endpoint for the dashboard\nState: open\nThe dashboard polls GET /summary and expects JSON: [{\"day\": \"2026-11-18\", \"done\": 2}]."}}]},
+    {"id": "t3-web", "kind": "web_search (search, open page)", "covers": ["codex-14"], "needs": ["t3-prompt"],
+     "records": [
+       {"type": "response_item", "payload": {"type": "web_search_call", "id": "ws_04a", "status": "completed", "action": {"type": "search", "query": "python http.server json response content-type"}}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-04", "item": {"type": "WebSearch", "id": "ws_04a", "query": "python http.server json response content-type", "action": {"type": "search", "query": "python http.server json response content-type"}}}},
+       {"type": "response_item", "payload": {"type": "web_search_call", "id": "ws_04b", "status": "completed", "action": {"type": "open_page", "url": "https://docs.example.org/library/http.server.html"}}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-04", "item": {"type": "WebSearch", "id": "ws_04b", "query": "", "action": {"type": "open_page", "url": "https://docs.example.org/library/http.server.html"}}}}]},
+    {"id": "t3-serve", "kind": "background terminal (a server keeps running)", "covers": ["codex-20"], "needs": ["t3-web"], "screen": "working-t3-bg",
+     "records": [
+       {"type": "response_item", "payload": {"type": "custom_tool_call", "status": "completed", "call_id": "call_patch_04", "name": "apply_patch", "input": "*** Begin Patch\n*** Add File: tasklog/serve.py\n+import json\n+from http.server import BaseHTTPRequestHandler, HTTPServer\n+\n+from tasklog import stats, store\n+\n+\n+class Handler(BaseHTTPRequestHandler):\n+    def do_GET(self):\n+        rows = [{\"day\": d, \"done\": n} for d, n in stats.count_done_per_day(store.load())]\n+        body = json.dumps(rows).encode()\n+        self.send_response(200)\n+        self.send_header(\"Content-Type\", \"application/json\")\n+        self.end_headers()\n+        self.wfile.write(body)\n*** End Patch\n"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-04", "item": {"type": "FileChange", "id": "call_patch_04", "changes": {"/Users/example/tasklog/tasklog/serve.py": {"type": "add", "content": "import json\nfrom http.server import BaseHTTPRequestHandler, HTTPServer\n\nfrom tasklog import stats, store\n\n\nclass Handler(BaseHTTPRequestHandler):\n    def do_GET(self):\n        rows = [{\"day\": d, \"done\": n} for d, n in stats.count_done_per_day(store.load())]\n        body = json.dumps(rows).encode()\n        self.send_response(200)\n        self.send_header(\"Content-Type\", \"application/json\")\n        self.end_headers()\n        self.wfile.write(body)\n"}}, "status": "completed", "stdout": "Success. Updated the following files:\nA tasklog/serve.py\n", "stderr": ""}}},
+       {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "call_patch_04", "output": "Exit code: 0\nWall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\nA tasklog/serve.py\n"}},
+       {"type": "response_item", "payload": {"type": "function_call", "name": "exec_command", "arguments": "{\"cmd\": \"python -m tasklog serve --port 8765\", \"workdir\": \"/Users/example/tasklog\", \"yield_time_ms\": 2000}", "call_id": "call_serve_04"}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_serve_04", "output": "Chunk ID: 2b7f41\nWall time: 2.0012 seconds\nProcess running with session ID 41\nOriginal token count: 11\nOutput:\nServing summaries on http://127.0.0.1:8765\n"}}]},
+    {"id": "t3-curl", "kind": "command against the server", "needs": ["t3-serve"],
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call", "name": "exec_command", "arguments": "{\"cmd\": \"curl -s http://127.0.0.1:8765/summary\", \"workdir\": \"/Users/example/tasklog\", \"yield_time_ms\": 10000}", "call_id": "call_curl_04"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-04", "item": {"type": "CommandExecution", "id": "call_curl_04", "process_id": "5112", "command": ["/bin/zsh", "-lc", "curl -s http://127.0.0.1:8765/summary"], "cwd": "/Users/example/tasklog", "parsed_cmd": [{"type": "unknown", "cmd": "curl -s http://127.0.0.1:8765/summary"}], "source": "unified_exec_startup", "status": "completed", "aggregated_output": "[{\"day\": \"2026-11-18\", \"done\": 2}, {\"day\": \"2026-11-19\", \"done\": 1}]", "exit_code": 0, "duration": {"secs": 0, "nanos": 57000000}}}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_curl_04", "output": "Chunk ID: 7c1e0a\nWall time: 0.0570 seconds\nProcess exited with code 0\nOriginal token count: 17\nOutput:\n[{\"day\": \"2026-11-18\", \"done\": 2}, {\"day\": \"2026-11-19\", \"done\": 1}]"}}]},
+    {"id": "t3-poll", "kind": "write_stdin poll of the background terminal", "covers": ["codex-20"], "needs": ["t3-serve"],
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call", "name": "write_stdin", "arguments": "{\"session_id\": 41, \"chars\": \"\", \"yield_time_ms\": 1000}", "call_id": "call_poll_04"}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_poll_04", "output": "Chunk ID: 9d03c2\nWall time: 1.0004 seconds\nProcess running with session ID 41\nOriginal token count: 14\nOutput:\n127.0.0.1 - - [20/Nov/2026 09:14:31] \"GET /summary HTTP/1.1\" 200 -\n"}}]},
+    {"id": "t3-final", "kind": "final answer (the server runs on)", "needs": ["t3-poll"], "screen": "idle-t3", "status": "idle", "wait": true, "hint": "Switch the model to model-y from the chat (or step on)",
+     "records": [
+       {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "The summary is served at http://127.0.0.1:8765/summary as issue 41 asks. The server keeps running in the background (session 41)."}], "phase": "final_answer"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-04", "item": {"type": "AgentMessage", "id": "msg_05", "content": [{"type": "Text", "text": "The summary is served at http://127.0.0.1:8765/summary as issue 41 asks. The server keeps running in the background (session 41)."}], "phase": "final_answer"}}},
+       {"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {"input_tokens": 90544, "cached_input_tokens": 80256, "output_tokens": 4410, "reasoning_output_tokens": 1504, "total_tokens": 94954}, "last_token_usage": {"input_tokens": 33512, "cached_input_tokens": 30160, "output_tokens": 608, "reasoning_output_tokens": 0, "total_tokens": 34120}, "model_context_window": 258400}, "rate_limits": {"limit_id": "codex", "primary": {"used_percent": 19.0, "window_minutes": 300, "resets_at": 1795182000}, "secondary": {"used_percent": 34.0, "window_minutes": 10080, "resets_at": 1795500000}, "rate_limit_reached_type": null}}},
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-04", "last_agent_message": "The summary is served at http://127.0.0.1:8765/summary.", "duration_ms": 64200}}],
+     "on": [
+       {"match": {"prompt": "/model model-y"}, "note": "the recorded model switch"},
+       {"match": {"prompt": "/model --reasoning=high"}, "play": ["x-high"], "then": "stay", "note": "effort first: Model-X high"}]},
+    {"id": "model-switch", "kind": "model switched in the TUI (status line)", "covers": ["codex-09", "codex-41"], "needs": ["t3-final"], "screen": "idle-t3-y", "status": "idle", "wait": true, "hint": "Now set the effort to high from the chat",
+     "on": [
+       {"match": {"prompt": "/model --reasoning=high"}, "note": "the recorded effort switch"}]},
+    {"id": "effort-switch", "kind": "effort switched in the TUI (status line)", "covers": ["codex-09"], "needs": ["model-switch"], "screen": "idle-t3-yhigh", "status": "idle", "wait": true, "hint": "Run a shell command from the chat: !git status --short",
+     "on": [
+       {"match": {"prompt": "!git status --short"}, "note": "the recorded shell command"}]},
+    {"id": "bang", "kind": "! shell command (user shell)", "covers": ["codex-04"], "needs": ["effort-switch"], "screen": "idle-bang", "status": "idle",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-05"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-05", "item": {"type": "CommandExecution", "id": "user-shell-05", "command": ["/bin/zsh", "-lc", "git status --short"], "cwd": "file:///Users/example/tasklog", "parsed_cmd": [{"type": "unknown", "cmd": "git status --short"}], "source": "user_shell", "status": "completed", "aggregated_output": " M tasklog/cli.py\n M tasklog/stats.py\n?? tasklog/serve.py\n", "exit_code": 0, "duration": {"secs": 0, "nanos": 18000000}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<user_shell_command>\n<command>\ngit status --short\n</command>\n<result>\nExit code: 0\nDuration: 0.0180 seconds\nOutput:\n M tasklog/cli.py\n M tasklog/stats.py\n?? tasklog/serve.py\n\n</result>\n</user_shell_command>"}], "internal_chat_message_metadata_passthrough": {"turn_id": "turn-05", "content_item_kinds": ["user_shell_command"], "content_item_metadata": [{"provenance": {"type": "harness", "hook": false}}]}}},
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-05", "last_agent_message": null, "duration_ms": 40}}]},
+    {"id": "t6-prompt", "kind": "model and effort recorded at the next turn", "covers": ["codex-09"], "needs": ["bang"], "screen": "working-t6", "status": "working",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-06", "model_context_window": 258400}},
+       {"type": "turn_context", "payload": {"turn_id": "turn-06", "cwd": "/Users/example/tasklog", "approval_policy": "on-request", "sandbox_policy": {"type": "workspace-write", "writable_roots": [], "network_access": false}, "model": "model-y", "effort": "high", "summary": "auto", "collaboration_mode": {"mode": "default", "settings": {"model": "model-y", "reasoning_effort": "high"}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Stop the dev server, then add a --json flag to summary."}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-06", "item": {"type": "UserMessage", "id": "item-u06", "content": [{"type": "text", "text": "Stop the dev server, then add a --json flag to summary.", "text_elements": []}]}}}]},
+    {"id": "t6-stop-server", "kind": "background terminal stopped (write_stdin, exit code)", "covers": ["codex-20"], "needs": ["t6-prompt", "t3-serve"],
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call", "name": "write_stdin", "arguments": "{\"session_id\": 41, \"chars\": \"\\u0003\", \"yield_time_ms\": 1000}", "call_id": "call_stop_06"}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_stop_06", "output": "Chunk ID: 51aa07\nWall time: 0.2101 seconds\nProcess exited with code 0\nOriginal token count: 6\nOutput:\nKeyboard interrupt received, exiting.\n"}}]},
+    {"id": "t6-json", "kind": "apply_patch and tests", "needs": ["t6-stop-server"],
+     "records": [
+       {"type": "response_item", "payload": {"type": "custom_tool_call", "status": "completed", "call_id": "call_patch_06", "name": "apply_patch", "input": "*** Begin Patch\n*** Update File: tasklog/cli.py\n@@\n+    summary.add_argument(\"--json\", action=\"store_true\")\n*** End Patch\n"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-06", "item": {"type": "FileChange", "id": "call_patch_06", "changes": {"/Users/example/tasklog/tasklog/cli.py": {"type": "update", "unified_diff": "@@ -21,0 +22 @@\n+    summary.add_argument(\"--json\", action=\"store_true\")\n", "move_path": null}}, "status": "completed", "stdout": "Success. Updated the following files:\nM tasklog/cli.py\n", "stderr": ""}}},
+       {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "call_patch_06", "output": "Exit code: 0\nWall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\nM tasklog/cli.py\n"}},
+       {"type": "response_item", "payload": {"type": "function_call", "name": "exec_command", "arguments": "{\"cmd\": \"python -m pytest -q\", \"workdir\": \"/Users/example/tasklog\", \"yield_time_ms\": 10000}", "call_id": "call_test_06"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-06", "item": {"type": "CommandExecution", "id": "call_test_06", "process_id": "5112", "command": ["/bin/zsh", "-lc", "python -m pytest -q"], "cwd": "/Users/example/tasklog", "parsed_cmd": [{"type": "unknown", "cmd": "python -m pytest -q"}], "source": "unified_exec_startup", "status": "completed", "aggregated_output": "...............\n15 passed in 0.82s\n", "exit_code": 0, "duration": {"secs": 1, "nanos": 10000000}}}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_test_06", "output": "Chunk ID: 7c1e0a\nWall time: 1.0100 seconds\nProcess exited with code 0\nOriginal token count: 8\nOutput:\n...............\n15 passed in 0.82s\n"}}]},
+    {"id": "t6-final", "kind": "final answer", "needs": ["t6-json"], "screen": "idle-t6", "status": "idle",
+     "records": [
+       {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "`tasklog summary --json` prints the counts as JSON, and the dev server is stopped. All 15 tests pass."}], "phase": "final_answer"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-06", "item": {"type": "AgentMessage", "id": "msg_06", "content": [{"type": "Text", "text": "`tasklog summary --json` prints the counts as JSON, and the dev server is stopped. All 15 tests pass."}], "phase": "final_answer"}}},
+       {"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {"input_tokens": 121870, "cached_input_tokens": 108800, "output_tokens": 5630, "reasoning_output_tokens": 2240, "total_tokens": 127500}, "last_token_usage": {"input_tokens": 38210, "cached_input_tokens": 34389, "output_tokens": 694, "reasoning_output_tokens": 0, "total_tokens": 38904}, "model_context_window": 258400}, "rate_limits": {"limit_id": "codex", "primary": {"used_percent": 23.0, "window_minutes": 300, "resets_at": 1795182000}, "secondary": {"used_percent": 36.0, "window_minutes": 10080, "resets_at": 1795500000}, "rate_limit_reached_type": null}}},
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-06", "last_agent_message": "`tasklog summary --json` prints the counts as JSON.", "duration_ms": 33800}}]},
+    {"id": "p-prompt", "kind": "plan mode (/plan with a prompt)", "covers": ["codex-18"], "needs": ["t6-final"], "screen": "working-plan", "status": "working",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-07", "model_context_window": 258400}},
+       {"type": "turn_context", "payload": {"turn_id": "turn-07", "cwd": "/Users/example/tasklog", "approval_policy": "on-request", "sandbox_policy": {"type": "workspace-write", "writable_roots": [], "network_access": false}, "model": "model-y", "effort": "medium", "summary": "auto", "collaboration_mode": {"mode": "plan", "settings": {"model": "model-y", "reasoning_effort": "medium"}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Add an export command that writes the summary to a file."}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-07", "item": {"type": "UserMessage", "id": "item-u07", "content": [{"type": "text", "text": "Add an export command that writes the summary to a file.", "text_elements": []}]}}},
+       {"type": "response_item", "payload": {"type": "reasoning", "id": "rs_07", "summary": [{"type": "summary_text", "text": "**Scoping the export**\n\nTwo choices are the user's: the file format and the default destination."}], "encrypted_content": "gAAAAB-invented-opaque-rs_07"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-07", "item": {"type": "Reasoning", "id": "rs_07", "summary_text": ["**Scoping the export**\n\nTwo choices are the user's: the file format and the default destination."], "raw_content": []}}}]},
+    {"id": "p-q1", "kind": "request_user_input (first question)", "covers": ["codex-23"], "needs": ["p-prompt"], "status": "blocked", "wait": true, "dialog": {"screens": ["q1-1", "q1-2", "q1-3"]}, "hint": "Answer the question (Esc interrupts; option 3 needs notes in the terminal)",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call", "name": "request_user_input", "arguments": "{\"questions\": [{\"id\": \"format\", \"header\": \"Format\", \"question\": \"Which format should the export write?\", \"options\": [{\"label\": \"CSV (Recommended)\", \"description\": \"One row per day, comma separated\"}, {\"label\": \"JSON\", \"description\": \"An array of {day, done} objects\"}]}]}", "call_id": "call_q1_07"}}],
+     "on": [
+       {"match": {"answer": 0}, "note": "the recorded answer: CSV"},
+       {"match": {"answer": 1}, "play": ["a1-json"], "then": "p-q2", "note": "JSON instead"},
+       {"match": {"key": "esc"}, "play": ["q1-esc"], "note": "Esc interrupts the turn"}]},
+    {"id": "p-a1", "kind": "question answered", "covers": ["codex-23"], "needs": ["p-q1"], "screen": "working-plan-a1", "status": "working",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_q1_07", "output": "{\"answers\": {\"format\": {\"answers\": [\"CSV (Recommended)\"]}}}"}}]},
+    {"id": "p-q2", "kind": "request_user_input (follow-up question)", "covers": ["codex-23"], "needs": ["p-a1"], "status": "blocked", "wait": true, "dialog": {"screens": ["q2-1", "q2-2", "q2-3"]}, "hint": "Answer the follow-up question",
+     "records": [
+       {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "CSV it is. One more choice before the plan."}], "phase": "commentary"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-07", "item": {"type": "AgentMessage", "id": "msg_07", "content": [{"type": "Text", "text": "CSV it is. One more choice before the plan."}], "phase": "commentary"}}},
+       {"type": "response_item", "payload": {"type": "function_call", "name": "request_user_input", "arguments": "{\"questions\": [{\"id\": \"dest\", \"header\": \"Default file\", \"question\": \"Where should the export go when --out is not given?\", \"options\": [{\"label\": \"Current folder\", \"description\": \"summary.csv next to the data file\"}, {\"label\": \"Ask each time\", \"description\": \"Require --out\"}]}]}", "call_id": "call_q2_07"}}],
+     "on": [
+       {"match": {"answer": 0}, "note": "the recorded answer: current folder"},
+       {"match": {"answer": 1}, "play": ["a2-ask"], "then": "p-plan", "note": "require --out"},
+       {"match": {"key": "esc"}, "play": ["q2-esc"], "note": "Esc interrupts the turn"}]},
+    {"id": "p-a2", "kind": "question answered", "needs": ["p-q2"], "screen": "working-plan-a1", "status": "working",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_q2_07", "output": "{\"answers\": {\"dest\": {\"answers\": [\"Current folder\"]}}}"}}]},
+    {"id": "p-plan", "kind": "proposed plan, plan approval", "covers": ["codex-18"], "needs": ["p-a2"], "status": "done", "wait": true, "dialog": {"screens": ["pa-1", "pa-2", "pa-3"]}, "hint": "Ask for a change (No, stay in Plan mode: the recorded path) or implement it",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-07", "item": {"type": "Plan", "id": "plan-07", "text": "# Export command\n\n1. Add tasklog/export.py with write_summary(rows, path).\n2. Register `tasklog export --out FILE` in cli.py.\n3. Test it with a temporary file."}}},
+       {"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {"input_tokens": 150212, "cached_input_tokens": 134400, "output_tokens": 6910, "reasoning_output_tokens": 2950, "total_tokens": 157122}, "last_token_usage": {"input_tokens": 42110, "cached_input_tokens": 37899, "output_tokens": 770, "reasoning_output_tokens": 0, "total_tokens": 42880}, "model_context_window": 258400}, "rate_limits": {"limit_id": "codex", "primary": {"used_percent": 26.0, "window_minutes": 300, "resets_at": 1795182000}, "secondary": {"used_percent": 37.0, "window_minutes": 10080, "resets_at": 1795500000}, "rate_limit_reached_type": null}}},
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-07", "last_agent_message": "# Export command\n\n1. Add tasklog/export.py with write_summary(rows, path).\n2. Register `tasklog export --out FILE` in cli.py.\n3. Test it with a temporary file.", "duration_ms": 41200}}],
+     "on": [
+       {"match": {"answer": 2}, "note": "the recorded answer: stay in Plan mode and say what to change"},
+       {"match": {"key": "esc"}, "note": "Esc goes back: still in Plan mode"},
+       {"match": {"answer": 0}, "then": "p-impl", "note": "implement this plan as it is"}]},
+    {"id": "p-feedback", "kind": "plan mode, waiting for feedback", "needs": ["p-plan"], "screen": "idle-plan", "status": "idle", "wait": true, "hint": "Say what to change in the plan",
+     "on": [
+       {"match": {"prompt": "*"}, "play": ["pf-user"], "then": "p-plan2", "note": "the feedback: a revised plan follows"}]},
+    {"id": "p-feedback-msg", "kind": "feedback on the plan", "needs": ["p-feedback"], "screen": "working-plan", "status": "working",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-08", "model_context_window": 258400}},
+       {"type": "turn_context", "payload": {"turn_id": "turn-08", "cwd": "/Users/example/tasklog", "approval_policy": "on-request", "sandbox_policy": {"type": "workspace-write", "writable_roots": [], "network_access": false}, "model": "model-y", "effort": "medium", "summary": "auto", "collaboration_mode": {"mode": "plan", "settings": {"model": "model-y", "reasoning_effort": "medium"}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Also write the ISO week number in each row."}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-08", "item": {"type": "UserMessage", "id": "item-u08", "content": [{"type": "text", "text": "Also write the ISO week number in each row.", "text_elements": []}]}}}]},
+    {"id": "p-plan2", "kind": "revised plan, plan approval", "covers": ["codex-18"], "needs": ["p-feedback"], "status": "done", "wait": true, "dialog": {"screens": ["pa2-1", "pa2-2", "pa2-3"]}, "hint": "Implement the revised plan",
+     "records": [
+       {"type": "response_item", "payload": {"type": "reasoning", "id": "rs_08", "summary": [{"type": "summary_text", "text": "**Adding week numbers**\n\nisocalendar() gives the ISO week; one more column in each row."}], "encrypted_content": "gAAAAB-invented-opaque-rs_08"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-08", "item": {"type": "Reasoning", "id": "rs_08", "summary_text": ["**Adding week numbers**\n\nisocalendar() gives the ISO week; one more column in each row."], "raw_content": []}}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-08", "item": {"type": "Plan", "id": "plan-08", "text": "# Export command (with week numbers)\n\n1. Add tasklog/export.py with write_summary(rows, path); rows of day, week, done.\n2. Register `tasklog export --out FILE` in cli.py.\n3. Test it with a temporary file, week numbers included."}}},
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-08", "last_agent_message": "# Export command (with week numbers)\n\n1. Add tasklog/export.py with write_summary(rows, path); rows of day, week, done.\n2. Register `tasklog export --out FILE` in cli.py.\n3. Test it with a temporary file, week numbers included.", "duration_ms": 18100}}],
+     "on": [
+       {"match": {"answer": 0}, "note": "the recorded answer: implement"},
+       {"match": {"answer": 2}, "play": ["pa-no"], "note": "another change"},
+       {"match": {"key": "esc"}, "play": ["pa-no"], "note": "Esc goes back: still in Plan mode"}]},
+    {"id": "p-impl", "kind": "plan implemented (back to Default mode)", "covers": ["codex-18"], "needs": ["p-plan2"], "screen": "working-impl", "status": "working",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-09", "model_context_window": 258400}},
+       {"type": "turn_context", "payload": {"turn_id": "turn-09", "cwd": "/Users/example/tasklog", "approval_policy": "on-request", "sandbox_policy": {"type": "workspace-write", "writable_roots": [], "network_access": false}, "model": "model-y", "effort": "high", "summary": "auto", "collaboration_mode": {"mode": "default", "settings": {"model": "model-y", "reasoning_effort": "high"}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Implement the plan."}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-09", "item": {"type": "UserMessage", "id": "item-u09", "content": [{"type": "text", "text": "Implement the plan.", "text_elements": []}]}}},
+       {"type": "response_item", "payload": {"type": "custom_tool_call", "status": "completed", "call_id": "call_patch_09", "name": "apply_patch", "input": "*** Begin Patch\n*** Add File: tasklog/export.py\n+import csv\n+\n+\n+def write_summary(rows, path):\n+    with open(path, \"w\", newline=\"\") as f:\n+        csv.writer(f).writerows([(\"day\", \"week\", \"done\"), *rows])\n*** End Patch\n"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-09", "item": {"type": "FileChange", "id": "call_patch_09", "changes": {"/Users/example/tasklog/tasklog/export.py": {"type": "add", "content": "import csv\n\n\ndef write_summary(rows, path):\n    with open(path, \"w\", newline=\"\") as f:\n        csv.writer(f).writerows([(\"day\", \"week\", \"done\"), *rows])\n"}}, "status": "completed", "stdout": "Success. Updated the following files:\nA tasklog/export.py\n", "stderr": ""}}},
+       {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "call_patch_09", "output": "Exit code: 0\nWall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\nA tasklog/export.py\n"}}]},
+    {"id": "ap-exec", "kind": "approval: a command outside the sandbox", "covers": ["codex-22", "codex-42", "codex-43"], "needs": ["p-impl"], "status": "blocked", "wait": true, "dialog": {"screens": ["ap-1", "ap-2", "ap-3"]}, "hint": "Approve or deny (No, the recorded answer, stops the turn; Esc too)",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call", "name": "exec_command", "arguments": "{\"cmd\": \"python -m pip install tablefmt==2.1\", \"workdir\": \"/Users/example/tasklog\", \"sandbox_permissions\": \"require_escalated\", \"justification\": \"Install tablefmt to format the export table.\"}", "call_id": "call_pip_09"}}],
+     "on": [
+       {"match": {"answer": 2}, "note": "the recorded answer: no, and tell Codex what to do differently"},
+       {"match": {"key": "esc"}, "note": "Esc: no, the turn stops"},
+       {"match": {"answer": 0}, "play": ["ap-ok"], "then": "ap-edit", "note": "yes"},
+       {"match": {"answer": 1}, "play": ["ap-ok"], "then": "ap-edit", "note": "yes, and not again for this prefix"}]},
+    {"id": "ap-denied", "kind": "approval denied (the turn stops)", "covers": ["codex-22", "codex-06"], "needs": ["ap-exec"], "screen": "idle-denied", "status": "idle", "wait": true, "hint": "Tell Codex what to do differently: it retries",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_pip_09", "output": "aborted by user after 4.1s"}},
+       {"type": "event_msg", "payload": {"type": "turn_aborted", "turn_id": "turn-09", "reason": "interrupted", "duration_ms": 9300}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<turn_aborted>\nThe user interrupted the previous turn on purpose. Any running tool calls were stopped.\n</turn_aborted>"}]}}],
+     "on": [
+       {"match": {"prompt": "*"}, "play": ["deny-user"], "then": "ap-retry", "note": "the retry follows"}]},
+    {"id": "ap-retry-msg", "kind": "what to do instead", "needs": ["ap-denied"], "screen": "working-retry", "status": "working",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-10", "model_context_window": 258400}},
+       {"type": "turn_context", "payload": {"turn_id": "turn-10", "cwd": "/Users/example/tasklog", "approval_policy": "on-request", "sandbox_policy": {"type": "workspace-write", "writable_roots": [], "network_access": false}, "model": "model-y", "effort": "high", "summary": "auto", "collaboration_mode": {"mode": "default", "settings": {"model": "model-y", "reasoning_effort": "high"}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Use version 2.0; 2.1 is not on our package mirror."}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-10", "item": {"type": "UserMessage", "id": "item-u10", "content": [{"type": "text", "text": "Use version 2.0; 2.1 is not on our package mirror.", "text_elements": []}]}}}]},
+    {"id": "ap-retry", "kind": "approval of the retried command", "covers": ["codex-22"], "needs": ["ap-denied"], "status": "blocked", "wait": true, "dialog": {"screens": ["ap2-1", "ap2-2", "ap2-3"]}, "hint": "Approve the retry (No or Esc stops it again)",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call", "name": "exec_command", "arguments": "{\"cmd\": \"python -m pip install tablefmt==2.0\", \"workdir\": \"/Users/example/tasklog\", \"sandbox_permissions\": \"require_escalated\", \"justification\": \"Install tablefmt 2.0 from the package mirror.\"}", "call_id": "call_pip_10"}}],
+     "on": [
+       {"match": {"answer": 0}, "note": "the recorded answer: yes"},
+       {"match": {"answer": 1}, "note": "yes, and not again for this prefix"},
+       {"match": {"answer": 2}, "play": ["ap-retry-denied"], "note": "no again"},
+       {"match": {"key": "esc"}, "play": ["ap-retry-denied"], "note": "Esc: no again"}]},
+    {"id": "ap-retry-ok", "kind": "approved command ran", "needs": ["ap-retry"], "screen": "working-edit", "status": "working",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-10", "item": {"type": "CommandExecution", "id": "call_pip_10", "process_id": "5410", "command": ["/bin/zsh", "-lc", "python -m pip install tablefmt==2.0"], "cwd": "/Users/example/tasklog", "parsed_cmd": [{"type": "unknown", "cmd": "python -m pip install tablefmt==2.0"}], "source": "unified_exec_startup", "status": "completed", "aggregated_output": "Collecting tablefmt==2.0\nInstalling collected packages: tablefmt\nSuccessfully installed tablefmt-2.0\n", "exit_code": 0, "duration": {"secs": 3, "nanos": 410000000}}}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_pip_10", "output": "Chunk ID: 7c1e0a\nWall time: 3.4100 seconds\nProcess exited with code 0\nOriginal token count: 25\nOutput:\nCollecting tablefmt==2.0\nInstalling collected packages: tablefmt\nSuccessfully installed tablefmt-2.0\n"}}]},
+    {"id": "ap-edit", "kind": "approval: an edit outside the workspace", "covers": ["codex-22"], "needs": ["ap-retry-ok"], "status": "blocked", "wait": true, "dialog": {"screens": ["ae-1", "ae-2", "ae-3"]}, "hint": "Approve the edit (No or Esc stops the turn)",
+     "records": [
+       {"type": "response_item", "payload": {"type": "custom_tool_call", "status": "completed", "call_id": "call_sample_10", "name": "apply_patch", "input": "*** Begin Patch\n*** Add File: /Users/example/Desktop/summary-sample.csv\n+day,week,done\n+2026-11-16,47,3\n+2026-11-17,47,1\n+2026-11-18,47,2\n*** End Patch\n"}}],
+     "on": [
+       {"match": {"answer": 0}, "note": "the recorded answer: yes"},
+       {"match": {"answer": 1}, "note": "yes, and not again for these files"},
+       {"match": {"answer": 2}, "play": ["ae-denied"], "note": "no"},
+       {"match": {"key": "esc"}, "play": ["ae-denied"], "note": "Esc: no"}]},
+    {"id": "ap-edit-ok", "kind": "approved edit", "needs": ["ap-edit"], "screen": "working-edit", "status": "working",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-10", "item": {"type": "FileChange", "id": "call_sample_10", "changes": {"/Users/example/Desktop/summary-sample.csv": {"type": "add", "content": "day,week,done\n2026-11-16,47,3\n2026-11-17,47,1\n2026-11-18,47,2\n"}}, "status": "completed", "stdout": "", "stderr": ""}}},
+       {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "call_sample_10", "output": "Exit code: 0\nWall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\nA /Users/example/Desktop/summary-sample.csv\n"}}]},
+    {"id": "impl-final", "kind": "final answer", "needs": ["ap-edit-ok"], "screen": "idle-impl", "status": "idle",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call", "name": "exec_command", "arguments": "{\"cmd\": \"python -m pytest -q\", \"workdir\": \"/Users/example/tasklog\", \"yield_time_ms\": 10000}", "call_id": "call_test_10"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-10", "item": {"type": "CommandExecution", "id": "call_test_10", "process_id": "5112", "command": ["/bin/zsh", "-lc", "python -m pytest -q"], "cwd": "/Users/example/tasklog", "parsed_cmd": [{"type": "unknown", "cmd": "python -m pytest -q"}], "source": "unified_exec_startup", "status": "completed", "aggregated_output": ".................\n17 passed in 0.91s\n", "exit_code": 0, "duration": {"secs": 1, "nanos": 90000000}}}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_test_10", "output": "Chunk ID: 7c1e0a\nWall time: 1.0900 seconds\nProcess exited with code 0\nOriginal token count: 9\nOutput:\n.................\n17 passed in 0.91s\n"}},
+       {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "`tasklog export --out FILE` writes day, week and done per row; a sample is at /Users/example/Desktop/summary-sample.csv. All 17 tests pass."}], "phase": "final_answer"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-10", "item": {"type": "AgentMessage", "id": "msg_10", "content": [{"type": "Text", "text": "`tasklog export --out FILE` writes day, week and done per row; a sample is at /Users/example/Desktop/summary-sample.csv. All 17 tests pass."}], "phase": "final_answer"}}},
+       {"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {"input_tokens": 201844, "cached_input_tokens": 181760, "output_tokens": 8960, "reasoning_output_tokens": 3712, "total_tokens": 210804}, "last_token_usage": {"input_tokens": 49870, "cached_input_tokens": 44883, "output_tokens": 850, "reasoning_output_tokens": 0, "total_tokens": 50720}, "model_context_window": 258400}, "rate_limits": {"limit_id": "codex", "primary": {"used_percent": 31.0, "window_minutes": 300, "resets_at": 1795182000}, "secondary": {"used_percent": 39.0, "window_minutes": 10080, "resets_at": 1795500000}, "rate_limit_reached_type": null}}},
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-10", "last_agent_message": "`tasklog export --out FILE` writes day, week and done per row.", "duration_ms": 72400}}]},
+    {"id": "perm-picker", "kind": "permissions picker (answered in the terminal)", "covers": ["codex-25"], "needs": ["impl-final"], "screen": "perm-picker"},
+    {"id": "perm-set", "kind": "full access chosen", "needs": ["perm-picker"], "screen": "idle-full-access", "status": "idle"},
+    {"id": "sa-prompt", "kind": "full access recorded at the next turn", "covers": ["codex-25"], "needs": ["perm-set"], "screen": "working-sa", "status": "working",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-11", "model_context_window": 258400}},
+       {"type": "turn_context", "payload": {"turn_id": "turn-11", "cwd": "/Users/example/tasklog", "approval_policy": "never", "sandbox_policy": {"type": "danger-full-access"}, "model": "model-y", "effort": "high", "summary": "auto", "collaboration_mode": {"mode": "default", "settings": {"model": "model-y", "reasoning_effort": "high"}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Have a helper check every sample CSV with the new export while you update the README."}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-11", "item": {"type": "UserMessage", "id": "item-u11", "content": [{"type": "text", "text": "Have a helper check every sample CSV with the new export while you update the README.", "text_elements": []}]}}}]},
+    {"id": "sa-spawn", "kind": "sub-agent started (its own rollout)", "covers": ["codex-19"], "needs": ["sa-prompt"],
+     "records": [
+       {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "I'll start a helper for the samples."}], "phase": "commentary"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-11", "item": {"type": "AgentMessage", "id": "msg_11a", "content": [{"type": "Text", "text": "I'll start a helper for the samples."}], "phase": "commentary"}}},
+       {"type": "response_item", "payload": {"type": "function_call", "name": "spawn_agent", "arguments": "{\"task_name\": \"csv_check\", \"agent_type\": \"explorer\", \"model\": \"model-y\", \"message\": \"Run the export on every CSV under samples/ and list the files that fail.\"}", "call_id": "call_spawn_11"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-11", "item": {"type": "SubAgentActivity", "id": "call_spawn_11", "kind": "started", "agent_thread_id": "019a6f35-2b8e-7c14-a0d3-6f1e9b2c7a42", "agent_path": "/root/csv_check", "model": "model-y"}}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_spawn_11", "output": "{\"task_name\": \"/root/csv_check\", \"nickname\": \"Wren\"}"}}],
+     "write": [
+       {"file": "child", "records": [
+         {"ordinal": 0, "type": "session_meta", "payload": {"id": "019a6f35-2b8e-7c14-a0d3-6f1e9b2c7a42", "timestamp": "2026-11-20T09:41:12.000Z", "cwd": "/Users/example/tasklog", "originator": "codex-tui", "cli_version": "0.172.0", "source": {"subagent": {"thread_spawn": {"parent_thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "depth": 1, "agent_path": "/root/csv_check", "agent_nickname": "Wren", "agent_role": "explorer"}}}, "thread_source": "subagent", "parent_thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "history_mode": "paginated", "subagent_history_start_ordinal": 3, "agent_path": "/root/csv_check", "agent_nickname": "Wren", "agent_role": "explorer"}},
+         {"ordinal": 1, "type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Have a helper check every sample CSV with the new export while you update the README."}]}},
+         {"ordinal": 2, "type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "I'll start a helper for the samples."}], "phase": "commentary"}},
+         {"ordinal": 3, "type": "turn_context", "payload": {"turn_id": "c-turn-01", "cwd": "/Users/example/tasklog", "approval_policy": "never", "sandbox_policy": {"type": "read-only"}, "model": "model-y", "effort": "low", "collaboration_mode": {"mode": "default"}}},
+         {"ordinal": 4, "type": "event_msg", "payload": {"type": "task_started", "turn_id": "c-turn-01", "model_context_window": 258400}},
+         {"ordinal": 5, "type": "response_item", "payload": {"type": "agent_message", "author": "/root", "recipient": "/root/csv_check", "content": [{"type": "input_text", "text": "Message Type: NEW_TASK\nTask name: /root/csv_check\nSender: /root\nPayload:\nRun the export on every CSV under samples/ and list the files that fail."}]}}]}]},
+    {"id": "sa-ask", "kind": "asynchronous question (queued; the turn goes on)", "covers": ["codex-23"], "needs": ["sa-spawn"], "screen": "async-collapsed", "status": "blocked", "wait": true, "hint": "Open the question (⇧←) and answer it",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call", "name": "request_user_input_async", "arguments": "{\"questions\": [{\"title\": \"Should the export include tasks without a due date?\", \"options\": [\"Include them\", \"Leave them out\"]}]}", "call_id": "call_aq_11"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-11", "item": {"type": "AgentMessage", "id": "call_aq_11", "content": [{"type": "Text", "text": "Should the export include tasks without a due date?\n- Include them\n- Leave them out"}], "phase": "final_answer", "delivery": "async", "questions": [{"title": "Should the export include tasks without a due date?", "options": ["Include them", "Leave them out"]}]}}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_aq_11", "output": "{\"accepted\":true}"}}],
+     "write": [
+       {"file": "child", "records": [
+         {"ordinal": 6, "type": "response_item", "payload": {"type": "function_call", "name": "exec_command", "arguments": "{\"cmd\": \"for f in samples/*.csv; do python -m tasklog export --data \\\"$f\\\" --out /tmp/check.csv || echo \\\"FAIL $f\\\"; done\", \"workdir\": \"/Users/example/tasklog\"}", "call_id": "call_check_c1"}},
+         {"ordinal": 7, "type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f35-2b8e-7c14-a0d3-6f1e9b2c7a42", "turn_id": "c-turn-01", "item": {"type": "CommandExecution", "id": "call_check_c1", "process_id": "5501", "command": ["/bin/zsh", "-lc", "for f in samples/*.csv; do python -m tasklog export --data \"$f\" --out /tmp/check.csv || echo \"FAIL $f\"; done"], "cwd": "/Users/example/tasklog", "parsed_cmd": [{"type": "unknown", "cmd": "for f in samples/*.csv; do python -m tasklog export --data \"$f\" --out /tmp/check.csv || echo \"FAIL $f\"; done"}], "source": "unified_exec_startup", "status": "completed", "aggregated_output": "wrote /tmp/check.csv (4 rows)\nwrote /tmp/check.csv (7 rows)\nwrote /tmp/check.csv (365 rows)\nwrote /tmp/check.csv (0 rows)\n", "exit_code": 0, "duration": {"secs": 2, "nanos": 120000000}}}},
+         {"ordinal": 8, "type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_check_c1", "output": "Chunk ID: 7c1e0a\nWall time: 2.1200 seconds\nProcess exited with code 0\nOriginal token count: 30\nOutput:\nwrote /tmp/check.csv (4 rows)\nwrote /tmp/check.csv (7 rows)\nwrote /tmp/check.csv (365 rows)\nwrote /tmp/check.csv (0 rows)\n"}}]}],
+     "on": [
+       {"match": {"key": "shift+left"}, "play": ["aq-open"], "note": "open the question"}]},
+    {"id": "aq-reply", "kind": "asynchronous question answered", "covers": ["codex-23"], "needs": ["sa-ask"], "screen": "working-sa", "status": "working",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-11", "item": {"type": "UserMessage", "id": "item-u11b", "content": [{"type": "text", "text": "<send_user_message_question_reply>\n[{\"answer\": \"Include them\", \"question\": \"Should the export include tasks without a due date?\", \"questionItemId\": \"[\\\"request_user_input_async\\\", \\\"call_aq_11\\\", 0]\"}]\n</send_user_message_question_reply>", "text_elements": []}]}}}]},
+    {"id": "sa-msg", "kind": "message from the sub-agent (encrypted payload)", "covers": ["codex-21"], "needs": ["sa-spawn"],
+     "records": [
+       {"type": "response_item", "payload": {"type": "agent_message", "author": "/root/csv_check", "recipient": "/root", "content": [{"type": "input_text", "text": "Message Type: MESSAGE\nTask name: /root\nSender: /root/csv_check\nPayload:\n"}, {"type": "encrypted_content", "encrypted_content": "gAAAAB-invented-opaque-peer"}]}}]},
+    {"id": "sa-done", "kind": "sub-agent's final answer and completion", "covers": ["codex-19", "codex-21"], "needs": ["sa-msg"],
+     "records": [
+       {"type": "response_item", "payload": {"type": "agent_message", "author": "/root/csv_check", "recipient": "/root", "content": [{"type": "input_text", "text": "Message Type: FINAL_ANSWER\nTask name: /root\nSender: /root/csv_check\nPayload:\nAll 4 sample files export; samples/empty.csv gives a header only."}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-11", "item": {"type": "SubAgentActivity", "id": "subagent-completed-turn-11", "kind": "completed", "agent_thread_id": "019a6f35-2b8e-7c14-a0d3-6f1e9b2c7a42", "agent_path": "/root/csv_check"}}}],
+     "write": [
+       {"file": "child", "records": [
+         {"ordinal": 9, "type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f35-2b8e-7c14-a0d3-6f1e9b2c7a42", "turn_id": "c-turn-01", "item": {"type": "AgentMessage", "id": "msg_c1", "content": [{"type": "Text", "text": "All 4 sample files export; samples/empty.csv gives a header only."}], "phase": "final_answer"}}},
+         {"ordinal": 10, "type": "event_msg", "payload": {"type": "task_complete", "turn_id": "c-turn-01", "last_agent_message": "All 4 sample files export; samples/empty.csv gives a header only.", "duration_ms": 9800}}]}]},
+    {"id": "sa-final", "kind": "README updated, final answer", "needs": ["sa-done", "aq-reply"], "screen": "idle-sa", "status": "idle", "wait": true, "hint": "Set a goal from the chat: /goal Keep the test suite green while adding a --since filter to summary.",
+     "records": [
+       {"type": "response_item", "payload": {"type": "custom_tool_call", "status": "completed", "call_id": "call_patch_11", "name": "apply_patch", "input": "*** Begin Patch\n*** Update File: README.md\n@@\n+## Export\n+\n+    tasklog export --out summary.csv\n*** End Patch\n"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-11", "item": {"type": "FileChange", "id": "call_patch_11", "changes": {"/Users/example/tasklog/README.md": {"type": "update", "unified_diff": "@@ -30,0 +31,3 @@\n+## Export\n+\n+    tasklog export --out summary.csv\n", "move_path": null}}, "status": "completed", "stdout": "Success. Updated the following files:\nM README.md\n", "stderr": ""}}},
+       {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "call_patch_11", "output": "Exit code: 0\nWall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\nM README.md\n"}},
+       {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "README.md documents the export (tasks without a due date are included). Wren checked the samples: all 4 export, empty.csv gives a header only."}], "phase": "final_answer"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-11", "item": {"type": "AgentMessage", "id": "msg_11b", "content": [{"type": "Text", "text": "README.md documents the export (tasks without a due date are included). Wren checked the samples: all 4 export, empty.csv gives a header only."}], "phase": "final_answer"}}},
+       {"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {"input_tokens": 244310, "cached_input_tokens": 220160, "output_tokens": 10120, "reasoning_output_tokens": 4096, "total_tokens": 254430}, "last_token_usage": {"input_tokens": 58120, "cached_input_tokens": 52308, "output_tokens": 890, "reasoning_output_tokens": 0, "total_tokens": 59010}, "model_context_window": 258400}, "rate_limits": {"limit_id": "codex", "primary": {"used_percent": 36.0, "window_minutes": 300, "resets_at": 1795182000}, "secondary": {"used_percent": 41.0, "window_minutes": 10080, "resets_at": 1795500000}, "rate_limit_reached_type": null}}},
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-11", "last_agent_message": "README.md documents the export.", "duration_ms": 88100}}],
+     "on": [
+       {"match": {"contains": "/goal"}, "note": "the recorded goal"}]},
+    {"id": "goal-set", "kind": "/goal (the command's harness message)", "covers": ["codex-37", "codex-03"], "needs": ["sa-final"], "screen": "working-goal", "status": "working",
+     "records": [
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<codex_internal_context source=\"user_goal\">\nUser set the goal: \"Keep the test suite green while adding a --since filter to summary.\"\nUser set goal status: \"active\".\n</codex_internal_context>"}]}},
+       {"type": "event_msg", "payload": {"type": "thread_goal_updated", "threadId": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "goal": {"threadId": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "objective": "Keep the test suite green while adding a --since filter to summary.", "status": "active", "tokensUsed": 0, "timeUsedSeconds": 0, "createdAt": 1795168920, "updatedAt": 1795168920}}}]},
+    {"id": "goal-turn1", "kind": "goal turn (the goal stays active)", "covers": ["codex-37"], "needs": ["goal-set"], "screen": "idle-goal", "status": "idle", "wait": true, "hint": "Pause, resume or clear the goal from the chat (/goal pause, /goal resume, /goal clear), or step on",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-12", "model_context_window": 258400}},
+       {"type": "turn_context", "payload": {"turn_id": "turn-12", "cwd": "/Users/example/tasklog", "approval_policy": "never", "sandbox_policy": {"type": "danger-full-access"}, "model": "model-y", "effort": "high", "summary": "auto", "collaboration_mode": {"mode": "default", "settings": {"model": "model-y", "reasoning_effort": "high"}}}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "name": "goal_objective", "namespace": "agent", "output": "Keep the test suite green while adding a --since filter to summary."}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<codex_internal_context source=\"goal\">\nContinue working toward the active thread goal.\n</codex_internal_context>"}]}},
+       {"type": "response_item", "payload": {"type": "custom_tool_call", "status": "completed", "call_id": "call_patch_12", "name": "apply_patch", "input": "*** Begin Patch\n*** Update File: tasklog/cli.py\n@@\n+    summary.add_argument(\"--since\", metavar=\"DATE\")\n*** End Patch\n"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-12", "item": {"type": "FileChange", "id": "call_patch_12", "changes": {"/Users/example/tasklog/tasklog/cli.py": {"type": "update", "unified_diff": "@@ -22,0 +23 @@\n+    summary.add_argument(\"--since\", metavar=\"DATE\")\n", "move_path": null}}, "status": "completed", "stdout": "Success. Updated the following files:\nM tasklog/cli.py\n", "stderr": ""}}},
+       {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "call_patch_12", "output": "Exit code: 0\nWall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\nM tasklog/cli.py\n"}},
+       {"type": "response_item", "payload": {"type": "function_call", "name": "exec_command", "arguments": "{\"cmd\": \"python -m pytest -q\", \"workdir\": \"/Users/example/tasklog\", \"yield_time_ms\": 10000}", "call_id": "call_test_12"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-12", "item": {"type": "CommandExecution", "id": "call_test_12", "process_id": "5112", "command": ["/bin/zsh", "-lc", "python -m pytest -q"], "cwd": "/Users/example/tasklog", "parsed_cmd": [{"type": "unknown", "cmd": "python -m pytest -q"}], "source": "unified_exec_startup", "status": "completed", "aggregated_output": "...................\n19 passed in 0.95s\n", "exit_code": 0, "duration": {"secs": 1, "nanos": 150000000}}}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_test_12", "output": "Chunk ID: 7c1e0a\nWall time: 1.1500 seconds\nProcess exited with code 0\nOriginal token count: 9\nOutput:\n...................\n19 passed in 0.95s\n"}},
+       {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Added `summary --since DATE`; tests pass (19). Next: the README."}], "phase": "final_answer"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-12", "item": {"type": "AgentMessage", "id": "msg_12", "content": [{"type": "Text", "text": "Added `summary --since DATE`; tests pass (19). Next: the README."}], "phase": "final_answer"}}},
+       {"type": "event_msg", "payload": {"type": "thread_goal_updated", "threadId": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "goal": {"threadId": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "objective": "Keep the test suite green while adding a --since filter to summary.", "status": "active", "tokensUsed": 21400, "timeUsedSeconds": 72, "createdAt": 1795168920, "updatedAt": 1795168992}}},
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-12", "last_agent_message": "Added `summary --since DATE`.", "duration_ms": 72000}}],
+     "on": [
+       {"match": {"prompt": "/goal pause"}, "play": ["goal-pause"], "then": "stay", "note": "pause the goal"},
+       {"match": {"prompt": "/goal resume"}, "play": ["goal-resume"], "then": "stay", "note": "resume the goal"},
+       {"match": {"prompt": "/goal clear"}, "play": ["goal-clear"], "then": "stay", "note": "clear the goal"}]},
+    {"id": "goal-turn2", "kind": "goal met (update_goal)", "covers": ["codex-37"], "needs": ["goal-turn1"], "screen": "idle-goal-done", "status": "idle",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-13", "model_context_window": 258400}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "name": "goal_objective", "namespace": "agent", "output": "Keep the test suite green while adding a --since filter to summary."}},
+       {"type": "response_item", "payload": {"type": "custom_tool_call", "status": "completed", "call_id": "call_patch_13", "name": "apply_patch", "input": "*** Begin Patch\n*** Update File: README.md\n@@\n+    tasklog summary --since 2026-11-01\n*** End Patch\n"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-13", "item": {"type": "FileChange", "id": "call_patch_13", "changes": {"/Users/example/tasklog/README.md": {"type": "update", "unified_diff": "@@ -33,0 +34 @@\n+    tasklog summary --since 2026-11-01\n", "move_path": null}}, "status": "completed", "stdout": "Success. Updated the following files:\nM README.md\n", "stderr": ""}}},
+       {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "call_patch_13", "output": "Exit code: 0\nWall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\nM README.md\n"}},
+       {"type": "response_item", "payload": {"type": "function_call", "name": "update_goal", "arguments": "{\"status\": \"complete\"}", "call_id": "call_goal_13"}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_goal_13", "output": "{\"goal\": {\"threadId\": \"019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50\", \"objective\": \"Keep the test suite green while adding a --since filter to summary.\", \"status\": \"complete\", \"tokensUsed\": 34200, \"timeUsedSeconds\": 123, \"createdAt\": 1795168920, \"updatedAt\": 1795169043}, \"remainingTokens\": null}"}},
+       {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "README.md documents --since. The goal is complete."}], "phase": "final_answer"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-13", "item": {"type": "AgentMessage", "id": "msg_13", "content": [{"type": "Text", "text": "README.md documents --since. The goal is complete."}], "phase": "final_answer"}}},
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-13", "last_agent_message": "README.md documents --since.", "duration_ms": 51000}}]},
+    {"id": "compact", "kind": "/compact (context compacted)", "covers": ["codex-27", "codex-03"], "needs": ["goal-turn2"], "screen": "idle-compact", "status": "idle",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-14", "model_context_window": 258400}},
+       {"type": "compacted", "payload": {"message": "Work so far on tasklog: summary (per-day counts, --json, --since), serve on port 8765, export with week numbers, README updated. Tests pass (19).", "replacement_history": []}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-14", "item": {"type": "ContextCompaction", "id": "cc-14"}}},
+       {"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {"input_tokens": 251200, "cached_input_tokens": 226816, "output_tokens": 10890, "reasoning_output_tokens": 4210, "total_tokens": 262090}, "last_token_usage": {"input_tokens": 9120, "cached_input_tokens": 8208, "output_tokens": 680, "reasoning_output_tokens": 0, "total_tokens": 9800}, "model_context_window": 258400}, "rate_limits": {"limit_id": "codex", "primary": {"used_percent": 38.0, "window_minutes": 300, "resets_at": 1795182000}, "secondary": {"used_percent": 42.0, "window_minutes": 10080, "resets_at": 1795500000}, "rate_limit_reached_type": null}}},
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-14", "last_agent_message": null, "duration_ms": 14100}}]},
+    {"id": "review", "kind": "/review (review mode)", "covers": ["codex-35"], "needs": ["compact"], "screen": "idle-review", "status": "idle",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-15", "item": {"type": "EnteredReviewMode", "id": "review-15a", "target": {"type": "uncommittedChanges"}, "user_facing_hint": "current changes"}}},
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_attribution": {"turn_id": "turn-15r", "turn_trigger": null, "parent_turn_id": "turn-15", "initiating_agent_path": null, "root_turn_id": "turn-15"}, "turn_id": "turn-15r", "root_turn_id": "turn-15", "model_context_window": 258400, "collaboration_mode_kind": "default"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f40-1d2e-7a3b-8c4d-5e6f7a8b9c0d", "turn_id": "turn-15r", "item": {"type": "UserMessage", "id": "item-r15", "content": [{"type": "text", "text": "Review the uncommitted changes and report what should be fixed, most important first.", "text_elements": []}]}}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f40-1d2e-7a3b-8c4d-5e6f7a8b9c0d", "turn_id": "turn-15r", "item": {"type": "CommandExecution", "id": "cmd-r15", "process_id": "5410", "command": ["/bin/zsh", "-lc", "git diff --stat"], "cwd": "file:///Users/example/tasklog", "parsed_cmd": [{"type": "unknown", "cmd": "git diff --stat"}], "source": "unified_exec_startup", "status": "completed", "aggregated_output": " tasklog/cli.py   | 12 +++++++\n tasklog/serve.py | 31 ++++++++++++++++++\n 2 files changed, 43 insertions(+)\n", "exit_code": 0, "duration": {"secs": 0, "nanos": 21000000}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<user_action>\n  <context>A review of the current changes.</context>\n  <action>review</action>\n  <results>\n  [P2] tasklog/serve.py:18 binds 0.0.0.0; bind 127.0.0.1 unless --public is given.\n  </results>\n</user_action>\n"}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-15", "item": {"type": "ExitedReviewMode", "id": "review-15b", "review_output": {"findings": [{"title": "[P2] serve binds every address", "body": "tasklog/serve.py:18 binds 0.0.0.0; bind 127.0.0.1 unless --public is given.", "confidence_score": 0.8, "priority": 2, "code_location": {"absolute_file_path": "/Users/example/tasklog/tasklog/serve.py", "line_range": {"start": 18, "end": 18}}}], "overall_correctness": "patch is incorrect", "overall_explanation": "The new serve command listens on every address; the rest of the change is sound.", "overall_confidence_score": 0.8}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "The new serve command listens on every address; the rest of the change is sound.\n\n- [P2] tasklog/serve.py:18 binds 0.0.0.0; bind 127.0.0.1 unless --public is given."}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-15", "item": {"type": "AgentMessage", "id": "msg_r15", "content": [{"type": "Text", "text": "The new serve command listens on every address; the rest of the change is sound.\n\n- [P2] tasklog/serve.py:18 binds 0.0.0.0; bind 127.0.0.1 unless --public is given."}]}}},
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-15", "last_agent_message": null, "duration_ms": 47300}}]},
+    {"id": "err-prompt", "kind": "stream retries (screen only)", "needs": ["review"], "screen": "working-reconnect", "status": "working",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-16", "model_context_window": 258400}},
+       {"type": "turn_context", "payload": {"turn_id": "turn-16", "cwd": "/Users/example/tasklog", "approval_policy": "never", "sandbox_policy": {"type": "danger-full-access"}, "model": "model-y", "effort": "high", "summary": "auto", "collaboration_mode": {"mode": "default", "settings": {"model": "model-y", "reasoning_effort": "high"}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Bind the server to 127.0.0.1 by default."}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-16", "item": {"type": "UserMessage", "id": "item-u16", "content": [{"type": "text", "text": "Bind the server to 127.0.0.1 by default.", "text_elements": []}]}}}]},
+    {"id": "err-fail", "kind": "turn failed (stream disconnected)", "covers": ["codex-28"], "needs": ["err-prompt"], "screen": "idle-error", "status": "idle",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-16", "last_agent_message": null, "duration_ms": 61000, "error": {"message": "stream disconnected before completion: connection reset by peer", "codex_error_info": "response_stream_disconnected"}}}]},
+    {"id": "err-retry", "kind": "the same message again: the turn completes", "needs": ["err-fail"], "screen": "idle-error-ok", "status": "idle",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-17", "model_context_window": 258400}},
+       {"type": "turn_context", "payload": {"turn_id": "turn-17", "cwd": "/Users/example/tasklog", "approval_policy": "never", "sandbox_policy": {"type": "danger-full-access"}, "model": "model-y", "effort": "high", "summary": "auto", "collaboration_mode": {"mode": "default", "settings": {"model": "model-y", "reasoning_effort": "high"}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Bind the server to 127.0.0.1 by default."}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-17", "item": {"type": "UserMessage", "id": "item-u17", "content": [{"type": "text", "text": "Bind the server to 127.0.0.1 by default.", "text_elements": []}]}}},
+       {"type": "response_item", "payload": {"type": "custom_tool_call", "status": "completed", "call_id": "call_patch_17", "name": "apply_patch", "input": "*** Begin Patch\n*** Update File: tasklog/serve.py\n@@\n-    HTTPServer((\"0.0.0.0\", port), Handler).serve_forever()\n+    host = \"0.0.0.0\" if public else \"127.0.0.1\"\n+    HTTPServer((host, port), Handler).serve_forever()\n*** End Patch\n"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-17", "item": {"type": "FileChange", "id": "call_patch_17", "changes": {"/Users/example/tasklog/tasklog/serve.py": {"type": "update", "unified_diff": "@@ -18 +18,2 @@\n-    HTTPServer((\"0.0.0.0\", port), Handler).serve_forever()\n+    host = \"0.0.0.0\" if public else \"127.0.0.1\"\n+    HTTPServer((host, port), Handler).serve_forever()\n", "move_path": null}}, "status": "completed", "stdout": "Success. Updated the following files:\nM tasklog/serve.py\n", "stderr": ""}}},
+       {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "call_patch_17", "output": "Exit code: 0\nWall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\nM tasklog/serve.py\n"}},
+       {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "The server binds 127.0.0.1 unless --public is given."}], "phase": "final_answer"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-17", "item": {"type": "AgentMessage", "id": "msg_17", "content": [{"type": "Text", "text": "The server binds 127.0.0.1 unless --public is given."}], "phase": "final_answer"}}},
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-17", "last_agent_message": "The server binds 127.0.0.1 unless --public is given.", "duration_ms": 22000}}]},
+    {"id": "lim-fail", "kind": "usage limit reached", "covers": ["codex-29", "codex-30"], "needs": ["err-retry"], "screen": "idle-limit", "status": "idle",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-18", "model_context_window": 258400}},
+       {"type": "turn_context", "payload": {"turn_id": "turn-18", "cwd": "/Users/example/tasklog", "approval_policy": "never", "sandbox_policy": {"type": "danger-full-access"}, "model": "model-y", "effort": "high", "summary": "auto", "collaboration_mode": {"mode": "default", "settings": {"model": "model-y", "reasoning_effort": "high"}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Add a --public flag to serve."}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-18", "item": {"type": "UserMessage", "id": "item-u18", "content": [{"type": "text", "text": "Add a --public flag to serve.", "text_elements": []}]}}},
+       {"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {"input_tokens": 262400, "cached_input_tokens": 236032, "output_tokens": 11210, "reasoning_output_tokens": 4400, "total_tokens": 273610}, "last_token_usage": {"input_tokens": 11200, "cached_input_tokens": 10080, "output_tokens": 600, "reasoning_output_tokens": 0, "total_tokens": 11800}, "model_context_window": 258400}, "rate_limits": {"limit_id": "codex", "primary": {"used_percent": 100.0, "window_minutes": 300, "resets_at": 1795182000}, "secondary": {"used_percent": 47.0, "window_minutes": 10080, "resets_at": 1795500000}, "rate_limit_reached_type": "primary"}}},
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-18", "last_agent_message": null, "duration_ms": 1900, "error": {"message": "You've hit your usage limit. Try again at 1:40 PM.", "codex_error_info": "usage_limit_exceeded"}}}]},
+    {"id": "auth-fail", "kind": "signed out (unauthorized)", "covers": ["codex-26"], "needs": ["lim-fail"], "screen": "idle-auth", "status": "idle",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-19", "model_context_window": 258400}},
+       {"type": "turn_context", "payload": {"turn_id": "turn-19", "cwd": "/Users/example/tasklog", "approval_policy": "never", "sandbox_policy": {"type": "danger-full-access"}, "model": "model-y", "effort": "high", "summary": "auto", "collaboration_mode": {"mode": "default", "settings": {"model": "model-y", "reasoning_effort": "high"}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Add a --public flag to serve."}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-19", "item": {"type": "UserMessage", "id": "item-u19", "content": [{"type": "text", "text": "Add a --public flag to serve.", "text_elements": []}]}}},
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-19", "last_agent_message": null, "duration_ms": 800, "error": {"message": "Your access token could not be refreshed. Sign in again (codex login), then resume this session.", "codex_error_info": "unauthorized"}}}]},
+    {"id": "auth-ok", "kind": "signed in again: the turn completes", "needs": ["auth-fail"], "screen": "idle-auth-ok", "status": "idle",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-20", "model_context_window": 258400}},
+       {"type": "turn_context", "payload": {"turn_id": "turn-20", "cwd": "/Users/example/tasklog", "approval_policy": "never", "sandbox_policy": {"type": "danger-full-access"}, "model": "model-y", "effort": "high", "summary": "auto", "collaboration_mode": {"mode": "default", "settings": {"model": "model-y", "reasoning_effort": "high"}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Add a --public flag to serve."}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-20", "item": {"type": "UserMessage", "id": "item-u20", "content": [{"type": "text", "text": "Add a --public flag to serve.", "text_elements": []}]}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "`tasklog serve --public` binds 0.0.0.0; the default stays 127.0.0.1."}], "phase": "final_answer"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-20", "item": {"type": "AgentMessage", "id": "msg_20", "content": [{"type": "Text", "text": "`tasklog serve --public` binds 0.0.0.0; the default stays 127.0.0.1."}], "phase": "final_answer"}}},
+       {"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {"input_tokens": 270100, "cached_input_tokens": 243200, "output_tokens": 11650, "reasoning_output_tokens": 4500, "total_tokens": 281750}, "last_token_usage": {"input_tokens": 13900, "cached_input_tokens": 12510, "output_tokens": 720, "reasoning_output_tokens": 0, "total_tokens": 14620}, "model_context_window": 258400}, "rate_limits": {"limit_id": "codex", "primary": {"used_percent": 3.0, "window_minutes": 300, "resets_at": 1795204320}, "secondary": {"used_percent": 48.0, "window_minutes": 10080, "resets_at": 1795500000}, "rate_limit_reached_type": null}}},
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-20", "last_agent_message": "`tasklog serve --public` binds 0.0.0.0.", "duration_ms": 26400}}]},
+    {"id": "rollback", "kind": "rollback (an earlier message edited)", "covers": ["codex-38"], "needs": ["auth-ok"], "screen": "idle-rollback", "status": "idle", "wait": true, "hint": "Fork the conversation from the chat: /fork",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "thread_rolled_back", "num_turns": 1}},
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-21", "model_context_window": 258400}},
+       {"type": "turn_context", "payload": {"turn_id": "turn-21", "cwd": "/Users/example/tasklog", "approval_policy": "never", "sandbox_policy": {"type": "danger-full-access"}, "model": "model-y", "effort": "high", "summary": "auto", "collaboration_mode": {"mode": "default", "settings": {"model": "model-y", "reasoning_effort": "high"}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Name the flag --listen-all instead of --public."}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-21", "item": {"type": "UserMessage", "id": "item-u21", "content": [{"type": "text", "text": "Name the flag --listen-all instead of --public.", "text_elements": []}]}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Renamed the flag to --listen-all; tests pass (20)."}], "phase": "final_answer"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-21", "item": {"type": "AgentMessage", "id": "msg_21", "content": [{"type": "Text", "text": "Renamed the flag to --listen-all; tests pass (20)."}], "phase": "final_answer"}}},
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-21", "last_agent_message": "Renamed the flag to --listen-all.", "duration_ms": 19800}}],
+     "on": [
+       {"match": {"prompt": "/fork"}, "note": "the recorded fork"}]},
+    {"id": "fork-ask", "kind": "fork: where should it run", "covers": ["codex-38"], "needs": ["rollback"], "wait": true, "dialog": {"screens": ["fork-1", "fork-2"]}, "hint": "Choose where the fork runs (the recorded answer: current folder)",
+     "on": [
+       {"match": {"answer": 0}, "note": "the recorded answer: current folder"}]},
+    {"id": "fork-done", "kind": "fork written (a new thread's rollout)", "needs": ["fork-ask"], "screen": "idle-fork", "status": "idle",
+     "write": [
+       {"file": "fork", "records": [
+         {"type": "session_meta", "payload": {"id": "019a6f52-9e71-7f05-b2c8-1d4a6e3f8b13", "timestamp": "2026-11-20T10:22:40.000Z", "cwd": "/Users/example/tasklog", "originator": "codex-tui", "cli_version": "0.172.0", "source": "cli", "thread_source": "user", "forked_from_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "history_mode": "paginated", "git": {"commit_hash": "3e7d1a9c5b2f4e8d6c0a1b3f5e7d9c2a4b6e8f0d", "branch": "main", "repository_url": "git@example.com:example/tasklog.git"}}}]}]}
+  ],
+  "nodes": {
+    "steer-user":
+    {"id": "steer-user", "kind": "steer (a message taken into the running turn)", "screen": "working-t2-long", "status": "working",
+     "records": [
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "{{text}}"}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-02", "item": {"type": "UserMessage", "id": "item-steer-{{n}}", "content": [{"type": "text", "text": "{{text}}", "text_elements": []}]}}}]},
+    "int-early":
+    {"id": "int-early", "kind": "user interrupt (turn_aborted)", "screen": "idle-interrupted", "status": "idle", "wait": true, "hint": "Tell Codex what to do instead",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "turn_aborted", "turn_id": "turn-02", "reason": "interrupted", "duration_ms": 8100}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<turn_aborted>\nThe user interrupted the previous turn on purpose. Any running tool calls were stopped.\n</turn_aborted>"}]}}],
+     "on": [
+       {"match": {"prompt": "*"}, "play": ["turn-user"], "then": "t2-followup-reply", "note": "a new turn with this message"}]},
+    "turn-user":
+    {"id": "turn-user", "kind": "user message (a new turn)", "screen": "working-t2", "status": "working",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-x{{n}}", "model_context_window": 258400}},
+       {"type": "turn_context", "payload": {"turn_id": "turn-x{{n}}", "cwd": "/Users/example/tasklog", "approval_policy": "on-request", "sandbox_policy": {"type": "workspace-write", "writable_roots": [], "network_access": false}, "model": "model-x", "effort": "low", "summary": "auto", "collaboration_mode": {"mode": "default", "settings": {"model": "model-x", "reasoning_effort": "low"}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "{{text}}"}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-x{{n}}", "item": {"type": "UserMessage", "id": "item-x{{n}}", "content": [{"type": "text", "text": "{{text}}", "text_elements": []}]}}}]},
+    "x-high":
+    {"id": "x-high", "kind": "effort switched in the TUI (status line)", "screen": "idle-t3-xhigh", "status": "idle"},
+    "a1-json":
+    {"id": "a1-json", "kind": "question answered (JSON)", "screen": "working-plan-a1", "status": "working",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_q1_07", "output": "{\"answers\": {\"format\": {\"answers\": [\"JSON\"]}}}"}}]},
+    "a2-ask":
+    {"id": "a2-ask", "kind": "question answered (ask each time)", "screen": "working-plan-a1", "status": "working",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_q2_07", "output": "{\"answers\": {\"dest\": {\"answers\": [\"Ask each time\"]}}}"}}]},
+    "q1-esc":
+    {"id": "q1-esc", "kind": "question interrupted", "screen": "idle-plan-esc", "status": "idle", "wait": true, "hint": "Say something: Codex asks again",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_q1_07", "output": "aborted by user after 3.4s"}},
+       {"type": "event_msg", "payload": {"type": "turn_aborted", "turn_id": "turn-07", "reason": "interrupted", "duration_ms": 30500}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<turn_aborted>\nThe user interrupted the previous turn on purpose. Any running tool calls were stopped.\n</turn_aborted>"}]}}],
+     "on": [
+       {"match": {"prompt": "*"}, "play": ["plan-user", "q1-again"], "note": "Codex asks again"}]},
+    "q2-esc":
+    {"id": "q2-esc", "kind": "question interrupted", "screen": "idle-plan-esc", "status": "idle", "wait": true, "hint": "Say something: Codex asks again",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_q2_07", "output": "aborted by user after 3.4s"}},
+       {"type": "event_msg", "payload": {"type": "turn_aborted", "turn_id": "turn-07", "reason": "interrupted", "duration_ms": 30500}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<turn_aborted>\nThe user interrupted the previous turn on purpose. Any running tool calls were stopped.\n</turn_aborted>"}]}}],
+     "on": [
+       {"match": {"prompt": "*"}, "play": ["plan-user", "q2-again"], "note": "Codex asks again"}]},
+    "plan-user":
+    {"id": "plan-user", "kind": "user message (plan mode)", "screen": "working-plan", "status": "working",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-p{{n}}", "model_context_window": 258400}},
+       {"type": "turn_context", "payload": {"turn_id": "turn-p{{n}}", "cwd": "/Users/example/tasklog", "approval_policy": "on-request", "sandbox_policy": {"type": "workspace-write", "writable_roots": [], "network_access": false}, "model": "model-y", "effort": "medium", "summary": "auto", "collaboration_mode": {"mode": "plan", "settings": {"model": "model-y", "reasoning_effort": "medium"}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "{{text}}"}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-p{{n}}", "item": {"type": "UserMessage", "id": "item-p{{n}}", "content": [{"type": "text", "text": "{{text}}", "text_elements": []}]}}}]},
+    "q1-again":
+    {"id": "q1-again", "kind": "request_user_input (asked again)", "status": "blocked", "wait": true, "dialog": {"screens": ["q1-1", "q1-2", "q1-3"]}, "hint": "Answer the question",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call", "name": "request_user_input", "arguments": "{\"questions\": [{\"id\": \"format\", \"header\": \"Format\", \"question\": \"Which format should the export write?\", \"options\": [{\"label\": \"CSV (Recommended)\", \"description\": \"One row per day, comma separated\"}, {\"label\": \"JSON\", \"description\": \"An array of {day, done} objects\"}]}]}", "call_id": "call_q1_r{{n}}"}}],
+     "on": [
+       {"match": {"answer": 0}, "play": ["q1-again-0"], "then": "p-q2", "note": "CSV (Recommended)"},
+       {"match": {"answer": 1}, "play": ["q1-again-1"], "then": "p-q2", "note": "JSON"},
+       {"match": {"key": "esc"}, "play": ["q1-again-esc"], "note": "Esc interrupts again"}]},
+    "q1-again-0":
+    {"id": "q1-again-0", "kind": "question answered", "screen": "working-plan-a1", "status": "working",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_q1_r{{n}}", "output": "{\"answers\": {\"format\": {\"answers\": [\"CSV (Recommended)\"]}}}"}}]},
+    "q1-again-1":
+    {"id": "q1-again-1", "kind": "question answered", "screen": "working-plan-a1", "status": "working",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_q1_r{{n}}", "output": "{\"answers\": {\"format\": {\"answers\": [\"JSON\"]}}}"}}]},
+    "q1-again-esc":
+    {"id": "q1-again-esc", "kind": "question interrupted", "screen": "idle-plan-esc", "status": "idle", "wait": true, "hint": "Say something: Codex asks again",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_q1_r{{n}}", "output": "aborted by user after 2.2s"}},
+       {"type": "event_msg", "payload": {"type": "turn_aborted", "turn_id": "turn-p{{n}}", "reason": "interrupted", "duration_ms": 12000}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<turn_aborted>\nThe user interrupted the previous turn on purpose. Any running tool calls were stopped.\n</turn_aborted>"}]}}],
+     "on": [
+       {"match": {"prompt": "*"}, "play": ["plan-user", "q1-again"], "note": "Codex asks again"}]},
+    "q2-again":
+    {"id": "q2-again", "kind": "request_user_input (asked again)", "status": "blocked", "wait": true, "dialog": {"screens": ["q2-1", "q2-2", "q2-3"]}, "hint": "Answer the question",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call", "name": "request_user_input", "arguments": "{\"questions\": [{\"id\": \"dest\", \"header\": \"Default file\", \"question\": \"Where should the export go when --out is not given?\", \"options\": [{\"label\": \"Current folder\", \"description\": \"summary.csv next to the data file\"}, {\"label\": \"Ask each time\", \"description\": \"Require --out\"}]}]}", "call_id": "call_q2_r{{n}}"}}],
+     "on": [
+       {"match": {"answer": 0}, "play": ["q2-again-0"], "then": "p-plan", "note": "Current folder"},
+       {"match": {"answer": 1}, "play": ["q2-again-1"], "then": "p-plan", "note": "Ask each time"},
+       {"match": {"key": "esc"}, "play": ["q2-again-esc"], "note": "Esc interrupts again"}]},
+    "q2-again-0":
+    {"id": "q2-again-0", "kind": "question answered", "screen": "working-plan-a1", "status": "working",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_q2_r{{n}}", "output": "{\"answers\": {\"dest\": {\"answers\": [\"Current folder\"]}}}"}}]},
+    "q2-again-1":
+    {"id": "q2-again-1", "kind": "question answered", "screen": "working-plan-a1", "status": "working",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_q2_r{{n}}", "output": "{\"answers\": {\"dest\": {\"answers\": [\"Ask each time\"]}}}"}}]},
+    "q2-again-esc":
+    {"id": "q2-again-esc", "kind": "question interrupted", "screen": "idle-plan-esc", "status": "idle", "wait": true, "hint": "Say something: Codex asks again",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_q2_r{{n}}", "output": "aborted by user after 2.2s"}},
+       {"type": "event_msg", "payload": {"type": "turn_aborted", "turn_id": "turn-p{{n}}", "reason": "interrupted", "duration_ms": 12000}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<turn_aborted>\nThe user interrupted the previous turn on purpose. Any running tool calls were stopped.\n</turn_aborted>"}]}}],
+     "on": [
+       {"match": {"prompt": "*"}, "play": ["plan-user", "q2-again"], "note": "Codex asks again"}]},
+    "pf-user":
+    {"id": "pf-user", "kind": "feedback on the plan", "screen": "working-plan", "status": "working",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-f{{n}}", "model_context_window": 258400}},
+       {"type": "turn_context", "payload": {"turn_id": "turn-f{{n}}", "cwd": "/Users/example/tasklog", "approval_policy": "on-request", "sandbox_policy": {"type": "workspace-write", "writable_roots": [], "network_access": false}, "model": "model-y", "effort": "medium", "summary": "auto", "collaboration_mode": {"mode": "plan", "settings": {"model": "model-y", "reasoning_effort": "medium"}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "{{text}}"}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-f{{n}}", "item": {"type": "UserMessage", "id": "item-f{{n}}", "content": [{"type": "text", "text": "{{text}}", "text_elements": []}]}}}]},
+    "pa-no":
+    {"id": "pa-no", "kind": "plan mode, waiting for feedback", "screen": "idle-plan", "status": "idle", "wait": true, "hint": "Say what to change in the plan",
+     "on": [
+       {"match": {"prompt": "*"}, "play": ["pf-user", "plan-again"], "note": "a revised plan follows"}]},
+    "plan-again":
+    {"id": "plan-again", "kind": "revised plan, plan approval", "status": "done", "wait": true, "dialog": {"screens": ["pa2-1", "pa2-2", "pa2-3"]}, "hint": "Implement the plan, or ask for another change",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-f{{n}}", "item": {"type": "Plan", "id": "plan-f{{n}}", "text": "# Export command (with week numbers)\n\n1. Add tasklog/export.py with write_summary(rows, path); rows of day, week, done.\n2. Register `tasklog export --out FILE` in cli.py.\n3. Test it with a temporary file, week numbers included."}}},
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-f{{n}}", "last_agent_message": "# Export command (with week numbers)\n\n1. Add tasklog/export.py with write_summary(rows, path); rows of day, week, done.\n2. Register `tasklog export --out FILE` in cli.py.\n3. Test it with a temporary file, week numbers included.", "duration_ms": 16000}}],
+     "on": [
+       {"match": {"answer": 0}, "then": "p-impl", "note": "implement"},
+       {"match": {"answer": 2}, "play": ["pa-no"], "note": "another change"},
+       {"match": {"key": "esc"}, "play": ["pa-no"], "note": "Esc goes back"}]},
+    "deny-user":
+    {"id": "deny-user", "kind": "what to do instead (a new turn)", "screen": "working-retry", "status": "working",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-d{{n}}", "model_context_window": 258400}},
+       {"type": "turn_context", "payload": {"turn_id": "turn-d{{n}}", "cwd": "/Users/example/tasklog", "approval_policy": "on-request", "sandbox_policy": {"type": "workspace-write", "writable_roots": [], "network_access": false}, "model": "model-y", "effort": "high", "summary": "auto", "collaboration_mode": {"mode": "default", "settings": {"model": "model-y", "reasoning_effort": "high"}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "{{text}}"}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-d{{n}}", "item": {"type": "UserMessage", "id": "item-d{{n}}", "content": [{"type": "text", "text": "{{text}}", "text_elements": []}]}}}]},
+    "ap-ok":
+    {"id": "ap-ok", "kind": "approved command ran", "screen": "working-edit", "status": "working",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-09", "item": {"type": "CommandExecution", "id": "call_pip_09", "process_id": "5409", "command": ["/bin/zsh", "-lc", "python -m pip install tablefmt==2.1"], "cwd": "/Users/example/tasklog", "parsed_cmd": [{"type": "unknown", "cmd": "python -m pip install tablefmt==2.1"}], "source": "unified_exec_startup", "status": "completed", "aggregated_output": "Collecting tablefmt==2.1\nInstalling collected packages: tablefmt\nSuccessfully installed tablefmt-2.1\n", "exit_code": 0, "duration": {"secs": 3, "nanos": 0}}}},
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_pip_09", "output": "Chunk ID: 7c1e0a\nWall time: 3.0000 seconds\nProcess exited with code 0\nOriginal token count: 25\nOutput:\nCollecting tablefmt==2.1\nInstalling collected packages: tablefmt\nSuccessfully installed tablefmt-2.1\n"}}]},
+    "ap-retry-denied":
+    {"id": "ap-retry-denied", "kind": "approval denied again", "screen": "idle-retry-denied", "status": "idle", "wait": true, "hint": "Tell Codex what to do: it asks again",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_pip_10", "output": "aborted by user after 2.7s"}},
+       {"type": "event_msg", "payload": {"type": "turn_aborted", "turn_id": "turn-10", "reason": "interrupted", "duration_ms": 6100}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<turn_aborted>\nThe user interrupted the previous turn on purpose. Any running tool calls were stopped.\n</turn_aborted>"}]}}],
+     "on": [
+       {"match": {"prompt": "*"}, "play": ["deny-user", "ap-retry-again"], "note": "it asks again"}]},
+    "ap-retry-again":
+    {"id": "ap-retry-again", "kind": "approval of the retried command", "status": "blocked", "wait": true, "dialog": {"screens": ["ap2-1", "ap2-2", "ap2-3"]}, "hint": "Approve the retry",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call", "name": "exec_command", "arguments": "{\"cmd\": \"python -m pip install tablefmt==2.0\", \"workdir\": \"/Users/example/tasklog\", \"sandbox_permissions\": \"require_escalated\", \"justification\": \"Install tablefmt to format the export table.\"}", "call_id": "call_pip_r{{n}}"}}],
+     "on": [
+       {"match": {"answer": 0}, "play": ["ap-retry-again-ok"], "then": "ap-edit", "note": "yes"},
+       {"match": {"answer": 1}, "play": ["ap-retry-again-ok"], "then": "ap-edit", "note": "yes, and not again for this prefix"},
+       {"match": {"answer": 2}, "play": ["ap-retry-again-denied"], "note": "no"},
+       {"match": {"key": "esc"}, "play": ["ap-retry-again-denied"], "note": "Esc: no"}]},
+    "ap-retry-again-ok":
+    {"id": "ap-retry-again-ok", "kind": "approved command ran", "screen": "working-edit", "status": "working",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_pip_r{{n}}", "output": "Chunk ID: 7c1e0a\nWall time: 3.2000 seconds\nProcess exited with code 0\nOriginal token count: 25\nOutput:\nCollecting tablefmt==2.0\nInstalling collected packages: tablefmt\nSuccessfully installed tablefmt-2.0\n"}}]},
+    "ap-retry-again-denied":
+    {"id": "ap-retry-again-denied", "kind": "approval denied again", "screen": "idle-retry-denied", "status": "idle", "wait": true, "hint": "Tell Codex what to do: it asks again",
+     "records": [
+       {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call_pip_r{{n}}", "output": "aborted by user after 1.9s"}},
+       {"type": "event_msg", "payload": {"type": "turn_aborted", "turn_id": "turn-d{{n}}", "reason": "interrupted", "duration_ms": 4000}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<turn_aborted>\nThe user interrupted the previous turn on purpose. Any running tool calls were stopped.\n</turn_aborted>"}]}}],
+     "on": [
+       {"match": {"prompt": "*"}, "play": ["deny-user", "ap-retry-again"], "note": "it asks again"}]},
+    "ae-denied":
+    {"id": "ae-denied", "kind": "edit denied", "screen": "idle-edit-denied", "status": "idle", "wait": true, "hint": "Tell Codex what to do: it finishes without the file",
+     "records": [
+       {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "call_sample_10", "output": "aborted by user after 2.0s"}},
+       {"type": "event_msg", "payload": {"type": "turn_aborted", "turn_id": "turn-10", "reason": "interrupted", "duration_ms": 15800}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<turn_aborted>\nThe user interrupted the previous turn on purpose. Any running tool calls were stopped.\n</turn_aborted>"}]}}],
+     "on": [
+       {"match": {"prompt": "*"}, "play": ["deny-user", "ae-skip"], "then": "perm-picker", "note": "Codex finishes without the sample file"}]},
+    "ae-skip":
+    {"id": "ae-skip", "kind": "final answer (no sample file)", "screen": "idle-edit-skipped", "status": "idle",
+     "records": [
+       {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Understood: no sample file. The export command is in place and the tests pass (17)."}], "phase": "final_answer"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-d{{n}}", "item": {"type": "AgentMessage", "id": "msg-d{{n}}", "content": [{"type": "Text", "text": "Understood: no sample file. The export command is in place and the tests pass (17)."}], "phase": "final_answer"}}},
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-d{{n}}", "last_agent_message": "Understood: no sample file.", "duration_ms": 9000}}]},
+    "aq-open":
+    {"id": "aq-open", "kind": "asynchronous question opened", "status": "blocked", "wait": true, "dialog": {"screens": ["aq-1", "aq-2", "aq-3"]}, "hint": "Answer the question (Other needs typing in the terminal; Esc folds it away)",
+     "on": [
+       {"match": {"answer": 0}, "note": "the recorded answer: include them"},
+       {"match": {"answer": 1}, "play": ["aq-reply-1"], "then": "sa-msg", "note": "leave them out"},
+       {"match": {"key": "esc"}, "play": ["aq-collapsed"], "note": "fold the question away"}]},
+    "aq-reply-1":
+    {"id": "aq-reply-1", "kind": "asynchronous question answered", "screen": "working-sa", "status": "working",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-11", "item": {"type": "UserMessage", "id": "item-aq-{{n}}", "content": [{"type": "text", "text": "<send_user_message_question_reply>\n[{\"answer\": \"Leave them out\", \"question\": \"Should the export include tasks without a due date?\", \"questionItemId\": \"[\\\"request_user_input_async\\\", \\\"call_aq_11\\\", 0]\"}]\n</send_user_message_question_reply>", "text_elements": []}]}}}]},
+    "aq-collapsed":
+    {"id": "aq-collapsed", "kind": "asynchronous question (queued)", "screen": "async-collapsed", "status": "blocked", "wait": true, "hint": "Open the question (⇧←) and answer it",
+     "on": [
+       {"match": {"key": "shift+left"}, "play": ["aq-open"], "note": "open the question"}]},
+    "goal-pause":
+    {"id": "goal-pause", "kind": "/goal pause", "screen": "idle-goal-paused", "status": "idle",
+     "records": [
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<codex_internal_context source=\"user_goal\">\nUser set goal status: \"paused\".\n</codex_internal_context>"}]}},
+       {"type": "event_msg", "payload": {"type": "thread_goal_updated", "threadId": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "goal": {"threadId": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "objective": "Keep the test suite green while adding a --since filter to summary.", "status": "paused", "tokensUsed": 21400, "timeUsedSeconds": 72, "createdAt": 1795168920, "updatedAt": 1795168992}}}]},
+    "goal-resume":
+    {"id": "goal-resume", "kind": "/goal resume", "screen": "idle-goal", "status": "idle",
+     "records": [
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<codex_internal_context source=\"user_goal\">\nUser set goal status: \"active\".\n</codex_internal_context>"}]}},
+       {"type": "event_msg", "payload": {"type": "thread_goal_updated", "threadId": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "goal": {"threadId": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "objective": "Keep the test suite green while adding a --since filter to summary.", "status": "active", "tokensUsed": 21400, "timeUsedSeconds": 72, "createdAt": 1795168920, "updatedAt": 1795168992}}}]},
+    "goal-clear":
+    {"id": "goal-clear", "kind": "/goal clear", "screen": "idle-goal-cleared", "status": "idle",
+     "records": [
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<codex_internal_context source=\"user_goal\">\nUser cleared the goal.\n</codex_internal_context>"}]}}]},
+    "free-user":
+    {"id": "free-user", "kind": "user message", "screen": "working-free", "status": "working",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-u{{n}}", "model_context_window": 258400}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "{{text}}"}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-u{{n}}", "item": {"type": "UserMessage", "id": "item-free-{{n}}", "content": [{"type": "text", "text": "{{text}}", "text_elements": []}]}}}]},
+    "free-reply":
+    {"id": "free-reply", "kind": "reply text", "screen": "idle-free", "status": "idle",
+     "records": [
+       {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "(Test Run has no script for this message; the recording goes on from where it was.)"}], "phase": "final_answer"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6f2e-4c1b-7d30-9e85-3b7a1c2d4e50", "turn_id": "turn-u{{n}}", "item": {"type": "AgentMessage", "id": "msg-free-{{n}}", "content": [{"type": "Text", "text": "(Test Run has no script for this message; the recording goes on from where it was.)"}], "phase": "final_answer"}}},
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-u{{n}}", "last_agent_message": null, "duration_ms": 1200}}]}
+  },
+  "unscripted": ["free-user", "free-reply"],
+  "paths": [
+    {"name": "steer while Codex works", "from": "t2-view", "steps": [
+      {"do": {"send": "Keep it under 80 columns"}, "reaction": "rule", "at": "steer-user"},
+      {"do": "run", "at": "t2-long", "waiting": true, "screen": "input_empty", "shows": ["Keep it under 80 columns", "\"delivery\":\"steer\""]}]},
+    {"name": "interrupt early, then a new message", "from": "t2-view", "steps": [
+      {"do": "stop", "reaction": "rule", "at": "int-early", "waiting": true, "screen": "input_empty"},
+      {"do": {"send": "Just check the week sample"}, "reaction": "rule", "at": "turn-user", "shows": ["Just check the week sample"]},
+      {"do": "run", "at": "t3-final", "waiting": true, "screen": "input_empty"}]},
+    {"name": "interrupt the long command, then a new message", "from": "t2-long", "steps": [
+      {"do": "stop", "reaction": "rule", "at": "t2-long"},
+      {"do": "run", "at": "t2-interrupt", "waiting": true, "screen": "input_empty", "shows": ["\"interrupted\""]},
+      {"do": {"send": "Use the week sample instead"}, "reaction": "rule", "at": "turn-user"},
+      {"do": "run", "at": "t3-final", "waiting": true, "shows": ["Use the week sample instead"]}]},
+    {"name": "a steer during the long command", "from": "t2-long", "off": true, "steps": [
+      {"do": {"send": "Print the days in order"}, "reaction": "rule", "at": "steer-user", "waiting": true, "screen": "input_empty", "shows": ["Print the days in order"]}]},
+    {"name": "model, effort and ! from the chat", "from": "t3-final", "steps": [
+      {"do": {"send": "/model model-y"}, "reaction": "rule", "at": "t3-final"},
+      {"do": "run", "at": "model-switch", "waiting": true, "screen": "input_empty"},
+      {"do": {"send": "/model --reasoning=high"}, "reaction": "rule", "at": "model-switch"},
+      {"do": "run", "at": "effort-switch", "waiting": true, "screen": "input_empty"},
+      {"do": {"send": "!git status --short"}, "reaction": "rule", "at": "effort-switch"},
+      {"do": "run", "at": "p-q1", "waiting": true, "screen": "dialog", "shows": ["\"value\":\"model-y\"", "git status --short"]}]},
+    {"name": "effort before the model", "from": "t3-final", "off": true, "steps": [
+      {"do": {"send": "/model --reasoning=high"}, "reaction": "rule", "at": "x-high", "waiting": true, "screen": "input_empty"},
+      {"do": {"key": "tab"}, "reaction": "ignored", "at": "x-high", "waiting": true}]},
+    {"name": "questions: answer, follow-up, answer", "from": "p-q1", "steps": [
+      {"do": {"answer": 0}, "reaction": "rule", "at": "p-q1"},
+      {"do": "run", "at": "p-q2", "waiting": true, "screen": "dialog", "shows": ["CSV (Recommended)"]},
+      {"do": {"answer": 1}, "reaction": "rule", "at": "a2-ask", "shows": ["Ask each time"]},
+      {"do": "run", "at": "p-plan", "waiting": true, "screen": "dialog"}]},
+    {"name": "question: Esc, a message, asked again", "from": "p-q1", "steps": [
+      {"do": "stop", "reaction": "rule", "at": "q1-esc", "waiting": true, "screen": "input_empty"},
+      {"do": {"send": "Sorry, ask me that again"}, "reaction": "rule", "at": "q1-again", "waiting": true, "screen": "dialog"},
+      {"do": {"answer": 1}, "reaction": "rule", "at": "q1-again-1", "shows": ["JSON"]},
+      {"do": "run", "at": "p-q2", "waiting": true, "screen": "dialog"}]},
+    {"name": "question: None of the above (notes are typed in the terminal)", "from": "p-q1", "off": true, "steps": [
+      {"do": {"answer": 2}, "reaction": "ignored", "at": "p-q1", "waiting": true, "screen": "dialog"}]},
+    {"name": "plan: change it, then implement", "from": "p-plan", "steps": [
+      {"do": {"answer": 2}, "reaction": "rule", "at": "p-plan"},
+      {"do": "run", "at": "p-feedback", "waiting": true, "screen": "input_empty"},
+      {"do": {"send": "Add the week number to each row"}, "reaction": "rule", "at": "pf-user", "shows": ["Add the week number to each row"]},
+      {"do": "run", "at": "p-plan2", "waiting": true, "screen": "dialog"},
+      {"do": {"answer": 2}, "reaction": "rule", "at": "pa-no", "waiting": true, "screen": "input_empty"},
+      {"do": {"send": "Keep the header row too"}, "reaction": "rule", "at": "plan-again", "waiting": true, "screen": "dialog"},
+      {"do": {"answer": 0}, "reaction": "rule", "at": "plan-again"},
+      {"do": "run", "at": "ap-exec", "waiting": true, "screen": "dialog"}]},
+    {"name": "plan: clear context and implement (no script)", "from": "p-plan", "off": true, "steps": [
+      {"do": {"answer": 1}, "reaction": "ignored", "at": "p-plan", "waiting": true, "screen": "dialog"}]},
+    {"name": "approvals: deny, retry, approve; the edit approved", "from": "ap-exec", "steps": [
+      {"do": {"answer": 2}, "reaction": "rule", "at": "ap-exec"},
+      {"do": "run", "at": "ap-denied", "waiting": true, "screen": "input_empty", "shows": ["aborted by user"]},
+      {"do": {"send": "Use 2.0; 2.1 is not on the mirror"}, "reaction": "rule", "at": "deny-user"},
+      {"do": "run", "at": "ap-retry", "waiting": true, "screen": "dialog"},
+      {"do": {"answer": 0}, "reaction": "rule", "at": "ap-retry"},
+      {"do": "run", "at": "ap-edit", "waiting": true, "screen": "dialog"},
+      {"do": {"answer": 0}, "reaction": "rule", "at": "ap-edit"},
+      {"do": "run", "at": "sa-ask", "waiting": true, "screen": "dialog", "shows": ["Successfully installed tablefmt-2.0"]}]},
+    {"name": "approvals: Esc at the retry, asked again, approved", "from": "ap-retry", "steps": [
+      {"do": "stop", "reaction": "rule", "at": "ap-retry-denied", "waiting": true, "screen": "input_empty"},
+      {"do": {"send": "Fine, install it"}, "reaction": "rule", "at": "ap-retry-again", "waiting": true, "screen": "dialog"},
+      {"do": {"answer": 1}, "reaction": "rule", "at": "ap-retry-again-ok"},
+      {"do": "run", "at": "ap-edit", "waiting": true, "screen": "dialog"}]},
+    {"name": "approvals: the edit denied", "from": "ap-edit", "steps": [
+      {"do": {"answer": 2}, "reaction": "rule", "at": "ae-denied", "waiting": true, "screen": "input_empty"},
+      {"do": {"send": "Leave my Desktop alone"}, "reaction": "rule", "at": "ae-skip", "screen": "input_empty", "shows": ["Understood: no sample file."]}]},
+    {"name": "approval: a key the dialog does not take", "from": "ap-exec", "off": true, "steps": [
+      {"do": {"key": "tab"}, "reaction": "ignored", "at": "ap-exec", "waiting": true, "screen": "dialog"}]},
+    {"name": "async question: open, answer", "from": "sa-ask", "steps": [
+      {"do": {"key": "shift+left"}, "reaction": "rule", "at": "aq-open", "waiting": true, "screen": "dialog"},
+      {"do": {"answer": 1}, "reaction": "rule", "at": "aq-reply-1", "shows": ["Leave them out"]},
+      {"do": "run", "at": "sa-final", "waiting": true, "screen": "input_empty"}]},
+    {"name": "async question: fold it away, open it again, the recorded answer", "from": "sa-ask", "steps": [
+      {"do": {"key": "shift+left"}, "reaction": "rule", "at": "aq-open"},
+      {"do": {"key": "esc"}, "reaction": "rule", "at": "aq-collapsed", "waiting": true, "screen": "dialog"},
+      {"do": {"key": "shift+left"}, "reaction": "rule", "at": "aq-open", "waiting": true},
+      {"do": {"answer": 0}, "reaction": "rule", "at": "aq-open"},
+      {"do": "run", "at": "sa-final", "waiting": true, "shows": ["Include them"]}]},
+    {"name": "async question: Other (typed in the terminal)", "from": "sa-ask", "off": true, "steps": [
+      {"do": {"key": "shift+left"}, "reaction": "rule", "at": "aq-open"},
+      {"do": {"answer": 2}, "reaction": "ignored", "at": "aq-open", "waiting": true, "screen": "dialog"}]},
+    {"name": "goal: set, pause, resume", "from": "sa-final", "steps": [
+      {"do": {"send": "/goal Keep the test suite green while adding a --since filter to summary."}, "reaction": "rule", "at": "sa-final"},
+      {"do": "run", "at": "goal-turn1", "waiting": true, "screen": "input_empty", "shows": ["/goal"]},
+      {"do": {"send": "/goal pause"}, "reaction": "rule", "at": "goal-pause", "waiting": true, "screen": "input_empty", "shows": ["pause"]},
+      {"do": {"send": "/goal resume"}, "reaction": "rule", "at": "goal-resume", "waiting": true, "screen": "input_empty", "shows": ["resume"]}]},
+    {"name": "goal: cleared", "from": "goal-turn1", "steps": [
+      {"do": {"send": "/goal clear"}, "reaction": "rule", "at": "goal-clear", "waiting": true, "screen": "input_empty", "shows": ["clear"]}]},
+    {"name": "goal: a message the script does not know", "from": "goal-turn1", "off": true, "steps": [
+      {"do": {"send": "How long has the goal run?"}, "reaction": "unscripted", "at": "free-reply", "waiting": true, "screen": "input_empty", "shows": ["How long has the goal run?"]}]},
+    {"name": "fork from the chat", "from": "rollback", "steps": [
+      {"do": {"send": "/fork"}, "reaction": "rule", "at": "rollback"},
+      {"do": "run", "at": "fork-ask", "waiting": true, "screen": "dialog"},
+      {"do": {"answer": 0}, "reaction": "rule", "at": "fork-ask"},
+      {"do": "run", "at": "fork-done", "waiting": false, "screen": "input_empty"}]},
+    {"name": "fork: a new worktree (no script)", "from": "fork-ask", "off": true, "steps": [
+      {"do": {"answer": 1}, "reaction": "ignored", "at": "fork-ask", "waiting": true, "screen": "dialog"}]},
+    {"name": "after the end: a message without a script", "from": "fork-done", "off": true, "steps": [
+      {"do": {"send": "Thanks"}, "reaction": "unscripted", "at": "free-reply", "screen": "input_empty", "shows": ["Thanks"]}]}
+  ]
+}

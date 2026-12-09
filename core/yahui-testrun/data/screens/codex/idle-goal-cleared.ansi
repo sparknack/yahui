@@ -1,0 +1,24 @@
+
+
+
+
+
+
+
+
+
+
+
+
+• Goal set: Keep the test suite green while adding a --since filter to
+  summary.
+
+• Added `summary --since DATE`; tests pass (19). Next: the README.
+
+  Goal cleared
+
+
+[0m[1m› [0m[2mAsk Codex to do anything[0m
+
+  Model-Y high · Context 73% left · ~/tasklog · main
+  ← for agents · ? for shortcuts

@@ -1,0 +1,40 @@
+ xx. xxxxx
+ xx. xxxxxx
+ xx. xxxxxx
+ xx. xxxxxxx
+ xx. xxxxxx
+ xx. xxxxxx
+ xx. xxxxxxx
+ xx. xxxxxx
+ xx. xxxxxx
+ xx. xxxxxx
+ xx. xxxxxx
+ xx. xxxxxx
+ xx. xxxxxx
+ xx. xxxxx
+ xx. xxxxxxxxx
+ xx. xxxxxxxx
+ xx. xxxxxxxxx
+ xx. xxxxxxxxx
+ xx. xxxxxxxxx
+ xx. xxxxxxxxxx
+ xx. xxxxxxxxxx
+ xx. xxxxxxxxx
+ xx. xxxxxxxxx
+ xx. xxxxxxxxx
+ xx. xxxxxxxxx
+ xx. xxxxxxx
+
+                                                                                         📄 HELLO: 创建并检查 hello.txt
+ π > ◔ GPT-6-Luna · Codex > 📁 ……………………………………………………………………work/omp > ⑂ main > $0.00 ▶─5%────────────────┃──272K─
+╰─ /
+❯ ✦  skill:            70 skills                                                                                      █
+  ⬢  model             Model: router/codex/gpt-6-luna                                                                 │
+  🕘 resume            Resume a different session                                                                     │
+  🛡  security          Plan, run, inspect, import, and compare OMP-native security scans                              │
+  🎛  settings          Open settings menu                                                                             │
+  ⚙  setup             Open provider setup                                                                            │
+  🗺  plan              Plan: off                                                                                      │
+  🗺  plan-review       Plan review: plan mode inactive                                                                │
+  ∿  vibe              Vibe: off                                                                                      │
+  🎯 goal              Goal: off                                                                                      │

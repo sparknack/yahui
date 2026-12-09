@@ -1,0 +1,68 @@
+[
+ {
+  "conversation_id": "conv-s",
+  "generation": "g1",
+  "base_revision": "40",
+  "revision": "41",
+  "items": [
+   {
+    "id": "i2",
+    "position": "200",
+    "revision": "2",
+    "turn_id": "t1",
+    "kind": "tool_call",
+    "call_id": "call-2",
+    "name": "Bash",
+    "tool_kind": "execute",
+    "state": "running",
+    "summary": "rm -rf build/",
+    "display": {
+     "type": "shell",
+     "command": "rm -rf build/"
+    },
+    "decision": {
+     "outcome": "allowed",
+     "label": "Yes"
+    }
+   }
+  ],
+  "live": {
+   "activity": {
+    "state": "working",
+    "observed_at": "2026-11-26T10:00:01Z",
+    "freshness": "live",
+    "turn_id": "t1",
+    "label": "Bash rm -rf build/"
+   }
+  }
+ },
+ {
+  "conversation_id": "conv-s",
+  "generation": "g1",
+  "base_revision": "41",
+  "revision": "42",
+  "items": [
+   {
+    "id": "i2",
+    "position": "200",
+    "revision": "3",
+    "turn_id": "t1",
+    "kind": "tool_call",
+    "call_id": "call-2",
+    "name": "Bash",
+    "tool_kind": "execute",
+    "state": "succeeded",
+    "summary": "rm -rf build/",
+    "display": {
+     "type": "shell",
+     "command": "rm -rf build/"
+    },
+    "decision": {
+     "outcome": "allowed",
+     "label": "Yes"
+    },
+    "duration_ms": 40
+   }
+  ]
+ }
+]

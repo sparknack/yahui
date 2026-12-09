@@ -1,0 +1,40 @@
+     [0m[38;2;158;195;69m[48;2;134;198;78m▀[0m[38;2;181;180;62m[48;2;117;180;94m▀[0m[38;2;226;153;61m[48;2;204;149;77m▀[0m[38;2;246;122;52m[48;2;239;121;71m▀[0m[38;2;248;106;53m[48;2;225;102;82m▀[0m[38;2;239;84;66m[48;2;225;79;89m▀[0m       [0m[38;5;8mGemini API key[0m
+    [0m[38;2;124;194;81m[48;2;128;198;84m▀[0m[38;2;113;194;92m[48;2;84;184;129m▀[0m[38;2;92;169;143m[48;2;64;151;222m▀[0m[38;2;92;145;179m▀[0m[38;2;131;115;176m▀[0m[38;2;116;111;195m[48;2;74;126;228m▀[0m[38;2;153;93;168m[48;2;112;110;206m▀[0m[38;2;156;91;151m[48;2;143;100;180m▀[0m      [0m[38;5;8mrouter/codex/gpt-6-luna:low[0m
+   [0m[38;2;109;198;148m▄[0m[38;2;97;195;125m[48;2;98;186;213m▀[0m[38;2;67;174;171m[48;2;71;168;220m▀[0m    [0m[38;2;74;128;234m[48;2;61;137;251m▀[0m[38;2;108;115;216m[48;2;74;129;240m▀[0m[38;2;101;121;225m▄[0m     [0m[38;5;8m/private/tmp/yahui-test/yah94/work/agy[0m
+  [0m[38;2;103;185;244m▄[0m[38;2;107;199;163m[48;2;100;182;246m▀[0m[38;2;100;182;246m▀[0m      [0m[38;2;56;134;251m▀[0m[38;2;72;129;244m[48;2;56;131;249m▀[0m[38;2;61;133;252m▄[0m
+
+[0m[38;5;8m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[0m[38;5;12m>[0m
+[0m[38;5;8m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[0m[1mSwitch Model[0m
+
+  Search: [0m[7m [0m
+          [0m[38;5;8m────────────────────[0m
+
+  router/gemini/gemini-3.8-flash:medium        [0m[2mgemini/gemini-3.8-flash (images, toolCalls, thinking)[0m
+  router/vendor/qwen-coder                     [0m[2mvendor/qwen-coder (images, toolCalls, thinking)[0m
+  router/codex/gpt-6-luna:low                [0m[2m (current · 512K)[0m  [0m[2mrouter/gpt-6-luna (images, toolCalls, thinking)[0m
+  router/codex/gpt-6-luna:medium               [0m[2mrouter/gpt-6-luna (images, toolCalls, thinking)[0m
+  router/codex/gpt-6.2-sol:low                 [0m[2mrouter/gpt-6.2-sol (images, toolCalls, thinking)[0m
+  router/gemini/gemini-2.5-flash               [0m[2mgemini/gemini-2.5-flash (images, toolCalls, thinking)[0m
+  router/gemini/gemini-2.5-flash:medium        [0m[2mgemini/gemini-2.5-flash (images, toolCalls, thinking)[0m
+  router/gemini/gemini-2.5-pro:medium          [0m[2mgemini/gemini-2.5-pro (images, toolCalls, thinking)[0m
+  router/vendor/qwen-coder-next                [0m[2mvendor/qwen-coder-next (images, toolCalls, thinking)[0m
+  router/codex/gpt-6-astra                     [0m[2mrouter/gpt-6-astra (images, toolCalls, thinking)[0m
+  router/codex/gpt-6-astra:medium              [0m[2mrouter/gpt-6-astra (images, toolCalls, thinking)[0m
+  router/codex/gpt-6.1-sol:high                [0m[2mrouter/gpt-6.1-sol (images, toolCalls, thinking)[0m
+  router/codex/gpt-6.2-sol                     [0m[2mrouter/gpt-6.2-sol (images, toolCalls, thinking)[0m
+  router/gemini/gemini-2.5-flash-lite:low      [0m[2mgemini/gemini-2.5-flash-lite (images, toolCalls, thinking)[0m
+  router/gemini/gemini-3-flash-preview         [0m[2mgemini/gemini-3-flash-preview (images, toolCalls, thinking)[0m
+  router/vendor/glm:low                        [0m[2mvendor/glm (images, toolCalls, thinking)[0m
+  router/codex/gpt-6-luna:high                 [0m[2mrouter/gpt-6-luna (images, toolCalls, thinking)[0m
+  router/codex/gpt-6.2-astra:low               [0m[2mrouter/gpt-6.2-astra (images, toolCalls, thinking)[0m
+  router/gemini/gemini-2.5-flash:low           [0m[2mgemini/gemini-2.5-flash (images, toolCalls, thinking)[0m
+  router/gemini/gemini-2.5-pro:low             [0m[2mgemini/gemini-2.5-pro (images, toolCalls, thinking)[0m
+  router/gemini/gemini-3.1-flash-lite:medium   [0m[2mgemini/gemini-3.1-flash-lite (images, toolCalls, thinking)[0m
+[0m[38;5;12m> router/codex/gpt-6.1-sol:low               [0m  [0m[2mrouter/gpt-6.1-sol (images, toolCalls, thinking)[0m
+[0m[38;5;8m  [38-59 of 98 items][0m
+
+[0m[1mKeyboard: [0m[38;5;12m↑/↓[0m [0m[38;5;8mNavigate[0m  [0m[38;5;12menter[0m [0m[38;5;8mSelect[0m  [0m[38;5;12mesc[0m [0m[38;5;8mGo Back[0m
+
+                                                                                            [0m[2mrouter/codex/gpt-6-luna:low[0m

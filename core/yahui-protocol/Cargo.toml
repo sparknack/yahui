@@ -1,0 +1,23 @@
+[package]
+name = "yahui-protocol"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+license.workspace = true
+description = "Yahui wire protocol types: framing, JSON-RPC envelope, version negotiation, catalog and terminal protocols."
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+base64 = "0.22"
+# New Workspace Group ids (`groups::new_group_id`).
+getrandom = "0.3"
+# Compressed frames (`frame::compress_payload`): raw DEFLATE, pure Rust.
+miniz_oxide = "0.8"
+# Only for `forward::pump` (the stream end both the source and the client library run).
+tokio = { version = "1", features = ["net", "io-util", "sync", "time", "rt", "macros"], optional = true }
+
+[features]
+tokio = ["dep:tokio"]

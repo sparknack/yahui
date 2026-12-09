@@ -1,0 +1,343 @@
+#if os(macOS)
+import AppKit
+#endif
+import AppState
+import ChatHost
+import PaneLayout
+import SwiftUI
+import TerminalKit
+
+/// The tab menu: the capsule's context menu and the menu bar's Tab menu.
+struct TabMenu: View {
+    let model: AppModel
+    let machineId: String
+    let tab: TabInfo
+
+    var body: some View {
+        let t = MenuTarget(machineId: machineId, workspaceId: tab.workspaceId, tabId: tab.id)
+        CommandItem(.newTab, model, on: t)
+        Divider()
+        CommandItem(.renameTab, model, on: t, title: L10n.t("menu.rename"))
+        CommandItem(.moveTabLeft, model, on: t)
+        CommandItem(.moveTabRight, model, on: t)
+        // `machine:workspace:tab` (`Local:w1:t2`); hidden off Herdr.
+        if let address = model.herdrAddress(machineId, tab: tab.id) {
+            Divider()
+            ActionItem(L10n.t("menu.copyHerdrAddress"), model.canCopyHerdrAddress(machineId, tab: tab.id)) { Platform.copy(address) }
+        }
+        Divider()
+        CommandItem(.closeTab, model, on: t, role: .destructive)
+        CommandItem(.closeOtherTabs, model, on: t, role: .destructive)
+    }
+}
+
+#if os(macOS)
+// The menu bar and the key monitors are the Mac's (the iPad has neither:
+// its shell shows the same actions in context menus and the controls).
+/// The menu bar: the same registry, titles, shortcuts
+/// and availability as the context menus and Settings › Shortcuts. ⌘W is
+/// Close Tab; the window closes with ⌃⌥⌘W. Every registry item runs `Shell.perform`,
+/// the dispatch the key monitor's ⌥ shortcuts run too.
+public struct ShellCommands: Commands {
+    let shell: Shell
+
+    public init(shell: Shell) { self.shell = shell }
+
+    #if os(macOS)
+    /// Whether ⌘W closes `window` instead of a tab: another window of the app (Settings), never the
+    /// shell's own. While the shell does not know its window yet (a weak reference, set after the
+    /// window's first update), no window is closed.
+    static func closesWindow(_ window: NSWindow, _ shell: Shell) -> Bool {
+        guard let main = shell.window else { return false }
+        return window !== main && window.identifier?.rawValue != shell.windowIdentifier && window.styleMask.contains(.closable)
+    }
+    #endif
+
+    private var model: AppModel { shell.model }
+    private var machineId: String { model.window.selectedWorkspace?.machineId ?? "" }
+
+    /// A registry command of the menu bar: its availability from `Shell.entry`, and the same entry,
+    /// read again, when it runs.
+    private func item(_ command: ShortcutCommand, title: String? = nil) -> some View {
+        MenuBarItem(shell: shell, command: command, title: title)
+    }
+
+    public var body: some Commands {
+        let _ = PerfProbe.count("ShellCommands")
+        // The app is single-window: New Window is replaced by the product's new items.
+        CommandGroup(replacing: .newItem) {
+            item(.newWorkspace)
+            item(.newTab)
+            item(.newWorktree)
+            item(.openWorktree)
+        }
+        CommandGroup(replacing: .saveItem) {
+            item(.closeTab)
+            item(.closePane)
+            if model.focusedPaneId != nil { item(.closePaneEndTerminal) }
+            item(.closeWindow)
+        }
+        CommandMenu(L10n.t("menu.workspace")) {
+            if let ref = model.menuWorkspace {
+                WorkspaceMenu(model: model, ref: ref)
+            } else {
+                Button(L10n.t("availability.noSelection")) {}.disabled(true)
+            }
+        }
+        CommandMenu(L10n.t("menu.tab")) {
+            if let tab = model.displayedTab {
+                TabMenu(model: model, machineId: machineId, tab: tab)
+            } else {
+                Button(L10n.t("availability.noSelection")) {}.disabled(true)
+            }
+        }
+        CommandMenu(L10n.t("menu.pane")) {
+            if let tab = model.displayedTab, let p = model.focusedPaneId {
+                PaneMenu(model: model, machineId: machineId, tab: tab, paneId: p,
+                         maximized: model.shownAlone(in: tab) == p)
+                Divider()
+                ForEach([ShortcutCommand.focusLeft, .focusRight, .focusUp, .focusDown, .swapLeft, .swapRight, .swapUp, .swapDown],
+                        id: \.self) { item($0) }
+            } else {
+                Button(L10n.t("availability.noPane")) {}.disabled(true)
+            }
+        }
+        CommandGroup(after: .sidebar) {
+            item(.toggleSidebar, title: L10n.t(model.window.sidebarVisible ? "menu.hideSidebar" : "menu.showSidebar"))
+            item(.toggleInspector, title: L10n.t(model.window.inspectorVisible ? "menu.hideInspector" : "menu.showInspector"))
+            // The file viewer over the pane area and back (its own button does the same).
+            Button(L10n.t(model.filePanel.showsOver ? "menu.restoreViewer" : "menu.maximizeViewer")) {
+                shell.toggleViewerMaximize()
+            }
+            .keyboardShortcut("m", modifiers: [.command, .shift])
+            .disabled(!model.filePanel.mode.showsViewer)
+            Divider()
+            // Back / Forward over focused panes (NavigationHistory).
+            item(.goBack)
+            item(.goForward)
+        }
+        CommandGroup(before: .windowList) {
+            item(.nextTab)
+            item(.previousTab)
+            Menu(L10n.t("menu.tab")) {
+                ForEach(1...9, id: \.self) { n in
+                    if let c = ShortcutCommand.tab(n) { item(c) }
+                }
+            }
+            item(.nextWorkspace)
+            item(.previousWorkspace)
+            Menu(L10n.t("menu.workspace")) {
+                ForEach(1...9, id: \.self) { n in
+                    if let c = ShortcutCommand.workspace(n) { item(c) }
+                }
+            }
+            Divider()
+            item(.networkDebug)
+            Divider()
+        }
+    }
+}
+
+private struct MenuBarItem: View {
+    let shell: Shell
+    let command: ShortcutCommand
+    let title: String?
+
+    var body: some View {
+        ActionItem(command, shell.model.shortcuts, shell.entry(command).availability, title: title) {
+            shell.perform(command)
+        }
+    }
+}
+
+extension Shell {
+    /// Every registry command as the menu bar and the key monitor run it, on the window's current
+    /// objects (`AppModel.currentMenuTarget`), read when asked. The window's own commands are here;
+    /// the rest are the model's (`AppModel.entry`, the context menus' too).
+    func entry(_ command: ShortcutCommand) -> CommandEntry {
+        switch command {
+        case .closeWindow:
+            return CommandEntry(.enabled) { [weak self] in self?.window?.performClose(nil) }
+        case .closeTab:
+            // ⌘W in another window of the app (Settings) closes that window, as everywhere on
+            // macOS; it closed a terminal tab of the main window, which was not even in front, and
+            // left Settings open. Never the main window itself: closing it quits the app.
+            if let key = NSApp.keyWindow, ShellCommands.closesWindow(key, self) {
+                return CommandEntry(.enabled) { key.performClose(nil) }
+            }
+        case .goBack, .goForward:
+            // The keyboard goes with the pane shown.
+            let e = model.entry(command, on: model.currentMenuTarget)
+            return CommandEntry(e.availability) { [weak self] in
+                e.run()
+                self?.keyboardToFocusedPane()
+            }
+        case .networkDebug:
+            // Hidden, its shortcut too, until Settings' version number was clicked five times (DebugSwitches).
+            guard model.debug.unlocked, let open = openWindowAction else { return CommandEntry(.hidden) }
+            return CommandEntry(.enabled) { open(id: NetworkDebugView.windowId) }
+        case .settings:
+            guard let open = openSettingsAction else { return CommandEntry(.hidden) }
+            return CommandEntry(.enabled) { open() }
+        default:
+            break
+        }
+        return model.entry(command, on: model.currentMenuTarget)
+    }
+
+    /// Runs `command` when it is offered now; false when it is not (nothing runs).
+    @discardableResult
+    func perform(_ command: ShortcutCommand) -> Bool {
+        let e = entry(command)
+        guard e.availability.isEnabled else { return false }
+        e.run()
+        return true
+    }
+}
+
+/// The shell's key and click monitors: the ⌃⇥ / ⌃⇧⇥ tab aliases (the menu bar cannot carry
+/// them), Return on a sidebar row, a user's ⌥ shortcuts, and where a click puts the keyboard focus.
+/// Installed once per shell; each shell's act on its own window. The menu bar is the main shell's.
+///
+/// A shell's window is the window object it holds (`Shell.window`), never told by its identifier:
+/// SwiftUI names its windows itself (`<scene id>-AppWindow-<n>`) and can name the main window so
+/// again after the app set `yahui-main`; then no ⌥ shortcut ran.
+@MainActor final class ShortcutAliases {
+    private var monitor: Any?
+    private var mouseMonitor: Any?
+    private weak var shell: Shell?
+    /// Every installed shell's monitors (their windows are the shells' own).
+    private static let installed = NSHashTable<ShortcutAliases>.weakObjects()
+
+    /// `window` is this shell's window.
+    private func owns(_ window: NSWindow?) -> Bool {
+        guard let window, let own = shell?.window else { return false }
+        return window === own
+    }
+
+    /// A shell's aliases take keys pressed in the key window `keyWindow`: their shell's window
+    /// (`own`); for the main shell also the app's other windows (Settings) and none, never another
+    /// shell's.
+    static func takes(keyWindow: NSWindow?, own: NSWindow?, isMain: Bool, shellWindows: [NSWindow]) -> Bool {
+        if let keyWindow, keyWindow === own { return true }
+        guard isMain else { return false }
+        guard let keyWindow else { return true }
+        return !shellWindows.contains { $0 === keyWindow }
+    }
+
+    func uninstall() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
+        monitor = nil
+        mouseMonitor = nil
+        Self.installed.remove(self)
+    }
+
+    func install(_ shell: Shell) {
+        guard monitor == nil else { return }
+        self.shell = shell
+        Self.installed.add(self)
+        // Where a click lands decides where the keyboard focus is: a
+        // pane's terminal or chat. A click in a terminal must move the focus
+        // area even when SwiftUI sees no gesture. The sidebar's rows
+        // set it themselves (their own tap).
+        mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            MainActor.assumeIsolated {
+                guard let self, let model = self.shell?.model, let w = event.window, self.owns(w),
+                      let frame = w.contentView?.superview else { return }
+                // The window's own hit test (from its frame view, in the frame's
+                // coordinates): the content view is flipped, and a point in its
+                // coordinates hit-tested mirrored (a click in the tab strip
+                // "landed" at the bottom of the pane area).
+                var v = frame.hitTest(frame.convert(event.locationInWindow, from: nil))
+                while let view = v {
+                    if view is TerminalSurfaceView || view is SurfaceContainerView {
+                        if model.focusArea != .panes { DebugFrames.shared.event("focus panes (click)") }
+                        model.focusArea = .panes
+                        return
+                    }
+                    // A click in a chat pane (its web view takes the click; the plate's
+                    // tap gesture does not see it): the panes have the focus and that
+                    // pane is the focused one, so the pane commands (Split Right, a
+                    // user's ⌥ shortcut) act on it (also after a sidebar click).
+                    if view is ChatWKWebView {
+                        if model.focusArea != .panes { DebugFrames.shared.event("focus panes (chat click)") }
+                        model.focusArea = .panes
+                        if let c = ChatViewRegistry.shared.all.first(where: { $0.webView === view }), let tab = model.displayedTab,
+                           tab.paneIds.contains(c.paneId) {
+                            model.window.focusPane(c.paneId, in: tab.id)
+                        }
+                        return
+                    }
+                    v = view.superview
+                }
+            }
+            return event
+        }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let chord = KeyChord(event: event) else { return event }
+            let handled = MainActor.assumeIsolated { () -> Bool in
+                let key = NSApp.keyWindow
+                return self?.handle(chord, keyWindow: key, responder: key?.firstResponder) ?? false
+            }
+            return handled ? nil : event
+        }
+    }
+
+    /// What the key monitor does with `chord` pressed while `key` is the key window and `responder`
+    /// its first responder: true when the key was taken (the focused view never sees it).
+    func handle(_ chord: KeyChord, keyWindow key: NSWindow?, responder: NSResponder?) -> Bool {
+        // A Settings › Shortcuts field records: the key is its own.
+        guard let shell, !ShortcutRecording.shared.isRecording else { return false }
+        let model = shell.model
+        let responderName = responder.map { String(describing: type(of: $0)) } ?? "nil"
+        // Return on a selected sidebar row renames it inline. The sidebar has the focus: the
+        // shell's window is key, its first responder is neither a text field nor a terminal.
+        let inList = owns(key) && model.focusArea == .sidebar && !(responder is NSText) && !(responder is TerminalSurfaceView)
+        if chord == KeyChord(.return) {
+            DebugFrames.shared.event("return inList=\(inList) area=\(model.focusArea.rawValue) responder=\(responderName)")
+        }
+        if chord == KeyChord(.return), inList, model.dialogs.rename == nil, let row = model.selectedRow, row.kind == .workspace,
+           let m = row.machineId, let w = row.workspaceId,
+           model.canRenameWorkspace(WorkspaceRef(machineId: m, workspaceId: w)).isEnabled {
+            model.beginRename(.workspace, machineId: m, id: w)
+            return true
+        }
+        let shellWindows = Self.installed.allObjects.compactMap { $0.shell?.window }
+        for c in [ShortcutCommand.nextTab, .previousTab] where c.aliases.contains(chord)
+            && Self.takes(keyWindow: key, own: shell.window, isMain: shell.ownsAppState, shellWindows: shellWindows) {
+            model.selectTab(offset: c == .nextTab ? 1 : -1)
+            return true
+        }
+        // A user's ⌥ shortcut (⌥/ for Split Down): run it before the focused view sees the key,
+        // so the composer or a terminal gets no ⌥ character and no Meta key. Matched by the key's
+        // base character on the current layout (KeyChord(event:)), not by the ⌥ character it
+        // would type. A focused terminal keeps the keys it reserves (⌥←/→). The command runs
+        // from the model (`Shell.perform`), the menu bar's own dispatch: never by looking for a
+        // menu item carrying the chord, whose SwiftUI action or enabled state can be stale.
+        // Back and Forward run here whatever their chord (`runFromKeyMonitor`): the key is taken,
+        // so no view hears it after the command moved the keyboard, and no alert sound plays.
+        if shell.ownsAppState, owns(key),
+           let command = ShortcutCommand.allCases.first(where: { model.shortcuts.chord($0) == chord }),
+           chord.runsBeforeViews || ShortcutCommand.runFromKeyMonitor.contains(command),
+           !(responder is TerminalSurfaceView && chord.isTerminalReserved) {
+            let ran = shell.perform(command)
+            DebugFrames.shared.event("shortcut \(chord.display) \(command.rawValue) \(ran ? "ran" : "disabled") responder=\(responderName)")
+            // Bound but disabled now: still nothing is typed.
+            return true
+        }
+        // ⌥ with the shortcut of New Workspace, New Tab or Split: that create with Settings › Agents
+        // inverted (the action reads ⌥ held). Only where no command has the ⌥ chord itself (⌥⌘N stays New Worktree).
+        if chord.modifiers.contains(.option), shell.ownsAppState, owns(key),
+           !ShortcutCommand.allCases.contains(where: { model.shortcuts.chord($0) == chord }),
+           let command = ShortcutCommand.invertsAgentChoice.first(where: {
+               model.shortcuts.chord($0) == KeyChord(chord.key, chord.modifiers.subtracting(.option))
+           }) {
+            let ran = shell.perform(command)
+            DebugFrames.shared.event("shortcut \(chord.display) \(command.rawValue) inverted \(ran ? "ran" : "disabled")")
+            return true
+        }
+        return false
+    }
+}
+#endif

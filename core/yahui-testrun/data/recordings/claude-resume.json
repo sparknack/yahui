@@ -1,0 +1,907 @@
+{
+ "id": "claude-resume",
+ "agent": "claude",
+ "name": "Claude Code: a background agent resumed",
+ "about": "A background agent stops on an API rate limit; the main agent resumes it with SendMessage and it runs again (the same task) until it completes. A message to it while it runs is only queued.",
+ "shapes": "Record shapes as core/yahui-agents/src/claude.rs reads them and as core/yahui-agents/tests/claude_resumed_agents.rs uses them (measured structure), Claude Code 2.1.332; screens drawn after core/yahui-agents/tests/fixtures/screens/claude.",
+ "terminal": {
+  "argv": [
+   "claude"
+  ],
+  "title": "Claude Code",
+  "cwd": "demo",
+  "report": {
+   "file": "main"
+  }
+ },
+ "files": {
+  "main": {
+   "path": ".claude/projects/-Users-example-demo/5c7d9e1f-2a3b-4c5d-8e6f-7a8b9c0d1e2f.jsonl",
+   "base": {
+    "isSidechain": false,
+    "sessionId": "5c7d9e1f-2a3b-4c5d-8e6f-7a8b9c0d1e2f",
+    "cwd": "/Users/example/demo",
+    "gitBranch": "main",
+    "version": "2.1.332",
+    "userType": "external"
+   },
+   "chain": {
+    "id": "uuid",
+    "parent": "parentUuid"
+   },
+   "clock": {
+    "field": "timestamp"
+   }
+  },
+  "sub": {
+   "path": ".claude/projects/-Users-example-demo/5c7d9e1f-2a3b-4c5d-8e6f-7a8b9c0d1e2f/subagents/agent-c4e2a9.jsonl",
+   "base": {
+    "isSidechain": true,
+    "sessionId": "5c7d9e1f-2a3b-4c5d-8e6f-7a8b9c0d1e2f",
+    "cwd": "/Users/example/demo",
+    "gitBranch": "main",
+    "version": "2.1.332",
+    "userType": "external",
+    "agentId": "c4e2a9"
+   },
+   "chain": {
+    "id": "uuid",
+    "parent": "parentUuid"
+   },
+   "clock": {
+    "field": "timestamp"
+   }
+  },
+  "sub-meta": {
+   "path": ".claude/projects/-Users-example-demo/5c7d9e1f-2a3b-4c5d-8e6f-7a8b9c0d1e2f/subagents/agent-c4e2a9.meta.json"
+  }
+ },
+ "screens": {
+  "rs-start": {
+   "lines": [
+    "",
+    " ▐▛███▜▌   Claude Code v2.1.332",
+    "▝▜█████▛▘  Model Y · Example plan",
+    "  ▘▘ ▝▝    ~/demo",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "❯ ",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "  ? for shortcuts"
+   ]
+  },
+  "rs-launched": {
+   "lines": [
+    "",
+    " ▐▛███▜▌   Claude Code v2.1.332",
+    "▝▜█████▛▘  Model Y · Example plan",
+    "  ▘▘ ▝▝    ~/demo",
+    "",
+    "❯ Check the release notes in the background",
+    "",
+    "⏺ Agent(Check the release notes)",
+    "  ⎿  Backgrounded agent",
+    "",
+    "⏺ The check runs in the background; I'll report when it ends.",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "❯ ",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "  ? for shortcuts"
+   ]
+  },
+  "rs-failed": {
+   "lines": [
+    "",
+    " ▐▛███▜▌   Claude Code v2.1.332",
+    "▝▜█████▛▘  Model Y · Example plan",
+    "  ▘▘ ▝▝    ~/demo",
+    "",
+    "❯ Check the release notes in the background",
+    "",
+    "⏺ Agent(Check the release notes)",
+    "  ⎿  Backgrounded agent",
+    "",
+    "⏺ The check runs in the background; I'll report when it ends.",
+    "",
+    "⏺ Agent \"Check the release notes\" failed: API rate limit.",
+    "",
+    "⏺ The check stopped on an API rate limit before it finished.",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "❯ ",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "  ? for shortcuts"
+   ]
+  },
+  "rs-resumed": {
+   "lines": [
+    "",
+    " ▐▛███▜▌   Claude Code v2.1.332",
+    "▝▜█████▛▘  Model Y · Example plan",
+    "  ▘▘ ▝▝    ~/demo",
+    "",
+    "❯ Check the release notes in the background",
+    "",
+    "⏺ Agent(Check the release notes)",
+    "  ⎿  Backgrounded agent",
+    "",
+    "⏺ The check runs in the background; I'll report when it ends.",
+    "",
+    "⏺ Agent \"Check the release notes\" failed: API rate limit.",
+    "",
+    "⏺ The check stopped on an API rate limit before it finished.",
+    "",
+    "❯ Resume it",
+    "",
+    "⏺ SendMessage(to the release-notes agent)",
+    "  ⎿  Resuming agent",
+    "",
+    "⏺ Resumed; it goes on where it stopped.",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "❯ ",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "  ? for shortcuts"
+   ]
+  },
+  "rs-queued": {
+   "lines": [
+    "",
+    " ▐▛███▜▌   Claude Code v2.1.332",
+    "▝▜█████▛▘  Model Y · Example plan",
+    "  ▘▘ ▝▝    ~/demo",
+    "",
+    "",
+    "❯ Resume it",
+    "",
+    "⏺ SendMessage(to the release-notes agent)",
+    "  ⎿  Resuming agent",
+    "",
+    "⏺ Resumed; it goes on where it stopped.",
+    "",
+    "❯ Tell it to skip the old entries",
+    "",
+    "⏺ SendMessage(to the release-notes agent)",
+    "  ⎿  Message queued",
+    "",
+    "⏺ Passed on; it reads it at its next step.",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "❯ ",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "  ? for shortcuts"
+   ]
+  },
+  "rs-done": {
+   "lines": [
+    "",
+    " ▐▛███▜▌   Claude Code v2.1.332",
+    "▝▜█████▛▘  Model Y · Example plan",
+    "  ▘▘ ▝▝    ~/demo",
+    "",
+    "❯ Tell it to skip the old entries",
+    "",
+    "⏺ SendMessage(to the release-notes agent)",
+    "  ⎿  Message queued",
+    "",
+    "⏺ Passed on; it reads it at its next step.",
+    "",
+    "⏺ Agent \"Check the release notes\" completed",
+    "",
+    "⏺ The release notes are complete: every entry has a date.",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "❯ ",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "  ? for shortcuts"
+   ]
+  },
+  "rs-free": {
+   "lines": [
+    "",
+    " ▐▛███▜▌   Claude Code v2.1.332",
+    "▝▜█████▛▘  Model Y · Example plan",
+    "  ▘▘ ▝▝    ~/demo",
+    "",
+    "⏺ (Test Run has no script for this message; the recording goes on from where it was.)",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "❯ ",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "  ? for shortcuts"
+   ]
+  }
+ },
+ "start": "2026-11-22T10:00:00.000Z",
+ "initial": {
+  "screen": "rs-start",
+  "status": "idle"
+ },
+ "timeline": [
+  {
+   "id": "launch",
+   "kind": "background sub-agent",
+   "screen": "rs-launched",
+   "status": "idle",
+   "records": [
+    {
+     "type": "user",
+     "uuid": "u-rs-1",
+     "promptId": "p-u-rs-1",
+     "origin": {
+      "kind": "human"
+     },
+     "permissionMode": "default",
+     "message": {
+      "role": "user",
+      "content": "Check the release notes in the background"
+     }
+    },
+    {
+     "type": "assistant",
+     "uuid": "a-rs-1",
+     "requestId": "req-msg-rs-1",
+     "message": {
+      "id": "msg-rs-1",
+      "model": "model-y",
+      "role": "assistant",
+      "stop_reason": "tool_use",
+      "content": [
+       {
+        "type": "tool_use",
+        "id": "toolu_rs_agent",
+        "name": "Agent",
+        "input": {
+         "description": "Check the release notes",
+         "prompt": "Check that every entry in RELEASES.md has a date.",
+         "subagent_type": "general-purpose",
+         "run_in_background": true
+        }
+       }
+      ]
+     }
+    },
+    {
+     "type": "user",
+     "uuid": "r-rs-1",
+     "sourceToolAssistantUUID": "a-rs-1",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "tool_result",
+        "tool_use_id": "toolu_rs_agent",
+        "content": [
+         {
+          "type": "text",
+          "text": "Async agent launched successfully.\nagentId: c4e2a9 (internal ID - do not mention to user. Use SendMessage with to: 'c4e2a9' to continue this agent.)\nThe agent is working in the background. You will be notified automatically when it completes."
+         }
+        ]
+       }
+      ]
+     },
+     "toolUseResult": {
+      "isAsync": true,
+      "status": "async_launched",
+      "agentId": "c4e2a9",
+      "description": "Check the release notes",
+      "prompt": "Check that every entry in RELEASES.md has a date.",
+      "outputFile": "/tmp/example/tasks/c4e2a9.output",
+      "canContinueAgent": true,
+      "canReadOutputFile": true,
+      "resolvedModel": "model-y"
+     }
+    },
+    {
+     "type": "assistant",
+     "uuid": "a-rs-2",
+     "requestId": "req-msg-rs-2",
+     "message": {
+      "id": "msg-rs-2",
+      "model": "model-y",
+      "role": "assistant",
+      "stop_reason": "end_turn",
+      "content": [
+       {
+        "type": "text",
+        "text": "The check runs in the background; I'll report when it ends."
+       }
+      ]
+     }
+    }
+   ],
+   "write": [
+    {
+     "file": "sub-meta",
+     "records": [
+      {
+       "agentType": "general-purpose",
+       "toolUseId": "toolu_rs_agent"
+      }
+     ]
+    },
+    {
+     "file": "sub",
+     "records": [
+      {
+       "type": "user",
+       "uuid": "s-rs-u1",
+       "message": {
+        "role": "user",
+        "content": "Check that every entry in RELEASES.md has a date."
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "agent-failed",
+   "kind": "background agent failed (API rate limit)",
+   "needs": [
+    "launch"
+   ],
+   "screen": "rs-failed",
+   "status": "idle",
+   "records": [
+    {
+     "type": "queue-operation",
+     "operation": "enqueue",
+     "sessionId": "5c7d9e1f-2a3b-4c5d-8e6f-7a8b9c0d1e2f",
+     "content": "<task-notification>\n<task-id>c4e2a9</task-id>\n<tool-use-id>toolu_rs_agent</tool-use-id>\n<output-file>/tmp/example/tasks/c4e2a9.output</output-file>\n<status>failed</status>\n<summary>Agent \"Check the release notes\" failed</summary>\n<note>The agent's output is in its output file.</note>\n<result>Agent terminated early due to an API error: rate limited.</result>\n<usage><subagent_tokens>3100</subagent_tokens>\n<tool_uses>5</tool_uses>\n<duration_ms>41000</duration_ms></usage>\n</task-notification>"
+    },
+    {
+     "type": "queue-operation",
+     "operation": "dequeue",
+     "sessionId": "5c7d9e1f-2a3b-4c5d-8e6f-7a8b9c0d1e2f"
+    },
+    {
+     "type": "user",
+     "uuid": "u-rs-note-1",
+     "origin": {
+      "kind": "task-notification",
+      "producer": "session-task",
+      "runId": "run-rs-1"
+     },
+     "promptSource": "system",
+     "turnOrigin": "task_notification",
+     "message": {
+      "role": "user",
+      "content": "<task-notification>\n<task-id>c4e2a9</task-id>\n<tool-use-id>toolu_rs_agent</tool-use-id>\n<output-file>/tmp/example/tasks/c4e2a9.output</output-file>\n<status>failed</status>\n<summary>Agent \"Check the release notes\" failed</summary>\n<note>The agent's output is in its output file.</note>\n<result>Agent terminated early due to an API error: rate limited.</result>\n<usage><subagent_tokens>3100</subagent_tokens>\n<tool_uses>5</tool_uses>\n<duration_ms>41000</duration_ms></usage>\n</task-notification>"
+     }
+    },
+    {
+     "type": "assistant",
+     "uuid": "a-rs-3",
+     "requestId": "req-msg-rs-3",
+     "message": {
+      "id": "msg-rs-3",
+      "model": "model-y",
+      "role": "assistant",
+      "stop_reason": "end_turn",
+      "content": [
+       {
+        "type": "text",
+        "text": "The check stopped on an API rate limit before it finished."
+       }
+      ]
+     }
+    }
+   ],
+   "write": [
+    {
+     "file": "sub",
+     "records": [
+      {
+       "type": "assistant",
+       "uuid": "s-rs-e1",
+       "isApiErrorMessage": true,
+       "error": "rate_limit",
+       "apiErrorType": "rate_limit_error",
+       "message": {
+        "id": "msg-s-rs-e1",
+        "model": "<synthetic>",
+        "role": "assistant",
+        "stop_reason": "stop_sequence",
+        "content": [
+         {
+          "type": "text",
+          "text": "API Error: rate limited. Try again later."
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "resume",
+   "kind": "background agent resumed (SendMessage)",
+   "covers": [
+    "claude-20"
+   ],
+   "needs": [
+    "agent-failed"
+   ],
+   "screen": "rs-resumed",
+   "status": "idle",
+   "records": [
+    {
+     "type": "user",
+     "uuid": "u-rs-2",
+     "promptId": "p-u-rs-2",
+     "origin": {
+      "kind": "human"
+     },
+     "permissionMode": "default",
+     "message": {
+      "role": "user",
+      "content": "Resume it"
+     }
+    },
+    {
+     "type": "assistant",
+     "uuid": "a-rs-4",
+     "requestId": "req-msg-rs-4",
+     "message": {
+      "id": "msg-rs-4",
+      "model": "model-y",
+      "role": "assistant",
+      "stop_reason": "tool_use",
+      "content": [
+       {
+        "type": "tool_use",
+        "id": "toolu_rs_send",
+        "name": "SendMessage",
+        "input": {
+         "to": "c4e2a9",
+         "message": "Go on where you stopped.",
+         "summary": "Go on where you stopped.",
+         "type": "message",
+         "recipient": "c4e2a9",
+         "recipient_kind": "agent",
+         "content": "Go on where you stopped."
+        }
+       }
+      ]
+     }
+    },
+    {
+     "type": "user",
+     "uuid": "r-rs-4",
+     "sourceToolAssistantUUID": "a-rs-4",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "tool_result",
+        "tool_use_id": "toolu_rs_send",
+        "content": "Resuming agent c4e2a9"
+       }
+      ]
+     },
+     "toolUseResult": {
+      "success": true,
+      "message": "Resuming agent c4e2a9",
+      "pin": {
+       "id": "c4e2a9",
+       "name": "Check the release notes",
+       "ref": "c4e2a9"
+      },
+      "resumedAgentId": "c4e2a9",
+      "revivedAgentId": "c4e2a9"
+     }
+    },
+    {
+     "type": "assistant",
+     "uuid": "a-rs-5",
+     "requestId": "req-msg-rs-5",
+     "message": {
+      "id": "msg-rs-5",
+      "model": "model-y",
+      "role": "assistant",
+      "stop_reason": "end_turn",
+      "content": [
+       {
+        "type": "text",
+        "text": "Resumed; it goes on where it stopped."
+       }
+      ]
+     }
+    }
+   ],
+   "write": [
+    {
+     "file": "sub",
+     "records": [
+      {
+       "type": "user",
+       "uuid": "s-rs-u2",
+       "isMeta": true,
+       "origin": {
+        "kind": "coordinator"
+       },
+       "message": {
+        "role": "user",
+        "content": "Go on where you stopped."
+       }
+      },
+      {
+       "type": "assistant",
+       "uuid": "s-rs-a2",
+       "requestId": "req-s-rs-2",
+       "message": {
+        "id": "msg-s-rs-2",
+        "model": "model-y",
+        "role": "assistant",
+        "stop_reason": "tool_use",
+        "content": [
+         {
+          "type": "text",
+          "text": "Going on with the remaining entries."
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "message-queued",
+   "kind": "message to a running background agent",
+   "needs": [
+    "resume"
+   ],
+   "screen": "rs-queued",
+   "status": "idle",
+   "records": [
+    {
+     "type": "user",
+     "uuid": "u-rs-3",
+     "promptId": "p-u-rs-3",
+     "origin": {
+      "kind": "human"
+     },
+     "permissionMode": "default",
+     "message": {
+      "role": "user",
+      "content": "Tell it to skip the old entries"
+     }
+    },
+    {
+     "type": "assistant",
+     "uuid": "a-rs-6",
+     "requestId": "req-msg-rs-6",
+     "message": {
+      "id": "msg-rs-6",
+      "model": "model-y",
+      "role": "assistant",
+      "stop_reason": "tool_use",
+      "content": [
+       {
+        "type": "tool_use",
+        "id": "toolu_rs_send2",
+        "name": "SendMessage",
+        "input": {
+         "to": "c4e2a9",
+         "message": "Skip entries before 2020.",
+         "summary": "Skip entries before 2020",
+         "type": "message",
+         "recipient": "c4e2a9",
+         "recipient_kind": "agent",
+         "content": "Skip entries before 2020."
+        }
+       }
+      ]
+     }
+    },
+    {
+     "type": "user",
+     "uuid": "r-rs-6",
+     "sourceToolAssistantUUID": "a-rs-6",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "tool_result",
+        "tool_use_id": "toolu_rs_send2",
+        "content": "Message queued for the agent; it reads it at its next step."
+       }
+      ]
+     },
+     "toolUseResult": {
+      "success": true,
+      "message": "Message queued for the agent; it reads it at its next step.",
+      "pin": {
+       "id": "c4e2a9",
+       "name": "Check the release notes",
+       "ref": "c4e2a9"
+      }
+     }
+    },
+    {
+     "type": "assistant",
+     "uuid": "a-rs-7",
+     "requestId": "req-msg-rs-7",
+     "message": {
+      "id": "msg-rs-7",
+      "model": "model-y",
+      "role": "assistant",
+      "stop_reason": "end_turn",
+      "content": [
+       {
+        "type": "text",
+        "text": "Passed on; it reads it at its next step."
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "agent-done",
+   "kind": "resumed agent completed",
+   "covers": [
+    "claude-21"
+   ],
+   "needs": [
+    "message-queued"
+   ],
+   "screen": "rs-done",
+   "status": "idle",
+   "records": [
+    {
+     "type": "queue-operation",
+     "operation": "enqueue",
+     "sessionId": "5c7d9e1f-2a3b-4c5d-8e6f-7a8b9c0d1e2f",
+     "content": "<task-notification>\n<task-id>c4e2a9</task-id>\n<tool-use-id>toolu_rs_send</tool-use-id>\n<output-file>/tmp/example/tasks/c4e2a9.output</output-file>\n<status>completed</status>\n<summary>Agent \"Check the release notes\" completed</summary>\n<note>The agent's output is in its output file.</note>\n<result>Every entry in RELEASES.md has a date.</result>\n<usage><subagent_tokens>3100</subagent_tokens>\n<tool_uses>5</tool_uses>\n<duration_ms>52000</duration_ms></usage>\n</task-notification>"
+    },
+    {
+     "type": "queue-operation",
+     "operation": "dequeue",
+     "sessionId": "5c7d9e1f-2a3b-4c5d-8e6f-7a8b9c0d1e2f"
+    },
+    {
+     "type": "user",
+     "uuid": "u-rs-note-2",
+     "origin": {
+      "kind": "task-notification",
+      "producer": "session-task",
+      "runId": "run-rs-2"
+     },
+     "promptSource": "system",
+     "turnOrigin": "task_notification",
+     "message": {
+      "role": "user",
+      "content": "<task-notification>\n<task-id>c4e2a9</task-id>\n<tool-use-id>toolu_rs_send</tool-use-id>\n<output-file>/tmp/example/tasks/c4e2a9.output</output-file>\n<status>completed</status>\n<summary>Agent \"Check the release notes\" completed</summary>\n<note>The agent's output is in its output file.</note>\n<result>Every entry in RELEASES.md has a date.</result>\n<usage><subagent_tokens>3100</subagent_tokens>\n<tool_uses>5</tool_uses>\n<duration_ms>52000</duration_ms></usage>\n</task-notification>"
+     }
+    },
+    {
+     "type": "assistant",
+     "uuid": "a-rs-8",
+     "requestId": "req-msg-rs-8",
+     "message": {
+      "id": "msg-rs-8",
+      "model": "model-y",
+      "role": "assistant",
+      "stop_reason": "end_turn",
+      "content": [
+       {
+        "type": "text",
+        "text": "The release notes are complete: every entry has a date."
+       }
+      ]
+     }
+    }
+   ],
+   "write": [
+    {
+     "file": "sub",
+     "records": [
+      {
+       "type": "assistant",
+       "uuid": "s-rs-a3",
+       "requestId": "req-s-rs-3",
+       "message": {
+        "id": "msg-s-rs-3",
+        "model": "model-y",
+        "role": "assistant",
+        "stop_reason": "end_turn",
+        "content": [
+         {
+          "type": "text",
+          "text": "Every entry in RELEASES.md has a date."
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "nodes": {
+  "free-user": {
+   "id": "free-user",
+   "kind": "user message",
+   "status": "working",
+   "records": [
+    {
+     "type": "user",
+     "uuid": "u-free-{{n}}",
+     "promptId": "p-free-{{n}}",
+     "origin": {
+      "kind": "human"
+     },
+     "message": {
+      "role": "user",
+      "content": "{{text}}"
+     }
+    }
+   ]
+  },
+  "free-reply": {
+   "id": "free-reply",
+   "kind": "assistant text",
+   "screen": "rs-free",
+   "status": "idle",
+   "records": [
+    {
+     "type": "assistant",
+     "uuid": "a-free-{{n}}",
+     "requestId": "req-msg-free-{{n}}",
+     "message": {
+      "id": "msg-free-{{n}}",
+      "model": "model-y",
+      "role": "assistant",
+      "stop_reason": "end_turn",
+      "content": [
+       {
+        "type": "text",
+        "text": "(Test Run has no script for this message; the recording goes on from where it was.)"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "unscripted": [
+  "free-user",
+  "free-reply"
+ ],
+ "paths": [
+  {
+   "name": "a message while the resumed agent runs",
+   "from": "resume",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "send": "Is it still going?"
+     },
+     "reaction": "unscripted",
+     "at": "free-reply",
+     "screen": "input_empty",
+     "shows": [
+      "Is it still going?"
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,44 @@
+
+  [38;5;75m>_ [1m[39mOpenAI Codex[0;2m (v0.170.0)[0m
+     [2m~/work/w-codex[0m
+
+[2m• [0mModel changed to gpt-6-luna medium for Plan mode.
+
+[38;5;255m[48;5;238m [39m
+[1;2m[38;5;255m› [0m[38;5;255m[48;5;238mCall request_user_input once with three questions: id crust, header Crust, question Which crust do you want?, options[39m
+[38;5;255m  Thin and Thick; id size, header Size, question Which size?, options Small and Large; id drink, header Drink, question[39m
+[38;5;255m  Which drink?, options Water and Juice. Do not edit files and do not plan anything else.[39m
+[38;5;255m [39m
+[49m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  [2mQuestion 2/3 (1 unanswered)[0m
+  Which size?
+
+    1. Small              [2mChoose small.[0m
+    2. Large              [2mChoose large.[0m
+  [1;7m› 3. None of the above  [0;7mOptionally, add details in notes (tab)[1m                                                      [0m
+
+  [1m›[0m Medium please
+
+  [1mtab[0;2m or [0;1mesc[0;2m to clear notes | [0;1menter[0m to submit answer[2m | [0;1m←/→[0m to navigate questions
+

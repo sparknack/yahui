@@ -1,0 +1,39 @@
+
+  >_ OpenAI Codex (v0.175.0)
+     ~/work/demo
+
+
+› Synthetic UI test. First call request_user_input_async exactly once, title "Which test harbor?", options East and
+  West. After it returns accepted, immediately run exactly sleep 20 in the terminal as a timing hold. After it
+  finishes reply only ASYNC2-DONE.
+
+
+• I’ll ask the requested harbor question once, then use the terminal for the 20-second timing hold after your answer is
+  accepted.
+
+? Which test harbor?
+
+  • East
+  • West
+
+
+
+
+
+
+
+
+
+
+• Working (4s • esc to interrupt)
+
+• Queued follow-up inputs
+
+
+  Which test harbor?
+
+    1. East
+    2. West
+  › 3. aux
+
+  enter submit   ⌃] skip   ⇧→ main prompt

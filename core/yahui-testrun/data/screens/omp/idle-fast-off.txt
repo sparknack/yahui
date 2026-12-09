@@ -1,0 +1,40 @@
+│  4 notes: a.md [work], b.md [home, Work], c.md [], d.md [work, travel].                                             │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─── ✔ edit src/list.rs  +2 −1 ───────────────────────────────────────────────────────────────────────────────────────╮
+│  -3 pub fn run(notes: &[Note]) {                                                                                    │
+│  +3 pub fn run(notes: &[Note], tags: &[String]) {                                                                   │
+│  +4     let notes = notes.iter().filter(|n| tags.is_empty() || …);                                                  │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─── ✔ todo done ─────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  Explore                                                                                                            │
+│    ✔ Find where notes are filtered                                                                                  │
+│    ✔ Check how tags are parsed                                                                                      │
+│  Implement                                                                                                          │
+│    ✔ Add --tag to the list command                                                                                  │
+│    ✔ Filter by tag                                                                                                  │
+│  Verify                                                                                                             │
+│    ✔ Add tests for --tag                                                                                            │
+│    ✘ Run the test suite                                                                                             │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ `notes list --tag t` filters by tag (repeatable, any tag matches, case ignored). Tests added; you dropped the full
+ test run.
+
+╭─── ✔ $ import json; print(len(json.load(open('tags.json')))) ───────────────────────────────────────────────────────╮
+│  12                                                                                                                 │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ Fast service on.
+
+
+ › Run the tests once more
+
+╭─── ✔ bash make test ────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  running 14 tests                                                                                                   │
+│  ..............                                                                                                     │
+│  test result: ok. 14 passed; 0 failed; 0 ignored                                                                    │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ All 14 tests pass.
+
+ Fast service off.
+
+ π > ◔ Model O > 📁 ~/demo > ⑂ main > $0.06 ▶─10%──────────────────┃──272K─
+╰─

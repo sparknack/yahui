@@ -1,0 +1,36 @@
+
+ ▐▛███▜▌   Claude Code v2.1.332
+▝▜█████▛▘  Model Y · Example plan
+  ▘▘ ▝▝    ~/demo
+
+❯ Add a CI config that runs the checks
+
+⏺ User answered Claude's questions:
+  ⎿  · Which checks should CI run? → fmt, test
+
+⏺ Write(.ci/checks.yml)
+  ⎿  Wrote 9 lines to .ci/checks.yml
+
+⏺ Added .ci/checks.yml with fmt and test.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                    ◉ high · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

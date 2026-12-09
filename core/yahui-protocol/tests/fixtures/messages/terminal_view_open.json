@@ -1,0 +1,6 @@
+{
+  "request": {"jsonrpc":"2.0","id":"req-20","method":"terminal.view.open","params":{"machine_id":"machine-1","runtime_epoch":"run-1","tab_id":"tab-1","cols":120,"rows":40}},
+  "request_terminal": {"jsonrpc":"2.0","id":"req-26","method":"terminal.view.open","params":{"machine_id":"machine-1","runtime_epoch":"run-1","terminal_id":"term-2","cols":80,"rows":24}},
+  "response": {"jsonrpc":"2.0","id":"req-20","result":{"view_id":"tv_k3j4h5g6f7d8s9a0q1w2e3r4t5","input_seq":"0","source_epoch":"se_ab12_1","mode":"rendered","tab_id":"tab-1","terminals":[{"terminal_id":"term-1","cols":59,"rows":40},{"terminal_id":"term-2","cols":60,"rows":40}],"visibility":true,"read_selection":true}},
+  "response_stream": {"jsonrpc":"2.0","id":"req-26","result":{"view_id":"tv_z9x8c7v6b5n4m3l2k1j0h9g8f7","input_seq":"0","source_epoch":"se_cd34_1","mode":"stream","terminals":[{"terminal_id":"term-2"}]}}
+}

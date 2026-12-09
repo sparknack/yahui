@@ -1,0 +1,27 @@
+────────────────────────────────────────────────────────────
+> Add a --verbose flag to the notes CLI.
+
+● Thought for 2s
+● Found 4 files matching *.py
+● Read notes/cli.py (lines 1-40)
+● Searched for add_option in notes/ (2 matches)
+● Edited notes/cli.py (+1)
+● Ran make test
+  ⎿  12 passed in 1.4s
+
+  Added `-v` / `--verbose` to notes/cli.py; the 12 tests pass.
+────────────────────────────────────────────────────────────
+> When --verbose is on, log each saved note. Ask me where the log should go.
+
+Question
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Question 1/1: Where should the verbose log go?
+
+  1. Standard error
+  2. Standard output
+  3. A log file
+> 4. Write-in...
+
+  ↑/↓ Navigate · enter Select · esc Skip
+esc to cancel                                                                       model-alpha:high

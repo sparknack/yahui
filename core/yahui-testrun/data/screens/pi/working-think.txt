@@ -1,0 +1,40 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ `notes list` should print JSON when asked. Add a --json flag; docs/list-table.png shows the table it prints today.
+
+ The table printer is in src/list.rs. Read it before deciding where the flag goes.
+
+ I'll start with the list command.
+
+ read ~/demo/src/list.rs
+
+── ⠹ Working ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/demo (main)
+↑2.1k ↓310 R18k $0.006 6.8%/272k (auto)                                                      (example) model-x • medium

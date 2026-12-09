@@ -1,0 +1,26 @@
+[package]
+name = "yahui-cli"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+license.workspace = true
+publish.workspace = true
+description = "`yahui`: a scriptable command-line reference client that speaks only Yahui's protocols to hubs."
+
+[[bin]]
+name = "yahui"
+path = "src/main.rs"
+
+[dependencies]
+yahui-client = { path = "../yahui-client" }
+yahui-protocol = { path = "../yahui-protocol" }
+clap = { version = "4", features = ["derive"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "signal", "sync"] }
+serde_json = "1"
+base64 = "0.22"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+
+[dev-dependencies]
+tempfile = "3"
+libc = "0.2"

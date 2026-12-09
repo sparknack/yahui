@@ -1,0 +1,24 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+› List the commands tasklog has.
+
+• tasklog has three commands: add, done and list (tasklog/cli.py).
+
+
+[0m[1m› [0m[2mAsk Codex to do anything[0m
+
+  Model-X low · Context 99% left · ~/tasklog · main
+  ← for agents · ? for shortcuts

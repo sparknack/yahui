@@ -1,0 +1,5 @@
+[
+  {"provider": "Claude", "plan": null, "email": null, "metrics": [], "error": "usage endpoint answered 503"},
+  {"provider": "Codex", "error": {"kind": "auth", "message": "token expired"}},
+  {"provider": "Grok", "plan": "SuperGrok", "error": null, "metrics": [{"label": "Weekly", "used_percent": 10.0}]}
+]

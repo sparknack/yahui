@@ -1,0 +1,44 @@
+ ? Pizza order preferences       +
+
+  ┃
+  ┃  Use your question tool once, with three questions in that one call: header Crust, question Which crust do you
+  ┃  want?, options Thin and Thick; header Toppings, question Which toppings do you want?, options Cheese, Ham and
+  ┃  Olives, multiple choice allowed; header Size, question Which size?, options Small and Large. Do nothing else;
+  ┃  then reply with my answers only.
+  ┃
+
+     → Asked 3 questions
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ┃
+  ┃  Questions
+  ┃
+  ┃  Crust  Toppings  Size  Submit
+  ┃
+  ┃  Which size?
+  ┃
+  ┃  1. Small
+  ┃     Small size
+  ┃  2. Large
+  ┃     Large size
+  ┃  3. Medium
+  ┃
+  ┃  ⇆ tab  enter confirm  esc close
+  ┃
+

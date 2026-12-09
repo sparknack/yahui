@@ -1,0 +1,24 @@
+
+
+
+
+
+
+
+
+
+› Add an export command that writes the summary to a file.
+
+• Explored
+  └ Read cli.py, stats.py
+
+
+
+  Question 1/1 (1 unanswered)
+  Which format should the export write?
+
+  › 1. CSV (Recommended)  One row per day, comma separated
+    2. JSON               An array of {day, done} objects
+    3. None of the above  Optionally, add details in notes (tab)
+
+  tab to add notes | enter to submit answer | esc to interrupt

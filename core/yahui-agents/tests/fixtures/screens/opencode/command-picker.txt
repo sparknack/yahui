@@ -1,0 +1,39 @@
+
+  ┃
+  ┃  xxx xx xxxxxxxx xx xxxxxx xxxx xxxxxxxxx xxxx xxxx xxxxx xxxxx xxxxxxxxxxx xxxxxx xxx xx xxxxxxxx xxx xxx xxxx
+  ┃  xxxxxxx. xxxx xxx xxxxx xx xxxxxxxxxxx xxx xxxx xxxxx xxx xxxx. xx xxx xxx xxx xxxxx xxxx.
+  ┃
+
+     + x xxxx
+
+     x xxxxxxxx xxxx xxxxxxxxx: xxxx xxxx xxxxx xxxxxxxxx xx xxxx xxxxxxx. xx xxxxxxxxxxx xxxxx xxxx xxxxxxx.
+
+     Build · GPT-6-Luna · x.xx
+                                  Search commands                                  esc
+
+                                  Suggested
+                              ┃   Switch session                              ctrl+x l
+                                  New session                                 ctrl+x n
+                                  Switch model                                ctrl+x m
+                                  Open settings
+
+                                  xxxxxx
+                                  Queue prompt                            ctrl+x enter
+                                  Skills
+
+                                  xxxxxxx
+                                  Open editor                                 ctrl+x e
+                                  Manage workspaces
+                                  Rename session                                xxxx+x
+
+
+
+
+
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · GPT-6-Luna xxxxxx
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx                                                  9.3K (x%)  ctrl+p commands

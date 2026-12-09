@@ -1,0 +1,25 @@
+• Ran ls -la
+  └ total 8
+    notes.txt
+
+• The folder holds one file, notes.txt.
+
+› start the build and keep it running
+
+• Started the build in a background terminal.
+
+
+› Ask Codex to do anything
+
+  GPT-6-Luna low · ~/work/demo · main
+  ← for agents · ? for shortcuts
+
+  Background terminals
+    • make build          running 2m 10s
+    • make watch          running 2m 04s
+    • npm run dev         running 1m 51s
+    • tail -f build.log   running 1m 40s
+    • sleep 600           running 1m 12s
+    • python3 serve.py    running 58s
+    • cargo check         running 31s
+    /ps to view · /stop to close

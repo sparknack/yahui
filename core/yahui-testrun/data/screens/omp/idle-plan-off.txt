@@ -1,0 +1,40 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ omp v18.22.2
+
+ Tip: /plan plans before it changes anything.
+
+ Plan mode on. The plan goes to ~/.omp/agent/plans/notes-tags.md.
+
+ Plan mode off.
+
+ π > ◔ Model O > 📁 ~/demo > ⑂ main > $0.00 ▶─2%──────────────────┃──272K─
+╰─

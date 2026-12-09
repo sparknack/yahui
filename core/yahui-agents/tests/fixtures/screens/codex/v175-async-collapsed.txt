@@ -1,0 +1,40 @@
+
+  >_ OpenAI Codex (v0.175.0)
+     ~/work/demo
+
+
+› Synthetic UI test. First call request_user_input_async exactly once, title "Which test harbor?", options East and
+  West. After it returns accepted, immediately run exactly sleep 20 in the terminal as a timing hold. After it
+  finishes reply only ASYNC2-DONE.
+
+
+• I’ll ask the requested harbor question once, then use the terminal for the 20-second timing hold after your answer is
+  accepted.
+
+? Which test harbor?
+
+  • East
+  • West
+
+
+
+
+
+
+
+
+
+
+
+
+• Working (3s • esc to interrupt)
+
+• Queued follow-up inputs
+  ? 1 question
+    ⇧← to answer
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  gpt-6-luna low · ~/work/demo · Run synthetic UI test
+  ← for agents · ? for shortcuts

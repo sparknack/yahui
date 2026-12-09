@@ -1,0 +1,36 @@
+# codex-trust: the whole timeline (4 points)
+info {"branch":"main","context":{"window_tokens":258400},"cwd":"/Users/example/tasklog","settings":[{"category":"model","observed_at":"2026-11-19T16:30:02.100Z","value":"model-x"},{"category":"effort","observed_at":"2026-11-19T16:30:02.100Z","value":"low"},{"category":"approval_policy","observed_at":"202…
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: Some("0.172.0") }
+turn turn:turn-01 "ended" "completed"
+user_message u:item-u01 {"blocks":[{"body":{"text":"List the commands tasklog has."},"type":"text"}]}
+assistant_message m:msg_01 {"blocks":[{"body":{"text":"tasklog has three commands: add, done and list (tasklog/cli.py)."},"type":"text"}],"final":true,"model":"model-x","phase":"answer"}
+
+# path trust the folder (from trust)
+step 1 Answer(0) → rule at trust
+step 2 Run → - at answer
+info {"branch":"main","context":{"window_tokens":258400},"cwd":"/Users/example/tasklog","settings":[{"category":"model","observed_at":"2026-11-19T16:30:02.100Z","value":"model-x"},{"category":"effort","observed_at":"2026-11-19T16:30:02.100Z","value":"low"},{"category":"approval_policy","observed_at":"202…
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: Some("0.172.0") }
+turn turn:turn-01 "ended" "completed"
+user_message u:item-u01 {"blocks":[{"body":{"text":"List the commands tasklog has."},"type":"text"}]}
+assistant_message m:msg_01 {"blocks":[{"body":{"text":"tasklog has three commands: add, done and list (tasklog/cli.py)."},"type":"text"}],"final":true,"model":"model-x","phase":"answer"}
+
+# path Enter in the terminal trusts the folder (from trust)
+step 1 Key("enter") → rule at trust
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }
+
+# path back from the menu [off the script] (from trust)
+step 1 Key("down") → moved at trust
+step 2 Key("enter") → rule at trust-back
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }
+
+# path back instead [off the script] (from trust)
+step 1 Key("2") → rule at trust-back
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }
+
+# path esc in the terminal goes back [off the script] (from trust)
+step 1 Key("esc") → rule at trust-back
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }
+
+# path a key the trust menu does not take [off the script] (from trust)
+step 1 Key("tab") → ignored at trust
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }

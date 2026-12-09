@@ -1,0 +1,36 @@
+
+ ▐▛███▜▌   Claude Code v2.1.332
+▝▜█████▛▘  Model X · Example plan
+  ▘▘ ▝▝    ~/demo
+
+❯ What does this project do?
+
+⏺ It is a small command-line tool that prints a file's lines with optional logging.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ? for shortcuts

@@ -1,0 +1,40 @@
+
+x xxxxx xxxxxx xx xxx xxxxxxx
+x xxxxx
+
+  xxxxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxx xxx xxxxx xxxxxxxx xxxxx xx xx xxxxx xxxxxxxx
+
+  xxxx xxx xxx xxxxxxxxx xxxxxxx xx xxx xxxxxxx xxxxxxxxxx
+
+x xxx xxxxxx xx xx xxxxx xxxxxxxxx xxxxxxx xx xxxxxxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxxxxxxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx xxxxxxxxxxxx xxxxxxxxx xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+                        xx xxxxx xxxxxxxxxx x xxxxxxx xxxxx x xxxxxx xxxx xxxxxxxx x xxxx xxx
+
+x xxxxxx
+  x  xxxxxx xxxxxx xxxxxxx
+
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+x xxxxx xxxx x xxxxxxxx xxxx xx xxxxxx xxx xxxx xxx xx xxxxxxxxxx xxxx xx xxxx xxxxxx
+
+
+  xx xxxxxx xxx xx x xxx xxxx xx xxxxxxxxxx
+
+[0m[38;5;8m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[0m[38;5;12m>[0m /
+[0m[38;5;8m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[0m[38;5;12m> /add-dir                        [0m  [0m[2mAdd a directory to the workspace[0m
+  /agents                           [0m[2mList available custom agents[0m
+  /artifact                         [0m[2mView and review artifacts[0m
+  /btw                              [0m[2mAsk a side question without interrupting the current task[0m
+  /changelog                        [0m[2mShow release notes and changes[0m
+[0m[2m   ↓ 109 more[0m
+
+  [0m[1m[38;5;12m↑/↓[0m[38;5;8m Navigate · [0m[1m[38;5;12menter[0m[38;5;8m Select · [0m[1m[38;5;12mtab[0m[38;5;8m Complete[0m
+[0m[38;5;8mesc to cancel[0m                                                                               [0m[2mrouter/codex/gpt-6-luna:low[0m

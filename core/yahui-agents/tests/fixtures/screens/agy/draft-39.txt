@@ -1,0 +1,22 @@
+
+      ▄▀▀▄
+     ▀▀▀▀▀▀
+    ▀▀▀▀▀▀▀▀
+   ▄▀▀    ▀▀▄
+  ▄▀▀      ▀▀▄
+
+  Antigravity CLI 1.5.27
+  Gemini API key
+  router/codex/gpt-6-luna:low
+  ~/work/agy
+
+────────────────────────────────────
+> Reply with exactly one word: pebble.
+  Do not use any tools.
+
+  pebble
+
+───────────────────────────────────────
+> pebble narrow draft
+───────────────────────────────────────
+            router/codex/gpt-6-luna:low

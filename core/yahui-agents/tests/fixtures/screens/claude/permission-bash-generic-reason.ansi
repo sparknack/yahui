@@ -1,0 +1,47 @@
+
+
+[0m[38;2;153;153;153m✻[0m [0m[38;2;153;153;153mCrunched for 7s · done 8:04 PM[0m
+
+[0m[38;2;78;186;101m⏺[0m Agent "Child background shell marker" finished[0m[38;2;153;153;153m · 1m 5s[0m
+
+[0m[38;2;255;255;255m⏺[0m The child agent has completed, and its background shell has finished.
+
+[0m[38;2;153;153;153m✻ Cooked for 1s · done 8:05 PM[0m
+
+[0m[38;2;153;153;153m[48;2;55;55;55m❯ [0m[38;2;255;255;255m[48;2;55;55;55mCall Bash exactly once in the main conversation and set run_in_background true, command "sleep 28", description "Main[0m[48;2;55;55;55m [0m
+[0m[48;2;55;55;55m  [0m[38;2;255;255;255m[48;2;55;55;55mcomparison shell". Reply only Main pending and do not poll, delegate or call other tools.[0m[48;2;55;55;55m                             [0m
+
+  [0m[38;2;153;153;153mRan [0m[1m[38;2;153;153;153m1[0m[38;2;153;153;153m shell command [0m
+
+[0m[38;2;255;255;255m⏺ [0mMain pending
+
+[0m[38;2;153;153;153m✻ Brewed for 3s · done 8:06 PM[0m
+
+[0m[38;2;78;186;101m⏺ [0mBackground command "Main comparison shell" completed (exit code 0)
+
+[0m[38;2;255;255;255m⏺[0m The main comparison shell completed successfully.
+
+[0m[38;2;153;153;153m✻[0m [0m[38;2;153;153;153mCooked for 0s · done 8:06 PM[0m
+
+[0m[38;2;153;153;153m[48;2;55;55;55m❯ [0m[38;2;255;255;255m[48;2;55;55;55mCall the Bash tool once with the exact command: python3 -c "print(12345)". Use the description Plain permission [0m[48;2;55;55;55m      [0m
+[0m[48;2;55;55;55m  [0m[38;2;255;255;255m[48;2;55;55;55mcontrol. Do not read or write files or retry if denied.[0m[48;2;55;55;55m                                                               [0m
+
+[0m[38;2;153;153;153m⏺ [0mPlain permission control
+[0m[38;2;153;153;153m  ⎿  $ python3 -c "print(12345)"[0m
+  
+[0m[38;2;177;185;249m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [0m[1m[38;2;177;185;249mBash command[0m
+ [0m[1mTip: auto mode handles these prompts for you — choose "switch to auto mode" below[0m
+ [0m[38;2;153;153;153mPlain permission control[0m
+[0m[38;2;80;80;80m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[0m
+ python3 -c "print(12345)"
+[0m[38;2;80;80;80m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[0m
+ This command requires approval
+
+ Do you want to proceed?
+ [0m[38;2;177;185;249m❯[0m [0m[38;2;153;153;153m1. [0m[38;2;177;185;249mYes[0m
+   [0m[38;2;153;153;153m2. [0mYes, and don’t ask again for: python3 *
+   [0m[38;2;153;153;153m3. [0mYes, and switch to auto mode[0m[38;2;153;153;153m · auto mode handles these prompts for you[0m
+   [0m[38;2;153;153;153m4. [0mNo
+
+ [0m[38;2;153;153;153mEsc to cancel · Tab to amend[0m

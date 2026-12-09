@@ -1,0 +1,24 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+› Bind the server to 127.0.0.1 by default.
+
+• Edited tasklog/serve.py (+3 -2)
+
+• The server binds 127.0.0.1 unless --public is given.
+
+
+[0m[1m› [0m[2mAsk Codex to do anything[0m
+
+  Model-Y high · Context 94% left · ~/tasklog · main
+  ← for agents · ? for shortcuts

@@ -1,0 +1,16 @@
+x xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx xxxx xxxx xxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx xxx
+
+      xxxx        xxxxxxxxxxx xxx xxxxxx
+     xxxxxx       xxxxxx xxx xxx
+    xxxxxxxx      xxxxxxxxxxxxxxxxxxxxxxx
+   xxx    xxx     xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  xxx      xxx
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> /effort
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> /effort  Set the reasoning effort
+
+  ↑/↓ Navigate · enter Select · tab Complete
+esc to cancel                                                                                   router/codex/gpt-6-luna

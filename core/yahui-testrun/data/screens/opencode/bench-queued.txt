@@ -1,0 +1,40 @@
+  ┃
+
+     → Asked 1 question
+
+       Which output format should the config file make the default?
+       json
+
+     → Asked 1 question
+
+       Where should tally look for the config file?
+       Project root
+
+     Plan:
+     1. Read the config file at start-up (the location you chose).
+     2. One key for now: `format` (`text`, `json` or `markdown`).
+     3. Command-line flags win over the file.
+     4. Document it in README.md.
+
+     ▣ Plan · demo-large · 9.6s
+
+  ┃
+  ┃  Run the benchmark and compare it with last week's numbers
+  ┃
+
+     $ make bench
+       warming up (3 runs)…
+
+  ┃
+  ┃  Note that the machine was busy
+  ┃
+
+     Press ctrl+b to move running work to the background
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Demo Small · Example · low
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ⬝⬝⬝■■■■■ esc interrupt                                                         23.5K (9%) · $0.08  ctrl+p commands
+

@@ -1,0 +1,24 @@
+
+
+
+
+
+
+
+
+
+
+
+• Ran curl -s http://127.0.0.1:8765/summary
+  └ [{"day": "2026-11-18", "done": 2}, …]
+
+• The summary is served at http://127.0.0.1:8765/summary (issue 41).
+  The server keeps running in the background (session 41).
+
+• 1 background terminal running · /ps to view · /stop to close
+
+
+[0m[1m› [0m[2mAsk Codex to do anything[0m
+
+  Model-Y low · Context 86% left · ~/tasklog · main
+  ← for agents · ? for shortcuts

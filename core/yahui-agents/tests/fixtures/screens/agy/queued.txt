@@ -1,0 +1,20 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.18
+     ▀▀▀▀▀▀       Gemini API key
+    ▀▀▀▀▀▀▀▀      router/codex/gpt-6-luna:low
+   ▄▀▀    ▀▀▄     /work/demo
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Count the files in this folder, then wait for the build.
+
+○ Running (make build) (ctrl+o to expand)
+
+⣽  Running command... 8s
+
+▸ Please also list the largest file. (alt+m to send immediately)
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Press up to edit queued messages                                                          router/codex/gpt-6-luna:low

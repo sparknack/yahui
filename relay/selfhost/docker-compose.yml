@@ -1,0 +1,73 @@
+# Yahui self-hosted relay (docs/02-gateway/02.08-relay.md "Self-hosted
+# relay"): the relay, plain HTTP inside this compose network only, and
+# Caddy in front with automatic HTTPS for RELAY_DOMAIN (relay.env).
+# Start or update with ./start.sh (it sets RELAY_UID/RELAY_GID).
+name: yahui-relay
+
+services:
+  relay:
+    build: .
+    image: yahui-relay:local
+    # The owner of config/credentials (0600), never root (start.sh).
+    user: "${RELAY_UID:-10001}:${RELAY_GID:-10001}"
+    command:
+      - --listen=0.0.0.0:8787
+      - --credentials-file=/config/credentials
+      # Client addresses (rate limit, logs) from Caddy's X-Forwarded-For.
+      - --trust-proxy
+      # Limits (defaults: `yahui-gateway relay serve --help`), e.g.:
+      # - --max-sessions=256
+      # - --idle-timeout-secs=120
+    volumes:
+      # The directory, not the file: a rewritten file is seen at once.
+      - ./config:/config:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    pids_limit: 256
+    restart: unless-stopped
+    stop_grace_period: 10s
+    healthcheck:
+      test: ["CMD", "/yahui-gateway", "relay", "health", "--addr", "127.0.0.1:8787"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    networks: [relay]
+
+  caddy:
+    image: caddy:2.10
+    # DNS-01 with a Cloudflare API token (no inbound port 80 needed; also
+    # uncomment the `tls` block in the Caddyfile and set CF_API_TOKEN in
+    # relay.env): replace `image:` above with this build of Caddy with the
+    # caddy-dns/cloudflare module (https://github.com/caddy-dns/cloudflare).
+    # build:
+    #   dockerfile_inline: |
+    #     FROM caddy:2.10-builder AS builder
+    #     RUN xcaddy build --with github.com/caddy-dns/cloudflare
+    #     FROM caddy:2.10
+    #     COPY --from=builder /usr/bin/caddy /usr/bin/caddy
+    depends_on: [relay]
+    env_file: relay.env
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    networks: [relay]
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}
+
+networks:
+  relay: {}

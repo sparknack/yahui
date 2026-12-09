@@ -1,0 +1,40 @@
+╭───────────────────────────────────────
+──────────╮
+│ ✨ Update available! 0.170.0 ->
+│
+│ 0.174.0
+│
+│ xxx xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+│
+│ xxx xxxxxxxxxxxx xxxxxxx.
+│
+│
+│
+│ xxx xxxx xxxxxxx xxxxx:
+│
+│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxx/xxxxxx │
+╰───────────────────────────────────────
+──────────╯
+
+
+  >x OpenAI Codex (v0.170.0)
+     xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+
+
+
+
+
+
+
+
+
+
+
+› Ask Codex to do anything
+
+  codex/gpt-6-luna low · xxxxxxxxxxxxx
+  xxxxxxxxxxxxxxxxxxx · codex/gpt-6-luna
+  · low · xxxxx · xxxxxxxxxxxxxxxxxxxxx
+  ← for agents · ? for shortcuts

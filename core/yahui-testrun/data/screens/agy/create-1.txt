@@ -1,0 +1,27 @@
+────────────────────────────────────────────────────────────
+> When --verbose is on, log each saved note. Ask me where the log should go.
+● Asked: Where should the verbose log go?
+  ⎿  Standard error
+● Asked: Start each log line with a timestamp?
+  ⎿  Yes
+
+Create file
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/Users/example/demo/notes/vlog.py  +9
+  1  +  import sys
+  2  +  import time
+  3  +  
+  4  +  ENABLED = False
+  5  +  
+  6  +  
+  7  +  def vlog(message):
+  8  +      if ENABLED:
+  9  +          print(time.strftime("%H:%M:%S"), message, file=sys.stderr)
+
+Allow creation of this file?
+  1. Yes, allow creation
+> 2. No, deny creation
+
+  ↑/↓ Navigate · f full diff
+esc to cancel                                                                       model-alpha:high

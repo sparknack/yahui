@@ -1,0 +1,47 @@
+› xxxxx xxxx: xxx
+
+• xxxxx xxxxxxx xx xxx-x-xxxx xxx xxx xxxx xxxxxxx xxxx
+
+
+› xxx xxxxxxx xxxx xxxxxxx xxx xxxxxxx xxxx: xxxx -xx xxxxx://xxxxxxx.xxx | xxxx -x . xx xxx xxxxxxx xxxxxx xxxxxxx,
+  xxxxxxx xxxxxxxxx xxxxxxxxxx xxx xx.
+
+
+• xxx xxxx -xx xxxxx://xxxxxxx.xxx | xxxx -x
+  └ xxxx/x xxx
+
+• xxxx/x xxx
+
+  xxxxxx xxx xx • xx:xx
+
+
+› xxxx xx xxx xxxxxxxx xxxxxx: xxx xxx xxxxxxx xx -xx xxxx xxxxxxx_xxxxxxxxxxx xxx xx xxxxxxx_xxxxxxxxx (xxxx x xxxxx
+  xxxxxxxxxxxxx), xx xxxx x xx xxxxx xx xxxxxxx xx.
+
+
+• Exploring
+  └ List ls -la
+    + Show details
+
+
+  Would you like to run the following command?
+
+  Environment: local
+
+  Reason: May I run ls -la with escalated permissions to test the approval dialog?
+
+  $ ls -la
+
+
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again for commands that start with `ls -la` (p)
+  3. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel
+                                                                               ⚠ 2 warnings · f2 to view
+
+  Background terminals
+    • make build          running 2m 10s
+    • npm run dev         running 1m 51s
+    • tail -f build.log   running 1m 40s
+    /ps to view · /stop to close

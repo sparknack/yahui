@@ -1,0 +1,40 @@
+ #[test]
+ fn prints_json() {
+ … (3 more lines)
+
+ $ make test
+ $ make test
+
+ running 9 tests
+ .........
+ test result: ok. 9 passed; 0 failed; 0 ignored
+
+ Took 8.4s
+
+
+ Also cover an empty notes list
+
+ Adding that case to tests/json.rs.
+
+ edit ~/demo/tests/json.rs
+
+ +8 
+ +9 #[test]
+ +10 fn empty_list_is_an_empty_array() {
+ +11     assert_eq!(list::render_json(&[]), "[]");
+ +12 }
+
+ $ make test
+ $ make test
+
+ building notes
+ running tests/store
+ Command aborted
+
+ Operation aborted
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/demo (main)
+↑2.1k ↓310 R18k $0.006 6.8%/272k (auto)                                                        (example) model-x • high

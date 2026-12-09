@@ -1,0 +1,24 @@
+
+
+
+
+
+
+
+
+
+
+
+› Skip the full-year run; check the output on samples/week.csv instead.
+
+• Ran python -m tasklog summary --data samples/week.csv
+  └ 2026-11-16  ###  3
+    2026-11-17  #    1
+
+• The summary now prints a bar of # per day, plain text only.
+
+
+[0m[1m› [0m[2mAsk Codex to do anything[0m
+
+  Model-X low · Context 89% left · ~/tasklog · main
+  ← for agents · ? for shortcuts

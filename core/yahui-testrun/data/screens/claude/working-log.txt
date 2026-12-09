@@ -1,0 +1,36 @@
+
+ ▐▛███▜▌   Claude Code v2.1.332
+▝▜█████▛▘  Model Y · Example plan
+  ▘▘ ▝▝    ~/demo
+
+❯ Add log levels to src/log.rs and use them everywhere. Use a sub-agent to find every print call.
+
+⏺ Update Todos
+  ⎿  ☐ Find every print call
+     ☐ Add a Level enum to src/log.rs
+     ☐ Replace the print calls
+
+⏺ Explore(Find print calls)
+  ⎿  Search(pattern: "e?println!", path: "src")
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+✶ Exploring… (8s · esc to interrupt)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · esc to interrupt

@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":"req-1","method":"session.hello","params":{"protocols":{"catalog":[1,1],"terminal":[1,1],"agent":[1,1]},"device_id":"dev-1","client":{"platform":"ios","version":"0.1"}}}

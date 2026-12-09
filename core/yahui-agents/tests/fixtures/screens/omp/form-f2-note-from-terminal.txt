@@ -1,0 +1,40 @@
+ choices allowed; (3) "Any note for the delivery?" as a free-text field without options. Do not edit any files. After
+ my answers, reply with my answers only.
+
+
+╭─── Ask ─────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  Which crust do you want?                                                                                           │
+│  ◉ Thin                                                                                                             │
+│  ○ Thick                                                                                                            │
+│  ○ Other…                                                                                                           │
+├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│  Which toppings do you want?                                                                                        │
+│  ☐ Cheese                                                                                                           │
+│  ☐ Olives                                                                                                           │
+│  ☐ Basil                                                                                                            │
+│  ☐ Other…                                                                                                           │
+├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│  Any note for the delivery?                                                                                         │
+│    │                                                                                                                │
+╰─── 3 fields ────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+  ⎋ Collecting pizza preferences                                                            📝 NOTE: Choose note colour
+╭─ Ask ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Which crust do you want?                                                                                            │
+│   ○ Thin                                                                                                            │
+│   ◉ Thick                                                                                                           │
+│   ○ Other: type your own                                                                                            │
+│                                                                                                                     │
+│ Which toppings do you want?                                                                                         │
+│   ☐ Cheese                                                                                                          │
+│   ☑ Olives                                                                                                          │
+│   ☐ Basil                                                                                                           │
+│   ☐ Other: type your own                                                                                            │
+│                                                                                                                     │
+│ ❯ Any note for the delivery?                                                                                        │
+│   │ Back gate                                                                                                       │
+│                                                                                                                     │
+│   Submit                                                                                                            │
+├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ ⏎ next · ↑/↓ move · ⇥ next field · ⎋ cancel · ⌥H hide                                                               │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

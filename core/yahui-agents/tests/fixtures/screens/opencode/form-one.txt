@@ -1,0 +1,44 @@
+ ? Pizza order preferences       +
+  ┃  want?, options Thin and Thick; header Toppings, question Which toppings do you want?, options Cheese, Ham and
+  ┃  Olives, multiple choice allowed; header Size, question Which size?, options Small and Large. Do nothing else;
+  ┃  then reply with my answers only.
+  ┃
+
+  ┃
+  ┃  # Questions
+  ┃
+  ┃  Which crust do you want?
+  ┃  Thick
+  ┃
+  ┃  Which toppings do you want?
+  ┃  Cheese, Olives, Basil leaves
+  ┃
+  ┃  Which size?
+  ┃  Medium
+  ┃
+
+     Thick, Cheese, Olives, Basil leaves, Medium
+
+     Build · GPT-6-Luna · Codex · 1m 23s · 59.0 tok/s
+
+  ┃
+  ┃  Use your question tool once with one question: header Colour, question Which colour do you prefer?, options Red
+  ┃  and Blue. Do nothing else; then reply with my answer only.
+  ┃
+
+     → Asked 1 question
+
+  ┃
+  ┃  Questions
+  ┃
+  ┃  Which colour do you prefer?
+  ┃
+  ┃  1. Red
+  ┃     Red
+  ┃  2. Blue
+  ┃     Blue
+  ┃  3. Type your own answer
+  ┃
+  ┃  ↑↓ select  enter submit  esc dismiss
+  ┃
+

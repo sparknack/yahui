@@ -1,0 +1,40 @@
+
+
+  [0m[38;2;153;153;153mxxxx [0m[1m[38;2;153;153;153mx[0m[38;2;153;153;153m xxxx [0m
+
+[0m[38;2;255;107;128m⏺[0m [0m[1mxxxxxx[0m(xxxxx.xxx)
+[0m[38;2;153;153;153m  ⎿  xxxxxxxx xxxxxx xx [0m[1m[38;2;153;153;153mxxxxx.xxx[0m
+     [0m[2m[38;2;220;90;90m[48;2;61;1;0m x -[0m[2m[38;2;248;248;242m[48;2;61;1;0mxxxxx                                                                                                  [0m
+     [0m[2m[38;2;80;200;80m[48;2;2;40;0m x +[0m[2m[38;2;248;248;242m[48;2;2;40;0mxxxxx                                                                                                  [0m
+     [0m[2m x  xxxx[0m
+     [0m[2m x  xxxxx[0m
+
+[0m[38;2;153;153;153m[48;2;55;55;55m❯ [0m[38;2;255;255;255m[48;2;55;55;55mxxx xxx xxxxxxxxxxxxxxx xxxx xx xxx xx xxx xxxxxx-xxxxxx xxxxxxxx: xx xxxxxxxxx xxxxxx, xxxx xxx xxxxxxx xxx, xxxxx [0m[48;2;55;55;55m [0m
+[0m[48;2;55;55;55m  [0m[38;2;255;255;255m[48;2;55;55;55mxxx xxxx. xxxx xxxxx xxxx xx xxxxxx.[0m[48;2;55;55;55m                                                                                 [0m
+
+[0m[38;2;153;153;153m⏺[0m xxxxxxxx xxxxxx'x xxxxxxxxx:
+[0m[38;2;153;153;153m  ⎿  · xxxx xx xxxx xxxxxxxxx xxxxxx? → xxxxx[0m
+     
+[0m[38;2;255;255;255m⏺[0m xxxxx
+     
+[0m[38;2;153;153;153m✻ xxxxxx xxx xx · xxxx xx:xx xx[0m
+
+[0m[38;2;153;153;153m[48;2;55;55;55m❯ [0m[38;2;255;255;255m[48;2;55;55;55mxxx xxx xxxxxxxxxxxxxxx xxxx xx xxx xx xxx xxxxx-xxxxxx xxxxxxxx (xxxxxxxxxxx xxxx): xxxxx xxxxxx x xxxx, xxxx xxx [0m[48;2;55;55;55m  [0m
+[0m[48;2;55;55;55m  [0m[38;2;255;255;255m[48;2;55;55;55mxxxxxxx xxxxx, xxxxxx xxx xxxxxx. xxxx xxxxx xxxx xx xxxxxx.[0m[48;2;55;55;55m                                                         [0m
+[0m[38;2;153;153;153m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[0m[38;2;153;153;153m← [0m[38;2;0;0;0m[48;2;177;185;249m ☒ Fruit choices [0m ✔ Submit  →
+
+[0m[1m[38;2;255;255;255mWhich fruits do you like?[0m
+
+[0m[38;2;177;185;249m❯ [0m[38;2;153;153;153m1.[0m [0m[38;2;78;186;101m[✔][0m [0m[38;2;177;185;249mApple[0m
+         [0m[38;2;153;153;153mApple[0m
+  [0m[38;2;153;153;153m2.[0m [ ] Banana
+         [0m[38;2;153;153;153mBanana[0m
+  [0m[38;2;153;153;153m3. [0m[ ] Cherry
+         [0m[38;2;153;153;153mCherry[0m
+  [0m[38;2;153;153;153m4. [0m[ ] [0m[38;2;153;153;153mType something[0m
+     [0m[1mSubmit[0m
+[0m[38;2;153;153;153m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+  5. Chat about this
+
+[0m[38;2;153;153;153mEnter to select · ↑/↓ to navigate · Esc to cancel[0m

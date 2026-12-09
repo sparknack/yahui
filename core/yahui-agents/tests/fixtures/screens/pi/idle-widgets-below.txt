@@ -1,0 +1,21 @@
+ pi v1.6.1
+
+ $ make build
+
+ Build finished.
+
+ The build is done; three jobs are still being watched.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/demo (main)
+↑1.2k ↓300 0.4%/272k (auto)                                            codex/gpt-6-luna • low
+watch    3 jobs
+  build    ok
+  lint     2 warnings
+  tests    running
+deploy   waiting for tests
+notes    synced
+timer    4m left
+mail     none

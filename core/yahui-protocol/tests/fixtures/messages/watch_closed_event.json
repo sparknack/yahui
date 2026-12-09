@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","method":"watch.event","params":{"watch_id":"watch-1","cache_epoch":"cache-1","seq":"4","type":"watch.closed","data":{"reason":"resync_required"}}}

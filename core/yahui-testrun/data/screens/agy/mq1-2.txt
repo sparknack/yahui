@@ -1,0 +1,26 @@
+  ⎿  12 passed in 1.4s
+
+  Added `-v` / `--verbose` to notes/cli.py; the 12 tests pass.
+────────────────────────────────────────────────────────────
+> When --verbose is on, log each saved note. Ask me where the log should go.
+● Asked: Where should the verbose log go?
+  ⎿  Standard error
+● Asked: Start each log line with a timestamp?
+  ⎿  Yes
+● Created notes/vlog.py (+9)
+
+  notes/vlog.py logs each saved note to standard error, with a timestamp, when --verbose is on.
+────────────────────────────────────────────────────────────
+> Prepare the release notes. Ask me the version and the format in one go.
+
+Question
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Question 1/2: Which version is this release?
+
+  1. 0.4.0
+  2. 1.0.0
+> 3. Write-in...
+
+  ↑/↓ Navigate · enter Select · esc Skip
+esc to cancel                                                                       model-alpha:high

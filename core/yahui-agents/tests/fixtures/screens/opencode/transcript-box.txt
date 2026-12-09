@@ -1,0 +1,39 @@
+     xxx xxxxxxxxxxx x xxxxxx xxxxxx xxx xxxxxxx xxxxx
+     xxx xxxxxxxxx x xxxxxxxxx xxxx xxxxx
+     xxx xxxxxxxx x xxxxxxxx xxxx xxxx xx x xxxxxx
+     xxx xxxxxxxx x xxxx xxxxxx xxxxxx
+     xxx xxxxxxxxxxxxx x xxxxxxxxxxx xxxxxxx xxxxx
+     xxx xxxxxxxxx x xxxxx xxxxx xxxxxxx xxxxx xxxxxx
+     xxx xxxxxxx x xxxx xxxxxx xxxxxxx
+     xxx xxxxxxx x xxxxx xxxxxxx xxxx xxxx xxxxxx
+     xxx xxxxxxxx x xxxxxxxx xxxxx xxx xxxxx
+     xxx xxxxxxxxxx x xxxxx xxxxxxx xxxxx xxxxx
+     xxx xxxxxxxxxx x xxxx xxxxxx xxxx xxxxx xxxx
+     xxx xxxxxxxxx x xxxxxxx xxxxxxx xxx xxxxx xxxx
+     xxx xxxxxxxxx x xxxxxxxx xxxxx xxxx xxxxxx xxxxxx
+     xxx xxxxxxxxxxx x xxxxxx xxxxxx xx xxxxxx
+     xxx xxxxxxxxx x xxxx xxxxxxx xxxxx xxxxx
+     xxx xxxxxxxxxx x xxxxx xxxxxxx xxxxx xxxx xxxxxx
+     xxx xxxxxxxxx x xxxxxxxxx xxxxxx xxx xxxx xxxx
+     xxx xxxxxxxxxxx x xxxxxxx xxxxxx xxxx xxxxx xxxxxxx
+     xxx xxxxxxxxxx x xxxxxxxx xxxxxx xx xxxx xxxxx
+     xxx xxxxxxxxxx x xxxx xxxxxx xxxx xxx xxxx
+     xxx xxxxxxxxx x xxxxxxx xxxxxxxxxx xxxxxxx
+     xxx xxxxxxxxxx x xxxxxxxxxxx xxxxxxx xxxxxx
+     xxx xxxxxxxxx x xxxxxx xxxx xxxxxx xxxx
+     xxx xxxxxxxxxx x xxxxxx xxxxxxxxxxx xxx xxxx xxxxx
+     xxx xxxxxxxxx x xxxxxx xxxx xxxx xxxxx xxxxx
+     xxx xxxxxxxxxx x xxxxxx xxxxxx xx xxxxxxx xxxxx
+     xxx xxxxxxxxxx x xxxxx xxxxxxxx xxxxx xxxxxx
+         ┌─────────────────┐
+         │  xxxxxx xxxxx   │
+         └─────────────────┘
+
+     Build · GPT-6-Luna · xxxxx · xxxx xxx/x
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · GPT-6-Luna router
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  ~/workxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx                                                  xx7K (x%)  ctrl+p commands

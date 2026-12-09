@@ -1,0 +1,47 @@
+
+
+✻ Crunched for 7s · done 8:04 PM
+
+⏺ Agent "Child background shell marker" finished · 1m 5s
+
+⏺ The child agent has completed, and its background shell has finished.
+
+✻ Cooked for 1s · done 8:05 PM
+
+❯ Call Bash exactly once in the main conversation and set run_in_background true, command "sleep 28", description "Main
+  comparison shell". Reply only Main pending and do not poll, delegate or call other tools.
+
+  Ran 1 shell command
+
+⏺ Main pending
+
+✻ Brewed for 3s · done 8:06 PM
+
+⏺ Background command "Main comparison shell" completed (exit code 0)
+
+⏺ The main comparison shell completed successfully.
+
+✻ Cooked for 0s · done 8:06 PM
+
+❯ Call the Bash tool once with the exact command: python3 -c "print(12345)". Use the description Plain permission
+  control. Do not read or write files or retry if denied.
+
+⏺ Plain permission control
+  ⎿  $ python3 -c "print(12345)"
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Tip: auto mode handles these prompts for you — choose "switch to auto mode" below
+ Plain permission control
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ python3 -c "print(12345)"
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ This command requires approval
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: python3 *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ Esc to cancel · Tab to amend

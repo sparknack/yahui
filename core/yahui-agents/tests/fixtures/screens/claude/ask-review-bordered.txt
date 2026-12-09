@@ -1,0 +1,26 @@
+
+
+❯ Plan the storage migration with me.
+
+⏺ A few questions first.
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☒ Scope  ☒ Syntax  ☒ Tests  ✔ Submit  →
+
+Review your answers
+
+ │ ● Which parts of the storage layer should the first migration pass cover, given that the index files and the log
+ │   segments are written by different services, the log segments are much larger than the index files, and the writer
+ │   keeps appending to the newest segment while older ones move to the new layout?
+   → Index files
+ │ ● Should the filter keep the shell form a | b, or the drawn form a │ b, when the rule spans more than one line and
+ │   the rail at the start of a row looks like the operator?
+   → Shell form
+ ● Which tests should run before the switch?
+   → Unit, Smoke
+
+❯ 1. Submit answers
+  2. Cancel
+
+
+

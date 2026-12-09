@@ -1,0 +1,127 @@
+{
+  "runtime": {
+    "id": "rt-1", "machine_id": "machine-a", "backend": "herdr", "session_name": "default", "epoch": "run-4",
+    "revision": "12", "freshness": "live", "observed_at": "2026-12-01T09:00:00Z",
+    "capabilities": ["workspace.create", "tab.create", "pane.split", "agent.launch", "launch.answer", "launch.send"],
+    "launchers": [
+      {"agent": "claude", "name": "Claude Code", "yolo_args": ["--dangerously-skip-permissions"]},
+      {"agent": "pi", "name": "pi"}
+    ]
+  },
+
+  "terminal_starting": {
+    "id": "term-3", "runtime_id": "rt-1", "lifecycle": "live", "parent_terminal_id": null,
+    "cwd": "/Users/example/src/app", "title": null, "status": null, "agent": null, "active_conversation_id": null,
+    "chat_binding": {"state": "unavailable", "revision": "0", "reason": "no_agent"},
+    "write_gate": "free", "transcript_state": "unsupported", "capabilities": ["terminal.view"], "revision": "5",
+    "launch": {"id": "ln-1", "agent": "claude", "state": "starting"}
+  },
+
+  "terminal_asking": {
+    "id": "term-3", "runtime_id": "rt-1", "lifecycle": "live", "parent_terminal_id": null,
+    "cwd": "/Users/example/src/app", "title": "claude", "status": null,
+    "agent": {"kind": "claude", "name": "Claude Code", "identified_by": "backend"}, "active_conversation_id": null,
+    "chat_binding": {"state": "unavailable", "revision": "1", "reason": "resolving"},
+    "write_gate": "free", "transcript_state": "unsupported", "capabilities": ["terminal.view"], "busy": true, "revision": "6",
+    "launch": {
+      "id": "ln-1", "agent": "claude", "state": "asking",
+      "ask": {
+        "id": "rq_8f2a61", "kind": "folder_trust", "title": "Accessing workspace",
+        "message": {"text": "The agent will read, edit and run files in this folder."},
+        "subject": {"paths": ["/Users/example/src/app"]},
+        "options": [
+          {"id": "o1", "label": "No, exit", "kind": "decline"},
+          {"id": "o2", "label": "Yes, I trust this folder", "kind": "allow_always"}
+        ]
+      }
+    }
+  },
+
+  "terminal_asking_added_exit": {
+    "id": "term-4", "runtime_id": "rt-1", "lifecycle": "live", "parent_terminal_id": null,
+    "cwd": "/Users/example/src/app", "title": "codex", "status": null,
+    "agent": {"kind": "codex", "name": "Codex", "identified_by": "backend"}, "active_conversation_id": null,
+    "chat_binding": {"state": "unavailable", "revision": "1", "reason": "resolving"},
+    "write_gate": "free", "transcript_state": "unsupported", "capabilities": ["terminal.view"], "busy": true, "revision": "3",
+    "launch": {
+      "id": "ln-2", "agent": "codex", "state": "asking",
+      "ask": {
+        "id": "rq_c41d07", "kind": "folder_trust", "title": "Folder access",
+        "subject": {"paths": ["/Users/example/src/app"]},
+        "options": [
+          {"id": "o1", "label": "Trust and continue", "kind": "allow_always"},
+          {"id": "exit", "label": "No, exit", "kind": "decline"}
+        ]
+      }
+    }
+  },
+
+  "terminal_asking_yolo": {
+    "id": "term-3", "runtime_id": "rt-1", "lifecycle": "live", "parent_terminal_id": null,
+    "cwd": "/Users/example/src/app", "title": "claude", "status": null,
+    "agent": {"kind": "claude", "name": "Claude Code", "identified_by": "backend"}, "active_conversation_id": null,
+    "chat_binding": {"state": "unavailable", "revision": "1", "reason": "resolving"},
+    "write_gate": "free", "transcript_state": "unsupported", "capabilities": ["terminal.view"], "busy": true, "revision": "7",
+    "launch": {
+      "id": "ln-1", "agent": "claude", "state": "asking",
+      "ask": {
+        "id": "rq_0b9e33", "kind": "yolo_confirm", "title": "Bypass Permissions mode",
+        "message": {"text": "The agent will run commands and edit files without asking first."},
+        "options": [
+          {"id": "o1", "label": "No, exit", "kind": "decline"},
+          {"id": "o2", "label": "Yes, I accept", "kind": "allow_once"}
+        ]
+      }
+    }
+  },
+
+  "terminal_ready": {
+    "id": "term-5", "runtime_id": "rt-1", "lifecycle": "live", "parent_terminal_id": null,
+    "cwd": "/Users/example/src/app", "title": "pi", "status": {"state": "idle", "reason": null, "source": "backend_detected", "observed_at": "2026-12-01T09:00:02Z"},
+    "agent": {"kind": "pi", "name": "pi", "identified_by": "backend"}, "active_conversation_id": null,
+    "chat_binding": {"state": "unavailable", "revision": "2", "reason": "awaiting_first_prompt"},
+    "write_gate": "free", "transcript_state": "unsupported", "capabilities": ["terminal.view"], "busy": true, "revision": "9",
+    "launch": {"id": "ln-3", "agent": "pi", "state": "ready"}
+  },
+
+  "terminal_needs_terminal": {
+    "id": "term-6", "runtime_id": "rt-1", "lifecycle": "live", "parent_terminal_id": null,
+    "cwd": "/Users/example/src/app", "title": "claude", "status": null,
+    "agent": {"kind": "claude", "name": "Claude Code", "identified_by": "backend"}, "active_conversation_id": null,
+    "chat_binding": {"state": "unavailable", "revision": "1", "reason": "resolving"},
+    "write_gate": "free", "transcript_state": "unsupported", "capabilities": ["terminal.view"], "busy": true, "revision": "4",
+    "launch": {"id": "ln-4", "agent": "claude", "state": "needs_terminal", "reason": "signed_out", "detail": "Select login method:"}
+  },
+
+  "terminal_not_found": {
+    "id": "term-7", "runtime_id": "rt-1", "lifecycle": "live", "parent_terminal_id": null,
+    "cwd": "/Users/example/src/app", "title": null, "status": null, "agent": null, "active_conversation_id": null,
+    "chat_binding": {"state": "unavailable", "revision": "0", "reason": "no_agent"},
+    "write_gate": "free", "transcript_state": "unsupported", "capabilities": ["terminal.view"], "busy": false, "revision": "3",
+    "launch": {"id": "ln-5", "agent": "claude", "state": "needs_terminal", "reason": "command_not_found", "detail": "zsh: command not found: claude"}
+  },
+
+  "terminal_needs_terminal_unknown": {
+    "id": "term-8", "runtime_id": "rt-1", "lifecycle": "live", "parent_terminal_id": null,
+    "cwd": "/Users/example/src/app", "title": "codex", "status": null, "agent": {"kind": "codex", "name": "Codex", "identified_by": "backend"}, "active_conversation_id": null,
+    "chat_binding": {"state": "unavailable", "revision": "1", "reason": "resolving"},
+    "write_gate": "free", "transcript_state": "unsupported", "capabilities": ["terminal.view"], "busy": true, "revision": "5",
+    "launch": {"id": "ln-6", "agent": "codex", "state": "needs_terminal", "reason": "screen_unknown", "overridable": true,
+               "diagnosis": {"screen_shape": "text(bold) / blank / rule(─,full) / prompt(›,bold, faint text) / rule(─,full) / hints", "agent_version": "0.174.0"}}
+  },
+
+  "commands": [
+    {"kind": "agent.launch", "input": {"terminal_id": "term-3", "agent": "claude", "yolo": true}, "result": {}},
+    {"kind": "launch.answer", "input": {"terminal_id": "term-3", "launch_id": "ln-1", "request_id": "rq_8f2a61", "option_id": "o2"},
+     "result": {"outcome": "sent", "confirmed": true}},
+    {"kind": "launch.send", "input": {"terminal_id": "term-3", "launch_id": "ln-1", "text": "Summarise the README"}, "result": {}},
+    {"kind": "launch.send", "input": {"terminal_id": "term-3", "launch_id": "ln-1", "text": "Summarise the README", "force": true}, "result": {}}
+  ],
+
+  "refused_launch": {
+    "id": "cmd-7", "kind": "agent.launch", "state": "failed",
+    "created_at": "2026-12-01T09:00:00Z", "dispatch_deadline": "2026-12-01T09:00:10Z", "updated_at": "2026-12-01T09:00:10Z",
+    "target": {"runtime_id": "rt-1", "terminal_id": "term-3"}, "result": null,
+    "error": {"code": "capability_unavailable", "message": "The terminal does not show an idle shell", "retry": "user_action", "details": {"reason": "terminal_busy"}}
+  }
+}

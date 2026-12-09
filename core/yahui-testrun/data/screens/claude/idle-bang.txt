@@ -1,0 +1,36 @@
+
+ ▐▛███▜▌   Claude Code v2.1.332
+▝▜█████▛▘  Model Y · Example plan
+  ▘▘ ▝▝    ~/demo
+
+❯ /model model-y
+  ⎿  Set model to model-y
+
+❯ /effort high
+  ⎿  Set effort level to high (this session)
+
+! ls src
+  ⎿  cli.rs
+     help.rs
+     log.rs
+     main.rs
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                    ◉ high · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)

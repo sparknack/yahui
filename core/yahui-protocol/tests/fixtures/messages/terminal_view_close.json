@@ -1,0 +1,4 @@
+{
+  "request": {"jsonrpc":"2.0","id":"req-21","method":"terminal.view.close","params":{"view_id":"view-1"}},
+  "response": {"jsonrpc":"2.0","id":"req-21","result":{"closed":true}}
+}

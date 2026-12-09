@@ -1,0 +1,23 @@
+# claude-clear: the whole timeline (3 points)
+info {"branch":"main","context":{"used_tokens":9500},"cwd":"/Users/example/demo","settings":[{"category":"mode","observed_at":"2026-11-21T10:00:01.400Z","value":"default"},{"category":"model","observed_at":"2026-11-21T10:00:02.100Z","value":"model-y"}],"started_at":"2026-11-21T10:00:00.700Z"}
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }
+turn turn:s-clear "ended" "completed"
+turn turn:u-next "ended" "completed"
+command c:s-clear {"name":"/clear","output":{"text":""}}
+user_message u:u-next {"blocks":[{"body":{"text":"Start over: list the open issues"},"type":"text"}]}
+tool_call t:toolu_issues {"call_id":"toolu_issues","display":{"server":"tracker","tool":"search_issues","type":"mcp"},"ended_at":"2026-11-21T10:00:02.100Z","input":{"text":"{\n  \"query\": \"\",\n  \"state\": \"open\"\n}"},"name":"mcp__tracker__search_issues","outp…
+assistant_message m:msg-2 {"blocks":[{"body":{"text":"Two issues are open: #12 and #18."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
+
+# path after /clear: a message without a script [off the script] (from next-reply)
+step 1 Send("Thanks") → unscripted at free-reply
+info {"branch":"main","context":{"used_tokens":9500},"cwd":"/Users/example/demo","settings":[{"category":"mode","observed_at":"2026-11-21T10:00:01.400Z","value":"default"},{"category":"model","observed_at":"2026-11-21T10:00:02.100Z","value":"model-y"}],"started_at":"2026-11-21T10:00:00.700Z"}
+facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }
+turn turn:s-clear "ended" "completed"
+turn turn:u-next "ended" "completed"
+turn turn:u-free-1 "ended" "completed"
+command c:s-clear {"name":"/clear","output":{"text":""}}
+user_message u:u-next {"blocks":[{"body":{"text":"Start over: list the open issues"},"type":"text"}]}
+tool_call t:toolu_issues {"call_id":"toolu_issues","display":{"server":"tracker","tool":"search_issues","type":"mcp"},"ended_at":"2026-11-21T10:00:02.100Z","input":{"text":"{\n  \"query\": \"\",\n  \"state\": \"open\"\n}"},"name":"mcp__tracker__search_issues","outp…
+assistant_message m:msg-2 {"blocks":[{"body":{"text":"Two issues are open: #12 and #18."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
+user_message u:u-free-1 {"blocks":[{"body":{"text":"Thanks"},"type":"text"}]}
+assistant_message m:msg-free-1 {"blocks":[{"body":{"text":"(Test Run has no script for this message; the recording goes on from where it was.)"},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}

@@ -1,0 +1,40 @@
+
+
+ $ xxxxx xx
+
+ (xx xxxxxx)
+
+ xxxx xx.xx
+
+
+
+ xxxx xxx xxx xxxx xxxxxx xx xxxx xxxxx xxxxx.
+
+
+ xxxx xxxxxx
+
+
+ xxx xxx xxxx xxxxxxx xxxxx xx xxx xxxx xxxxx xxxx.
+
+
+
+ $ xxxxx xx
+
+ xxxxxxx xxxxxxx
+
+ xxxx x.xx
+
+
+ xxxxxxxxx xxxxxxx
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+→ settings                        Open settings menu
+  model                           <provider/model> — Select model (opens selector UI)
+  tree                            Navigate session tree (switch branches)
+  thinking                        <level> — Set thinking level
+  scoped-models                   Enable/disable models for Ctrl+P cycling
+  (1/96)
+~/work/pi (main)
+↑25k ↓202 R71k $0.003 4.5%/272k (auto)                                                           codex/gpt-6-luna • low

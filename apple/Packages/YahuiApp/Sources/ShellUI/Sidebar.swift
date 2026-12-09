@@ -1,0 +1,1265 @@
+#if os(macOS)
+import AppKit
+#endif
+import AppState
+import ChatHost
+import DesignSystem
+import PaneLayout
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The floating Liquid Glass sidebar: shared projects, machines with their workspaces and
+/// worktrees (under a runtime subheader when a machine runs more than one), unplaced terminals,
+/// and the agents list; status, pending and attention marks; inline rename (Return or ⇧F2),
+/// context menus per object, drag to reorder, empty states and the footer.
+///
+/// Above the list: the search field and the filter row (`SidebarHeader`); the window's filter
+/// and search choose the lines (docs/01-overview/01.08 › Mac sidebar). The iPad draws the same view.
+///
+/// One flat list: the model gives the lines shown (`AppModel.sidebarItems(filter:search:)`, a
+/// collapsed row's children are not among them), and a `ScrollView` + `LazyVStack` draws them with
+/// their indent, their own chevron, the selection and the drop line. No `List`: SwiftUI's
+/// outline list raised inside its row updates on macOS 27.2 and left the window's update half done.
+struct SidebarView: View {
+    let shell: Shell
+    @Binding var visibility: NavigationSplitViewVisibility
+    /// The peek's instance: its own panel over the panes while the column is collapsed
+    /// (`SidebarPeekPanel`). Its list never takes the keyboard; a picked row is reported.
+    var floating = false
+    var onPick: (() -> Void)? = nil
+    // Kept here and handed down: a view whose `@State` holds a new object at every init
+    // counts as changed, and the list's own view was evaluated again on every window resize.
+    @State private var picked = SidebarPicked()
+    /// The list's scroll bar (its scroll position: only the thumb reads it).
+    @State private var scrollbar = SidebarScrollbar()
+
+    var body: some View {
+        let _ = PerfProbe.count("SidebarView")
+        let _ = picked.set(onPick)
+        SidebarContent(shell: shell, floating: floating, picked: picked, scrollbar: scrollbar)
+            .modifier(SidebarGlass(shell: shell, visibility: $visibility, floating: floating))
+            // In the column the panel is the split view's own (its glass, its inset): the content
+            // fills it. Floating over the panes (the peek), it is inset like one; no trailing
+            // inset: the pane grid's leading inset supplies the single gap.
+            .padding([.leading, .bottom], floating ? DesignTokens.Layout.macSidebarInset : 0)
+            .debugFrame(floating ? "sidebar-peek-body" : "sidebar")
+    }
+}
+
+/// Whom a picked row is reported to (the peek). A reference, so the list's inputs stay the same
+/// objects when the window evaluates the sidebar again.
+@MainActor final class SidebarPicked {
+    private(set) var action: (() -> Void)?
+    func set(_ action: (() -> Void)?) { self.action = action }
+}
+
+/// The list and the footer (inputs: references and a flag, so the window's own evaluations
+/// pass it by).
+private struct SidebarContent: View {
+    let shell: Shell
+    let floating: Bool
+    let picked: SidebarPicked
+    let scrollbar: SidebarScrollbar
+    /// Rows continue under the footer (scrolled): a hairline marks its edge.
+    @State private var contentUnderFooter = false
+    @FocusState private var listFocused: Bool
+    @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var model: AppModel { shell.model }
+
+    var body: some View {
+        let _ = PerfProbe.count("SidebarContent")
+        let filter = model.sidebarFilter
+        // The peek has no search field: its list is not searched.
+        let search = floating ? "" : shell.sidebarSearch
+        let items = model.sidebarItems(filter: filter, search: search)
+        let listKey = SidebarFilterRow.listKey(filter: filter, search: search)
+        VStack(spacing: 0) {
+            SidebarHeader(shell: shell, floating: floating)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(items) { item in
+                            SidebarLine(model: model, item: item, floating: floating) { row in pick(row, clicked: true) }
+                        }
+                    }
+                    .padding(.horizontal, SidebarMetrics.listInset)
+                    // The selection capsule: one glass view under the rows, at the selected row
+                    // (its anchor), in the scroll content so it scrolls with the row.
+                    .backgroundPreferenceValue(SidebarSelectionAnchorKey.self) { anchor in
+                        GeometryReader { proxy in
+                            let target = anchor.map {
+                                SidebarSelectionTarget(rowId: $0.rowId,
+                                                       frame: SidebarSelectionGeometry.frame(row: proxy[$0.bounds], listWidth: proxy.size.width))
+                            }
+                            // `listKey` names the list shown (the filter and the search): a new one
+                            // places the capsule without travel.
+                            SidebarSelectionCapsule(target: target, listKey: listKey)
+                        }
+                    }
+                    .padding(.bottom, 6)
+                }
+                .scrollContentBackground(.hidden)
+                // The Mac: no system scroller, whatever "Show scroll bars" says (under "Always" it
+                // stayed in its own strip); the list's own thumb shows while it scrolls.
+                #if os(macOS)
+                .scrollIndicators(.never)
+                .onScrollGeometryChange(for: SidebarScrollbar.Metrics.self) { SidebarScrollbar.Metrics($0) } action: { _, m in
+                    scrollbar.update(m)
+                }
+                .overlay(alignment: .topTrailing) { SidebarScrollThumb(scrollbar: scrollbar) }
+                #endif
+                // The peek's list never takes the keyboard (the panes keep it).
+                .focusable(!floating)
+                .focused($listFocused)
+                .focusEffectDisabled()
+                .onKeyPress(.upArrow) { step(items, by: -1) }
+                .onKeyPress(.downArrow) { step(items, by: 1) }
+                .onKeyPress(.leftArrow) { open(items, false) }
+                .onKeyPress(.rightArrow) { open(items, true) }
+                // Return on a selected workspace row renames it inline (the Mac's key monitor takes it first).
+                .onKeyPress(.return) {
+                    guard model.dialogs.rename == nil, let row = model.selectedRow, row.kind == .workspace,
+                          let m = row.machineId, let w = row.workspaceId,
+                          model.canRenameWorkspace(WorkspaceRef(machineId: m, workspaceId: w)).isEnabled else { return .ignored }
+                    model.beginRename(.workspace, machineId: m, id: w)
+                    return .handled
+                }
+                .contextMenu {
+                    CommandItem(.newWorkspace, model, on: MenuTarget())
+                }
+                .onScrollGeometryChange(for: Bool.self) { g in
+                    g.contentOffset.y + g.containerSize.height < g.contentSize.height - 1
+                } action: { _, under in contentUnderFooter = under }
+                // A row being renamed is scrolled into view, so its field is never hidden.
+                .onChange(of: model.dialogs.rename?.id) { _, _ in
+                    guard let r = model.dialogs.rename, r.object == .workspace,
+                          let id = items.first(where: { $0.row?.kind == .workspace && $0.row?.workspaceId == r.id && $0.row?.machineId == r.machineId })?.id
+                    else { return }
+                    withAnimation(reduceMotion ? nil : .timingCurve(DesignTokens.Easing.easeStandard, duration: DesignTokens.Motion.durBase)) {
+                        proxy.scrollTo(id)
+                    }
+                }
+                .debugFrame("sidebar-list")
+            }
+            // The rows end above the footer, never under it; a hairline marks
+            // the edge while more rows continue below it.
+            SidebarFooter(shell: shell)
+                .overlay(alignment: .top) {
+                    if contentUnderFooter {
+                        Rectangle().fill(theme.color(.nativeSeparator)).frame(height: DesignTokens.Layout.macSeparator)
+                            .debugFrame("footer-edge")
+                    }
+                }
+        }
+    }
+
+    /// A row clicked (or reached with the arrow keys): selected. A click that switches to another
+    /// workspace (or an agent's pane) hands the keyboard to the pane that has the focus there, as
+    /// switching tabs does; otherwise the list keeps it (Return renames).
+    private func pick(_ row: SidebarRow, clicked: Bool) {
+        DebugFrames.shared.event("sidebar-select \(row.id)")
+        let before = model.window.selectedWorkspace
+        model.select(rowId: row.id)
+        let switched = model.window.selectedWorkspace != nil && model.window.selectedWorkspace != before
+        if floating {
+            // The peek's list has no keyboard to keep: the panes keep it. The panel stays until
+            // the pointer leaves it.
+            model.focusArea = .panes
+            #if os(macOS)
+            DispatchQueue.main.async { [weak shell] in shell?.focusDisplayedPane() }
+            #endif
+            picked.action?()
+        } else if clicked && switched && (row.kind == .workspace || row.kind == .agent) {
+            DebugFrames.shared.event("focus panes (workspace switch \(row.id))")
+            model.focusArea = .panes
+            #if os(macOS)
+            DispatchQueue.main.async { [weak shell] in shell?.focusDisplayedPane() }
+            #endif
+        } else {
+            if model.focusArea != .sidebar { DebugFrames.shared.event("focus sidebar (click)") }
+            model.focusArea = .sidebar
+            listFocused = true
+        }
+    }
+
+    private func step(_ items: [SidebarItem], by offset: Int) -> KeyPress.Result {
+        guard let next = SidebarItems.step(items, from: SidebarPick.line(items, selectedRowId: model.window.selectedRowId), by: offset),
+              let row = SidebarPick.row(next) else { return .ignored }
+        pick(row, clicked: false)
+        return .handled
+    }
+
+    /// ← closes the selected row, → opens it.
+    private func open(_ items: [SidebarItem], _ open: Bool) -> KeyPress.Result {
+        guard let line = SidebarPick.line(items, selectedRowId: model.window.selectedRowId),
+              let item = items.first(where: { $0.id == line }), let row = item.row,
+              let expanded = item.expanded, expanded != open else { return .ignored }
+        model.sidebar.setCollapsed(row.id, !open)
+        return .handled
+    }
+}
+
+enum SidebarMetrics {
+    /// The list's inset inside the glass, on each side.
+    static let listInset: CGFloat = 8
+    /// One level of nesting.
+    static let indent: CGFloat = 14
+    /// The chevron's column (Projects and Machines; the Agents section has none).
+    static let chevron: CGFloat = 16
+    static let rowHeight: CGFloat = 28
+}
+
+/// Which row a line selects, and which line shows the selection (pure; tested).
+enum SidebarPick {
+    /// The row a click (or an arrow key) on the line selects: a tree row itself; a Needs You line
+    /// its agent's row, which opens the agent's workspace on its tab and pane (`AppModel.select`).
+    static func row(_ item: SidebarItem) -> SidebarRow? {
+        switch item.kind {
+        case .row, .needsYou: item.row
+        default: nil
+        }
+    }
+
+    /// The line of the selected row in this list: the row's own line, or the Needs You line of the
+    /// selected agent; nil when the list does not show it.
+    static func line(_ items: [SidebarItem], selectedRowId: String?) -> String? {
+        guard let selectedRowId else { return nil }
+        return items.first { row($0)?.id == selectedRowId }?.id
+    }
+}
+
+/// One line of the list.
+private struct SidebarLine: View {
+    let model: AppModel
+    let item: SidebarItem
+    let floating: Bool
+    let pick: (SidebarRow) -> Void
+    /// The drop line: above this row (true), below it (false), none (nil).
+    @State private var dropBefore: Bool?
+    /// The workspace dragged over this row, read from the drag's payload (`WorkspaceDropDelegate`).
+    @State private var dragged: WorkspaceRef?
+    @Environment(\.theme) private var theme
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        let _ = PerfProbe.count("SidebarLine")
+        switch item.kind {
+        case .section:
+            sectionHeader
+        case .needsYouHeader:
+            header(item.text ?? "", id: "needs-header:\(item.id)")
+        case .row:
+            // A row the pointer rests on is about to be clicked: its pane is preloaded first.
+            if let row = item.row { rowLine(row).onHover { if $0 { model.hoverPreload(row: row) } } }
+        case .needsYou:
+            if let entry = item.needs { needsLine(entry, row: item.row) }
+        case .runtimeHeader:
+            indented {
+                Text(item.text ?? "")
+                    .font(.yahui(.macCaption))
+                    .foregroundStyle(theme.color(.nativeTertiary))
+            }
+            .debugFrame("runtime-header:\(item.id.dropFirst("header:".count))")
+        case .noWorkspaces:
+            indented {
+                VStack(alignment: .leading, spacing: 4) {
+                    SidebarEmptyRow(text: L10n.t("empty.sidebar.noWorkspaces"))
+                    Button(L10n.t("sidebar.newWorkspace")) { model.openNewWorkspace(machineId: item.machineId) }
+                        .controlSize(.small)
+                        .debugFrame("empty-new-workspace")
+                }
+                .padding(.vertical, 4)
+            }
+        case .noMachines:
+            indented { emptyMachines.padding(.vertical, 4) }
+        case .noAgents:
+            indented { SidebarEmptyRow(text: L10n.t("empty.sidebar.noAgents")) }
+        case .unplaced:
+            unplacedLine
+        case .terminal:
+            if let t = item.terminal, let m = item.machineId { terminalLine(t, machineId: m) }
+        case .noProjects:
+            indented { SidebarEmptyRow(text: L10n.t("empty.sidebar.noProjects")) }
+        case .nothingNeedsYou:
+            indented { SidebarEmptyRow(text: L10n.t("empty.sidebar.nothingNeedsYou")) }
+        case .noMembers:
+            indented { SidebarEmptyRow(text: L10n.t("empty.sidebar.noWorkspaces")) }
+        case .noResults:
+            indented { SidebarEmptyRow(text: L10n.t("empty.sidebar.noResults")) }
+                .debugFrame("sidebar-no-results")
+        case .groupUnavailable:
+            indented {
+                Text(item.count == 1 ? L10n.t("sidebar.group.unavailableOne") : L10n.t("sidebar.group.unavailable", item.count ?? 0))
+                    .font(.yahui(.macCaption))
+                    .foregroundStyle(theme.color(.nativeTertiary))
+            }
+            .debugFrame("group-unavailable")
+        }
+    }
+
+    // MARK: Lines
+
+    private var sectionHeader: some View {
+        let title = switch item.section {
+        case .projects: L10n.t("sidebar.section.projects")
+        case .machines: L10n.t("sidebar.section.machines")
+        case .agents: L10n.t("sidebar.section.agents")
+        // Their lists have no section line (Needs You: a header per project; a group: its members).
+        case .needsYou: L10n.t("sidebar.filter.needsYou")
+        case .group: ""
+        }
+        return header(title, id: item.section == .agents ? (floating ? "peek-agents-header" : "agents-header") : "section:\(item.section.rawValue)")
+    }
+
+    /// A header line: a section's name, or a project's under Needs You.
+    private func header(_ title: String, id: String) -> some View {
+        Text(title)
+            .font(.yahui(.macCaption)).fontWeight(.semibold)
+            .foregroundStyle(theme.color(.nativeSecondary))
+            .padding(.horizontal, SidebarMetrics.listInset)
+            .padding(.top, 10)
+            .padding(.bottom, 2)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
+            .debugFrame(id)
+    }
+
+    /// The line's leading part: its indent and, in Projects and Machines, the chevron's column
+    /// (the flat lists, Agents, Needs You and a group's, have none).
+    private func indented<C: View>(chevron: Bool? = nil, toggle: (() -> Void)? = nil, @ViewBuilder _ content: () -> C) -> some View {
+        HStack(spacing: 0) {
+            Color.clear.frame(width: CGFloat(item.depth) * SidebarMetrics.indent, height: 1)
+            if item.section == .projects || item.section == .machines {
+                Group {
+                    if let open = chevron {
+                        // Its action reads the row's state when it runs (`toggle`), not the line's.
+                        Button {
+                            DebugFrames.shared.event("chevron \(item.id)")
+                            toggle?()
+                        } label: {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(theme.color(.nativeTertiary))
+                                .rotationEffect(.degrees(open ? 90 : 0))
+                                .frame(width: SidebarMetrics.chevron, height: SidebarMetrics.rowHeight)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.t(open ? "sidebar.collapse" : "sidebar.expand"))
+                        .debugFrame("chevron:\(item.id)")
+                    } else {
+                        Color.clear.frame(width: SidebarMetrics.chevron, height: 1)
+                    }
+                }
+            }
+            content()
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, SidebarMetrics.listInset)
+        .frame(minHeight: SidebarMetrics.rowHeight)
+    }
+
+    private func rowLine(_ row: SidebarRow) -> some View {
+        let selected = model.window.selectedRowId == row.id
+        // A group's list is not ordered by the catalog: nothing is dragged or dropped there.
+        let ref = item.section == .group ? nil : workspaceRef(row)
+        return indented(chevron: item.expanded, toggle: { model.sidebar.setCollapsed(row.id, !model.sidebar.isCollapsed(row.id)) }) {
+            // In a group's list, line 2 is the member's machine (`item.text`).
+            SidebarLabel(model: model, row: row, expanded: item.expanded == true, subtitle: item.text)
+                .padding(.vertical, 4)
+        }
+        // The selected row draws no background of its own: the list's selection capsule goes under it.
+        .anchorPreference(key: SidebarSelectionAnchorKey.self, value: .bounds) {
+            selected ? SidebarSelectionAnchor(rowId: row.id, bounds: $0) : nil
+        }
+        .overlay(alignment: dropBefore == false ? .bottom : .top) {
+            if dropBefore != nil {
+                Rectangle().fill(Color.accentColor).frame(height: DesignTokens.Layout.macDropLine).allowsHitTesting(false)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { pick(row) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { pick(row) }
+        // In a group's list the menu also offers Remove from that group.
+        .contextMenu { RowMenu(model: model, row: row, inGroupList: item.section == .group) }
+        .modifier(WorkspaceDragDrop(model: model, ref: ref, dropBefore: $dropBefore, dragged: $dragged))
+    }
+
+    /// A Needs You line: "pane · tab", then the workspace (when it is not the project's own) and
+    /// what the agent waits for. A click opens the agent's workspace on its tab and pane.
+    private func needsLine(_ e: NeedsYouEntry, row: SidebarRow?) -> some View {
+        let selected = row.map { model.window.selectedRowId == $0.id } ?? false
+        return indented {
+            HStack(spacing: 8) {
+                AgentMark(kind: e.agentKind, size: 15)
+                VStack(alignment: .leading, spacing: DesignTokens.Layout.macSidebarStatusSpacing) {
+                    Text(e.title).font(.yahui(.macBody)).lineLimit(1)
+                        .foregroundStyle(theme.color(e.disabled ? .nativeSecondary : .nativeText))
+                    Text(e.subtitle).font(.yahui(.macCaption)).lineLimit(1)
+                        .foregroundStyle(theme.color(.nativeSecondary))
+                }
+                Spacer(minLength: 0)
+            }
+            .opacity(e.disabled ? 0.55 : 1)
+            .padding(.vertical, 4)
+        }
+        .anchorPreference(key: SidebarSelectionAnchorKey.self, value: .bounds) { bounds in
+            guard selected, let row else { return nil }
+            return SidebarSelectionAnchor(rowId: row.id, bounds: bounds)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { if let row { pick(row) } }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { if let row { pick(row) } }
+        .contextMenu { if let row { AgentMenu(model: model, row: row) } }
+        .debugFrame("needs:\(e.agentRowId)")
+    }
+
+    private var unplacedLine: some View {
+        let id = item.id
+        let toggle = { model.sidebar.setExpandedUnplaced(id, !model.sidebar.isExpandedUnplaced(id)) }
+        return indented(chevron: item.expanded == true, toggle: toggle) {
+            // The icon keeps the list's accent tint: the spec's prose asks for neutral
+            // greys, its stylesheet draws sidebar row icons in `link`.
+            Label(L10n.t("sidebar.unplaced"), systemImage: "rectangle.dashed")
+                .font(.yahui(.macCaption))
+                .foregroundStyle(theme.color(.nativeSecondary))
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: toggle)
+        .accessibilityAddTraits(.isButton)
+        .debugFrame("unplaced-group:\(item.id)")
+    }
+
+    private func terminalLine(_ t: TerminalInfo, machineId: String) -> some View {
+        indented {
+            HStack(spacing: 6) {
+                AgentMark(kind: t.agentKind, size: 14)
+                Text(t.label.isEmpty ? L10n.t("common.untitled") : t.label).font(.yahui(.macBody)).lineLimit(1)
+                    .foregroundStyle(theme.color(t.live ? .nativeText : .nativeTertiary))
+                Spacer(minLength: 0)
+                StatusMarkView(StatusMark.aggregate([t]))
+                PendingMark(busy: model.isBusy(.terminal, t.id, machineId: machineId),
+                            unconfirmed: model.isUnconfirmed(.terminal, t.id, machineId: machineId))
+            }
+        }
+        .contentShape(Rectangle())
+        .contextMenu {
+            ActionItem(L10n.t("menu.openBeside"), model.canPlaceTerminal(machineId, t.id)) {
+                Task { await model.place(terminalId: t.id, machineId: machineId) }
+            }
+            Divider()
+            ActionItem(L10n.t("menu.endTerminal"), model.canEndTerminal(machineId, t.id), role: .destructive) {
+                Task { await model.requestEndTerminal(machineId, t.id) }
+            }
+            ActionItem(L10n.t("menu.removeTerminal"), model.canRemoveTerminal(machineId, t.id), role: .destructive) {
+                Task { await model.removeTerminal(machineId, t.id) }
+            }
+        }
+        .debugFrame("unplaced:\(t.id)")
+    }
+
+    @ViewBuilder private var emptyMachines: some View {
+        switch model.connection.phase {
+        case .noInvite, .failed:
+            VStack(alignment: .leading, spacing: 6) {
+                SidebarEmptyRow(text: L10n.t("empty.sidebar.notConnected"))
+                Button(L10n.t("empty.sidebar.connectionSettings")) { openSettings() }.controlSize(.small)
+            }
+        case .connecting:
+            SidebarEmptyRow(text: L10n.t("common.waiting"))
+        case .ready:
+            if model.machineStore != nil {
+                SidebarEmptyRow(text: L10n.t("machines.empty"))
+            } else {
+                SidebarEmptyRow(text: model.connection.allHubsDown ? L10n.t("connection.offline") : L10n.t("settings.machinesEmpty"))
+            }
+        }
+    }
+
+    private func workspaceRef(_ row: SidebarRow) -> WorkspaceRef? {
+        guard row.kind == .workspace, let m = row.machineId, let w = row.workspaceId else { return nil }
+        return WorkspaceRef(machineId: m, workspaceId: w)
+    }
+}
+
+/// A workspace row's drag and drop: within its group, machine and runtime, a 2 pt line where
+/// it would land; refused drops show nothing and the not-allowed cursor. No optimistic reorder:
+/// the row stays, ghosted with a spinner, until the catalog moves it. One mechanism on the Mac
+/// and the iPad: `onDrag` / `onDrop` on the row. What is dragged is read from the drag's own
+/// payload by each row it enters, never kept from the drag's start: on the Mac (26.1) SwiftUI ran
+/// the `onDrag` closure for a row's first drag only.
+private struct WorkspaceDragDrop: ViewModifier {
+    let model: AppModel
+    let ref: WorkspaceRef?
+    @Binding var dropBefore: Bool?
+    @Binding var dragged: WorkspaceRef?
+
+    func body(content: Content) -> some View {
+        if let ref {
+            let drop = WorkspaceDropDelegate(model: model, target: ref, dropBefore: $dropBefore, dragged: $dragged)
+            // `canMoveWorkspace(ref, up:) != .hidden`, read from a value a status change leaves alone.
+            if model.catalog.isMovable(ref) {
+                content
+                    .onDrag { NSItemProvider(object: WorkspaceDropDelegate.payload(ref) as NSString) }
+                    .onDrop(of: [.plainText], delegate: drop)
+            } else {
+                content.onDrop(of: [.plainText], delegate: drop)
+            }
+        } else {
+            content
+        }
+    }
+}
+
+private struct WorkspaceDropDelegate: DropDelegate {
+    let model: AppModel
+    let target: WorkspaceRef
+    @Binding var dropBefore: Bool?
+    /// The workspace dragged over this row: read from the drag's payload as the pointer enters the
+    /// row (nil until the payload answers, and after the pointer leaves).
+    @Binding var dragged: WorkspaceRef?
+
+    static func payload(_ ref: WorkspaceRef) -> String { "\(ref.machineId)\n\(ref.workspaceId)" }
+
+    /// Before this row (upper half) or before the next one (lower half), among the rows shown beside
+    /// the target (its group in the sidebar, its runtime): a drop into another group would move it
+    /// in the catalog and change nothing on screen.
+    @MainActor static func destination(_ model: AppModel, target: WorkspaceRef, dragged: WorkspaceRef?,
+                                       upper: Bool) -> (allowed: Bool, before: String?) {
+        guard let d = dragged else { return (false, nil) }
+        let order = model.siblings(target)
+        var before: WorkspaceRef? = target
+        if !upper, let i = order.firstIndex(of: target) {
+            before = i + 1 < order.count ? order[i + 1] : nil
+        }
+        let allowed = d != target && before != d && order.contains(d) && model.canDropWorkspace(d, before: before)
+        return (allowed, before?.workspaceId)
+    }
+
+    private func upper(_ info: DropInfo) -> Bool { info.location.y < SidebarMetrics.rowHeight / 2 }
+
+    /// Asked once, as the pointer enters the row: it takes any text drag and reads its payload
+    /// (the provider answers on another thread); until then `dropUpdated` refuses.
+    func validateDrop(info: DropInfo) -> Bool {
+        guard let provider = info.itemProviders(for: [.plainText]).first else { return false }
+        dragged = nil
+        let binding = $dragged, model = model, target = target
+        _ = provider.loadObject(ofClass: NSString.self) { object, _ in
+            let parts = ((object as? NSString).map { String($0) } ?? "").split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+            let ref = parts.count == 2 ? WorkspaceRef(machineId: parts[0], workspaceId: parts[1]) : nil
+            Task { @MainActor in
+                let ok = ref.map { $0 != target && model.siblings(target).contains($0) } ?? false
+                DebugFrames.shared.event("drag-validate \(target.workspaceId) dragging=\(ref?.workspaceId ?? "nil") allowed=\(ok)")
+                binding.wrappedValue = ref
+            }
+        }
+        return true
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        let d = Self.destination(model, target: target, dragged: dragged, upper: upper(info))
+        dropBefore = d.allowed ? upper(info) : nil
+        return DropProposal(operation: d.allowed ? .move : .forbidden)
+    }
+
+    func dropExited(info: DropInfo) {
+        dropBefore = nil
+        dragged = nil
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        let moving = dragged
+        let d = Self.destination(model, target: target, dragged: moving, upper: upper(info))
+        DebugFrames.shared.event("drag-drop \(target.workspaceId) allowed=\(d.allowed) before=\(d.before ?? "end")")
+        dropBefore = nil
+        dragged = nil
+        guard d.allowed, let moving else { return false }
+        let model = model
+        Task { await model.moveWorkspace(moving, before: d.before) }
+        return true
+    }
+}
+
+/// The context menu of a sidebar row by kind.
+private struct RowMenu: View {
+    let model: AppModel
+    let row: SidebarRow
+    /// The row is a member line of the group the window's filter shows.
+    var inGroupList = false
+
+    var body: some View {
+        let _ = PerfProbe.count("RowMenu")
+        switch row.kind {
+        case .workspace:
+            if let m = row.machineId, let w = row.workspaceId {
+                WorkspaceMenu(model: model, ref: WorkspaceRef(machineId: m, workspaceId: w),
+                              listGroup: inGroupList ? model.filterGroup : nil)
+            }
+        case .agent:
+            AgentMenu(model: model, row: row)
+        case .machine:
+            MachineMenu(model: model, row: row)
+        case .project, .home:
+            CommandItem(.newWorkspace, model, on: MenuTarget(machineId: row.machineId))
+        }
+    }
+}
+
+struct MachineMenu: View {
+    let model: AppModel
+    let row: SidebarRow
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        let _ = PerfProbe.count("MachineMenu")
+        CommandItem(.newWorkspace, model, on: MenuTarget(machineId: row.machineId))
+        Button(L10n.t("menu.machineSettings")) {
+            model.settingsPage = "machines"
+            openSettings()
+        }
+        if let store = model.machineStore,
+           let managed = store.machine(hubKey: row.machineId.flatMap { model.connection.machine($0)?.hubKey }) {
+            Divider()
+            Button(L10n.t("machines.remove"), role: .destructive) { store.removing = managed }
+        }
+    }
+}
+
+/// The workspace menu: the row's context menu and the menu bar's Workspace menu.
+struct WorkspaceMenu: View {
+    let model: AppModel
+    let ref: WorkspaceRef
+    /// The group whose list the row is in: the menu offers Remove from it.
+    var listGroup: SidebarGroupRow? = nil
+
+    var body: some View {
+        let group = model.inGroup(ref)
+        let t = MenuTarget(ref)
+        CommandItem(.newTab, model, on: t)
+        CommandItem(.newWorkspace, model, on: t)
+        Divider()
+        CommandItem(.renameWorkspace, model, on: t, title: L10n.t("menu.rename"))
+        CommandItem(.moveWorkspaceUp, model, on: t, title: group ? L10n.t("menu.moveGroupUp") : nil)
+        CommandItem(.moveWorkspaceDown, model, on: t, title: group ? L10n.t("menu.moveGroupDown") : nil)
+        Divider()
+        CommandItem(.newWorktree, model, on: t)
+        CommandItem(.openWorktree, model, on: t)
+        CommandItem(.copyPath, model, on: t)
+        // `machine:workspace` (`Local:w1`); hidden off Herdr.
+        ActionItem(L10n.t("menu.copyHerdrAddress"), model.canCopyHerdrAddress(ref.machineId, workspace: ref.workspaceId)) {
+            if let a = model.herdrAddress(ref.machineId, workspace: ref.workspaceId) { Platform.copy(a) }
+        }
+        if GroupEditing.offersGroups(model.sidebar.shape) {
+            Divider()
+            AddToGroupMenu(model: model, ref: ref)
+            if let g = listGroup {
+                ActionItem(L10n.t("menu.group.removeFrom", g.name), GroupEditing.availability(g)) {
+                    Task { await model.sidebar.removeFromGroup(g, [ref]) }
+                }
+            }
+        }
+        Divider()
+        CommandItem(.removeWorktree, model, on: t, role: .destructive)
+        CommandItem(.closeWorkspace, model, on: t, title: model.closesAsGroup(ref) ? L10n.t("menu.closeGroup") : nil, role: .destructive)
+    }
+}
+
+/// Add to Workspace Group ▸: every group, a checkmark on those holding the workspace (choosing a
+/// checked one removes it), groups that are not editable disabled; then New Workspace Group… (a
+/// new group on the group home holding the workspace). A submenu on the Mac and the iPad alike.
+struct AddToGroupMenu: View {
+    let model: AppModel
+    let ref: WorkspaceRef
+
+    var body: some View {
+        Menu(L10n.t("menu.group.addTo")) {
+            ForEach(GroupEditing.memberships(model.sidebar.shape.groups, of: ref)) { m in
+                Toggle(m.group.name, isOn: Binding(get: { m.holds }, set: { _ in
+                    Task { await model.toggleMembership(m.group, ref) }
+                }))
+                .disabled(!m.availability.isEnabled)
+                .help(m.availability.reason ?? "")
+            }
+            if !model.sidebar.shape.groups.isEmpty { Divider() }
+            ActionItem(L10n.t("menu.group.new"), model.newGroupAvailability) { model.beginNewGroup(with: [ref]) }
+        }
+    }
+}
+
+/// An agent row: Show, Rename, Close Pane.
+private struct AgentMenu: View {
+    let model: AppModel
+    let row: SidebarRow
+
+    var body: some View {
+        let pane = row.machineId.flatMap { m in row.terminalId.flatMap { model.catalog.catalog(m)?.terminal($0)?.paneIds.first } }
+        Button(L10n.t("menu.show")) { model.select(rowId: row.id) }
+        if let m = row.machineId, let p = pane {
+            ActionItem(L10n.t("menu.rename"), model.canRenamePane(m, p)) {
+                model.select(rowId: row.id)
+                model.beginRename(.pane, machineId: m, id: p)
+            }
+            Divider()
+            CommandItem(.closePane, model, on: MenuTarget(machineId: m, paneId: p), role: .destructive)
+        }
+    }
+}
+
+/// A row's label: symbol or provider mark, the title (an inline field while
+/// renaming), caption, status, pending and attention marks.
+private struct SidebarLabel: View {
+    let model: AppModel
+    let row: SidebarRow
+    /// Its children's lines are shown below it.
+    let expanded: Bool
+    /// Line 2 when the row has no caption (a group member's machine).
+    var subtitle: String? = nil
+
+    @Environment(\.theme) private var theme
+
+    /// `row` (from the sidebar's shape) with the status and attention it shows (observed per row):
+    /// collapsed, rolled up from below; expanded, its own only (`SidebarRow.shown`).
+    private var live: SidebarRow { model.sidebar.live(row).shown(expanded: expanded) }
+    private var connection: ConnectionStore { model.connection }
+
+    /// An image from its bytes (the Mac and the iPad).
+    static func image(_ data: Data) -> Image? {
+        #if os(macOS)
+        NSImage(data: data).map { Image(nsImage: $0) }
+        #else
+        UIImage(data: data).map { Image(uiImage: $0) }
+        #endif
+    }
+
+    /// An agent row's agent (its terminal's, from the catalog).
+    private var agentKind: String? {
+        guard let m = row.machineId, let t = row.terminalId else { return nil }
+        return model.catalog.agentKind(m, t)
+    }
+
+    private var symbol: String {
+        switch row.kind {
+        case .project: "folder"
+        case .machine: "desktopcomputer"
+        case .home: "house"
+        case .workspace: row.linkedWorktree ? "arrow.triangle.branch" : "folder"
+        case .agent: "terminal"
+        }
+    }
+
+    /// Why the row offers no actions, in words.
+    private var stateText: String? {
+        let label = row.machineId.flatMap { connection.machine($0)?.label } ?? row.title
+        if row.upgradeRequired {
+            let notes = row.machineId.flatMap { connection.machine($0) }?.upgradeNotices ?? []
+            return notes.isEmpty ? L10n.t("common.needsUpgrade", label) : "\(L10n.t("common.needsUpgrade", label)) (\(notes.joined(separator: "; ")))"
+        }
+        if !row.reachable { return L10n.t("connection.machineOffline", label) }
+        if row.stale { return L10n.t("common.catalogUpdating", label) }
+        return nil
+    }
+
+    /// Only agent rows have a caption ("yahui · working"; Show agent status).
+    private var caption: String? { SidebarCaption.of(model.withLiveStatus(live), showAgentStatus: model.preferences.showAgentStatus, need: need) }
+
+    /// A pending request of the row's agent (its watched conversation), outranking Herdr's status word.
+    private var need: RequestNeed? {
+        guard row.kind == .agent, let m = row.machineId, let t = row.terminalId else { return nil }
+        return model.requestNeed(m, terminalId: t)
+    }
+
+    private var target: CommandTarget? {
+        guard let m = row.machineId else { return nil }
+        switch row.kind {
+        case .machine: return CommandTarget(.machine, m, machine: m)
+        case .workspace: return row.workspaceId.map { CommandTarget(.workspace, $0, machine: m) }
+        case .agent: return row.terminalId.map { CommandTarget(.terminal, $0, machine: m) }
+        default: return nil
+        }
+    }
+
+    private var renaming: Bool {
+        model.dialogs.rename.map { $0.object == .workspace && $0.id == row.workspaceId && $0.machineId == row.machineId } ?? false
+    }
+
+    private var mark: StatusMark? {
+        if let need { return StatusMark(state: .blocked, attention: max(live.attentionCount, 1), reason: live.status?.reason, need: need) }
+        // A watched conversation still working (background work) reads working, not the backend's idle.
+        if let s = model.withLiveStatus(live).status {
+            return StatusMark(state: StatusMark.State(rawValue: s.state) ?? .idle, attention: max(live.attentionCount, s.attention ? 1 : 0),
+                              reason: s.reason)
+        }
+        return live.attentionCount > 0 ? StatusMark(state: .blocked, attention: live.attentionCount) : nil
+    }
+
+    var body: some View {
+        let _ = PerfProbe.count("SidebarLabel")
+        let busy = target.map { model.commands.busy($0) } ?? false
+        Label {
+            HStack(spacing: DesignTokens.Layout.macSidebarAttentionSpacing) {
+                VStack(alignment: .leading, spacing: DesignTokens.Layout.macSidebarStatusSpacing) {
+                    if renaming {
+                        InlineRenameField(model: model, placeholder: L10n.t("rename.placeholder.workspace"), font: .yahui(.macBody))
+                    } else {
+                        Text(row.title.isEmpty ? L10n.t("common.untitled") : row.title).font(.yahui(.macBody)).lineLimit(1)
+                            .foregroundStyle(theme.color(row.disabled ? .nativeSecondary : .nativeText))
+                    }
+                    if let caption {
+                        Text(caption).font(.yahui(.macCaption)).foregroundStyle(theme.color(.nativeSecondary)).lineLimit(1)
+                    } else if let subtitle {
+                        Text(subtitle).font(.yahui(.macCaption)).foregroundStyle(theme.color(.nativeSecondary)).lineLimit(1)
+                    } else if row.kind == .machine, row.machineId.flatMap({ connection.machine($0) })?.isUpdating == true {
+                        // A quiet note while Yahui's own gateway there is replaced.
+                        Text(L10n.t("machines.updating")).font(.yahui(.macCaption)).foregroundStyle(theme.color(.nativeSecondary))
+                            .lineLimit(1)
+                            .debugFrame("updating:\(row.id)")
+                    }
+                }
+                Spacer(minLength: 0)
+                if row.upgradeRequired {
+                    Image(systemName: "arrow.up.circle").foregroundStyle(theme.color(.attention)).help(stateText ?? "")
+                } else if !row.reachable && row.kind == .machine {
+                    Circle().fill(theme.color(.nativeTertiary))
+                        .frame(width: DesignTokens.Layout.macStatusDot, height: DesignTokens.Layout.macStatusDot)
+                        .help(stateText ?? "")
+                }
+                PendingMark(busy: busy, unconfirmed: target.map { model.commands.isUnconfirmed($0) } ?? false)
+                StatusMarkView(mark)
+            }
+        } icon: {
+            icon
+        }
+        .opacity(row.disabled || (busy && row.kind == .workspace) ? 0.55 : 1)
+        .help(stateText ?? "")
+        .accessibilityValue(need?.text ?? (live.status?.attention == true ? L10n.t("sidebar.needsYou") : (stateText ?? "")))
+        .debugFrame("row:\(row.id)")
+    }
+
+    @ViewBuilder private var icon: some View {
+            // Agent rows show their agent's own mark (the terminal symbol for
+            // unknown agents and plain shells); linked worktrees the design's branch glyph.
+            if let data = model.projectIcon(row), let img = Self.image(data) {
+                // A project on GitHub: its owner's picture, masked like the row's symbol (cross-faded in).
+                img.resizable().interpolation(.high).aspectRatio(contentMode: .fill)
+                    .frame(width: 16, height: 16)
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .opacity(row.disabled ? 0.5 : 1)
+                    .transition(.opacity)
+                    .accessibilityHidden(true)
+                    .debugFrame("project-icon:\(row.title)")
+            } else if row.kind == .workspace && row.linkedWorktree {
+                WorktreeIcon(size: 15, color: theme.color(row.disabled ? .nativeTertiary : .link))
+                    .debugFrame("worktree-icon:\(row.title)")
+            } else if row.kind == .agent, let kind = agentKind, AgentBrandIcon.hasMark(kind) {
+                AgentBrandIcon(kind: kind, size: 15)
+                    .opacity(row.disabled ? 0.5 : 1)
+                    .debugFrame("agent-mark:\(row.title)")
+            } else {
+                Image(systemName: symbol).foregroundStyle(theme.color(row.disabled ? .nativeTertiary : .nativeSecondary))
+            }
+    }
+}
+
+struct SidebarEmptyRow: View {
+    let text: String
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Text(text).font(.yahui(.macBody)).foregroundStyle(theme.color(.nativeSecondary))
+    }
+}
+
+/// The sidebar footer (sidebar-footer): row 1 New Workspace…; row 2 the
+/// Settings gear and the status slot: the usage meters when healthy (up to
+/// three providers, `UsageSlotView`), "Reconnecting · m" (with a spinner)
+/// then one ring for the worst usage window, or "Offline · showing cached"
+/// with no usage. Clicking the pill opens the status popover: every
+/// machine and how it is reached, then Settings… ⌘,. Not built: Retry, the
+/// popover's usage section, the usage panel a meter's click opens, Settings
+/// › Usage.
+private struct SidebarFooter: View {
+    let shell: Shell
+    @State private var showDetails = false
+    @State private var showForwards = false
+    @State private var gearHovered = false
+    @Environment(\.theme) private var theme
+    @Environment(\.openSettings) private var openSettings
+
+    private typealias Layout = DesignTokens.Layout
+    private var model: AppModel { shell.model }
+
+    var body: some View {
+        let _ = PerfProbe.count("SidebarFooter")
+        let c = model.connection
+        let slot = ConnectionSlot.of(phase: c.phase, hubs: c.hubs, machines: c.machines, settled: c.discoverySettled)
+        VStack(alignment: .leading, spacing: 0) {
+            if !model.canNewWorkspace.isHidden {
+                Button { model.openNewWorkspace() } label: {
+                    Label(L10n.t("sidebar.newWorkspace"), systemImage: "plus")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(theme.color(.nativeText))
+                .padding(.horizontal, Layout.macSidebarRowInset)
+                .padding(.vertical, 8)   // sidebar-footer rows: 8 × mac-sidebar-row-inset
+                .help([L10n.t("sidebar.newWorkspace"), model.shortcuts.chord(.newWorkspace)?.display].compactMap { $0 }.joined(separator: " "))
+                .debugFrame("footer-new-workspace")
+            }
+            if let store = model.machineStore {
+                Button { store.openAddMachine() } label: {
+                    Label(L10n.t("machines.addMachine"), systemImage: "plus.rectangle.on.rectangle")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(theme.color(.nativeText))
+                .padding(.horizontal, Layout.macSidebarRowInset)
+                .padding(.vertical, 8)
+                .debugFrame("footer-add-machine")
+            }
+            HStack(spacing: Layout.macStatusPillSpacing) {
+                SettingsButton {
+                    Image(systemName: "gearshape")
+                        .font(.yahui(.macRoundButtonGlyph))
+                        .foregroundStyle(theme.color(gearHovered ? .nativeText : .nativeSecondary))
+                        .frame(width: Layout.macGearButton, height: Layout.macGearButton)
+                        .background { if gearHovered { Circle().fill(theme.color(.nativeHoverFill)) } }
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .onHover { gearHovered = $0 }
+                .help("\(L10n.t("sidebar.settings")) ⌘,")
+                .accessibilityLabel(L10n.t("sidebar.settings"))
+                .debugFrame("footer-settings")
+                Spacer(minLength: 0)
+                // ⇄ n: only while a forward exists (localhost links of other machines; 01.06).
+                if !model.forwards.forwards.isEmpty {
+                    let n = model.forwards.forwards.count
+                    Button { showForwards.toggle() } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.left.arrow.right").font(.system(size: 10, weight: .semibold))
+                            Text("\(n)").font(.yahui(.macCaption)).monospacedDigit()
+                        }
+                        .padding(.horizontal, Layout.macStatusPillPadding)
+                        .frame(height: Layout.macStatusPillHeight)
+                        .background(Capsule().fill(theme.color(.nativeHoverFill)))
+                        .foregroundStyle(theme.color(.nativeSecondary))
+                    }
+                    .buttonStyle(.plain)
+                    .help(n == 1 ? L10n.t("forward.indicatorOne") : L10n.t("forward.indicator", n))
+                    .accessibilityLabel(n == 1 ? L10n.t("forward.indicatorOne") : L10n.t("forward.indicator", n))
+                    .popover(isPresented: $showForwards, arrowEdge: .top) { ForwardsPopover(model: model) }
+                    .debugFrame("forwards-pill")
+                }
+                if let text = slot.text {
+                    let tone: ColorToken = slot == .offline ? .danger : .attention
+                    Button { showDetails.toggle() } label: {
+                        HStack(spacing: 5) {
+                            if case .reconnecting = slot { ProgressView().controlSize(.mini) }
+                            Text(text).font(.yahui(.macCaption)).lineLimit(1)
+                        }
+                        .padding(.horizontal, Layout.macStatusPillPadding)
+                        .frame(height: Layout.macStatusPillHeight)
+                        .background(Capsule().fill(theme.color(tone).opacity(DesignTokens.Opacity.macStatusPillFill)))
+                        .foregroundStyle(theme.color(tone))
+                    }
+                    .buttonStyle(.plain)
+                    .popover(isPresented: $showDetails, arrowEdge: .top) { StatusPopover(shell: shell, close: { showDetails = false }) }
+                    .debugFrame("connection-pill")
+                }
+                UsageSlotView(shown: model.usage.shown, slot: UsageMeters.slot(slot),
+                              machineLabels: Dictionary(c.machines.map { ($0.id, $0.label) }) { a, _ in a })
+            }
+            .padding(.leading, Layout.macSidebarRowInset - (Layout.macGearButton - 16) / 2)
+            .padding(.trailing, Layout.macSidebarInset + 4)
+            .padding(.vertical, 4)
+        }
+        .padding(.top, 4)
+        .padding(.bottom, 6)
+    }
+}
+
+/// The status popover: every machine with how it is reached, then Settings….
+private struct StatusPopover: View {
+    let shell: Shell
+    let close: () -> Void
+    @Environment(\.theme) private var theme
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        let model = shell.model
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L10n.t("sidebar.machines")).font(.yahui(.macCaption)).bold().foregroundStyle(theme.color(.nativeSecondary))
+            ForEach(MachineRouteLine.lines(model.connection.machines)) { line in
+                HStack(spacing: 8) {
+                    Circle().fill(theme.color(line.reachable ? .success : line.reconnecting ? .attention : .nativeTertiary))
+                        .frame(width: DesignTokens.Layout.macStatusDot, height: DesignTokens.Layout.macStatusDot)
+                    Text(line.label).font(.yahui(.macBody))
+                    Spacer(minLength: 12)
+                    Text(line.route).font(.yahui(.macCaption)).foregroundStyle(theme.color(.nativeSecondary))
+                }
+            }
+            if model.connection.machines.isEmpty {
+                Text(L10n.t("settings.machinesEmpty")).font(.yahui(.macBody)).foregroundStyle(theme.color(.nativeSecondary))
+            }
+            Divider()
+            NetworkDebugButton(model: model, close: close)
+            Button {
+                close()
+                model.settingsPage = "connection"
+                openSettings()
+            } label: {
+                HStack { Text(L10n.t("sidebar.settings")); Spacer(); Text("⌘,").foregroundStyle(theme.color(.nativeSecondary)) }
+            }
+            .buttonStyle(.plain)
+            .debugFrame("popover-settings")
+        }
+        .padding(14)
+        .frame(minWidth: 240)
+        .debugFrame("status-popover")
+    }
+}
+
+/// The sidebar's panel (sidebar-glass). In the split view's column it is the column's own panel:
+/// the system draws the sidebar column as a glass panel and the content fills it, nothing of ours
+/// drawn over it (a second glass inside it showed two edges). Floating over the panes (the peek)
+/// it is our glass, which the Glass appearance setting picks: Light `.clear`, Standard
+/// `.regular`, Strong `.regular` tinted with the label colour at 12%; a 16pt rounded rectangle,
+/// inset 8pt. Either way it reaches under the titlebar so the traffic lights sit inside it, with
+/// Toggle Sidebar at the end of their row (`PanelTopStrip`).
+private struct SidebarGlass: ViewModifier {
+    let shell: Shell
+    @Binding var visibility: NavigationSplitViewVisibility
+    /// Over the panes: the floating surfaces' shadow (the toasts').
+    let floating: Bool
+    @Environment(\.theme) private var theme
+    @Environment(\.glassAppearance) private var glassAppearance
+
+    private var glass: Glass {
+        switch glassAppearance {
+        case .light: .clear
+        case .standard: .regular
+        case .strong: .regular.tint(theme.color(.nativeText).opacity(0.12))
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content.background {
+            if floating {
+                let shape = RoundedRectangle(cornerRadius: DesignTokens.Radius.plate)
+                Color.clear
+                    .glassEffect(glass, in: shape)
+                    .overlay(shape.strokeBorder(theme.color(.nativeSeparator), lineWidth: DesignTokens.Layout.macSeparator))
+                    .yahuiShadow(.toast)
+                    .padding(.top, DesignTokens.Layout.macSidebarInset)
+                    .debugFrame("sidebar-peek-glass")
+                    .ignoresSafeArea(.container, edges: Platform.titleBarEdges)
+            } else {
+                // Where the column's panel is (the checks find Toggle Sidebar at its top trailing corner).
+                Color.clear
+                    .debugFrame("sidebar-glass")
+                    .ignoresSafeArea(.container, edges: Platform.titleBarEdges)
+            }
+        }
+        .modifier(PanelTopStrip(shell: shell, id: "sidebar-drag-strip", alignment: .topTrailing) {
+            SidebarToggle(placement: .sidebar, visibility: $visibility,
+                          chord: shell.model.shortcuts.chord(.toggleSidebar)?.display)
+        })
+    }
+}
+
+/// Where a side panel's top strip goes: from the panel's top (the window's top, or below it by
+/// the system's inset of a floating panel) down to the title bar's bottom, and at least to the
+/// tab row's bottom; the panel's toggle sits on the tab row's line (`macSidebarInset` below the
+/// window content's top), so it lines up with the tab bar and the traffic lights however far
+/// the system insets the panel.
+struct PanelStripMetrics: Equatable {
+    /// The toggle row's top, from the panel's top.
+    let rowTop: CGFloat
+    /// The strip's height, from the panel's top.
+    let height: CGFloat
+
+    /// `panelTop`: the panel's top below the window content's top; `safeTop`: how far the title
+    /// bar reaches into the panel.
+    init(panelTop: CGFloat, safeTop: CGFloat) {
+        rowTop = max(0, DesignTokens.Layout.macSidebarInset - panelTop)
+        height = max(safeTop, rowTop + DesignTokens.Layout.macTabCapsuleHeight)
+    }
+}
+
+/// A side panel's top strip (the traffic lights' row of the sidebar, the same row of the
+/// inspector), edge to edge: it moves the window and takes the title bar's double-click, and
+/// holds the panel's toggle. Above the content: in the background the list's scroll view, which
+/// reaches under the titlebar, took those clicks, and a button in the background under the
+/// titlebar strip did not take clicks. The traffic lights are AppKit's, above all content.
+struct PanelTopStrip<Toggle: View>: ViewModifier {
+    let shell: Shell
+    /// The strip's debug frame.
+    let id: String
+    /// The corner the toggle sits in: the panel's inner corner on the tab row's line.
+    let alignment: Alignment
+    @ViewBuilder let toggle: Toggle
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .top) {
+            // The content's top is the title bar's bottom (a reader under the title bar is told no inset).
+            GeometryReader { safe in
+                let titleBarBottom = safe.frame(in: .global).minY
+                GeometryReader { panel in
+                    let top = panel.frame(in: .global).minY
+                    // In full screen the window's content moves down while the menu bar shows: so does the tab row.
+                    let strip = PanelStripMetrics(panelTop: top - shell.fullScreenTopInset, safeTop: titleBarBottom - top)
+                    ZStack(alignment: alignment) {
+                        Color.clear
+                            .frame(height: strip.height)
+                            .windowDragArea(shell)
+                            .debugFrame(id)
+                        toggle
+                            .frame(height: DesignTokens.Layout.macTabCapsuleHeight)
+                            .padding(alignment.horizontal == .leading ? .leading : .trailing, DesignTokens.Layout.macSidebarInset)
+                            .padding(.top, strip.rowTop)
+                    }
+                    .frame(maxWidth: .infinity, alignment: alignment)
+                }
+                .ignoresSafeArea(.container, edges: Platform.titleBarEdges)
+            }
+        }
+    }
+}
+
+/// The side panels' toggles (Toggle Sidebar, Hide Inspector): one shared part (design 1795615900,
+/// "One component, one look"), a plain 28pt button. Inside a panel while it shows (glass never
+/// stacks on glass); Toggle Sidebar also at the start of the tab bar while the sidebar is hidden.
+struct PanelToggleButton: View {
+    let systemImage: String
+    let label: String
+    /// The shortcut shown in the help tag ("Hide Sidebar ⌃⌘S").
+    let chord: String?
+    let id: String
+    let action: () -> Void
+    @State private var hovered = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.yahui(.macRoundButtonGlyph))
+                .foregroundStyle(theme.color(hovered ? .nativeText : .nativeSecondary))
+                .frame(width: Platform.touch(DesignTokens.Layout.macSidebarToggle), height: Platform.touch(DesignTokens.Layout.macSidebarToggle))
+                .background {
+                    if hovered {
+                        RoundedRectangle(cornerRadius: DesignTokens.Radius.option).fill(theme.color(.nativeHoverFill))
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+        .accessibilityLabel(label)
+        .debugFrame(id)
+        .help([label, chord].compactMap { $0 }.joined(separator: " "))
+    }
+}
+
+/// Toggle Sidebar: in the sidebar's top strip while it shows, at the start of the tab bar after
+/// the traffic lights while it is hidden.
+struct SidebarToggle: View {
+    enum Placement { case sidebar, tabBar }
+    let placement: Placement
+    @Binding var visibility: NavigationSplitViewVisibility
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The shortcut shown in the help tag ("Hide Sidebar ⌃⌘S").
+    var chord: String?
+
+    var body: some View {
+        PanelToggleButton(systemImage: "sidebar.left",
+                          label: L10n.t(visibility == .detailOnly ? "menu.showSidebar" : "menu.hideSidebar"),
+                          chord: chord, id: placement == .tabBar ? "toggle-sidebar" : "sidebar-toggle") {
+            withAnimation(reduceMotion ? nil : .timingCurve(DesignTokens.Easing.easeStandard, duration: DesignTokens.Motion.durBase)) {
+                visibility = visibility == .detailOnly ? .all : .detailOnly
+            }
+        }
+    }
+}
+
+extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
+}
+
+/// The forwards popover: per forward the machine, `remote → local`, the state, open connections,
+/// bytes (and "via relay" while every byte counts there), with Open, Copy URL, Stop; Stop All.
+struct ForwardsPopover: View {
+    let model: AppModel
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L10n.t("forward.title")).font(.yahui(.macCaption)).bold().foregroundStyle(theme.color(.nativeSecondary))
+            ForEach(model.forwards.forwards) { f in
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Circle().fill(theme.color(dot(f.state))).frame(width: 7, height: 7)
+                        Text("\(model.machineLabel(f.machineId)):\(f.remotePort) → localhost:\(f.localPort)")
+                            .font(.yahui(.macBody)).lineLimit(1).truncationMode(.middle)
+                    }
+                    HStack(spacing: 6) {
+                        Text(f.state.text)
+                        if f.openConnections > 0 { Text(L10n.t("forward.connections", Int(f.openConnections))) }
+                        Text(f.bytesText)
+                        if model.forwards.viaRelay(f) { Text(L10n.t("forward.viaRelay", f.bytesText)) }
+                    }
+                    .font(.yahui(.macCaption)).foregroundStyle(theme.color(.nativeSecondary))
+                    if let e = f.lastErrorCode, f.state == .active {
+                        Text(ForwardStore.reasonText(e, machine: model.machineLabel(f.machineId), port: f.remotePort))
+                            .font(.yahui(.macCaption)).foregroundStyle(theme.color(.attention))
+                    }
+                    HStack(spacing: 10) {
+                        if case .failed = f.state {
+                            Button(L10n.t("forward.retry")) { Task { await model.forwards.retry(f) } }
+                        } else {
+                            Button(L10n.t("forward.open")) { open(f.localUrl) }
+                        }
+                        Button(L10n.t("forward.copyURL")) { Platform.copy(f.localUrl) }
+                        Button(L10n.t("forward.stop")) { model.forwards.stop(f.id) }
+                    }
+                    .linkButtonStyle().controlSize(.small)
+                }
+                .debugFrame("forward-row:\(f.id)")
+            }
+            Divider()
+            HStack {
+                Text(L10n.t("forward.endsWithApp")).font(.yahui(.macCaption)).foregroundStyle(theme.color(.nativeSecondary))
+                Spacer(minLength: 12)
+                Button(L10n.t("forward.stopAll")) { model.forwards.stopAll() }.controlSize(.small)
+            }
+        }
+        .padding(14)
+        .frame(minWidth: 300)
+    }
+
+    private func dot(_ s: ForwardState) -> ColorToken {
+        switch s {
+        case .active: return .success
+        case .reconnecting, .starting: return .attention
+        case .failed: return .danger
+        case .stopped: return .nativeTertiary
+        }
+    }
+
+    private func open(_ s: String) {
+        guard let u = URL(string: s) else { return }
+        #if os(macOS)
+        if !ChatTestHooks.open(u) { NSWorkspace.shared.open(u) }
+        #else
+        model.forwards.webSheet = ForwardStore.WebSheet(url: s, forwardId: nil)
+        #endif
+    }
+}

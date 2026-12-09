@@ -1,0 +1,36 @@
+
+ ▐▛███▜▌   Claude Code v2.1.332
+▝▜█████▛▘  Model Y · Example plan
+  ▘▘ ▝▝    ~/demo
+
+❯ Run the full test suite once more
+
+⏺ Bash(make test)
+  ⎿  test result: ok. 17 passed
+
+⏺ All 17 tests pass.
+
+❯ Update the README with the new flags
+
+  ⎿  API Error: 500 Internal server error
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                    ◉ high · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

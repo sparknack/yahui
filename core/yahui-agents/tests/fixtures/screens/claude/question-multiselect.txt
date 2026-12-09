@@ -1,0 +1,41 @@
+
+
+  xxxx x xxxx
+
+⏺ xxxxxx(xxxxx.xxx)
+  ⎿  xxxxxxxx xxxxxx xx xxxxx.xxx
+      x -xxxxx
+      x +xxxxx
+      x  xxxx
+      x  xxxxx
+
+❯ xxx xxx xxxxxxxxxxxxxxx xxxx xx xxx xx xxx xxxxxx-xxxxxx xxxxxxxx: xx xxxxxxxxx xxxxxx, xxxx xxx xxxxxxx xxx, xxxxx
+  xxx xxxx. xxxx xxxxx xxxx xx xxxxxx.
+
+⏺ xxxxxxxx xxxxxx'x xxxxxxxxx:
+  ⎿  · xxxx xx xxxx xxxxxxxxx xxxxxx? → xxxxx
+
+⏺ xxxxx
+
+✻ xxxxxx xxx xx · xxxx xx:xx xx
+
+❯ xxx xxx xxxxxxxxxxxxxxx xxxx xx xxx xx xxx xxxxx-xxxxxx xxxxxxxx (xxxxxxxxxxx xxxx): xxxxx xxxxxx x xxxx, xxxx xxx
+  xxxxxxx xxxxx, xxxxxx xxx xxxxxx. xxxx xxxxx xxxx xx xxxxxx.
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☐ Fruit choices  ✔ Submit  →
+
+Which fruits do you like?
+
+❯ 1. [ ] Apple
+         Apple
+  2. [ ] Banana
+         Banana
+  3. [ ] Cherry
+         Cherry
+  4. [ ] Type something
+     Submit
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to cancel
+

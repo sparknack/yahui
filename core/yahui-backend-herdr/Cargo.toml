@@ -1,0 +1,30 @@
+[package]
+name = "yahui-backend-herdr"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+license.workspace = true
+publish.workspace = true
+description = "The Herdr backend of the Yahui source: catalog snapshots, change detection, runtime epoch and management commands over Herdr's JSON API."
+
+[dependencies]
+yahui-source = { path = "../yahui-source" }
+yahui-agents = { path = "../yahui-agents" }
+yahui-protocol = { path = "../yahui-protocol" }
+herdr-client = { path = "../herdr-client" }
+tokio = { version = "1", features = ["rt", "macros", "net", "io-util", "sync", "time", "process"] }
+serde_json = "1"
+sha2 = "0.10"
+tracing = "0.1"
+clap = { version = "4", features = ["derive"] }
+base64 = "0.22"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+vt100 = "0.15"
+base64 = "0.22"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "process"] }
+tempfile = "3"
+libc = "0.2"

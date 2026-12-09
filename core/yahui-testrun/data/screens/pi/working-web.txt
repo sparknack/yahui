@@ -1,0 +1,40 @@
+
+ I'll start with the list command.
+
+ read ~/demo/src/list.rs
+
+ use crate::store::Note;
+ 
+ pub fn run(notes: &[Note]) {
+ … (6 more lines)
+
+ (thinking redacted)
+
+ grep "json" ~/demo/src
+
+ src/json.rs:1: //! JSON reading and writing for notes.
+ src/store.rs:1: use crate::json::FromJson;
+
+ find *.rs ~/demo/tests
+
+ tests/list.rs
+ tests/store.rs
+
+ ls ~/demo
+
+ Makefile  README.md  docs/  src/  tests/
+
+ src/json.rs writes JSON already; checking how to pretty-print an array.
+
+ web_search pretty-print a JSON array of records
+
+ 1. Pretty-printing JSON arrays
+    Indent nested values by two spaces; keep one record per array element.
+ 2. Serializing a Vec<T>
+    With T: Serialize, a Vec<T> serializes as a JSON array.
+
+── ⠴ Working ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/demo (main)
+↑2.1k ↓310 R18k $0.006 6.8%/272k (auto)                                                      (example) model-x • medium

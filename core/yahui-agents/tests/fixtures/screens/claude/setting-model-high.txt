@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.332
+▝▜██████▀  router/gpt-6-luna with low effort · API Usage Billing
+ ▝▝   ▝▝   /private/tmp/yahui-test/yah94/work/claude
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Select model
+  Your pick is the default for new sessions. For other models, use --model.
+
+  ❯ 1. Default (recommended)  Use the default model (currently router/gpt-6-luna[1m])
+    2. router/gpt-6-luna ✔     Custom Opus model
+    3. Fable                  Fable 5.2 · Most capable for your hardest and longest-running tasks · $8/$40 per Mtok
+    4. router/gpt-6-luna       Custom Sonnet model
+    5. router/gpt-6-luna       Custom Haiku model
+
+  ● High effort (default) ←/→ to adjust
+
+  s to use this session only · Enter to save · Esc to cancel

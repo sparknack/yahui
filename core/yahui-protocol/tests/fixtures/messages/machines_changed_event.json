@@ -1,0 +1,25 @@
+{
+  "jsonrpc": "2.0",
+  "method": "watch.event",
+  "params": {
+    "watch_id": "watch-m",
+    "cache_epoch": "cache-1",
+    "seq": "1",
+    "type": "machines.changed",
+    "data": {
+      "machines": [
+        {
+          "id": "machine-1",
+          "label": "studio",
+          "transport": "local",
+          "enabled": true,
+          "order": 0,
+          "connection": "reconnecting",
+          "last_error": {"code": "runtime_offline", "message": "Source disconnected", "retry": "safe"},
+          "protocols": {"catalog": 1, "terminal": 1},
+          "upgrade_required": []
+        }
+      ]
+    }
+  }
+}

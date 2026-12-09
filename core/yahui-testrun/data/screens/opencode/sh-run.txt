@@ -1,0 +1,40 @@
+
+     Thinking: The flag needs an entry in the argument parser and a second formatter next to the text one.
+     Read the CLI entry point and find where the counts are printed.
+
+     ✱ Glob "src/**/*.ts" (4 matches)
+
+     ✱ Grep "printCounts" in src (3 matches)
+
+     → Read src/cli.ts
+
+  ┃
+  ┃  Keep the plain text output as the default.
+  ┃
+
+     Plain text stays the default. I'll add the flag to the parser and route the counts through a new
+     formatJson.
+
+     ← Patch src/cli.ts (+2 -1), src/format.ts (+4)
+
+     ← Edit test/format.test.ts (+5)
+
+     Added `--json`:
+
+     - `src/cli.ts` reads the flag and picks the formatter.
+     - `src/format.ts` has `formatJson`, which prints the totals as JSON.
+     - `test/format.test.ts` checks the JSON output.
+
+     Plain text stays the default.
+
+     ▣ Build · demo-large · 14.2s
+
+     $ wc -w docs/*.md
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Demo Large · Example · medium
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ⬝⬝⬝■■■■■ esc interrupt                                                         13.0K (5%) · $0.03  ctrl+p commands
+

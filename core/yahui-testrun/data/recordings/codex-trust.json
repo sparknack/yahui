@@ -1,0 +1,75 @@
+{
+  "id": "codex-trust",
+  "agent": "codex",
+  "name": "Codex: the trust menu at the first start in a folder",
+  "about": "Codex asks whether to trust the folder before the session exists; the menu is a dialog the app answers (going back to the session list is left to the terminal). The session starts after it.",
+  "shapes": "The rollout as in recordings/codex.json; the trust menu as Codex 0.170 draws it (core/yahui-agents/tests/fixtures/screens/codex/folder-trust.txt). Back to Agent Command Center leaves the session for Codex's session list, whose layout is not captured: only its title is drawn.",
+  "terminal": {"argv": ["codex"], "title": "Codex", "cwd": "tasklog", "report": {"file": "main"}},
+  "start": "2026-11-19T16:30:00.000Z",
+  "initial": {"screen": "trust", "status": "blocked"},
+  "files": {
+    "main": {"path": ".codex/sessions/2026/11/19/rollout-2026-11-19T16-30-05-019a6e10-5a2c-7b81-8d47-2c9e1f3a5b64.jsonl", "clock": {"field": "timestamp", "format": "iso_ms"}, "times": ["/payload/timestamp"]}
+  },
+  "screens": {
+    "trust": {"file": "screens/codex/trust.txt"},
+    "trust-no": {"file": "screens/codex/trust-no.txt"},
+    "trust-done": {"file": "screens/codex/trust-done.ansi"},
+    "trust-idle": {"file": "screens/codex/trust-idle.ansi"},
+    "trust-back": {"file": "screens/codex/trust-back.txt"},
+    "trust-working": {"file": "screens/codex/trust-working.ansi"}
+  },
+  "timeline": [
+    {"id": "trust", "kind": "trust prompt", "covers": ["codex-25"], "screen": "trust", "status": "blocked", "wait": true, "hint": "Trust and continue trusts the folder; Back to Agent Command Center leaves the session",
+     "dialog": {"screens": ["trust", "trust-no"], "selected": 0},
+     "on": [
+       {"match": {"answer": 0}, "note": "the recorded answer: trust the folder"},
+       {"match": {"answer": 1}, "play": ["trust-back"], "note": "Back to Agent Command Center"},
+       {"match": {"key": "2"}, "play": ["trust-back"], "note": "2 selects Back to Agent Command Center"},
+       {"match": {"key": "esc"}, "play": ["trust-back"], "note": "esc goes back too"}]},
+    {"id": "trusted", "kind": "session ready", "needs": ["trust"], "screen": "trust-idle", "status": "idle"},
+    {"id": "first", "kind": "user message", "needs": ["trusted"], "screen": "trust-working", "status": "working",
+     "records": [
+       {"type": "session_meta", "payload": {"id": "019a6e10-5a2c-7b81-8d47-2c9e1f3a5b64", "timestamp": "2026-11-19T16:30:05.000Z", "cwd": "/Users/example/tasklog", "originator": "codex-tui", "cli_version": "0.172.0", "source": "cli", "thread_source": "user", "history_mode": "paginated", "git": {"commit_hash": "1b9e5c7a3d2f4e6a8c0b2d4f6e8a0c2e4b6d8f1a", "branch": "main", "repository_url": "git@example.com:example/tasklog.git"}}},
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-01", "model_context_window": 258400}},
+       {"type": "turn_context", "payload": {"turn_id": "turn-01", "cwd": "/Users/example/tasklog", "approval_policy": "on-request", "sandbox_policy": {"type": "workspace-write", "writable_roots": [], "network_access": false}, "model": "model-x", "effort": "low", "summary": "auto", "collaboration_mode": {"mode": "default", "settings": {"model": "model-x", "reasoning_effort": "low"}}}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "List the commands tasklog has."}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6e10-5a2c-7b81-8d47-2c9e1f3a5b64", "turn_id": "turn-01", "item": {"type": "UserMessage", "id": "item-u01", "content": [{"type": "text", "text": "List the commands tasklog has.", "text_elements": []}]}}}]},
+    {"id": "answer", "kind": "final answer", "needs": ["first"], "screen": "trust-done", "status": "idle",
+     "records": [
+       {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "tasklog has three commands: add, done and list (tasklog/cli.py)."}], "phase": "final_answer"}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6e10-5a2c-7b81-8d47-2c9e1f3a5b64", "turn_id": "turn-01", "item": {"type": "AgentMessage", "id": "msg_01", "content": [{"type": "Text", "text": "tasklog has three commands: add, done and list (tasklog/cli.py)."}], "phase": "final_answer"}}},
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-01", "last_agent_message": "tasklog has three commands: add, done and list (tasklog/cli.py).", "duration_ms": 5200}}]}
+  ],
+  "nodes": {
+    "trust-back":
+    {"id": "trust-back", "kind": "Codex's session list", "screen": "trust-back", "wait": true, "hint": "Codex left the folder without a session"},
+    "free-user":
+    {"id": "free-user", "kind": "user message", "screen": "trust-working", "status": "working",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "turn-u{{n}}"}},
+       {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "{{text}}"}]}},
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6e10-5a2c-7b81-8d47-2c9e1f3a5b64", "turn_id": "turn-u{{n}}", "item": {"type": "UserMessage", "id": "item-free-{{n}}", "content": [{"type": "text", "text": "{{text}}", "text_elements": []}]}}}]},
+    "free-reply":
+    {"id": "free-reply", "kind": "reply text", "screen": "trust-done", "status": "idle",
+     "records": [
+       {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "019a6e10-5a2c-7b81-8d47-2c9e1f3a5b64", "turn_id": "turn-u{{n}}", "item": {"type": "AgentMessage", "id": "msg-free-{{n}}", "content": [{"type": "Text", "text": "(Test Run has no script for this message; the recording goes on from where it was.)"}], "phase": "final_answer"}}},
+       {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "turn-u{{n}}", "last_agent_message": null, "duration_ms": 1200}}]}
+  },
+  "unscripted": ["free-user", "free-reply"],
+  "paths": [
+    {"name": "trust the folder", "from": "trust", "steps": [
+      {"do": {"answer": 0}, "reaction": "rule", "at": "trust"},
+      {"do": "run", "at": "answer", "waiting": false, "screen": "input_empty", "shows": ["tasklog has three commands"]}]},
+    {"name": "Enter in the terminal trusts the folder", "from": "trust", "steps": [
+      {"do": {"key": "enter"}, "reaction": "rule", "at": "trust"}]},
+    {"name": "back from the menu", "from": "trust", "off": true, "steps": [
+      {"do": {"key": "down"}, "reaction": "moved", "at": "trust", "waiting": true, "screen": "dialog"},
+      {"do": {"key": "enter"}, "reaction": "rule", "at": "trust-back", "waiting": true}]},
+    {"name": "back instead", "from": "trust", "off": true, "steps": [
+      {"do": {"key": "2"}, "reaction": "rule", "at": "trust-back", "waiting": true}]},
+    {"name": "esc in the terminal goes back", "from": "trust", "off": true, "steps": [
+      {"do": {"key": "esc"}, "reaction": "rule", "at": "trust-back", "waiting": true}]},
+    {"name": "a key the trust menu does not take", "from": "trust", "off": true, "steps": [
+      {"do": {"key": "tab"}, "reaction": "ignored", "at": "trust", "waiting": true}]}
+  ]
+}

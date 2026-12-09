@@ -1,0 +1,43 @@
+                                               Tip: Please use nerdfont 😭.
+
+
+
+ Use the ask tool now to ask me one single-choice question, "Which color do you prefer?", with Red, Green, and Blue in
+ that order. Then reply with my answer only. Do not use any other tool.
+
+
+╭─── ? Ask ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  Which color do you prefer?                                                                                             │
+│  ✓ Green                                                                                                                │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+ Green
+
+
+ Use the ask tool now to ask me one single-choice question, "Which drink do you prefer?", with Tea, Water, and Juice in
+ that order. Reply with my answer only.
+
+
+╭─── ? Ask ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  Which drink do you prefer?                                                                                             │
+│  ✓ Tea                                                                                                                  │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+ Tea
+
+
+ Use the ask tool now for one single-choice test question, "Which season?", options Spring and Autumn, in that order.
+ Reply with the chosen season only.
+
+╭─ Ask ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Which season?                                                                                                           │
+│ ❯ ◉ Spring                                                                                                              │
+│   ○ Autumn                                                                                                              │
+│   ○ Other: type your own                                                                                                │
+│                                                                                                                         │
+│   Submit                                                                                                                │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+  ⎋ Choosing a season                                                                         🎨 COLOR: Ask preferred color
+ ❓ 3s > ◔ GPT-6-Luna · Codex > 🗑 test/work > $0.00 ▶──3%───────────────────────────────────────┃───────272K─
+╰─

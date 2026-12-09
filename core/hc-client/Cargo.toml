@@ -1,0 +1,25 @@
+[package]
+name = "hc-client"
+version = "0.0.0"
+# herdr-core's wire.rs/rpc.rs (compiled via #[path]) are Rust 2024.
+edition = "2024"
+license.workspace = true
+publish.workspace = true
+description = "Client for herdr-core (hc): types generated from schema/hc.openrpc.json, framing from upstream wire.rs"
+build = "build.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["io-util", "sync", "rt", "macros", "net", "process", "time"] }
+libc = "0.2"
+
+[build-dependencies]
+prettyplease = "0.2"
+schemars = "0.8"
+serde_json = "1"
+syn = "2"
+typify = { version = "0.10.1", default-features = false }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["io-util", "sync", "rt", "macros", "net", "process", "time", "rt-multi-thread"] }

@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":"req-7","error":{"code":-32000,"message":"Runtime restarted","data":{"code":"target_stale","message":"Runtime restarted","retry":"after_resync"}}}

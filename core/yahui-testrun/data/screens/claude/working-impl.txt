@@ -1,0 +1,36 @@
+
+ ▐▛███▜▌   Claude Code v2.1.332
+▝▜█████▛▘  Model Y · Example plan
+  ▘▘ ▝▝    ~/demo
+
+❯ Plan a --quiet flag that silences everything except errors
+
+⏺ Read(src/main.rs)
+  ⎿  Read 31 lines
+
+⏺ ExitPlanMode
+  ⎿  User approved Claude's plan
+
+⏺ Update(src/cli.rs)
+  ⎿  Added 4 lines
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+✶ Testing… (12s · esc to interrupt)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt

@@ -1,0 +1,145 @@
+{
+  "prompt": {"jsonrpc": "2.0", "id": "req-10", "method": "command.submit", "params": {
+    "machine_id": "machine-1", "command_id": "cmd-prompt-1", "kind": "prompt.submit",
+    "target": {"terminal_id": "term-2"},
+    "preconditions": {"runtime_epoch": "run-1", "conversation_id": "conv-s", "binding_token": "bind-1"},
+    "input": {"text": "Also run the linter.", "attachments": ["att-1"], "delivery": "queued"}
+  }},
+  "interrupt": {"jsonrpc": "2.0", "id": "req-11", "method": "command.submit", "params": {
+    "machine_id": "machine-1", "command_id": "cmd-stop-1", "kind": "agent.interrupt",
+    "target": {"terminal_id": "term-2"},
+    "preconditions": {"runtime_epoch": "run-1", "conversation_id": "conv-s", "binding_token": "bind-1"},
+    "input": {}
+  }},
+  "answer": {"jsonrpc": "2.0", "id": "req-12", "method": "command.submit", "params": {
+    "machine_id": "machine-1", "command_id": "cmd-answer-1", "kind": "request.answer",
+    "target": {"terminal_id": "term-2"},
+    "preconditions": {"runtime_epoch": "run-1", "conversation_id": "conv-s", "binding_token": "bind-1"},
+    "input": {"request_id": "req-A", "option_id": "o-no", "text": "Keep build/, delete dist/ instead."}
+  }},
+  "answer_questions": {
+    "request_id": "req-2", "option_id": "submit",
+    "answers": [{"question_id": "q-1", "text": "On disk next to the session"}]
+  },
+  "questions_request": {
+    "id": "rq_3", "kind": "question", "title": "☐ Output  ☐ Levels  ✔ Submit", "tool_call": "i9",
+    "options": [{"id": "submit", "label": "Submit", "kind": "submit"}, {"id": "o4", "label": "Chat about this", "kind": "decline"}],
+    "questions": [
+      {"id": "q0", "text": "Where should verbose output go?", "header": "Output",
+       "options": [{"id": "q0o0", "label": "stderr", "description": "Keeps stdout clean for pipes"}, {"id": "q0o1", "label": "stdout"}],
+       "multi_select": true, "allows_text": true},
+      {"id": "q1", "text": "Should -v repeat for more detail?", "header": "Levels",
+       "options": [{"id": "q1o0", "label": "No, one level"}, {"id": "q1o1", "label": "Yes, -vv adds debug output"}],
+       "multi_select": false, "allows_text": true}
+    ],
+    "types_text": true, "answer_by": "questions", "blocking": true
+  },
+  "answer_each_question": {
+    "request_id": "rq_3", "option_id": "submit",
+    "answers": [{"question_id": "q0", "option_ids": ["q0o0", "q0o1"], "text": "and a log file"}, {"question_id": "q1", "text": "Only with --debug"}]
+  },
+  "answer_decline": {"request_id": "rq_3", "option_id": "o4"},
+  "answer_sent": {
+    "id": "cmd-answer-1", "kind": "request.answer", "state": "submitted",
+    "created_at": "2026-11-26T10:00:02Z", "dispatch_deadline": "2026-11-26T10:00:07Z", "updated_at": "2026-11-26T10:00:02Z",
+    "target": {"terminal_id": "term-2"},
+    "result": {"outcome": "sent"}, "error": null
+  },
+  "answer_changed": {
+    "id": "cmd-answer-2", "kind": "request.answer", "state": "submitted",
+    "created_at": "2026-11-26T10:00:02Z", "dispatch_deadline": "2026-11-26T10:00:07Z", "updated_at": "2026-11-26T10:00:02Z",
+    "target": {"terminal_id": "term-2"},
+    "result": {"outcome": "not_sent", "reason": "request_changed", "current_request_id": "req-B"}, "error": null
+  },
+  "answer_unreadable": {
+    "id": "cmd-answer-3", "kind": "request.answer", "state": "submitted",
+    "created_at": "2026-11-26T10:00:02Z", "dispatch_deadline": "2026-11-26T10:00:07Z", "updated_at": "2026-11-26T10:00:02Z",
+    "target": {"terminal_id": "term-2"},
+    "result": {"outcome": "not_sent", "reason": "dialog_unreadable"}, "error": null
+  },
+  "answer_gone": {
+    "id": "cmd-answer-4", "kind": "request.answer", "state": "submitted",
+    "created_at": "2026-11-26T10:00:02Z", "dispatch_deadline": "2026-11-26T10:00:07Z", "updated_at": "2026-11-26T10:00:02Z",
+    "target": {"terminal_id": "term-2"},
+    "result": {"outcome": "not_sent", "reason": "request_gone"}, "error": null
+  },
+  "prompt_unknown": {
+    "id": "cmd-prompt-1", "kind": "prompt.submit", "state": "outcome_unknown",
+    "created_at": "2026-11-26T10:00:02Z", "dispatch_deadline": "2026-11-26T10:00:07Z", "updated_at": "2026-11-26T10:00:09Z",
+    "target": {"terminal_id": "term-2"},
+    "result": null,
+    "error": {"code": "outcome_unknown", "message": "the terminal did not confirm the input", "retry": "user_action"}
+  },
+  "prompt_refused_screen_unknown": {
+    "id": "cmd-prompt-2", "kind": "prompt.submit", "state": "failed",
+    "created_at": "2026-11-26T10:00:02Z", "dispatch_deadline": "2026-11-26T10:00:07Z", "updated_at": "2026-11-26T10:00:03Z",
+    "target": {"terminal_id": "term-2"},
+    "result": null,
+    "error": {"code": "capability_unavailable", "message": "the agent's screen is not recognised; nothing was typed", "retry": "never",
+              "details": {"reason": "screen_unknown", "overridable": true,
+                          "diagnosis": {"screen_shape": "rule(─,full) / prompt(›,bold, faint text) / rule(─,full) / status(coloured) / hints", "agent_version": "0.174.0"}}}
+  },
+  "prompt_refused_draft": {
+    "id": "cmd-prompt-3", "kind": "prompt.submit", "state": "failed",
+    "created_at": "2026-11-26T10:00:02Z", "dispatch_deadline": "2026-11-26T10:00:07Z", "updated_at": "2026-11-26T10:00:03Z",
+    "target": {"terminal_id": "term-2"},
+    "result": null,
+    "error": {"code": "draft_conflict", "message": "the agent's input box holds a draft; sending would merge with it", "retry": "never",
+              "details": {"reason": "draft_present", "overridable": true}}
+  },
+  "prompt_forced": {"jsonrpc": "2.0", "id": "req-14", "method": "command.submit", "params": {
+    "machine_id": "machine-1", "command_id": "cmd-prompt-4", "kind": "prompt.submit",
+    "target": {"terminal_id": "term-2"},
+    "preconditions": {"runtime_epoch": "run-1", "conversation_id": "conv-s", "binding_token": "bind-1"},
+    "input": {"text": "Also run the linter.", "force": true}
+  }},
+  "capabilities_draft": {
+    "available": ["agent.interrupt", "agent.reread"],
+    "unavailable": {"prompt.submit": "draft_present", "setting.set": "draft_present"},
+    "attachments": {"mime_types": ["*/*"], "max_bytes": 20971520, "max_count": 10},
+    "overridable": ["prompt.submit"]
+  },
+  "content_read": {"jsonrpc": "2.0", "id": "req-13", "method": "agent.content.read", "params": {
+    "machine_id": "machine-1", "conversation_id": "conv-c1", "content_id": "content-out-07", "version": "1", "offset": 6258688, "max_bytes": 32768
+  }},
+  "content_chunk": {"jsonrpc": "2.0", "id": "req-13", "result": {
+    "offset": 6258688, "data_base64": "b2sJZ2l0aHViLmNvbS94L3JlYWRlcgkwLjQxcwo=", "next_offset": 6291456, "eof": true, "size": 6291456
+  }},
+  "history": {"jsonrpc": "2.0", "id": "req-14", "method": "agent.history", "params": {
+    "machine_id": "machine-1", "conversation_id": "conv-c1", "generation": "gen-1", "before": "cursor-0999", "limit": 60
+  }},
+  "verify_session": {"jsonrpc": "2.0", "id": "req-15", "method": "command.submit", "params": {
+    "machine_id": "machine-1", "command_id": "cmd-verify-1", "kind": "agent.verify_session",
+    "target": {"terminal_id": "term-2"},
+    "preconditions": {"runtime_epoch": "run-1", "conversation_id": "conv-s", "binding_token": "bind-1"},
+    "input": {}
+  }},
+  "verify_verified": {
+    "id": "cmd-verify-1", "kind": "agent.verify_session", "state": "submitted",
+    "created_at": "2026-11-26T10:00:09Z", "dispatch_deadline": "2026-11-26T10:00:14Z", "updated_at": "2026-11-26T10:00:11Z",
+    "target": {"terminal_id": "term-2"},
+    "result": {"outcome": "verified", "session_id": "00000000-0000-4000-8000-000000000001", "conversation_id": "conv-r", "binding_token": "bind-2"}, "error": null
+  },
+  "verify_no_match": {
+    "id": "cmd-verify-2", "kind": "agent.verify_session", "state": "submitted",
+    "created_at": "2026-11-26T10:00:20Z", "dispatch_deadline": "2026-11-26T10:00:25Z", "updated_at": "2026-11-26T10:00:22Z",
+    "target": {"terminal_id": "term-2"},
+    "result": {"outcome": "not_verified", "reason": "no_match", "session_id": "00000000-0000-4000-8000-000000000009"}, "error": null
+  },
+  "verify_refused_draft": {
+    "id": "cmd-verify-3", "kind": "agent.verify_session", "state": "failed",
+    "created_at": "2026-11-26T10:00:30Z", "dispatch_deadline": "2026-11-26T10:00:35Z", "updated_at": "2026-11-26T10:00:30Z",
+    "target": {"terminal_id": "term-2"},
+    "result": null,
+    "error": {"code": "capability_unavailable", "message": "the agent's input box holds a draft; nothing was typed", "retry": "never", "details": {"reason": "draft_present"}}
+  },
+  "capabilities_session_check": {
+    "unavailable": {"prompt.submit": "session_unclear", "agent.interrupt": "session_unclear"},
+    "available": ["agent.verify_session", "agent.reread"]
+  },
+  "chat_binding_bound": {
+    "state": "bound", "revision": "12", "token": "bind-7", "conversation_id": "conv-c1",
+    "agent": {"kind": "claude", "name": "Claude"}, "follow": "launch_session", "observed_at": "2026-11-26T09:00:00Z"
+  },
+  "chat_binding_unavailable": {"state": "unavailable", "revision": "0", "reason": "no_agent"}
+}

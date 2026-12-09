@@ -1,0 +1,46 @@
+# Yahui relay behind Caddy: automatic HTTPS (Let's Encrypt / ZeroSSL) for
+# RELAY_DOMAIN, the relay's API proxied with WebSockets, nothing else.
+{
+	# An address for certificate notices (optional):
+	# email you@example.com
+	servers {
+		timeouts {
+			# Slow request heads are cut; upgraded WebSockets are not
+			# subject to these.
+			read_header 10s
+			idle 2m
+		}
+	}
+}
+
+{$RELAY_DOMAIN} {
+	# DNS-01 instead of HTTP-01 (no inbound port 80): needs the Caddy build
+	# with caddy-dns/cloudflare (docker-compose.yml) and CF_API_TOKEN
+	# (Zone.DNS edit on the domain's zone) in relay.env.
+	# tls {
+	# 	dns cloudflare {env.CF_API_TOKEN}
+	# }
+
+	header -Server
+
+	@relay path /v1/*
+	handle @relay {
+		# relay:8787 in docker compose; 127.0.0.1:8787 for the systemd unit.
+		reverse_proxy {$RELAY_UPSTREAM:relay:8787} {
+			# Relayed bytes go through at once.
+			flush_interval -1
+			# WebSockets last hours (clients ping every 30 s); a config
+			# reload keeps them open this long instead of cutting them.
+			stream_close_delay 10m
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 15s
+			}
+		}
+	}
+
+	# Anything else: a bare 404 (no product name to fingerprint).
+	handle {
+		respond 404
+	}
+}

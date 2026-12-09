@@ -1,0 +1,26 @@
+[package]
+name = "yahui-agents"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+license.workspace = true
+publish.workspace = true
+description = "Source-side native agent readers (session files → the unified conversation model), the process-to-session binding, and conversation followers."
+
+[dependencies]
+yahui-protocol = { path = "../yahui-protocol" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+sha2 = "0.10"
+libc = "0.2"
+# Terminal cell widths (a title with double-width characters on a rule).
+unicode-width = "0.2"
+# opencode keeps its sessions in SQLite: read-only reads (bundled SQLite, so
+# the same library on macOS and Linux, static in the musl build).
+rusqlite = { version = "0.37", features = ["bundled"] }
+# opencode keeps its model catalog gzip-compressed in that database.
+miniz_oxide = "0.8"
+
+[dev-dependencies]
+tempfile = "3"

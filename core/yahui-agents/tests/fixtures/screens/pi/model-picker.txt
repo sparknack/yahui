@@ -1,0 +1,40 @@
+
+
+
+ $ xxxxx xx
+
+ xxxxxxx xxxxxxx
+
+ xxxx x.xx
+
+
+ xxxxxxxxx xxxxxxx
+
+ xxxxxxxx xxxxx: xxx
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+xxxx xxxxxxx xxxxxx xxxx xxxxxxxxxx xxxxxxxxx. xxx /xxxxx xx xxx xxxxxxxxx.
+
+>
+
+→ ✓ xxxxx/xxx-x-xxxx [xxxxxx] · xxxxxxx
+    xxxxxx/xxxxxxxx-xx-xxxxx [xxxxxx]
+    xxxxxx/xxxxxxxx-xx.x-xxxxx [xxxxxx]
+    vendor/deepseek-v4-pro [router]
+    vendor/qwen-coder (Qwen3 Coder Plus · vendor) [router]
+    vendor/qwen-coder-next (Qwen3 Coder Next · vendor) [router]
+    vendor/qwen-max (Qwen3.8 Max · vendor) [router]
+    vendor/kimi-code (Kimi K2.7 Code · vendor) [router]
+    vendor/glm (GLM 5.3 · vendor) [router]
+    vendor/kimi (Kimi K3 · vendor) [router]
+  (1/29)
+
+  Model Name: GPT-6-Luna · Codex
+
+  Model catalogs refreshed.
+
+  Enter to select · Ctrl+S to set as default · Escape/Ctrl+C to cancel
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/pi (main)
+↑25k ↓202 R71k $0.003 4.5%/272k (auto)                                                           codex/gpt-6-luna • low

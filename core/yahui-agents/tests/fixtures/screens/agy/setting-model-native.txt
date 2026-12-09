@@ -1,0 +1,40 @@
+   ▄▀▀    ▀▀▄     /private/tmp/yahui-test/yah94/work/agy
+  ▄▀▀      ▀▀▄
+
+> /model
+  ⎿  Exited /model command
+
+> /effort
+  ⎿  Effort isn't adjustable for router/codex/gpt-6-luna:low.
+
+> /model
+  ⎿  Model set to router/codex/gpt-6-luna with a 512K context window
+
+> /effort
+  ⎿  Effort isn't adjustable for router/codex/gpt-6-luna.
+
+> /model
+  ⎿  Model set to router/codex/gpt-6-luna:medium with a 512K context window
+
+────────────────────────────────────────────────────────────
+> Reply with only OK.
+
+  OK
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+Switch Model
+
+  Search: Gemini 4 Neon
+          ────────────────────
+
+> Gemini 4 Neon
+
+  Effort  ◂      ●━━━━━━━━━━◉──────────○──────────○      ▸
+                low      medium      high       xhigh
+            Balanced speed and reasoning quality for most tasks
+
+Keyboard: ↑/↓ Navigate  ←/→ Effort  enter Select  esc Clear search
+
+                                                                                         router/codex/gpt-6-luna:medium

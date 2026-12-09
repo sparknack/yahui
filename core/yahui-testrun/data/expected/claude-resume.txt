@@ -1,0 +1,57 @@
+# claude-resume: the whole timeline (5 points)
+info {"branch":"main","cwd":"/Users/example/demo","settings":[{"category":"mode","observed_at":"2026-11-22T10:00:00.700Z","value":"default"},{"category":"model","observed_at":"2026-11-22T10:00:00.700Z","value":"model-y"}],"started_at":"2026-11-22T10:00:00.700Z"}
+facts Facts { plan: None, tasks: {"toolu_rs_agent": Task { id: TaskId("toolu_rs_agent"), kind: BackgroundAgent, state: Completed, title: Some("Check the release notes"), agent: Some(AgentRef { task_id: Some(TaskId("toolu_rs_agent")), name: None, agent_type: Some("general-purpose") }), model: None, launched_by: Some(ItemId("t:toolu_rs_agent")), parent_task_id: None, child_conversation: None, background: Some(true), started_at: Some("2026-11-22T10:00:02.100Z"), ended_at: Some("2026-11-22T10:00:03.500Z"), duration_ms: None, progress: None, summary: None, output: None, last_event: None }}, queue: [], go…
+turn turn:u-rs-1 "ended" "completed"
+turn turn:u-rs-note-1 "ended" "completed"
+turn turn:u-rs-2 "ended" "completed"
+turn turn:u-rs-3 "ended" "completed"
+turn turn:u-rs-note-2 "ended" "completed"
+user_message u:u-rs-1 {"blocks":[{"body":{"text":"Check the release notes in the background"},"type":"text"}]}
+tool_call t:toolu_rs_agent {"call_id":"toolu_rs_agent","display":{"agent_type":"general-purpose","background":true,"description":"Check the release notes","task_id":"toolu_rs_agent","type":"task"},"ended_at":"2026-11-22T10:00:00.700Z","input":{"text":"{\n  \"descript…
+assistant_message m:msg-rs-2 {"blocks":[{"body":{"text":"The check runs in the background; I'll report when it ends."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
+task_notice n:u-rs-note-1 {"launched_by":"t:toolu_rs_agent","state":"failed","summary":{"text":"Agent \"Check the release notes\" failed"},"task_id":"c4e2a9"}
+assistant_message m:msg-rs-3 {"blocks":[{"body":{"text":"The check stopped on an API rate limit before it finished."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
+user_message u:u-rs-2 {"blocks":[{"body":{"text":"Resume it"},"type":"text"}]}
+tool_call t:toolu_rs_send {"call_id":"toolu_rs_send","ended_at":"2026-11-22T10:00:02.100Z","input":{"text":"{\n  \"content\": \"Go on where you stopped.\",\n  \"message\": \"Go on where you stopped.\",\n  \"recipient\": \"c4e2a9\",\n  \"recipient_kind\": \"agent\",\…
+assistant_message m:msg-rs-5 {"blocks":[{"body":{"text":"Resumed; it goes on where it stopped."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
+user_message u:u-rs-3 {"blocks":[{"body":{"text":"Tell it to skip the old entries"},"type":"text"}]}
+tool_call t:toolu_rs_send2 {"call_id":"toolu_rs_send2","ended_at":"2026-11-22T10:00:02.800Z","input":{"text":"{\n  \"content\": \"Skip entries before 2020.\",\n  \"message\": \"Skip entries before 2020.\",\n  \"recipient\": \"c4e2a9\",\n  \"recipient_kind\": \"agent\…
+assistant_message m:msg-rs-7 {"blocks":[{"body":{"text":"Passed on; it reads it at its next step."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
+task_notice n:u-rs-note-2 {"launched_by":"t:toolu_rs_send","state":"completed","summary":{"text":"Agent \"Check the release notes\" completed"},"task_id":"c4e2a9"}
+assistant_message m:msg-rs-8 {"blocks":[{"body":{"text":"The release notes are complete: every entry has a date."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
+child c4e2a9
+  info {"branch":"main","cwd":"/Users/example/demo","settings":[{"category":"model","observed_at":"2026-11-22T10:00:02.100Z","value":"model-y"}],"started_at":"2026-11-22T10:00:00.700Z"}
+  facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }
+  turn turn:s-rs-u1 "ended" "failed"
+  turn turn:s-rs-a2 "ended" "completed"
+  user_message u:s-rs-u1 {"blocks":[{"body":{"text":"Check that every entry in RELEASES.md has a date."},"type":"text"}]}
+  notice e:s-rs-e1 {"level":"error","text":"API Error: rate limited. Try again later."}
+  assistant_message m:msg-s-rs-2 {"blocks":[{"body":{"text":"Going on with the remaining entries."},"type":"text"}],"model":"model-y","phase":"commentary"}
+  assistant_message m:msg-s-rs-3 {"blocks":[{"body":{"text":"Every entry in RELEASES.md has a date."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
+
+# path a message while the resumed agent runs [off the script] (from resume)
+step 1 Send("Is it still going?") → unscripted at free-reply
+info {"branch":"main","cwd":"/Users/example/demo","settings":[{"category":"mode","observed_at":"2026-11-22T10:00:00.700Z","value":"default"},{"category":"model","observed_at":"2026-11-22T10:00:00.700Z","value":"model-y"}],"started_at":"2026-11-22T10:00:00.700Z"}
+facts Facts { plan: None, tasks: {"toolu_rs_agent": Task { id: TaskId("toolu_rs_agent"), kind: BackgroundAgent, state: Running, title: Some("Check the release notes"), agent: Some(AgentRef { task_id: Some(TaskId("toolu_rs_agent")), name: None, agent_type: Some("general-purpose") }), model: None, launched_by: Some(ItemId("t:toolu_rs_agent")), parent_task_id: None, child_conversation: None, background: Some(true), started_at: Some("2026-11-22T10:00:02.100Z"), ended_at: None, duration_ms: None, progress: None, summary: None, output: None, last_event: None }}, queue: [], goal: None, compacting: false, r…
+turn turn:u-rs-1 "ended" "completed"
+turn turn:u-rs-note-1 "ended" "completed"
+turn turn:u-rs-2 "ended" "completed"
+turn turn:u-free-1 "ended" "completed"
+user_message u:u-rs-1 {"blocks":[{"body":{"text":"Check the release notes in the background"},"type":"text"}]}
+tool_call t:toolu_rs_agent {"call_id":"toolu_rs_agent","display":{"agent_type":"general-purpose","background":true,"description":"Check the release notes","task_id":"toolu_rs_agent","type":"task"},"ended_at":"2026-11-22T10:00:00.700Z","input":{"text":"{\n  \"descript…
+assistant_message m:msg-rs-2 {"blocks":[{"body":{"text":"The check runs in the background; I'll report when it ends."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
+task_notice n:u-rs-note-1 {"launched_by":"t:toolu_rs_agent","state":"failed","summary":{"text":"Agent \"Check the release notes\" failed"},"task_id":"c4e2a9"}
+assistant_message m:msg-rs-3 {"blocks":[{"body":{"text":"The check stopped on an API rate limit before it finished."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
+user_message u:u-rs-2 {"blocks":[{"body":{"text":"Resume it"},"type":"text"}]}
+tool_call t:toolu_rs_send {"call_id":"toolu_rs_send","ended_at":"2026-11-22T10:00:02.100Z","input":{"text":"{\n  \"content\": \"Go on where you stopped.\",\n  \"message\": \"Go on where you stopped.\",\n  \"recipient\": \"c4e2a9\",\n  \"recipient_kind\": \"agent\",\…
+assistant_message m:msg-rs-5 {"blocks":[{"body":{"text":"Resumed; it goes on where it stopped."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
+user_message u:u-free-1 {"blocks":[{"body":{"text":"Is it still going?"},"type":"text"}]}
+assistant_message m:msg-free-1 {"blocks":[{"body":{"text":"(Test Run has no script for this message; the recording goes on from where it was.)"},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
+child c4e2a9
+  info {"branch":"main","cwd":"/Users/example/demo","settings":[{"category":"model","observed_at":"2026-11-22T10:00:02.100Z","value":"model-y"}],"started_at":"2026-11-22T10:00:00.700Z"}
+  facts Facts { plan: None, tasks: {}, queue: [], goal: None, compacting: false, retry: None, limit: None, auth: None, schedules: [], agent_version: None }
+  turn turn:s-rs-u1 "ended" "failed"
+  turn turn:s-rs-a2 "running" 
+  user_message u:s-rs-u1 {"blocks":[{"body":{"text":"Check that every entry in RELEASES.md has a date."},"type":"text"}]}
+  notice e:s-rs-e1 {"level":"error","text":"API Error: rate limited. Try again later."}
+  assistant_message m:msg-s-rs-2 {"blocks":[{"body":{"text":"Going on with the remaining entries."},"type":"text"}],"model":"model-y","phase":"commentary"}

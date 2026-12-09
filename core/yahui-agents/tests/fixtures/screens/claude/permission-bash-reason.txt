@@ -1,0 +1,47 @@
+
+ ▐▛███▛█   Claude Code v2.1.332
+▝▜██████▀  router/gpt-6-luna with low effort · API Usage Billing
+ ▝▝   ▝▝   /Users/example/test/project
+
+
+❯ For an isolated terminal UI test, make exactly one Bash tool call. Set input.description to "Main permission marker".
+  Use this exact command without rewriting it or using another tool:
+  printf '%s\n' "$(printf '%s' SYNTHETIC_MAIN)" > /Users/example/test/outside/main.txt
+  This harmless write is within the disposable test area. Wait for the permission prompt. If it is denied, stop without
+  trying another command.
+
+⏺ Main permission marker
+  ⎿  $ printf '%s\n' "$(printf '%s' SYNTHETIC_MAIN)" > /Users/example/test/outside/main.txt
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Tip: auto mode handles these prompts for you — choose "switch to auto mode" below
+ Main permission marker
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ printf '%s\n' "$(printf '%s' SYNTHETIC_MAIN)" > /Users/example/test/outside/main.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Quoted text in this command can't be checked before it runs
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ Esc to cancel · Tab to amend

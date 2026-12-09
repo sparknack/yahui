@@ -1,0 +1,211 @@
+{
+  "machine_id": "machine-1",
+  "revision": "41",
+  "home": "/home/dev",
+  "runtimes": [
+    {
+      "id": "rt-herdr",
+      "machine_id": "machine-1",
+      "backend": "herdr",
+      "session_name": "default",
+      "epoch": "run-1",
+      "revision": "7",
+      "freshness": "live",
+      "observed_at": "2026-11-16T08:00:00Z",
+      "capabilities": ["workspace.create", "workspace.rename", "tab.create", "pane.split", "pane.close", "terminal.create"]
+    },
+    {
+      "id": "rt-core",
+      "machine_id": "machine-1",
+      "backend": "herdr-core",
+      "session_name": "core",
+      "epoch": "core-epoch-3",
+      "revision": "2",
+      "freshness": "stale",
+      "observed_at": "2026-11-16T08:00:01Z",
+      "capabilities": ["pane.close", "pane.close:keep", "terminal.create", "terminal.create:unplaced", "terminal.unplace"],
+      "document_state": "readable",
+      "future_field": {"nested": [1, 2, 3]}
+    }
+  ],
+  "workspaces": [
+    {
+      "id": "ws-1",
+      "runtime_id": "rt-herdr",
+      "label": "yahui",
+      "order": 0,
+      "active_tab_id": "tab-1",
+      "worktree": {
+        "repo_key": "repo-key-1",
+        "repo_name": "yahui",
+        "checkout_path": "/home/dev/src/yahui",
+        "is_linked_worktree": false
+      },
+      "branch": "main",
+      "revision": "3"
+    },
+    {
+      "id": "ws-2",
+      "runtime_id": "rt-core",
+      "label": "",
+      "order": 1,
+      "active_tab_id": null,
+      "worktree": null,
+      "branch": null,
+      "revision": "1",
+      "color": "teal"
+    }
+  ],
+  "tabs": [
+    {
+      "id": "tab-1",
+      "workspace_id": "ws-1",
+      "label": "main",
+      "order": 0,
+      "pane_ids": ["pane-1", "pane-2"],
+      "layout": {
+        "kind": "split",
+        "axis": "horizontal",
+        "ratio": 0.5,
+        "first": {"kind": "pane", "pane_id": "pane-1"},
+        "second": {"kind": "pane", "pane_id": "pane-2"}
+      },
+      "revision": "5"
+    },
+    {
+      "id": "tab-2",
+      "workspace_id": "ws-2",
+      "label": "review",
+      "order": 0,
+      "pane_ids": ["pane-3", "pane-4"],
+      "layout": {
+        "kind": "split",
+        "axis": "vertical",
+        "ratio": 0.25,
+        "first": {"kind": "pane", "pane_id": "pane-3"},
+        "second": {"kind": "pane", "pane_id": "pane-4"}
+      },
+      "revision": "1"
+    }
+  ],
+  "panes": [
+    {
+      "id": "pane-1",
+      "runtime_id": "rt-herdr",
+      "workspace_id": "ws-1",
+      "tab_id": "tab-1",
+      "title": null,
+      "content": {"kind": "terminal", "terminal_id": "term-1"},
+      "revision": "2"
+    },
+    {
+      "id": "pane-2",
+      "runtime_id": "rt-herdr",
+      "workspace_id": "ws-1",
+      "tab_id": "tab-1",
+      "title": "logs",
+      "content": {"kind": "terminal", "terminal_id": "term-2"},
+      "revision": "2"
+    },
+    {
+      "id": "pane-3",
+      "runtime_id": "rt-core",
+      "workspace_id": "ws-2",
+      "tab_id": "tab-2",
+      "title": "diff",
+      "content": {"kind": "other", "type": "diff"},
+      "revision": "1"
+    },
+    {
+      "id": "pane-4",
+      "runtime_id": "rt-core",
+      "workspace_id": "ws-2",
+      "tab_id": "tab-2",
+      "title": null,
+      "content": {"kind": "webview", "url": "http://localhost:3000"},
+      "revision": "1"
+    }
+  ],
+  "terminals": [
+    {
+      "id": "term-1",
+      "runtime_id": "rt-herdr",
+      "lifecycle": "live",
+      "parent_terminal_id": null,
+      "cwd": "/home/dev/src/yahui",
+      "title": "claude",
+      "status": {"state": "working", "reason": null, "source": "backend_detected", "observed_at": "2026-11-16T08:00:00Z"},
+      "agent": {"kind": "claude", "name": "Claude Code", "identified_by": "backend"},
+      "active_conversation_id": "conv-1",
+      "chat_binding": {"state": "unavailable", "revision": "1", "reason": "transcript_locating"},
+      "write_gate": "free",
+      "transcript_state": "locating",
+      "capabilities": ["terminal.view"],
+      "revision": "9"
+    },
+    {
+      "id": "term-2",
+      "runtime_id": "rt-herdr",
+      "lifecycle": "live",
+      "parent_terminal_id": null,
+      "cwd": null,
+      "title": null,
+      "status": {"state": "thinking-hard", "reason": "rate_limit", "source": "program_reported", "observed_at": "2026-11-16T08:00:00Z", "progress": 0.4},
+      "agent": null,
+      "active_conversation_id": null,
+      "chat_binding": {"state": "unavailable", "revision": "0", "reason": "no_agent"},
+      "write_gate": "free",
+      "transcript_state": "unsupported",
+      "capabilities": ["terminal.view"],
+      "revision": "4"
+    },
+    {
+      "id": "term-3",
+      "runtime_id": "rt-core",
+      "lifecycle": "live",
+      "parent_terminal_id": null,
+      "cwd": "/tmp",
+      "title": "background build",
+      "status": {"state": "blocked", "reason": "permission", "source": "derived", "observed_at": "2026-11-16T08:00:00Z"},
+      "agent": {"kind": "codex", "name": null, "identified_by": "self_reported"},
+      "active_conversation_id": null,
+      "chat_binding": {"state": "unavailable", "revision": "0", "reason": "no_agent"},
+      "write_gate": "cleaning",
+      "transcript_state": "missing",
+      "capabilities": [],
+      "revision": "1"
+    },
+    {
+      "id": "term-4",
+      "runtime_id": "rt-core",
+      "lifecycle": "finished",
+      "parent_terminal_id": "term-1",
+      "cwd": null,
+      "title": "subagent",
+      "status": null,
+      "agent": {"kind": "pi", "name": null, "identified_by": "process_proof"},
+      "active_conversation_id": null,
+      "chat_binding": {"state": "unavailable", "revision": "0", "reason": "finished"},
+      "write_gate": "free",
+      "transcript_state": "ready",
+      "capabilities": [],
+      "revision": "1"
+    },
+    {
+      "id": "term-5",
+      "runtime_id": "rt-core",
+      "lifecycle": "live",
+      "parent_terminal_id": "term-on-machine-2",
+      "cwd": null,
+      "title": null,
+      "status": null,
+      "agent": null,
+      "active_conversation_id": null,
+      "chat_binding": {"state": "unavailable", "revision": "0", "reason": "no_agent"},
+      "write_gate": "free",
+      "transcript_state": "unsupported",
+      "capabilities": [],
+      "revision": "1"
+    }
+  ]
+}

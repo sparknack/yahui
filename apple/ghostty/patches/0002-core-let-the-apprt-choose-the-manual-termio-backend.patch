@@ -1,0 +1,76 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Yahui <yahui@localhost>
+Date: Wed, 18 Nov 2026 10:50:11 +0000
+Subject: [PATCH 2/3] core: let the apprt choose the manual termio backend
+
+If the apprt surface declares termioManual() and it returns a config,
+the surface uses the manual backend instead of starting a command. Such
+a surface never asks to confirm closing (there is no process to lose)
+and never shows a child-exited message.
+---
+ src/Surface.zig | 24 +++++++++++++++++++-----
+ 1 file changed, 19 insertions(+), 5 deletions(-)
+
+diff --git a/src/Surface.zig b/src/Surface.zig
+index 7f7b1df..76d5675 100644
+--- a/src/Surface.zig
++++ b/src/Surface.zig
+@@ -684,8 +684,17 @@ pub fn init(
+             break :termio_env env;
+         };
+ 
+-        // Initialize our IO backend
+-        var io_exec = try termio.Exec.init(alloc, .{
++        // Initialize our IO backend. An apprt can ask for the manual
++        // backend, where it provides the data instead of a subprocess.
++        const io_manual: ?termio.Manual.Config = if (@hasDecl(
++            apprt.runtime.Surface,
++            "termioManual",
++        )) rt_surface.termioManual() else null;
++        var io_backend: termio.Backend = if (io_manual) |cfg| manual: {
++            var unused_env = env;
++            unused_env.deinit();
++            break :manual .{ .manual = .init(cfg) };
++        } else .{ .exec = try termio.Exec.init(alloc, .{
+             .command = command,
+             .env = env,
+             .env_override = config.env,
+@@ -697,8 +706,8 @@ pub fn init(
+             .term = config.term,
+             .rt_pre_exec_info = .init(config),
+             .rt_post_fork_info = .init(config),
+-        });
+-        errdefer io_exec.deinit();
++        }) };
++        errdefer io_backend.deinit();
+ 
+         // Initialize our IO mailbox
+         var io_mailbox = try termio.Mailbox.initSPSC(alloc);
+@@ -712,7 +721,7 @@ pub fn init(
+             .size = size,
+             .full_config = config,
+             .config = io_config,
+-            .backend = .{ .exec = io_exec },
++            .backend = io_backend,
+             .mailbox = io_mailbox,
+             .renderer_state = &self.renderer_state,
+             .renderer_wakeup = render_thread.wakeup,
+@@ -1000,6 +1009,10 @@ pub fn needsConfirmQuit(self: *Surface) bool {
+     // We check this first to avoid the locking overhead below.
+     if (self.child_exited) return false;
+ 
++    // Without a process, there is nothing here to lose. The apprt
++    // feeding the terminal decides about confirmation itself.
++    if (self.io.backend == .manual) return false;
++
+     // Check the configuration for confirming close behavior.
+     return switch (self.config.confirm_close_surface) {
+         .always => true,
+@@ -1386,6 +1399,7 @@ fn childExitedAbnormally(
+     // Build up our command for the error message
+     const command = try std.mem.join(alloc, " ", switch (self.io.backend) {
+         .exec => |*exec| exec.subprocess.args,
++        .manual => return,
+     });
+     const runtime_str = try alloc.print("{d} ms", .{info.runtime_ms});
+ 

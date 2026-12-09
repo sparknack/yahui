@@ -1,0 +1,24 @@
+
+
+
+
+
+
+
+
+
+
+
+
+› Name the flag --listen-all instead of --public.
+
+• Renamed the flag to --listen-all; tests pass (20).
+
+
+  Where should the forked conversation run?
+
+
+› 1. Current folder  Keep working in /Users/example/tasklog
+  2. New worktree    Create a git worktree for the fork
+
+  enter select · esc back

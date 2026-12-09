@@ -1,0 +1,32 @@
+{
+  "notifications": [
+    {"jsonrpc":"2.0","method":"terminal.view.event","params":{"view_id":"tv_k3j4h5g6f7d8s9a0q1w2e3r4t5","sequence":"1","source_epoch":"se_ab12_1","reset":true,"events":[
+      {"type":"view","tab_id":"tab-1","terminals":[{"terminal_id":"term-1","cols":59,"rows":40},{"terminal_id":"term-2","cols":60,"rows":40}]},
+      {"type":"state","connected":true}
+    ]}},
+    {"jsonrpc":"2.0","method":"terminal.view.event","params":{"view_id":"tv_k3j4h5g6f7d8s9a0q1w2e3r4t5","sequence":"2","source_epoch":"se_ab12_1","reset":false,"events":[
+      {"type":"output","terminal_id":"term-1","kind":"full","data":"G1syShtbMTsxSGhp","cols":59,"rows":40,"cursor":{"x":2,"y":0,"visible":true},"focused":true,"mouse":false,"sgr_pixels":false,"alternate_screen":false,"boot_id":"boot-1","projection_revision":3,"surface_revision":10,"content_revision":42,"top_row":118},
+      {"type":"input_mode","report_all":false}
+    ]}},
+    {"jsonrpc":"2.0","method":"terminal.view.event","params":{"view_id":"tv_k3j4h5g6f7d8s9a0q1w2e3r4t5","sequence":"3","source_epoch":"se_ab12_1","reset":false,"events":[
+      {"type":"clipboard","text":"copied text","terminal_id":"term-1"},
+      {"type":"optional","kind":"bell","count":1},
+      {"type":"optional","kind":"title","title":"vim"},
+      {"type":"optional","kind":"notification","message":"done","body":"build finished","level":"info"}
+    ]}},
+    {"jsonrpc":"2.0","method":"terminal.view.event","params":{"view_id":"tv_k3j4h5g6f7d8s9a0q1w2e3r4t5","sequence":"4","source_epoch":"se_ab12_2","reset":true,"events":[
+      {"type":"state","connected":false,"code":"native_disconnected"}
+    ]}},
+    {"jsonrpc":"2.0","method":"terminal.view.event","params":{"view_id":"tv_k3j4h5g6f7d8s9a0q1w2e3r4t5","sequence":"5","source_epoch":"se_ab12_2","reset":false,"events":[
+      {"type":"output_patch","terminal_id":"term-1","base_surface_revision":10,"ops":[{"row":0,"data":"aGk="}]},
+      {"type":"output","terminal_id":"term-1","kind":"full","data":"G1syShtbMTsxSCQg","cols":59,"rows":40}
+    ]}},
+    {"jsonrpc":"2.0","method":"terminal.view.event","params":{"view_id":"tv_z9x8c7v6b5n4m3l2k1j0h9g8f7","sequence":"7","source_epoch":"se_cd34_1","reset":false,"events":[
+      {"type":"output","terminal_id":"term-2","kind":"append","data":"dG90YWwgMA0K"},
+      {"type":"output","terminal_id":"term-2","kind":"scroll_hint","data":""}
+    ]}},
+    {"jsonrpc":"2.0","method":"terminal.view.event","params":{"view_id":"tv_k3j4h5g6f7d8s9a0q1w2e3r4t5","sequence":"6","source_epoch":"se_ab12_2","reset":false,"events":[
+      {"type":"error","message":"too many effects queued for this view","code":"event_overflow"}
+    ],"closed":true}}
+  ]
+}

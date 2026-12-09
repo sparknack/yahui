@@ -1,0 +1,7037 @@
+{
+ "id": "opencode",
+ "agent": "opencode",
+ "name": "opencode: one session",
+ "about": "A session that adds a --json flag to a small word-count CLI, then lints, plans, benchmarks, compacts and undoes: the message types of opencode 2.4.2 in the order they come up.",
+ "shapes": "Rows of opencode 2.4.2's database (session_v2, session_message, session_part, session_inbox) as core/yahui-agents/src/opencode.rs reads them and core/yahui-agents/tests/opencode.rs builds them; the image file and the held message as opencode wrote them; the markdown file's shape (top-level uri) is not observed. Screens drawn after core/yahui-agents/tests/fixtures/screens/opencode.",
+ "terminal": {
+  "argv": [
+   "opencode"
+  ],
+  "title": "OpenCode",
+  "cwd": "tally",
+  "report": {
+   "id": "ses_3c9d8e2f1a0bTallyDemo01"
+  }
+ },
+ "db": {
+  "path": ".local/share/opencode/opencode.db",
+  "schema": "CREATE TABLE session_v2 (id text PRIMARY KEY, project_id text NOT NULL, parent_id text, fork_session_id text, slug text NOT NULL, directory text NOT NULL, title text, version text NOT NULL, cost real DEFAULT 0 NOT NULL, tokens_input integer DEFAULT 0 NOT NULL, tokens_output integer DEFAULT 0 NOT NULL, tokens_reasoning integer DEFAULT 0 NOT NULL, tokens_cache_read integer DEFAULT 0 NOT NULL, tokens_cache_write integer DEFAULT 0 NOT NULL, revert text, agent text, model text, time_created integer NOT NULL, time_updated integer NOT NULL, time_compacting integer, time_archived integer);\nCREATE TABLE session_message (id text PRIMARY KEY, session_id text NOT NULL, type text NOT NULL, seq integer NOT NULL, time_created integer NOT NULL, time_updated integer NOT NULL, data text NOT NULL);\nCREATE UNIQUE INDEX session_message_session_seq_idx ON session_message (session_id, seq);\nCREATE TABLE session_part (message_id text NOT NULL, session_id text NOT NULL, ordinal integer NOT NULL, type text NOT NULL, call_id text, time_created integer NOT NULL, time_updated integer NOT NULL, data text NOT NULL, CONSTRAINT session_part_pk PRIMARY KEY(message_id, ordinal));\nCREATE TABLE session_inbox (id text PRIMARY KEY, session_id text NOT NULL, type text NOT NULL, payload text NOT NULL, delivery text NOT NULL, enqueued_seq integer NOT NULL, time_created integer NOT NULL);\n",
+  "session": "ses_3c9d8e2f1a0bTallyDemo01",
+  "times": [
+   "/session/time_created",
+   "/update_session/time_compacting",
+   "/message/time_created",
+   "/message/data/time/created",
+   "/message/data/time/completed",
+   "/part/data/time/created",
+   "/part/data/time/ran",
+   "/part/data/time/completed",
+   "/inbox/time_created"
+  ]
+ },
+ "screens": {
+  "home": {
+   "file": "screens/opencode/home.txt"
+  },
+  "t1-working": {
+   "file": "screens/opencode/t1-working.txt"
+  },
+  "t1-think": {
+   "file": "screens/opencode/t1-think.txt"
+  },
+  "t1-tools": {
+   "file": "screens/opencode/t1-tools.txt"
+  },
+  "t1-armed": {
+   "file": "screens/opencode/t1-armed.txt"
+  },
+  "t1-stopped": {
+   "file": "screens/opencode/t1-stopped.txt"
+  },
+  "t1-steer": {
+   "file": "screens/opencode/t1-steer.txt"
+  },
+  "t1-edit": {
+   "file": "screens/opencode/t1-edit.txt"
+  },
+  "t1-answer-1": {
+   "file": "screens/opencode/t1-answer-1.txt"
+  },
+  "t1-answer-2": {
+   "file": "screens/opencode/t1-answer-2.txt"
+  },
+  "t1-done": {
+   "file": "screens/opencode/t1-done.txt"
+  },
+  "sh-run": {
+   "file": "screens/opencode/sh-run.txt"
+  },
+  "sh-done": {
+   "file": "screens/opencode/sh-done.txt"
+  },
+  "cmd-review": {
+   "file": "screens/opencode/cmd-review.txt"
+  },
+  "cmd-review-done": {
+   "file": "screens/opencode/cmd-review-done.txt"
+  },
+  "skill": {
+   "file": "screens/opencode/skill.txt"
+  },
+  "skill-read": {
+   "file": "screens/opencode/skill-read.txt"
+  },
+  "err-retry": {
+   "file": "screens/opencode/err-retry.txt"
+  },
+  "err-fail": {
+   "file": "screens/opencode/err-fail.txt"
+  },
+  "err-again": {
+   "file": "screens/opencode/err-again.txt"
+  },
+  "err-again-done": {
+   "file": "screens/opencode/err-again-done.txt"
+  },
+  "perm1-user": {
+   "file": "screens/opencode/perm1-user.txt"
+  },
+  "perm1-1": {
+   "file": "screens/opencode/perm1-1.ansi"
+  },
+  "perm1-2": {
+   "file": "screens/opencode/perm1-2.ansi"
+  },
+  "perm1-3": {
+   "file": "screens/opencode/perm1-3.ansi"
+  },
+  "perm1-ran": {
+   "file": "screens/opencode/perm1-ran.txt"
+  },
+  "perm1-rejected": {
+   "file": "screens/opencode/perm1-rejected.txt"
+  },
+  "perm1-retry": {
+   "file": "screens/opencode/perm1-retry.txt"
+  },
+  "perm2-1": {
+   "file": "screens/opencode/perm2-1.ansi"
+  },
+  "perm2-2": {
+   "file": "screens/opencode/perm2-2.ansi"
+  },
+  "perm2-3": {
+   "file": "screens/opencode/perm2-3.ansi"
+  },
+  "perm2-rejected": {
+   "file": "screens/opencode/perm2-rejected.txt"
+  },
+  "perm2-ran": {
+   "file": "screens/opencode/perm2-ran.txt"
+  },
+  "perm2-rejected-again": {
+   "file": "screens/opencode/perm2-rejected-again.txt"
+  },
+  "perm-summary": {
+   "file": "screens/opencode/perm-summary.txt"
+  },
+  "lint-user": {
+   "file": "screens/opencode/lint-user.txt"
+  },
+  "todo-mcp": {
+   "file": "screens/opencode/todo-mcp.txt"
+  },
+  "perm3-1": {
+   "file": "screens/opencode/perm3-1.ansi"
+  },
+  "perm3-2": {
+   "file": "screens/opencode/perm3-2.ansi"
+  },
+  "perm3-3": {
+   "file": "screens/opencode/perm3-3.ansi"
+  },
+  "lint-ran": {
+   "file": "screens/opencode/lint-ran.txt"
+  },
+  "perm3b-1": {
+   "file": "screens/opencode/perm3b-1.ansi"
+  },
+  "perm3b-2": {
+   "file": "screens/opencode/perm3b-2.ansi"
+  },
+  "perm3b-3": {
+   "file": "screens/opencode/perm3b-3.ansi"
+  },
+  "lint-fix-asked": {
+   "file": "screens/opencode/lint-fix-asked.txt"
+  },
+  "perm3b-rejected": {
+   "file": "screens/opencode/perm3b-rejected.txt"
+  },
+  "perm3-rejected": {
+   "file": "screens/opencode/perm3-rejected.txt"
+  },
+  "lint-fix": {
+   "file": "screens/opencode/lint-fix.txt"
+  },
+  "task-run": {
+   "file": "screens/opencode/task-run.txt"
+  },
+  "task-done": {
+   "file": "screens/opencode/task-done.txt"
+  },
+  "lint-final": {
+   "file": "screens/opencode/lint-final.txt"
+  },
+  "to-plan": {
+   "file": "screens/opencode/to-plan.txt"
+  },
+  "q-user": {
+   "file": "screens/opencode/q-user.txt"
+  },
+  "q1-1": {
+   "file": "screens/opencode/q1-1.ansi"
+  },
+  "q1-2": {
+   "file": "screens/opencode/q1-2.ansi"
+  },
+  "q1-3": {
+   "file": "screens/opencode/q1-3.ansi"
+  },
+  "q1-4": {
+   "file": "screens/opencode/q1-4.ansi"
+  },
+  "q1-dismissed": {
+   "file": "screens/opencode/q1-dismissed.txt"
+  },
+  "q1-answered": {
+   "file": "screens/opencode/q1-answered.txt"
+  },
+  "q2-1": {
+   "file": "screens/opencode/q2-1.ansi"
+  },
+  "q2-2": {
+   "file": "screens/opencode/q2-2.ansi"
+  },
+  "q2-3": {
+   "file": "screens/opencode/q2-3.ansi"
+  },
+  "q2-user": {
+   "file": "screens/opencode/q2-user.txt"
+  },
+  "q2-dismissed": {
+   "file": "screens/opencode/q2-dismissed.txt"
+  },
+  "q2-answered": {
+   "file": "screens/opencode/q2-answered.txt"
+  },
+  "q-plan": {
+   "file": "screens/opencode/q-plan.txt"
+  },
+  "to-build": {
+   "file": "screens/opencode/to-build.txt"
+  },
+  "model-switch": {
+   "file": "screens/opencode/model-switch.txt"
+  },
+  "bench-user": {
+   "file": "screens/opencode/bench-user.txt"
+  },
+  "bench-run": {
+   "file": "screens/opencode/bench-run.txt"
+  },
+  "bench-queued": {
+   "file": "screens/opencode/bench-queued.txt"
+  },
+  "bench-finished": {
+   "file": "screens/opencode/bench-finished.txt"
+  },
+  "bench-steer-answer": {
+   "file": "screens/opencode/bench-steer-answer.txt"
+  },
+  "bench-armed": {
+   "file": "screens/opencode/bench-armed.txt"
+  },
+  "bench-interrupted": {
+   "file": "screens/opencode/bench-interrupted.txt"
+  },
+  "int-follow": {
+   "file": "screens/opencode/int-follow.txt"
+  },
+  "int-answer": {
+   "file": "screens/opencode/int-answer.txt"
+  },
+  "compact-start": {
+   "file": "screens/opencode/compact-start.txt"
+  },
+  "compact-done": {
+   "file": "screens/opencode/compact-done.txt"
+  },
+  "undo-user": {
+   "file": "screens/opencode/undo-user.txt"
+  },
+  "undo-answer": {
+   "file": "screens/opencode/undo-answer.txt"
+  },
+  "undo": {
+   "file": "screens/opencode/undo.txt"
+  },
+  "undo-next": {
+   "file": "screens/opencode/undo-next.txt"
+  },
+  "undo-next-answer": {
+   "file": "screens/opencode/undo-next-answer.txt"
+  },
+  "free-working": {
+   "file": "screens/opencode/free-working.txt"
+  },
+  "free-reply": {
+   "file": "screens/opencode/free-reply.txt"
+  }
+ },
+ "start": "2026-12-01T10:00:00.000Z",
+ "initial": {
+  "screen": "home",
+  "status": "idle"
+ },
+ "timeline": [
+  {
+   "id": "t1-prompt",
+   "gap_ms": 1200,
+   "kind": "user message with attachments",
+   "covers": [
+    "opencode-01"
+   ],
+   "status": "working",
+   "title": "OC | New session - 2026-12-01T10:00:01.200Z",
+   "sql": [
+    {
+     "session": {
+      "project_id": "prj_tally01",
+      "slug": "brisk-meadow",
+      "directory": "/Users/example/tally",
+      "title": "New session - 2026-12-01T10:00:01.200Z",
+      "version": "2.4.2",
+      "agent": "build",
+      "model": {
+       "id": "demo-large",
+       "providerID": "example",
+       "variant": "medium"
+      },
+      "time_created": 1796119201200
+     }
+    },
+    {
+     "message": {
+      "id": "msg_u01",
+      "type": "user",
+      "seq": 100,
+      "data": {
+       "text": "Add a --json flag to tally that prints the counts as JSON. The current text output is described in the attached notes; [Image 1] shows a sample run.",
+       "files": [
+        {
+         "uri": "file:///Users/example/tally/docs/output-format.md",
+         "mime": "text/markdown",
+         "name": "output-format.md"
+        },
+        {
+         "data": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAEUlEQVR4nGPQqzXCihgGUgIAJFopcWysNWAAAAAASUVORK5CYII=",
+         "mime": "image/png",
+         "source": {
+          "type": "uri",
+          "uri": "file:///Users/example/tally/docs/sample-run.png"
+         },
+         "name": "sample-run.png",
+         "mention": {
+          "start": 119,
+          "end": 128,
+          "text": "[Image 1]"
+         }
+        }
+       ],
+       "agents": [],
+       "time": {
+        "created": 1796119201200
+       }
+      },
+      "time_created": 1796119201200
+     }
+    }
+   ],
+   "screen": "t1-working"
+  },
+  {
+   "id": "t1-title",
+   "gap_ms": 2500,
+   "kind": "session title",
+   "title": "OC | JSON output for tally",
+   "sql": [
+    {
+     "update_session": {
+      "title": "JSON output for tally"
+     }
+    }
+   ]
+  },
+  {
+   "id": "t1-think",
+   "gap_ms": 1500,
+   "kind": "reasoning",
+   "covers": [
+    "opencode-07"
+   ],
+   "needs": [
+    "t1-prompt"
+   ],
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a01",
+      "type": "assistant",
+      "seq": 200,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "time": {
+        "created": 1796119205200
+       }
+      },
+      "time_created": 1796119205200
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a01",
+      "ordinal": 0,
+      "type": "reasoning",
+      "data": {
+       "type": "reasoning",
+       "text": "The flag needs an entry in the argument parser and a second formatter next to the text one. Read the CLI entry point and find where the counts are printed."
+      }
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a01",
+      "ordinal": 1,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_glob01",
+       "name": "glob",
+       "state": {
+        "status": "running",
+        "input": {
+         "pattern": "src/**/*.ts",
+         "path": "/Users/example/tally"
+        },
+        "metadata": {}
+       },
+       "time": {
+        "created": 1796119205200,
+        "ran": 1796119205200
+       }
+      },
+      "call_id": "call_glob01"
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a01",
+      "ordinal": 2,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_grep01",
+       "name": "grep",
+       "state": {
+        "status": "running",
+        "input": {
+         "pattern": "printCounts",
+         "path": "/Users/example/tally/src"
+        },
+        "metadata": {}
+       },
+       "time": {
+        "created": 1796119205200,
+        "ran": 1796119205200
+       }
+      },
+      "call_id": "call_grep01"
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a01",
+      "ordinal": 3,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_read01",
+       "name": "read",
+       "state": {
+        "status": "running",
+        "input": {
+         "filePath": "/Users/example/tally/src/cli.ts"
+        },
+        "metadata": {}
+       },
+       "time": {
+        "created": 1796119205200,
+        "ran": 1796119205200
+       }
+      },
+      "call_id": "call_read01"
+     }
+    }
+   ],
+   "screen": "t1-think"
+  },
+  {
+   "id": "t1-tools",
+   "gap_ms": 1800,
+   "kind": "tool calls: glob, grep, read",
+   "covers": [
+    "opencode-09"
+   ],
+   "needs": [
+    "t1-think"
+   ],
+   "wait": true,
+   "hint": "Send a message while it works: opencode takes it into the running turn (steer). Stop: Esc twice.",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a01",
+      "type": "assistant",
+      "seq": 200,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "tool-calls",
+       "cost": 0.0123291015625,
+       "tokens": {
+        "input": 5210,
+        "output": 180,
+        "reasoning": 64,
+        "cache": {
+         "read": 2048,
+         "write": 0
+        }
+       },
+       "time": {
+        "created": 1796119205200,
+        "completed": 1796119207000
+       }
+      },
+      "time_created": 1796119205200
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a01",
+      "ordinal": 1,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_glob01",
+       "name": "glob",
+       "state": {
+        "status": "completed",
+        "input": {
+         "pattern": "src/**/*.ts",
+         "path": "/Users/example/tally"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "src/cli.ts\nsrc/count.ts\nsrc/format.ts\nsrc/index.ts"
+         }
+        ],
+        "metadata": {
+         "count": 4,
+         "truncated": false
+        }
+       },
+       "time": {
+        "created": 1796119205200,
+        "ran": 1796119205200,
+        "completed": 1796119205600
+       }
+      },
+      "call_id": "call_glob01"
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a01",
+      "ordinal": 2,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_grep01",
+       "name": "grep",
+       "state": {
+        "status": "completed",
+        "input": {
+         "pattern": "printCounts",
+         "path": "/Users/example/tally/src"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Found 3 matches\n/Users/example/tally/src/cli.ts:\n  Line 2: import { printCounts } from \"./format\";\n  Line 7: printCounts(totals);\n/Users/example/tally/src/format.ts:\n  Line 3: export function printCounts(totals: Totals) {"
+         }
+        ],
+        "metadata": {
+         "matches": 3,
+         "truncated": false
+        }
+       },
+       "time": {
+        "created": 1796119205200,
+        "ran": 1796119205200,
+        "completed": 1796119205800
+       }
+      },
+      "call_id": "call_grep01"
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a01",
+      "ordinal": 3,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_read01",
+       "name": "read",
+       "state": {
+        "status": "completed",
+        "input": {
+         "filePath": "/Users/example/tally/src/cli.ts"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "<file>\n00001| import { countWords } from \"./count\";\n00002| import { printCounts } from \"./format\";\n00003| \n00004| const args = process.argv.slice(2);\n00005| const files = args.filter((a) => !a.startsWith(\"-\"));\n00006| const totals = countWords(files);\n00007| printCounts(totals);\n</file>"
+         }
+        ],
+        "metadata": {
+         "preview": "import { countWords } from \"./count\";\nimport { printCounts } from \"./format\";\n\nconst args = process.argv.slice(2);\nconst files = args.filter((a) => !a.startsWith(\"-\"));\nconst totals = countWords(files);\nprintCounts(totals);\n",
+         "truncated": false
+        }
+       },
+       "time": {
+        "created": 1796119205200,
+        "ran": 1796119205200,
+        "completed": 1796119206000
+       }
+      },
+      "call_id": "call_read01"
+     }
+    }
+   ],
+   "screen": "t1-tools",
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "steer-own"
+     ],
+     "note": "a message while it works: taken into this turn (steer)"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "t1-armed",
+      "t1-stopped"
+     ],
+     "note": "Esc twice: the turn stops between two steps"
+    }
+   ]
+  },
+  {
+   "id": "t1-steer",
+   "gap_ms": 1200,
+   "kind": "steered message",
+   "covers": [
+    "opencode-04"
+   ],
+   "needs": [
+    "t1-tools"
+   ],
+   "sql": [
+    {
+     "message": {
+      "id": "msg_u02",
+      "type": "user",
+      "seq": 300,
+      "data": {
+       "text": "Keep the plain text output as the default.",
+       "files": [],
+       "agents": [],
+       "time": {
+        "created": 1796119208200
+       }
+      },
+      "time_created": 1796119208200
+     }
+    }
+   ],
+   "screen": "t1-steer"
+  },
+  {
+   "id": "t1-edit",
+   "gap_ms": 2600,
+   "kind": "tool calls: patch, edit",
+   "covers": [
+    "opencode-09"
+   ],
+   "needs": [
+    "t1-steer"
+   ],
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a02",
+      "type": "assistant",
+      "seq": 400,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "tool-calls",
+       "cost": 0.009765625,
+       "tokens": {
+        "input": 6120,
+        "output": 410,
+        "reasoning": 0,
+        "cache": {
+         "read": 5120,
+         "write": 0
+        }
+       },
+       "snapshot": {
+        "start": "3f9c2a1",
+        "end": "7b04e6d",
+        "files": [
+         "src/cli.ts",
+         "src/format.ts",
+         "test/format.test.ts"
+        ]
+       },
+       "time": {
+        "created": 1796119210800,
+        "completed": 1796119210800
+       }
+      },
+      "time_created": 1796119210800
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a02",
+      "ordinal": 0,
+      "type": "text",
+      "data": {
+       "type": "text",
+       "text": "Plain text stays the default. I'll add the flag to the parser and route the counts through a new formatJson."
+      }
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a02",
+      "ordinal": 1,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_patch01",
+       "name": "patch",
+       "state": {
+        "status": "completed",
+        "input": {
+         "patchText": "*** Begin Patch\n*** Update File: src/cli.ts\n@@ -4,4 +4,7 @@\n const args = process.argv.slice(2);\n+const json = args.includes(\"--json\");\n const files = args.filter((a) => !a.startsWith(\"-\"));\n const totals = countWords(files);\n-printCounts(totals);\n+printCounts(totals, json ? \"json\" : \"text\");\n*** Update File: src/format.ts\n@@ -1,3 +1,9 @@\n+export function formatJson(totals: Totals): string {\n+  return JSON.stringify(totals, null, 2);\n+}\n+\n export function printCounts(totals: Totals) {\n*** End Patch"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Success. Updated the following files:\nM src/cli.ts\nM src/format.ts"
+         }
+        ],
+        "metadata": {
+         "files": [
+          {
+           "file": "src/cli.ts",
+           "status": "modified",
+           "additions": 2,
+           "deletions": 1,
+           "patch": "@@ -4,4 +4,7 @@\n const args = process.argv.slice(2);\n+const json = args.includes(\"--json\");\n const files = args.filter((a) => !a.startsWith(\"-\"));\n const totals = countWords(files);\n-printCounts(totals);\n+printCounts(totals, json ? \"json\" : \"text\");\n"
+          },
+          {
+           "file": "src/format.ts",
+           "status": "modified",
+           "additions": 4,
+           "deletions": 0,
+           "patch": "@@ -1,3 +1,9 @@\n+export function formatJson(totals: Totals): string {\n+  return JSON.stringify(totals, null, 2);\n+}\n+\n export function printCounts(totals: Totals) {\n"
+          }
+         ],
+         "truncated": false
+        }
+       },
+       "time": {
+        "created": 1796119208800,
+        "ran": 1796119208800,
+        "completed": 1796119209300
+       }
+      },
+      "call_id": "call_patch01"
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a02",
+      "ordinal": 2,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_edit01",
+       "name": "edit",
+       "state": {
+        "status": "completed",
+        "input": {
+         "filePath": "/Users/example/tally/test/format.test.ts",
+         "oldString": "});\n",
+         "newString": "});\n\ntest(\"json output\", () => {\n  const out = formatJson({ files: 1, words: 3 });\n  expect(JSON.parse(out)).toEqual({ files: 1, words: 3 });\n});\n"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Edit applied successfully."
+         }
+        ],
+        "metadata": {
+         "diff": "--- test/format.test.ts\n+++ test/format.test.ts\n@@ -20,3 +20,8 @@\n+\n+test(\"json output\", () => {\n+  const out = formatJson({ files: 1, words: 3 });\n+  expect(JSON.parse(out)).toEqual({ files: 1, words: 3 });\n+});\n",
+         "filediff": {
+          "file": "test/format.test.ts",
+          "patch": "@@ -20,3 +20,8 @@\n+\n+test(\"json output\", () => {\n+  const out = formatJson({ files: 1, words: 3 });\n+  expect(JSON.parse(out)).toEqual({ files: 1, words: 3 });\n+});\n",
+          "additions": 5,
+          "deletions": 0
+         },
+         "diagnostics": {}
+        }
+       },
+       "time": {
+        "created": 1796119209600,
+        "ran": 1796119209600,
+        "completed": 1796119209900
+       }
+      },
+      "call_id": "call_edit01"
+     }
+    }
+   ],
+   "screen": "t1-edit"
+  },
+  {
+   "id": "t1-answer-1",
+   "gap_ms": 1500,
+   "kind": "answer text, generating",
+   "covers": [
+    "opencode-06"
+   ],
+   "needs": [
+    "t1-edit"
+   ],
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a03",
+      "type": "assistant",
+      "seq": 500,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "time": {
+        "created": 1796119212300
+       }
+      },
+      "time_created": 1796119212300
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a03",
+      "ordinal": 0,
+      "type": "text",
+      "data": {
+       "type": "text",
+       "text": "Added `--json`."
+      }
+     }
+    }
+   ],
+   "screen": "t1-answer-1"
+  },
+  {
+   "id": "t1-answer-2",
+   "gap_ms": 900,
+   "kind": "answer text, generating",
+   "covers": [
+    "opencode-06"
+   ],
+   "needs": [
+    "t1-answer-1"
+   ],
+   "sql": [
+    {
+     "part": {
+      "message_id": "msg_a03",
+      "ordinal": 0,
+      "type": "text",
+      "data": {
+       "type": "text",
+       "text": "Added `--json`:\n\n- `src/cli.ts` reads the flag and picks the formatter.\n- `src/format.ts` has `formatJson`, which prints the totals as JSON.\n- `test/format.test.ts` checks the JSON output."
+      }
+     }
+    }
+   ],
+   "screen": "t1-answer-2"
+  },
+  {
+   "id": "t1-done",
+   "gap_ms": 900,
+   "kind": "answer done, turn ends",
+   "covers": [
+    "opencode-19",
+    "opencode-18",
+    "opencode-22"
+   ],
+   "needs": [
+    "t1-answer-2"
+   ],
+   "status": "done",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a03",
+      "type": "assistant",
+      "seq": 500,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "stop",
+       "cost": 0.007080078125,
+       "tokens": {
+        "input": 6850,
+        "output": 120,
+        "reasoning": 0,
+        "cache": {
+         "read": 6144,
+         "write": 0
+        }
+       },
+       "time": {
+        "created": 1796119212300,
+        "completed": 1796119214100
+       }
+      },
+      "time_created": 1796119212300
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a03",
+      "ordinal": 0,
+      "type": "text",
+      "data": {
+       "type": "text",
+       "text": "Added `--json`:\n\n- `src/cli.ts` reads the flag and picks the formatter.\n- `src/format.ts` has `formatJson`, which prints the totals as JSON.\n- `test/format.test.ts` checks the JSON output.\n\nPlain text stays the default."
+      }
+     }
+    },
+    {
+     "message": {
+      "id": "msg_i01",
+      "type": "idle",
+      "seq": 600,
+      "data": {
+       "outcome": "succeeded",
+       "time": {
+        "created": 1796119214100
+       }
+      },
+      "time_created": 1796119214100
+     }
+    },
+    {
+     "update_session": {
+      "tokens_input": 18180,
+      "tokens_output": 710,
+      "tokens_reasoning": 64,
+      "tokens_cache_read": 13312,
+      "tokens_cache_write": 0,
+      "cost": 0.0291748046875
+     }
+    }
+   ],
+   "screen": "t1-done"
+  },
+  {
+   "id": "sh-run",
+   "gap_ms": 4000,
+   "kind": "shell command (!) running",
+   "covers": [
+    "opencode-03"
+   ],
+   "needs": [
+    "t1-done"
+   ],
+   "status": "working",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_sh01",
+      "type": "shell",
+      "seq": 700,
+      "data": {
+       "callID": "call_sh01",
+       "command": "wc -w docs/*.md",
+       "status": "running",
+       "output": {
+        "output": ""
+       },
+       "time": {
+        "created": 1796119218100
+       }
+      },
+      "time_created": 1796119218100
+     }
+    }
+   ],
+   "screen": "sh-run"
+  },
+  {
+   "id": "sh-done",
+   "gap_ms": 800,
+   "kind": "shell command exited",
+   "covers": [
+    "opencode-03"
+   ],
+   "needs": [
+    "sh-run"
+   ],
+   "status": "idle",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_sh01",
+      "type": "shell",
+      "seq": 700,
+      "data": {
+       "callID": "call_sh01",
+       "command": "wc -w docs/*.md",
+       "status": "exited",
+       "exit": 0,
+       "output": {
+        "output": "  412 docs/output-format.md\n  188 docs/usage.md\n  600 total\n"
+       },
+       "time": {
+        "created": 1796119218100,
+        "completed": 1796119218900
+       }
+      },
+      "time_created": 1796119218100
+     }
+    }
+   ],
+   "screen": "sh-done"
+  },
+  {
+   "id": "cmd-review",
+   "gap_ms": 5000,
+   "kind": "project command /review (its prompt)",
+   "covers": [
+    "opencode-02"
+   ],
+   "needs": [
+    "sh-done"
+   ],
+   "status": "working",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_u03",
+      "type": "user",
+      "seq": 800,
+      "data": {
+       "text": "Review src/format.ts. List bugs first, then style problems, with line numbers. Do not change any file.",
+       "files": [],
+       "agents": [],
+       "time": {
+        "created": 1796119223900
+       }
+      },
+      "time_created": 1796119223900
+     }
+    }
+   ],
+   "screen": "cmd-review"
+  },
+  {
+   "id": "cmd-review-done",
+   "gap_ms": 3500,
+   "kind": "command answered",
+   "needs": [
+    "cmd-review"
+   ],
+   "status": "idle",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a04",
+      "type": "assistant",
+      "seq": 900,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "stop",
+       "cost": 0.00537109375,
+       "tokens": {
+        "input": 7900,
+        "output": 95,
+        "reasoning": 0,
+        "cache": {
+         "read": 7168,
+         "write": 0
+        }
+       },
+       "time": {
+        "created": 1796119225400,
+        "completed": 1796119227400
+       }
+      },
+      "time_created": 1796119225400
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a04",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_read02",
+       "name": "read",
+       "state": {
+        "status": "completed",
+        "input": {
+         "filePath": "/Users/example/tally/src/format.ts"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "<file>\n00001| export type Totals = { files: number; words: number };\n</file>"
+         }
+        ],
+        "metadata": {
+         "preview": "export type Totals",
+         "truncated": false
+        }
+       },
+       "time": {
+        "created": 1796119225500,
+        "ran": 1796119225500,
+        "completed": 1796119225600
+       }
+      },
+      "call_id": "call_read02"
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a04",
+      "ordinal": 1,
+      "type": "text",
+      "data": {
+       "type": "text",
+       "text": "No bugs. One style problem: line 14 joins the text lines with `+`; a template string reads better."
+      }
+     }
+    },
+    {
+     "message": {
+      "id": "msg_i02",
+      "type": "idle",
+      "seq": 1000,
+      "data": {
+       "outcome": "succeeded",
+       "time": {
+        "created": 1796119227400
+       }
+      },
+      "time_created": 1796119227400
+     }
+    }
+   ],
+   "screen": "cmd-review-done"
+  },
+  {
+   "id": "skill",
+   "gap_ms": 4000,
+   "kind": "skill /changelog",
+   "covers": [
+    "opencode-02"
+   ],
+   "needs": [
+    "cmd-review-done"
+   ],
+   "status": "working",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_u04",
+      "type": "user",
+      "seq": 1100,
+      "data": {
+       "text": "Add an entry for the --json flag",
+       "files": [],
+       "agents": [],
+       "time": {
+        "created": 1796119231400
+       }
+      },
+      "time_created": 1796119231400
+     }
+    },
+    {
+     "message": {
+      "id": "msg_sk01",
+      "type": "skill",
+      "seq": 1200,
+      "data": {
+       "name": "changelog",
+       "description": "Write release notes in this project's format",
+       "time": {
+        "created": 1796119231400
+       }
+      },
+      "time_created": 1796119231400
+     }
+    }
+   ],
+   "screen": "skill"
+  },
+  {
+   "id": "skill-read",
+   "gap_ms": 1800,
+   "kind": "tool call: read",
+   "needs": [
+    "skill"
+   ],
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a05",
+      "type": "assistant",
+      "seq": 1300,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "tool-calls",
+       "cost": 0.0030517578125,
+       "tokens": {
+        "input": 8300,
+        "output": 60,
+        "reasoning": 0,
+        "cache": {
+         "read": 7168,
+         "write": 0
+        }
+       },
+       "time": {
+        "created": 1796119233200,
+        "completed": 1796119233200
+       }
+      },
+      "time_created": 1796119233200
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a05",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_read03",
+       "name": "read",
+       "state": {
+        "status": "completed",
+        "input": {
+         "filePath": "/Users/example/tally/CHANGELOG.md",
+         "limit": 20
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "<file>\n00001| # Changelog\n00002| \n00003| ## Unreleased\n</file>"
+         }
+        ],
+        "metadata": {
+         "preview": "# Changelog",
+         "truncated": false
+        }
+       },
+       "time": {
+        "created": 1796119232600,
+        "ran": 1796119232600,
+        "completed": 1796119232700
+       }
+      },
+      "call_id": "call_read03"
+     }
+    }
+   ],
+   "screen": "skill-read"
+  },
+  {
+   "id": "err-retry",
+   "gap_ms": 3000,
+   "kind": "provider retry (screen only)",
+   "needs": [
+    "skill-read"
+   ],
+   "screen": "err-retry"
+  },
+  {
+   "id": "err-fail",
+   "gap_ms": 9000,
+   "kind": "error: the turn fails",
+   "covers": [
+    "opencode-16"
+   ],
+   "needs": [
+    "err-retry"
+   ],
+   "status": "idle",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a06",
+      "type": "assistant",
+      "seq": 1400,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "error",
+       "error": {
+        "type": "unknown",
+        "message": "The provider is overloaded (HTTP 529). Gave up after 3 attempts."
+       },
+       "time": {
+        "created": 1796119245200,
+        "completed": 1796119245200
+       }
+      },
+      "time_created": 1796119245200
+     }
+    },
+    {
+     "message": {
+      "id": "msg_i03",
+      "type": "idle",
+      "seq": 1500,
+      "data": {
+       "outcome": "failed",
+       "error": {
+        "type": "unknown",
+        "message": "The provider is overloaded (HTTP 529). Gave up after 3 attempts."
+       },
+       "time": {
+        "created": 1796119245200
+       }
+      },
+      "time_created": 1796119245200
+     }
+    }
+   ],
+   "screen": "err-fail"
+  },
+  {
+   "id": "err-again",
+   "gap_ms": 6000,
+   "kind": "user message",
+   "needs": [
+    "err-fail"
+   ],
+   "status": "working",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_u05",
+      "type": "user",
+      "seq": 1600,
+      "data": {
+       "text": "Try again",
+       "files": [],
+       "agents": [],
+       "time": {
+        "created": 1796119251200
+       }
+      },
+      "time_created": 1796119251200
+     }
+    }
+   ],
+   "screen": "err-again"
+  },
+  {
+   "id": "err-again-done",
+   "gap_ms": 4000,
+   "kind": "answer after the retry",
+   "needs": [
+    "err-again"
+   ],
+   "status": "idle",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a07",
+      "type": "assistant",
+      "seq": 1700,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "stop",
+       "cost": 0.00439453125,
+       "tokens": {
+        "input": 8450,
+        "output": 140,
+        "reasoning": 0,
+        "cache": {
+         "read": 8192,
+         "write": 0
+        }
+       },
+       "time": {
+        "created": 1796119252700,
+        "completed": 1796119255200
+       }
+      },
+      "time_created": 1796119252700
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a07",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_patch02",
+       "name": "patch",
+       "state": {
+        "status": "completed",
+        "input": {
+         "patchText": "*** Begin Patch\n*** Update File: CHANGELOG.md\n@@ -3,1 +3,3 @@\n ## Unreleased\n+\n+- `--json` prints the counts as JSON.\n*** End Patch"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Success. Updated the following files:\nM CHANGELOG.md"
+         }
+        ],
+        "metadata": {
+         "files": [
+          {
+           "file": "CHANGELOG.md",
+           "status": "modified",
+           "additions": 2,
+           "deletions": 0,
+           "patch": "@@ -3,1 +3,3 @@\n ## Unreleased\n+\n+- `--json` prints the counts as JSON.\n"
+          }
+         ]
+        }
+       },
+       "time": {
+        "created": 1796119253200,
+        "ran": 1796119253200,
+        "completed": 1796119253400
+       }
+      },
+      "call_id": "call_patch02"
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a07",
+      "ordinal": 1,
+      "type": "text",
+      "data": {
+       "type": "text",
+       "text": "Added the entry under Unreleased."
+      }
+     }
+    },
+    {
+     "message": {
+      "id": "msg_i04",
+      "type": "idle",
+      "seq": 1800,
+      "data": {
+       "outcome": "succeeded",
+       "time": {
+        "created": 1796119255200
+       }
+      },
+      "time_created": 1796119255200
+     }
+    },
+    {
+     "update_session": {
+      "tokens_input": 57230,
+      "tokens_output": 1125,
+      "tokens_cache_read": 49152,
+      "cost": 0.0419921875
+     }
+    }
+   ],
+   "screen": "err-again-done"
+  },
+  {
+   "id": "perm1-user",
+   "gap_ms": 5000,
+   "kind": "user message",
+   "needs": [
+    "err-again-done"
+   ],
+   "status": "working",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_u06",
+      "type": "user",
+      "seq": 1900,
+      "data": {
+       "text": "Run the tests",
+       "files": [],
+       "agents": [],
+       "time": {
+        "created": 1796119260200
+       }
+      },
+      "time_created": 1796119260200
+     }
+    }
+   ],
+   "screen": "perm1-user"
+  },
+  {
+   "id": "perm1",
+   "gap_ms": 1500,
+   "kind": "permission request (shell)",
+   "covers": [
+    "opencode-13"
+   ],
+   "needs": [
+    "perm1-user"
+   ],
+   "status": "blocked",
+   "wait": true,
+   "hint": "Allow or reject `make test` (the recording rejects it and asks again with another command)",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a08",
+      "type": "assistant",
+      "seq": 2000,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "time": {
+        "created": 1796119261700
+       }
+      },
+      "time_created": 1796119261700
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a08",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_sh_test",
+       "name": "shell",
+       "state": {
+        "status": "running",
+        "input": {
+         "command": "make test",
+         "description": "Run the test suite"
+        },
+        "metadata": {}
+       },
+       "time": {
+        "created": 1796119261700,
+        "ran": 1796119261700
+       }
+      },
+      "call_id": "call_sh_test"
+     }
+    }
+   ],
+   "dialog": {
+    "screens": [
+     "perm1-1",
+     "perm1-2",
+     "perm1-3"
+    ],
+    "selected": 0,
+    "horizontal": true
+   },
+   "on": [
+    {
+     "match": {
+      "answer": 2
+     },
+     "note": "reject: the recorded path"
+    },
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "perm1-ran"
+     ],
+     "then": "perm-summary",
+     "note": "allow once"
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "perm1-ran"
+     ],
+     "then": "perm-summary",
+     "note": "always allow"
+    }
+   ]
+  },
+  {
+   "id": "perm1-rejected",
+   "gap_ms": 1200,
+   "kind": "permission rejected",
+   "covers": [
+    "opencode-13"
+   ],
+   "needs": [
+    "perm1"
+   ],
+   "status": "idle",
+   "wait": true,
+   "hint": "Tell opencode what to do instead: it asks again",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a08",
+      "type": "assistant",
+      "seq": 2000,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "error",
+       "error": {
+        "type": "aborted",
+        "message": "aborted"
+       },
+       "time": {
+        "created": 1796119261700,
+        "completed": 1796119262900
+       }
+      },
+      "time_created": 1796119261700
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a08",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_sh_test",
+       "name": "shell",
+       "state": {
+        "status": "error",
+        "input": {
+         "command": "make test",
+         "description": "Run the test suite"
+        },
+        "metadata": {},
+        "error": {
+         "type": "aborted",
+         "message": "The user declined this tool call"
+        }
+       },
+       "time": {
+        "created": 1796119261700,
+        "ran": 1796119261700,
+        "completed": 1796119262900
+       }
+      },
+      "call_id": "call_sh_test"
+     }
+    }
+   ],
+   "screen": "perm1-rejected",
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "perm1-retry-own"
+     ],
+     "then": "perm2",
+     "note": "a new prompt: it asks again"
+    }
+   ]
+  },
+  {
+   "id": "perm1-retry",
+   "gap_ms": 6000,
+   "kind": "user message",
+   "needs": [
+    "perm1-rejected"
+   ],
+   "status": "working",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_u07",
+      "type": "user",
+      "seq": 2100,
+      "data": {
+       "text": "Only run the unit tests, the integration tests need a network",
+       "files": [],
+       "agents": [],
+       "time": {
+        "created": 1796119268900
+       }
+      },
+      "time_created": 1796119268900
+     }
+    }
+   ],
+   "screen": "perm1-retry"
+  },
+  {
+   "id": "perm2",
+   "gap_ms": 1500,
+   "kind": "permission request (shell)",
+   "covers": [
+    "opencode-13"
+   ],
+   "needs": [
+    "perm1-retry"
+   ],
+   "status": "blocked",
+   "wait": true,
+   "hint": "Allow `make test-unit` (Reject leads to another retry)",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a09",
+      "type": "assistant",
+      "seq": 2200,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "time": {
+        "created": 1796119270400
+       }
+      },
+      "time_created": 1796119270400
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a09",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_sh_unit",
+       "name": "shell",
+       "state": {
+        "status": "running",
+        "input": {
+         "command": "make test-unit",
+         "description": "Run the unit tests"
+        },
+        "metadata": {}
+       },
+       "time": {
+        "created": 1796119270400,
+        "ran": 1796119270400
+       }
+      },
+      "call_id": "call_sh_unit"
+     }
+    }
+   ],
+   "dialog": {
+    "screens": [
+     "perm2-1",
+     "perm2-2",
+     "perm2-3"
+    ],
+    "selected": 0,
+    "horizontal": true
+   },
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "note": "allow once: the recorded path"
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "note": "always allow: the same run"
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "perm2-rejected"
+     ],
+     "note": "reject again"
+    }
+   ]
+  },
+  {
+   "id": "perm2-ran",
+   "gap_ms": 1500,
+   "kind": "tool call: shell",
+   "needs": [
+    "perm2"
+   ],
+   "status": "working",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a09",
+      "type": "assistant",
+      "seq": 2200,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "tool-calls",
+       "cost": 0.0029296875,
+       "tokens": {
+        "input": 9100,
+        "output": 40,
+        "reasoning": 0,
+        "cache": {
+         "read": 8192,
+         "write": 0
+        }
+       },
+       "time": {
+        "created": 1796119270400,
+        "completed": 1796119271900
+       }
+      },
+      "time_created": 1796119270400
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a09",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_sh_unit",
+       "name": "shell",
+       "state": {
+        "status": "completed",
+        "input": {
+         "command": "make test-unit",
+         "description": "Run the unit tests"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "12 passed (0.8s)\n"
+         }
+        ],
+        "metadata": {
+         "exit": 0,
+         "truncated": false
+        }
+       },
+       "time": {
+        "created": 1796119270400,
+        "ran": 1796119270400,
+        "completed": 1796119271900
+       }
+      },
+      "call_id": "call_sh_unit"
+     }
+    }
+   ],
+   "screen": "perm2-ran"
+  },
+  {
+   "id": "perm-summary",
+   "gap_ms": 1500,
+   "kind": "answer",
+   "needs": [
+    "perm2-ran"
+   ],
+   "status": "idle",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a10",
+      "type": "assistant",
+      "seq": 2300,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "stop",
+       "cost": 0.0010986328125,
+       "tokens": {
+        "input": 9180,
+        "output": 12,
+        "reasoning": 0,
+        "cache": {
+         "read": 9216,
+         "write": 0
+        }
+       },
+       "time": {
+        "created": 1796119273400,
+        "completed": 1796119273400
+       }
+      },
+      "time_created": 1796119273400
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a10",
+      "ordinal": 0,
+      "type": "text",
+      "data": {
+       "type": "text",
+       "text": "The 12 unit tests pass."
+      }
+     }
+    },
+    {
+     "message": {
+      "id": "msg_i05",
+      "type": "idle",
+      "seq": 2400,
+      "data": {
+       "outcome": "succeeded",
+       "time": {
+        "created": 1796119273400
+       }
+      },
+      "time_created": 1796119273400
+     }
+    }
+   ],
+   "screen": "perm-summary"
+  },
+  {
+   "id": "lint-user",
+   "gap_ms": 5000,
+   "kind": "user message",
+   "needs": [
+    "perm-summary"
+   ],
+   "status": "working",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_u08",
+      "type": "user",
+      "seq": 2500,
+      "data": {
+       "text": "Lint the project and fix what you can. Check the docs server for our lint policy first.",
+       "files": [],
+       "agents": [],
+       "time": {
+        "created": 1796119278400
+       }
+      },
+      "time_created": 1796119278400
+     }
+    }
+   ],
+   "screen": "lint-user"
+  },
+  {
+   "id": "todo-mcp",
+   "gap_ms": 2500,
+   "kind": "todowrite and an MCP tool",
+   "covers": [
+    "opencode-11",
+    "opencode-10"
+   ],
+   "needs": [
+    "lint-user"
+   ],
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a11",
+      "type": "assistant",
+      "seq": 2600,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "tool-calls",
+       "cost": 0.004150390625,
+       "tokens": {
+        "input": 9900,
+        "output": 210,
+        "reasoning": 0,
+        "cache": {
+         "read": 9216,
+         "write": 0
+        }
+       },
+       "time": {
+        "created": 1796119280900,
+        "completed": 1796119280900
+       }
+      },
+      "time_created": 1796119280900
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a11",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_todo01",
+       "name": "todowrite",
+       "state": {
+        "status": "completed",
+        "input": {
+         "todos": [
+          {
+           "content": "Read the lint policy",
+           "status": "in_progress",
+           "priority": "high"
+          },
+          {
+           "content": "Run the linter",
+           "status": "pending",
+           "priority": "high"
+          },
+          {
+           "content": "Fix the warnings",
+           "status": "pending",
+           "priority": "medium"
+          }
+         ]
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "[\n  {\n    \"content\": \"Read the lint policy\",\n    \"status\": \"in_progress\",\n    \"priority\": \"high\"\n  },\n  {\n    \"content\": \"Run the linter\",\n    \"status\": \"pending\",\n    \"priority\": \"high\"\n  },\n  {\n    \"content\": \"Fix the warnings\",\n    \"status\": \"pending\",\n    \"priority\": \"medium\"\n  }\n]"
+         }
+        ],
+        "metadata": {
+         "todos": [
+          {
+           "content": "Read the lint policy",
+           "status": "in_progress",
+           "priority": "high"
+          },
+          {
+           "content": "Run the linter",
+           "status": "pending",
+           "priority": "high"
+          },
+          {
+           "content": "Fix the warnings",
+           "status": "pending",
+           "priority": "medium"
+          }
+         ]
+        }
+       },
+       "time": {
+        "created": 1796119279400,
+        "ran": 1796119279400,
+        "completed": 1796119279450
+       }
+      },
+      "call_id": "call_todo01"
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a11",
+      "ordinal": 1,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_mcp01",
+       "name": "docs_search",
+       "state": {
+        "status": "completed",
+        "input": {
+         "query": "lint policy",
+         "limit": 3
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Lint policy (docs/policy/lint.md): warnings fail the build; run `make lint-fix` before review."
+         }
+        ],
+        "metadata": {
+         "truncated": false
+        }
+       },
+       "time": {
+        "created": 1796119279600,
+        "ran": 1796119279600,
+        "completed": 1796119280000
+       }
+      },
+      "call_id": "call_mcp01"
+     }
+    }
+   ],
+   "screen": "todo-mcp"
+  },
+  {
+   "id": "perm3",
+   "gap_ms": 1500,
+   "kind": "permission request (shell)",
+   "covers": [
+    "opencode-13"
+   ],
+   "needs": [
+    "todo-mcp"
+   ],
+   "status": "blocked",
+   "wait": true,
+   "hint": "The recording answers Always allow: the next make command runs without asking (Allow once: it asks again)",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a12",
+      "type": "assistant",
+      "seq": 2700,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "time": {
+        "created": 1796119282400
+       }
+      },
+      "time_created": 1796119282400
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a12",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_sh_lint",
+       "name": "shell",
+       "state": {
+        "status": "running",
+        "input": {
+         "command": "make lint",
+         "description": "Run the linter"
+        },
+        "metadata": {}
+       },
+       "time": {
+        "created": 1796119282400,
+        "ran": 1796119282400
+       }
+      },
+      "call_id": "call_sh_lint"
+     }
+    }
+   ],
+   "dialog": {
+    "screens": [
+     "perm3-1",
+     "perm3-2",
+     "perm3-3"
+    ],
+    "selected": 0,
+    "horizontal": true
+   },
+   "on": [
+    {
+     "match": {
+      "answer": 1
+     },
+     "note": "always allow: the recorded path"
+    },
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "lint-ran-once",
+      "perm3-again"
+     ],
+     "note": "allow once: the next make command asks again"
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "perm3-rejected"
+     ],
+     "note": "reject"
+    }
+   ]
+  },
+  {
+   "id": "lint-ran",
+   "gap_ms": 1500,
+   "kind": "tool call: shell (exit 1)",
+   "needs": [
+    "perm3"
+   ],
+   "status": "working",
+   "screen": "lint-ran",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a12",
+      "type": "assistant",
+      "seq": 2700,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "tool-calls",
+       "cost": 0.0020751953125,
+       "tokens": {
+        "input": 10300,
+        "output": 30,
+        "reasoning": 0,
+        "cache": {
+         "read": 9216,
+         "write": 0
+        }
+       },
+       "time": {
+        "created": 1796119282400,
+        "completed": 1796119283900
+       }
+      },
+      "time_created": 1796119282400
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a12",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_sh_lint",
+       "name": "shell",
+       "state": {
+        "status": "completed",
+        "input": {
+         "command": "make lint",
+         "description": "Run the linter"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "src/format.ts:14  prefer-template  warning\nsrc/cli.ts:22  no-unused-vars  warning\n2 warnings\n"
+         }
+        ],
+        "metadata": {
+         "exit": 1,
+         "truncated": false
+        }
+       },
+       "time": {
+        "created": 1796119282400,
+        "ran": 1796119282400,
+        "completed": 1796119283900
+       }
+      },
+      "call_id": "call_sh_lint"
+     }
+    }
+   ]
+  },
+  {
+   "id": "lint-fix",
+   "gap_ms": 2000,
+   "kind": "always allowed: runs without asking",
+   "covers": [
+    "opencode-11"
+   ],
+   "needs": [
+    "lint-ran"
+   ],
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a13",
+      "type": "assistant",
+      "seq": 2800,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "tool-calls",
+       "cost": 0.00244140625,
+       "tokens": {
+        "input": 10600,
+        "output": 90,
+        "reasoning": 0,
+        "cache": {
+         "read": 10240,
+         "write": 0
+        }
+       },
+       "time": {
+        "created": 1796119285900,
+        "completed": 1796119285900
+       }
+      },
+      "time_created": 1796119285900
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a13",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_sh_fix",
+       "name": "shell",
+       "state": {
+        "status": "completed",
+        "input": {
+         "command": "make lint-fix",
+         "description": "Fix lint warnings"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "fixed 2 warnings\n"
+         }
+        ],
+        "metadata": {
+         "exit": 0,
+         "truncated": false
+        }
+       },
+       "time": {
+        "created": 1796119284700,
+        "ran": 1796119284700,
+        "completed": 1796119285300
+       }
+      },
+      "call_id": "call_sh_fix"
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a13",
+      "ordinal": 1,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_todo02",
+       "name": "todowrite",
+       "state": {
+        "status": "completed",
+        "input": {
+         "todos": [
+          {
+           "content": "Read the lint policy",
+           "status": "completed",
+           "priority": "high"
+          },
+          {
+           "content": "Run the linter",
+           "status": "completed",
+           "priority": "high"
+          },
+          {
+           "content": "Fix the warnings",
+           "status": "completed",
+           "priority": "medium"
+          }
+         ]
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "[\n  {\n    \"content\": \"Read the lint policy\",\n    \"status\": \"completed\",\n    \"priority\": \"high\"\n  },\n  {\n    \"content\": \"Run the linter\",\n    \"status\": \"completed\",\n    \"priority\": \"high\"\n  },\n  {\n    \"content\": \"Fix the warnings\",\n    \"status\": \"completed\",\n    \"priority\": \"medium\"\n  }\n]"
+         }
+        ],
+        "metadata": {
+         "todos": [
+          {
+           "content": "Read the lint policy",
+           "status": "completed",
+           "priority": "high"
+          },
+          {
+           "content": "Run the linter",
+           "status": "completed",
+           "priority": "high"
+          },
+          {
+           "content": "Fix the warnings",
+           "status": "completed",
+           "priority": "medium"
+          }
+         ]
+        }
+       },
+       "time": {
+        "created": 1796119285400,
+        "ran": 1796119285400,
+        "completed": 1796119285450
+       }
+      },
+      "call_id": "call_todo02"
+     }
+    }
+   ],
+   "screen": "lint-fix"
+  },
+  {
+   "id": "task-run",
+   "gap_ms": 1500,
+   "kind": "sub-agent (task) running",
+   "covers": [
+    "opencode-12"
+   ],
+   "needs": [
+    "lint-fix"
+   ],
+   "sql": [
+    {
+     "session": {
+      "id": "ses_3c9d8e2f0f7aTallyTask01",
+      "project_id": "prj_tally01",
+      "parent_id": "ses_3c9d8e2f1a0bTallyDemo01",
+      "slug": "quiet-harbor",
+      "directory": "/Users/example/tally",
+      "title": "Find docs that describe the output (@explore subagent)",
+      "version": "2.4.2",
+      "agent": "explore",
+      "model": {
+       "id": "demo-small",
+       "providerID": "example",
+       "variant": "low"
+      },
+      "time_created": 1796119287400
+     }
+    },
+    {
+     "message": {
+      "id": "msg_a14",
+      "type": "assistant",
+      "seq": 2900,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "time": {
+        "created": 1796119287400
+       }
+      },
+      "time_created": 1796119287400
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a14",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_task01",
+       "name": "task",
+       "state": {
+        "status": "running",
+        "input": {
+         "description": "Find docs that describe the output",
+         "prompt": "List every file under docs/ and README.md that describes tally's output format. Report paths and line numbers.",
+         "subagent_type": "explore"
+        },
+        "metadata": {
+         "model": {
+          "providerID": "example",
+          "modelID": "demo-small"
+         }
+        }
+       },
+       "time": {
+        "created": 1796119287400,
+        "ran": 1796119287400
+       }
+      },
+      "call_id": "call_task01"
+     }
+    }
+   ],
+   "screen": "task-run"
+  },
+  {
+   "id": "task-done",
+   "gap_ms": 6000,
+   "kind": "sub-agent (task) done",
+   "covers": [
+    "opencode-12"
+   ],
+   "needs": [
+    "task-run"
+   ],
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a14",
+      "type": "assistant",
+      "seq": 2900,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "tool-calls",
+       "cost": 0.002197265625,
+       "tokens": {
+        "input": 10900,
+        "output": 70,
+        "reasoning": 0,
+        "cache": {
+         "read": 10240,
+         "write": 0
+        }
+       },
+       "time": {
+        "created": 1796119287400,
+        "completed": 1796119293400
+       }
+      },
+      "time_created": 1796119287400
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a14",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_task01",
+       "name": "task",
+       "state": {
+        "status": "completed",
+        "input": {
+         "description": "Find docs that describe the output",
+         "prompt": "List every file under docs/ and README.md that describes tally's output format. Report paths and line numbers.",
+         "subagent_type": "explore"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "<task_result>\nREADME.md:31 and docs/usage.md:12 describe only the text output.\n</task_result>"
+         }
+        ],
+        "metadata": {
+         "model": {
+          "providerID": "example",
+          "modelID": "demo-small"
+         }
+        }
+       },
+       "time": {
+        "created": 1796119287400,
+        "ran": 1796119287400,
+        "completed": 1796119293400
+       }
+      },
+      "call_id": "call_task01"
+     }
+    }
+   ],
+   "screen": "task-done"
+  },
+  {
+   "id": "lint-final",
+   "gap_ms": 1500,
+   "kind": "answer",
+   "needs": [
+    "task-done"
+   ],
+   "status": "idle",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a15",
+      "type": "assistant",
+      "seq": 3000,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "stop",
+       "cost": 0.0018310546875,
+       "tokens": {
+        "input": 11200,
+        "output": 48,
+        "reasoning": 0,
+        "cache": {
+         "read": 10240,
+         "write": 0
+        }
+       },
+       "time": {
+        "created": 1796119294900,
+        "completed": 1796119294900
+       }
+      },
+      "time_created": 1796119294900
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a15",
+      "ordinal": 0,
+      "type": "text",
+      "data": {
+       "type": "text",
+       "text": "Lint is clean (2 warnings fixed). README.md and docs/usage.md still describe only the text output; they need a --json section."
+      }
+     }
+    },
+    {
+     "message": {
+      "id": "msg_i06",
+      "type": "idle",
+      "seq": 3100,
+      "data": {
+       "outcome": "succeeded",
+       "time": {
+        "created": 1796119294900
+       }
+      },
+      "time_created": 1796119294900
+     }
+    },
+    {
+     "update_session": {
+      "tokens_input": 129710,
+      "tokens_output": 1625,
+      "tokens_cache_read": 114688,
+      "cost": 0.0587158203125
+     }
+    }
+   ],
+   "screen": "lint-final"
+  },
+  {
+   "id": "to-plan",
+   "gap_ms": 4000,
+   "kind": "agent switched to plan",
+   "covers": [
+    "opencode-08"
+   ],
+   "needs": [
+    "lint-final"
+   ],
+   "sql": [
+    {
+     "message": {
+      "id": "msg_sw01",
+      "type": "agent-switched",
+      "seq": 3200,
+      "data": {
+       "agent": "plan",
+       "time": {
+        "created": 1796119298900
+       }
+      },
+      "time_created": 1796119298900
+     }
+    }
+   ],
+   "screen": "to-plan"
+  },
+  {
+   "id": "q-user",
+   "gap_ms": 3000,
+   "kind": "user message",
+   "needs": [
+    "to-plan"
+   ],
+   "status": "working",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_u09",
+      "type": "user",
+      "seq": 3300,
+      "data": {
+       "text": "Plan a config file for tally's defaults. Don't write code yet.",
+       "files": [],
+       "agents": [],
+       "time": {
+        "created": 1796119301900
+       }
+      },
+      "time_created": 1796119301900
+     }
+    }
+   ],
+   "screen": "q-user"
+  },
+  {
+   "id": "q1",
+   "gap_ms": 2500,
+   "kind": "question (reasoning redacted)",
+   "covers": [
+    "opencode-14",
+    "opencode-07"
+   ],
+   "needs": [
+    "q-user"
+   ],
+   "status": "blocked",
+   "wait": true,
+   "hint": "Answer in the chat (the recording answers json; Esc dismisses)",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a16",
+      "type": "assistant",
+      "seq": 3400,
+      "data": {
+       "agent": "plan",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "time": {
+        "created": 1796119304400
+       }
+      },
+      "time_created": 1796119304400
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a16",
+      "ordinal": 0,
+      "type": "reasoning",
+      "data": {
+       "type": "reasoning",
+       "text": "",
+       "providerMetadata": {
+        "example": {
+         "encrypted": "gAAAAB3x…"
+        }
+       }
+      }
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a16",
+      "ordinal": 1,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_q1",
+       "name": "question",
+       "state": {
+        "status": "running",
+        "input": {
+         "questions": [
+          {
+           "header": "Default format",
+           "question": "Which output format should the config file make the default?",
+           "options": [
+            {
+             "label": "text",
+             "description": "Plain text, as today"
+            },
+            {
+             "label": "json",
+             "description": "JSON unless --text is given"
+            },
+            {
+             "label": "markdown",
+             "description": "A Markdown table"
+            }
+           ]
+          }
+         ]
+        },
+        "metadata": {}
+       },
+       "time": {
+        "created": 1796119304400,
+        "ran": 1796119304400
+       }
+      },
+      "call_id": "call_q1"
+     }
+    }
+   ],
+   "dialog": {
+    "screens": [
+     "q1-1",
+     "q1-2",
+     "q1-3",
+     "q1-4"
+    ],
+    "selected": 0
+   },
+   "on": [
+    {
+     "match": {
+      "answer": 1
+     },
+     "note": "json: the recorded answer"
+    },
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "q1-text"
+     ],
+     "then": "q2",
+     "note": "text"
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "q1-markdown"
+     ],
+     "then": "q2",
+     "note": "markdown"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "q1-dismissed"
+     ],
+     "note": "dismiss: the turn stops"
+    }
+   ]
+  },
+  {
+   "id": "q1-answered",
+   "gap_ms": 1200,
+   "kind": "question answered",
+   "covers": [
+    "opencode-14"
+   ],
+   "needs": [
+    "q1"
+   ],
+   "status": "working",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a16",
+      "type": "assistant",
+      "seq": 3400,
+      "data": {
+       "agent": "plan",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "tool-calls",
+       "cost": 0.0035400390625,
+       "tokens": {
+        "input": 11800,
+        "output": 160,
+        "reasoning": 96,
+        "cache": {
+         "read": 10240,
+         "write": 0
+        }
+       },
+       "time": {
+        "created": 1796119304400,
+        "completed": 1796119305600
+       }
+      },
+      "time_created": 1796119304400
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a16",
+      "ordinal": 1,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_q1",
+       "name": "question",
+       "state": {
+        "status": "completed",
+        "input": {
+         "questions": [
+          {
+           "header": "Default format",
+           "question": "Which output format should the config file make the default?",
+           "options": [
+            {
+             "label": "text",
+             "description": "Plain text, as today"
+            },
+            {
+             "label": "json",
+             "description": "JSON unless --text is given"
+            },
+            {
+             "label": "markdown",
+             "description": "A Markdown table"
+            }
+           ]
+          }
+         ]
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "User has answered your questions: \"Which output format should the config file make the default?\"=\"json\". You can now continue with the user's answers in mind."
+         }
+        ],
+        "metadata": {
+         "answers": [
+          [
+           "json"
+          ]
+         ],
+         "truncated": false
+        }
+       },
+       "time": {
+        "created": 1796119304400,
+        "ran": 1796119304400,
+        "completed": 1796119305600
+       }
+      },
+      "call_id": "call_q1"
+     }
+    }
+   ],
+   "screen": "q1-answered"
+  },
+  {
+   "id": "q2",
+   "gap_ms": 2000,
+   "kind": "follow-up question",
+   "covers": [
+    "opencode-14"
+   ],
+   "needs": [
+    "q1-answered"
+   ],
+   "status": "blocked",
+   "wait": true,
+   "hint": "Answer the follow-up (the recording answers Project root)",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a17",
+      "type": "assistant",
+      "seq": 3500,
+      "data": {
+       "agent": "plan",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "time": {
+        "created": 1796119307600
+       }
+      },
+      "time_created": 1796119307600
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a17",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_q2",
+       "name": "question",
+       "state": {
+        "status": "running",
+        "input": {
+         "questions": [
+          {
+           "header": "Config location",
+           "question": "Where should tally look for the config file?",
+           "options": [
+            {
+             "label": "Project root",
+             "description": ".tallyrc.json next to the Makefile"
+            },
+            {
+             "label": "User config",
+             "description": "~/.config/tally/config.json"
+            }
+           ]
+          }
+         ]
+        },
+        "metadata": {}
+       },
+       "time": {
+        "created": 1796119307600,
+        "ran": 1796119307600
+       }
+      },
+      "call_id": "call_q2"
+     }
+    }
+   ],
+   "dialog": {
+    "screens": [
+     "q2-1",
+     "q2-2",
+     "q2-3"
+    ],
+    "selected": 0
+   },
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "note": "Project root: the recorded answer"
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "q2-user"
+     ],
+     "then": "q-plan",
+     "note": "User config"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "q2-dismissed"
+     ],
+     "note": "dismiss: the turn stops"
+    }
+   ]
+  },
+  {
+   "id": "q2-answered",
+   "gap_ms": 1200,
+   "kind": "question answered",
+   "covers": [
+    "opencode-14"
+   ],
+   "needs": [
+    "q2"
+   ],
+   "status": "working",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a17",
+      "type": "assistant",
+      "seq": 3500,
+      "data": {
+       "agent": "plan",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "tool-calls",
+       "cost": 0.001953125,
+       "tokens": {
+        "input": 12100,
+        "output": 60,
+        "reasoning": 0,
+        "cache": {
+         "read": 11264,
+         "write": 0
+        }
+       },
+       "time": {
+        "created": 1796119307600,
+        "completed": 1796119308800
+       }
+      },
+      "time_created": 1796119307600
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a17",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_q2",
+       "name": "question",
+       "state": {
+        "status": "completed",
+        "input": {
+         "questions": [
+          {
+           "header": "Config location",
+           "question": "Where should tally look for the config file?",
+           "options": [
+            {
+             "label": "Project root",
+             "description": ".tallyrc.json next to the Makefile"
+            },
+            {
+             "label": "User config",
+             "description": "~/.config/tally/config.json"
+            }
+           ]
+          }
+         ]
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "User has answered your questions: \"Where should tally look for the config file?\"=\"Project root\". You can now continue with the user's answers in mind."
+         }
+        ],
+        "metadata": {
+         "answers": [
+          [
+           "Project root"
+          ]
+         ],
+         "truncated": false
+        }
+       },
+       "time": {
+        "created": 1796119307600,
+        "ran": 1796119307600,
+        "completed": 1796119308800
+       }
+      },
+      "call_id": "call_q2"
+     }
+    }
+   ],
+   "screen": "q2-answered"
+  },
+  {
+   "id": "q-plan",
+   "gap_ms": 3000,
+   "kind": "answer",
+   "needs": [
+    "q2-answered"
+   ],
+   "status": "idle",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a18",
+      "type": "assistant",
+      "seq": 3600,
+      "data": {
+       "agent": "plan",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "stop",
+       "cost": 0.002685546875,
+       "tokens": {
+        "input": 12300,
+        "output": 150,
+        "reasoning": 0,
+        "cache": {
+         "read": 11264,
+         "write": 0
+        }
+       },
+       "time": {
+        "created": 1796119311800,
+        "completed": 1796119311800
+       }
+      },
+      "time_created": 1796119311800
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a18",
+      "ordinal": 0,
+      "type": "text",
+      "data": {
+       "type": "text",
+       "text": "Plan:\n1. Read the config file at start-up (the location you chose).\n2. One key for now: `format` (`text`, `json` or `markdown`).\n3. Command-line flags win over the file.\n4. Document it in README.md."
+      }
+     }
+    },
+    {
+     "message": {
+      "id": "msg_i07",
+      "type": "idle",
+      "seq": 3700,
+      "data": {
+       "outcome": "succeeded",
+       "time": {
+        "created": 1796119311800
+       }
+      },
+      "time_created": 1796119311800
+     }
+    }
+   ],
+   "screen": "q-plan"
+  },
+  {
+   "id": "to-build",
+   "gap_ms": 4000,
+   "kind": "agent switched to build",
+   "covers": [
+    "opencode-08"
+   ],
+   "needs": [
+    "q-plan"
+   ],
+   "sql": [
+    {
+     "message": {
+      "id": "msg_sw02",
+      "type": "agent-switched",
+      "seq": 3800,
+      "data": {
+       "agent": "build",
+       "time": {
+        "created": 1796119315800
+       }
+      },
+      "time_created": 1796119315800
+     }
+    }
+   ],
+   "screen": "to-build"
+  },
+  {
+   "id": "model-switch",
+   "gap_ms": 2500,
+   "kind": "model switched",
+   "covers": [
+    "opencode-08"
+   ],
+   "needs": [
+    "to-build"
+   ],
+   "sql": [
+    {
+     "message": {
+      "id": "msg_sw03",
+      "type": "model-switched",
+      "seq": 3900,
+      "data": {
+       "model": {
+        "id": "demo-small",
+        "providerID": "example",
+        "variant": "low"
+       },
+       "time": {
+        "created": 1796119318300
+       }
+      },
+      "time_created": 1796119318300
+     }
+    }
+   ],
+   "screen": "model-switch"
+  },
+  {
+   "id": "bench-user",
+   "gap_ms": 3000,
+   "kind": "user message",
+   "needs": [
+    "model-switch"
+   ],
+   "status": "working",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_u10",
+      "type": "user",
+      "seq": 4000,
+      "data": {
+       "text": "Run the benchmark and compare it with last week's numbers",
+       "files": [],
+       "agents": [],
+       "time": {
+        "created": 1796119321300
+       }
+      },
+      "time_created": 1796119321300
+     }
+    }
+   ],
+   "screen": "bench-user"
+  },
+  {
+   "id": "bench-run",
+   "gap_ms": 2000,
+   "kind": "long shell tool running",
+   "covers": [
+    "opencode-05"
+   ],
+   "needs": [
+    "bench-user"
+   ],
+   "wait": true,
+   "hint": "Stop it (Esc twice), or send a message: it waits until the benchmark ends",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a19",
+      "type": "assistant",
+      "seq": 4100,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-small",
+        "providerID": "example",
+        "variant": "low"
+       },
+       "content": [],
+       "time": {
+        "created": 1796119323300
+       }
+      },
+      "time_created": 1796119323300
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a19",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_sh_bench",
+       "name": "shell",
+       "state": {
+        "status": "running",
+        "input": {
+         "command": "make bench",
+         "description": "Run the benchmark"
+        },
+        "metadata": {
+         "output": "warming up (3 runs)…\n"
+        }
+       },
+       "time": {
+        "created": 1796119323300,
+        "ran": 1796119323300
+       }
+      },
+      "call_id": "call_sh_bench"
+     }
+    }
+   ],
+   "screen": "bench-run",
+   "on": [
+    {
+     "match": {
+      "key": "esc"
+     },
+     "note": "Esc (twice): the recorded stop"
+    },
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "bench-queued",
+      "bench-finished",
+      "bench-steer-user",
+      "bench-steer-answer"
+     ],
+     "then": "compact-start",
+     "note": "a message: held until the step ends, then taken into the turn"
+    }
+   ]
+  },
+  {
+   "id": "bench-armed",
+   "gap_ms": 300,
+   "kind": "first Esc: stop armed",
+   "needs": [
+    "bench-run"
+   ],
+   "screen": "bench-armed"
+  },
+  {
+   "id": "bench-interrupted",
+   "gap_ms": 500,
+   "kind": "interrupted",
+   "covers": [
+    "opencode-05"
+   ],
+   "needs": [
+    "bench-armed"
+   ],
+   "status": "idle",
+   "wait": true,
+   "hint": "Tell opencode what to do next",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a19",
+      "type": "assistant",
+      "seq": 4100,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-small",
+        "providerID": "example",
+        "variant": "low"
+       },
+       "content": [],
+       "finish": "error",
+       "cost": 0.0003662109375,
+       "tokens": {
+        "input": 12900,
+        "output": 35,
+        "reasoning": 0,
+        "cache": {
+         "read": 11264,
+         "write": 0
+        }
+       },
+       "error": {
+        "type": "aborted",
+        "message": "aborted"
+       },
+       "time": {
+        "created": 1796119323300,
+        "completed": 1796119324100
+       }
+      },
+      "time_created": 1796119323300
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a19",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_sh_bench",
+       "name": "shell",
+       "state": {
+        "status": "error",
+        "input": {
+         "command": "make bench",
+         "description": "Run the benchmark"
+        },
+        "metadata": {
+         "interrupted": true,
+         "output": "warming up (3 runs)…\n"
+        },
+        "error": {
+         "type": "aborted",
+         "message": "Tool execution aborted"
+        }
+       },
+       "time": {
+        "created": 1796119323300,
+        "ran": 1796119323300,
+        "completed": 1796119324100
+       }
+      },
+      "call_id": "call_sh_bench"
+     }
+    },
+    {
+     "message": {
+      "id": "msg_i08",
+      "type": "idle",
+      "seq": 4200,
+      "data": {
+       "outcome": "interrupted",
+       "time": {
+        "created": 1796119324100
+       }
+      },
+      "time_created": 1796119324100
+     }
+    }
+   ],
+   "screen": "bench-interrupted",
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "int-own"
+     ],
+     "then": "int-answer",
+     "note": "a follow-up"
+    }
+   ]
+  },
+  {
+   "id": "int-follow",
+   "gap_ms": 5000,
+   "kind": "user message",
+   "needs": [
+    "bench-interrupted"
+   ],
+   "status": "working",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_u11",
+      "type": "user",
+      "seq": 4300,
+      "data": {
+       "text": "Skip the benchmark. Summarize what changed today instead.",
+       "files": [],
+       "agents": [],
+       "time": {
+        "created": 1796119329100
+       }
+      },
+      "time_created": 1796119329100
+     }
+    }
+   ],
+   "screen": "int-follow"
+  },
+  {
+   "id": "int-answer",
+   "gap_ms": 3500,
+   "kind": "answer",
+   "needs": [
+    "int-follow"
+   ],
+   "status": "idle",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a20",
+      "type": "assistant",
+      "seq": 4400,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-small",
+        "providerID": "example",
+        "variant": "low"
+       },
+       "content": [],
+       "finish": "stop",
+       "cost": 0.0006103515625,
+       "tokens": {
+        "input": 13400,
+        "output": 60,
+        "reasoning": 0,
+        "cache": {
+         "read": 12288,
+         "write": 0
+        }
+       },
+       "time": {
+        "created": 1796119332600,
+        "completed": 1796119332600
+       }
+      },
+      "time_created": 1796119332600
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a20",
+      "ordinal": 0,
+      "type": "text",
+      "data": {
+       "type": "text",
+       "text": "Today: a `--json` flag with a test, a changelog entry, two lint fixes, and a plan for a config file (not written yet)."
+      }
+     }
+    },
+    {
+     "message": {
+      "id": "msg_i09",
+      "type": "idle",
+      "seq": 4500,
+      "data": {
+       "outcome": "succeeded",
+       "time": {
+        "created": 1796119332600
+       }
+      },
+      "time_created": 1796119332600
+     }
+    },
+    {
+     "update_session": {
+      "tokens_input": 205210,
+      "tokens_output": 2130,
+      "tokens_reasoning": 160,
+      "tokens_cache_read": 182272,
+      "cost": 0.06787109375
+     }
+    }
+   ],
+   "screen": "int-answer"
+  },
+  {
+   "id": "compact-start",
+   "gap_ms": 4000,
+   "kind": "compaction running",
+   "covers": [
+    "opencode-15"
+   ],
+   "needs": [
+    "int-answer"
+   ],
+   "status": "working",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_c01",
+      "type": "compaction",
+      "seq": 4600,
+      "data": {
+       "reason": "manual",
+       "status": "running",
+       "time": {
+        "created": 1796119336600
+       }
+      },
+      "time_created": 1796119336600
+     }
+    },
+    {
+     "update_session": {
+      "time_compacting": 1796119336600
+     }
+    }
+   ],
+   "screen": "compact-start"
+  },
+  {
+   "id": "compact-done",
+   "gap_ms": 5000,
+   "kind": "compaction done",
+   "covers": [
+    "opencode-15"
+   ],
+   "needs": [
+    "compact-start"
+   ],
+   "status": "idle",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_c01",
+      "type": "compaction",
+      "seq": 4600,
+      "data": {
+       "reason": "manual",
+       "status": "completed",
+       "summary": "The session added a --json flag to tally (src/cli.ts, src/format.ts, a test), a changelog entry and two lint fixes. Unit tests pass. A plan for a config file with one key, format, was agreed; nothing of it is written yet.",
+       "recent": [
+        "msg_u11",
+        "msg_a20"
+       ],
+       "time": {
+        "created": 1796119336600,
+        "completed": 1796119341600
+       }
+      },
+      "time_created": 1796119336600
+     }
+    },
+    {
+     "update_session": {
+      "time_compacting": null
+     }
+    }
+   ],
+   "screen": "compact-done"
+  },
+  {
+   "id": "undo-user",
+   "gap_ms": 5000,
+   "kind": "user message",
+   "needs": [
+    "compact-done"
+   ],
+   "status": "working",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_u12",
+      "type": "user",
+      "seq": 4700,
+      "data": {
+       "text": "Also print per-file totals",
+       "files": [],
+       "agents": [],
+       "time": {
+        "created": 1796119346600
+       }
+      },
+      "time_created": 1796119346600
+     }
+    }
+   ],
+   "screen": "undo-user"
+  },
+  {
+   "id": "undo-answer",
+   "gap_ms": 4000,
+   "kind": "answer",
+   "needs": [
+    "undo-user"
+   ],
+   "status": "idle",
+   "wait": true,
+   "hint": "Type /undo: the last message and its changes are taken back",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a21",
+      "type": "assistant",
+      "seq": 4800,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-small",
+        "providerID": "example",
+        "variant": "low"
+       },
+       "content": [],
+       "finish": "stop",
+       "cost": 0.0008544921875,
+       "tokens": {
+        "input": 3900,
+        "output": 120,
+        "reasoning": 0,
+        "cache": {
+         "read": 0,
+         "write": 2048
+        }
+       },
+       "time": {
+        "created": 1796119348100,
+        "completed": 1796119350600
+       }
+      },
+      "time_created": 1796119348100
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a21",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_patch03",
+       "name": "patch",
+       "state": {
+        "status": "completed",
+        "input": {
+         "patchText": "*** Begin Patch\n*** Update File: src/format.ts\n@@ -9,3 +9,6 @@\n export function printCounts(totals: Totals) {\n+  for (const f of totals.perFile) {\n+    console.log(`${f.words}\\t${f.path}`);\n+  }\n*** End Patch"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Success. Updated the following files:\nM src/format.ts"
+         }
+        ],
+        "metadata": {
+         "files": [
+          {
+           "file": "src/format.ts",
+           "status": "modified",
+           "additions": 3,
+           "deletions": 0,
+           "patch": "@@ -9,3 +9,6 @@\n export function printCounts(totals: Totals) {\n+  for (const f of totals.perFile) {\n+    console.log(`${f.words}\\t${f.path}`);\n+  }\n"
+          }
+         ]
+        }
+       },
+       "time": {
+        "created": 1796119348600,
+        "ran": 1796119348600,
+        "completed": 1796119348800
+       }
+      },
+      "call_id": "call_patch03"
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a21",
+      "ordinal": 1,
+      "type": "text",
+      "data": {
+       "type": "text",
+       "text": "Per-file totals are printed after the summary line."
+      }
+     }
+    },
+    {
+     "message": {
+      "id": "msg_i10",
+      "type": "idle",
+      "seq": 4900,
+      "data": {
+       "outcome": "succeeded",
+       "time": {
+        "created": 1796119350600
+       }
+      },
+      "time_created": 1796119350600
+     }
+    }
+   ],
+   "screen": "undo-answer",
+   "on": [
+    {
+     "match": {
+      "prompt": "/undo"
+     },
+     "note": "/undo: the recorded path"
+    }
+   ]
+  },
+  {
+   "id": "undo",
+   "gap_ms": 2000,
+   "kind": "/undo staged",
+   "covers": [
+    "opencode-20"
+   ],
+   "needs": [
+    "undo-answer"
+   ],
+   "wait": true,
+   "hint": "The undone prompt is back in the box. Send a new message (it replaces the undone one), or /redo",
+   "sql": [
+    {
+     "update_session": {
+      "revert": {
+       "messageID": "msg_u12",
+       "snapshot": "9a0c5e3",
+       "diff": "--- a/src/format.ts\n+++ b/src/format.ts\n@@ -9,6 +9,3 @@\n export function printCounts(totals: Totals) {\n-  for (const f of totals.perFile) {\n-    console.log(`${f.words}\\t${f.path}`);\n-  }\n"
+      }
+     }
+    }
+   ],
+   "screen": "undo",
+   "on": [
+    {
+     "match": {
+      "prompt": "/redo"
+     },
+     "play": [
+      "redo"
+     ],
+     "note": "/redo: the undone message comes back"
+    },
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "undo-commit-own"
+     ],
+     "then": "undo-next-answer",
+     "note": "a new message: the undone rows are deleted"
+    }
+   ]
+  },
+  {
+   "id": "undo-next",
+   "gap_ms": 6000,
+   "kind": "undo committed by the next message",
+   "covers": [
+    "opencode-20"
+   ],
+   "needs": [
+    "undo"
+   ],
+   "status": "working",
+   "sql": [
+    {
+     "delete_message": "msg_u12"
+    },
+    {
+     "delete_message": "msg_a21"
+    },
+    {
+     "delete_message": "msg_i10"
+    },
+    {
+     "update_session": {
+      "revert": null
+     }
+    },
+    {
+     "message": {
+      "id": "msg_u13",
+      "type": "user",
+      "seq": 5000,
+      "data": {
+       "text": "Print per-file totals only when --by-file is given",
+       "files": [],
+       "agents": [],
+       "time": {
+        "created": 1796119358600
+       }
+      },
+      "time_created": 1796119358600
+     }
+    }
+   ],
+   "screen": "undo-next"
+  },
+  {
+   "id": "undo-next-answer",
+   "gap_ms": 4500,
+   "kind": "answer",
+   "needs": [
+    "undo-next"
+   ],
+   "status": "idle",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a22",
+      "type": "assistant",
+      "seq": 5100,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-small",
+        "providerID": "example",
+        "variant": "low"
+       },
+       "content": [],
+       "finish": "stop",
+       "cost": 0.0010986328125,
+       "tokens": {
+        "input": 4300,
+        "output": 160,
+        "reasoning": 0,
+        "cache": {
+         "read": 2048,
+         "write": 0
+        }
+       },
+       "time": {
+        "created": 1796119360100,
+        "completed": 1796119363100
+       }
+      },
+      "time_created": 1796119360100
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a22",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_patch04",
+       "name": "patch",
+       "state": {
+        "status": "completed",
+        "input": {
+         "patchText": "*** Begin Patch\n*** Update File: src/format.ts\n@@ -9,3 +9,8 @@\n export function printCounts(totals: Totals, byFile = false) {\n+  if (byFile) {\n+    for (const f of totals.perFile) {\n+      console.log(`${f.words}\\t${f.path}`);\n+    }\n+  }\n*** End Patch"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Success. Updated the following files:\nM src/format.ts"
+         }
+        ],
+        "metadata": {
+         "files": [
+          {
+           "file": "src/format.ts",
+           "status": "modified",
+           "additions": 5,
+           "deletions": 0,
+           "patch": "@@ -9,3 +9,8 @@\n export function printCounts(totals: Totals, byFile = false) {\n+  if (byFile) {\n+    for (const f of totals.perFile) {\n+      console.log(`${f.words}\\t${f.path}`);\n+    }\n+  }\n"
+          }
+         ]
+        }
+       },
+       "time": {
+        "created": 1796119360600,
+        "ran": 1796119360600,
+        "completed": 1796119360900
+       }
+      },
+      "call_id": "call_patch04"
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a22",
+      "ordinal": 1,
+      "type": "text",
+      "data": {
+       "type": "text",
+       "text": "Per-file totals now print only with `--by-file`."
+      }
+     }
+    },
+    {
+     "message": {
+      "id": "msg_i11",
+      "type": "idle",
+      "seq": 5200,
+      "data": {
+       "outcome": "succeeded",
+       "time": {
+        "created": 1796119363100
+       }
+      },
+      "time_created": 1796119363100
+     }
+    },
+    {
+     "update_session": {
+      "tokens_input": 213510,
+      "tokens_output": 2290,
+      "tokens_cache_read": 184320,
+      "tokens_cache_write": 0,
+      "cost": 0.06982421875
+     }
+    }
+   ],
+   "screen": "undo-next-answer"
+  }
+ ],
+ "nodes": {
+  "steer-own": {
+   "id": "steer-own",
+   "gap_ms": 400,
+   "kind": "steered message",
+   "covers": [
+    "opencode-04"
+   ],
+   "status": "working",
+   "screen": "t1-tools",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_steer_own",
+      "type": "user",
+      "seq": 250,
+      "data": {
+       "text": "{{text}}",
+       "files": [],
+       "agents": []
+      }
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "steer-own-2"
+     ],
+     "note": "another message: steered too"
+    }
+   ]
+  },
+  "steer-own-2": {
+   "id": "steer-own-2",
+   "gap_ms": 400,
+   "kind": "steered message",
+   "status": "working",
+   "screen": "t1-tools",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_steer_own2",
+      "type": "user",
+      "seq": 270,
+      "data": {
+       "text": "{{text}}",
+       "files": [],
+       "agents": []
+      }
+     }
+    }
+   ]
+  },
+  "t1-armed": {
+   "id": "t1-armed",
+   "gap_ms": 300,
+   "kind": "stop armed",
+   "status": "working",
+   "screen": "t1-armed"
+  },
+  "t1-stopped": {
+   "id": "t1-stopped",
+   "gap_ms": 500,
+   "kind": "interrupted between steps",
+   "covers": [
+    "opencode-05"
+   ],
+   "status": "idle",
+   "wait": true,
+   "hint": "The turn stopped. Send a message: opencode goes on with the work in a new turn.",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_t1stop",
+      "type": "idle",
+      "seq": 280,
+      "data": {
+       "outcome": "interrupted"
+      }
+     }
+    }
+   ],
+   "screen": "t1-stopped",
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "t1-resume-own"
+     ],
+     "note": "a new prompt: the work goes on"
+    }
+   ]
+  },
+  "t1-resume-own": {
+   "id": "t1-resume-own",
+   "gap_ms": 500,
+   "kind": "user message",
+   "status": "working",
+   "screen": "t1-tools",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_t1resume",
+      "type": "user",
+      "seq": 290,
+      "data": {
+       "text": "{{text}}",
+       "files": [],
+       "agents": []
+      }
+     }
+    }
+   ]
+  },
+  "perm1-ran": {
+   "id": "perm1-ran",
+   "gap_ms": 1500,
+   "kind": "tool call: shell",
+   "status": "working",
+   "screen": "perm1-ran",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a08",
+      "type": "assistant",
+      "seq": 2000,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "tool-calls",
+       "time": {
+        "created": 1796119261700,
+        "completed": 1796119263200
+       }
+      },
+      "time_created": 1796119261700
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a08",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_sh_test",
+       "name": "shell",
+       "state": {
+        "status": "completed",
+        "input": {
+         "command": "make test",
+         "description": "Run the test suite"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "12 passed, 3 skipped (integration tests need a network)\n"
+         }
+        ],
+        "metadata": {
+         "exit": 0,
+         "truncated": false
+        }
+       },
+       "time": {
+        "created": 1796119261700,
+        "ran": 1796119261700,
+        "completed": 1796119263200
+       }
+      },
+      "call_id": "call_sh_test"
+     }
+    }
+   ]
+  },
+  "perm1-retry-own": {
+   "id": "perm1-retry-own",
+   "gap_ms": 600,
+   "kind": "user message",
+   "status": "working",
+   "screen": "perm1-user",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_retry_own",
+      "type": "user",
+      "seq": 2050,
+      "data": {
+       "text": "{{text}}",
+       "files": [],
+       "agents": []
+      }
+     }
+    }
+   ]
+  },
+  "perm2-rejected": {
+   "id": "perm2-rejected",
+   "gap_ms": 1200,
+   "kind": "permission rejected",
+   "status": "idle",
+   "wait": true,
+   "hint": "Send a message: it asks once more",
+   "screen": "perm2-rejected",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a09",
+      "type": "assistant",
+      "seq": 2200,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "error",
+       "error": {
+        "type": "aborted",
+        "message": "aborted"
+       },
+       "time": {
+        "created": 1796119270400
+       }
+      },
+      "time_created": 1796119270400
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a09",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_sh_unit",
+       "name": "shell",
+       "state": {
+        "status": "error",
+        "input": {
+         "command": "make test-unit",
+         "description": "Run the unit tests"
+        },
+        "metadata": {},
+        "error": {
+         "type": "aborted",
+         "message": "The user declined this tool call"
+        }
+       },
+       "time": {
+        "created": 1796119270400,
+        "ran": 1796119270400
+       }
+      },
+      "call_id": "call_sh_unit"
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "perm2-retry-user",
+      "perm2-retry"
+     ],
+     "note": "a new prompt: the same command again"
+    }
+   ]
+  },
+  "perm2-retry-user": {
+   "id": "perm2-retry-user",
+   "gap_ms": 600,
+   "kind": "user message",
+   "status": "working",
+   "screen": "perm1-retry",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_p2r_user",
+      "type": "user",
+      "seq": 2210,
+      "data": {
+       "text": "{{text}}",
+       "files": [],
+       "agents": []
+      }
+     }
+    }
+   ]
+  },
+  "perm2-retry": {
+   "id": "perm2-retry",
+   "gap_ms": 1500,
+   "kind": "permission request (shell)",
+   "status": "blocked",
+   "wait": true,
+   "hint": "Allow the retried command",
+   "dialog": {
+    "screens": [
+     "perm2-1",
+     "perm2-2",
+     "perm2-3"
+    ],
+    "selected": 0,
+    "horizontal": true
+   },
+   "sql": [
+    {
+     "message": {
+      "id": "msg_p2r",
+      "type": "assistant",
+      "seq": 2220,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": []
+      }
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_p2r",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_sh_unit2",
+       "name": "shell",
+       "state": {
+        "status": "running",
+        "input": {
+         "command": "make test-unit",
+         "description": "Run the unit tests"
+        },
+        "metadata": {}
+       }
+      },
+      "call_id": "call_sh_unit2"
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "perm2-retry-ran"
+     ],
+     "then": "perm-summary",
+     "note": "allow once"
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "perm2-retry-ran"
+     ],
+     "then": "perm-summary",
+     "note": "always allow"
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "perm2-retry-rejected"
+     ],
+     "note": "reject a third time"
+    }
+   ]
+  },
+  "perm2-retry-ran": {
+   "id": "perm2-retry-ran",
+   "gap_ms": 1200,
+   "kind": "tool call: shell",
+   "status": "working",
+   "screen": "perm2-ran",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_p2r",
+      "type": "assistant",
+      "seq": 2220,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "tool-calls"
+      }
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_p2r",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_sh_unit2",
+       "name": "shell",
+       "state": {
+        "status": "completed",
+        "input": {
+         "command": "make test-unit",
+         "description": "Run the unit tests"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "12 passed (0.8s)\n"
+         }
+        ],
+        "metadata": {
+         "exit": 0,
+         "truncated": false
+        }
+       }
+      },
+      "call_id": "call_sh_unit2"
+     }
+    }
+   ]
+  },
+  "perm2-retry-rejected": {
+   "id": "perm2-retry-rejected",
+   "gap_ms": 1200,
+   "kind": "permission rejected",
+   "status": "idle",
+   "wait": true,
+   "hint": "Rejected again: this branch ends here (a message gets the unscripted answer)",
+   "screen": "perm2-rejected-again",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_p2r",
+      "type": "assistant",
+      "seq": 2220,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "error",
+       "error": {
+        "type": "aborted",
+        "message": "aborted"
+       }
+      }
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_p2r",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_sh_unit2",
+       "name": "shell",
+       "state": {
+        "status": "error",
+        "input": {
+         "command": "make test-unit",
+         "description": "Run the unit tests"
+        },
+        "metadata": {},
+        "error": {
+         "type": "aborted",
+         "message": "The user declined this tool call"
+        }
+       }
+      },
+      "call_id": "call_sh_unit2"
+     }
+    }
+   ]
+  },
+  "lint-ran-once": {
+   "id": "lint-ran-once",
+   "gap_ms": 1500,
+   "kind": "tool call: shell",
+   "status": "working",
+   "screen": "lint-ran",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a12",
+      "type": "assistant",
+      "seq": 2700,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "tool-calls",
+       "time": {
+        "created": 1796119282400,
+        "completed": 1796119283900
+       }
+      },
+      "time_created": 1796119282400
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a12",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_sh_lint",
+       "name": "shell",
+       "state": {
+        "status": "completed",
+        "input": {
+         "command": "make lint",
+         "description": "Run the linter"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "src/format.ts:14  prefer-template  warning\nsrc/cli.ts:22  no-unused-vars  warning\n2 warnings\n"
+         }
+        ],
+        "metadata": {
+         "exit": 1,
+         "truncated": false
+        }
+       },
+       "time": {
+        "created": 1796119282400,
+        "ran": 1796119282400,
+        "completed": 1796119283900
+       }
+      },
+      "call_id": "call_sh_lint"
+     }
+    }
+   ]
+  },
+  "perm3-again": {
+   "id": "perm3-again",
+   "gap_ms": 1500,
+   "kind": "permission request (shell)",
+   "status": "blocked",
+   "wait": true,
+   "hint": "Allowed once: the next command asks",
+   "dialog": {
+    "screens": [
+     "perm3b-1",
+     "perm3b-2",
+     "perm3b-3"
+    ],
+    "selected": 0,
+    "horizontal": true
+   },
+   "sql": [
+    {
+     "message": {
+      "id": "msg_l2",
+      "type": "assistant",
+      "seq": 2750,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": []
+      }
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_l2",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_sh_fix2",
+       "name": "shell",
+       "state": {
+        "status": "running",
+        "input": {
+         "command": "make lint-fix",
+         "description": "Fix lint warnings"
+        },
+        "metadata": {}
+       }
+      },
+      "call_id": "call_sh_fix2"
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "lint-fix-asked-ran"
+     ],
+     "then": "task-run",
+     "note": "allow once"
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "lint-fix-asked-ran"
+     ],
+     "then": "task-run",
+     "note": "always allow"
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "perm3b-rejected"
+     ],
+     "note": "reject"
+    }
+   ]
+  },
+  "lint-fix-asked-ran": {
+   "id": "lint-fix-asked-ran",
+   "gap_ms": 1500,
+   "kind": "tool calls: shell, todowrite",
+   "status": "working",
+   "screen": "lint-fix-asked",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_l2",
+      "type": "assistant",
+      "seq": 2750,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "tool-calls"
+      }
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_l2",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_sh_fix2",
+       "name": "shell",
+       "state": {
+        "status": "completed",
+        "input": {
+         "command": "make lint-fix",
+         "description": "Fix lint warnings"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "fixed 2 warnings\n"
+         }
+        ],
+        "metadata": {
+         "exit": 0,
+         "truncated": false
+        }
+       }
+      },
+      "call_id": "call_sh_fix2"
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_l2",
+      "ordinal": 1,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_todo03",
+       "name": "todowrite",
+       "state": {
+        "status": "completed",
+        "input": {
+         "todos": [
+          {
+           "content": "Read the lint policy",
+           "status": "completed",
+           "priority": "high"
+          },
+          {
+           "content": "Run the linter",
+           "status": "completed",
+           "priority": "high"
+          },
+          {
+           "content": "Fix the warnings",
+           "status": "completed",
+           "priority": "medium"
+          }
+         ]
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "[\n  {\n    \"content\": \"Read the lint policy\",\n    \"status\": \"completed\",\n    \"priority\": \"high\"\n  },\n  {\n    \"content\": \"Run the linter\",\n    \"status\": \"completed\",\n    \"priority\": \"high\"\n  },\n  {\n    \"content\": \"Fix the warnings\",\n    \"status\": \"completed\",\n    \"priority\": \"medium\"\n  }\n]"
+         }
+        ],
+        "metadata": {
+         "todos": [
+          {
+           "content": "Read the lint policy",
+           "status": "completed",
+           "priority": "high"
+          },
+          {
+           "content": "Run the linter",
+           "status": "completed",
+           "priority": "high"
+          },
+          {
+           "content": "Fix the warnings",
+           "status": "completed",
+           "priority": "medium"
+          }
+         ]
+        }
+       }
+      },
+      "call_id": "call_todo03"
+     }
+    }
+   ]
+  },
+  "perm3b-rejected": {
+   "id": "perm3b-rejected",
+   "gap_ms": 1200,
+   "kind": "permission rejected",
+   "status": "idle",
+   "wait": true,
+   "hint": "Rejected: this branch ends here",
+   "screen": "perm3b-rejected",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_l2",
+      "type": "assistant",
+      "seq": 2750,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "error",
+       "error": {
+        "type": "aborted",
+        "message": "aborted"
+       }
+      }
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_l2",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_sh_fix2",
+       "name": "shell",
+       "state": {
+        "status": "error",
+        "input": {
+         "command": "make lint-fix",
+         "description": "Fix lint warnings"
+        },
+        "metadata": {},
+        "error": {
+         "type": "aborted",
+         "message": "The user declined this tool call"
+        }
+       }
+      },
+      "call_id": "call_sh_fix2"
+     }
+    }
+   ]
+  },
+  "perm3-rejected": {
+   "id": "perm3-rejected",
+   "gap_ms": 1200,
+   "kind": "permission rejected",
+   "status": "idle",
+   "wait": true,
+   "hint": "Rejected: this branch ends here",
+   "screen": "perm3-rejected",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a12",
+      "type": "assistant",
+      "seq": 2700,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "error",
+       "error": {
+        "type": "aborted",
+        "message": "aborted"
+       },
+       "time": {
+        "created": 1796119282400
+       }
+      },
+      "time_created": 1796119282400
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a12",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_sh_lint",
+       "name": "shell",
+       "state": {
+        "status": "error",
+        "input": {
+         "command": "make lint",
+         "description": "Run the linter"
+        },
+        "metadata": {},
+        "error": {
+         "type": "aborted",
+         "message": "The user declined this tool call"
+        }
+       },
+       "time": {
+        "created": 1796119282400,
+        "ran": 1796119282400
+       }
+      },
+      "call_id": "call_sh_lint"
+     }
+    }
+   ]
+  },
+  "q1-text": {
+   "id": "q1-text",
+   "gap_ms": 900,
+   "kind": "question answered",
+   "status": "working",
+   "screen": "q1-answered",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a16",
+      "type": "assistant",
+      "seq": 3400,
+      "data": {
+       "agent": "plan",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "tool-calls",
+       "time": {
+        "created": 1796119304400
+       }
+      },
+      "time_created": 1796119304400
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a16",
+      "ordinal": 1,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_q1",
+       "name": "question",
+       "state": {
+        "status": "completed",
+        "input": {
+         "questions": [
+          {
+           "header": "Default format",
+           "question": "Which output format should the config file make the default?",
+           "options": [
+            {
+             "label": "text",
+             "description": "Plain text, as today"
+            },
+            {
+             "label": "json",
+             "description": "JSON unless --text is given"
+            },
+            {
+             "label": "markdown",
+             "description": "A Markdown table"
+            }
+           ]
+          }
+         ]
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "User has answered your questions: \"Which output format should the config file make the default?\"=\"text\". You can now continue with the user's answers in mind."
+         }
+        ],
+        "metadata": {
+         "answers": [
+          [
+           "text"
+          ]
+         ],
+         "truncated": false
+        }
+       },
+       "time": {
+        "created": 1796119304400,
+        "ran": 1796119304400
+       }
+      },
+      "call_id": "call_q1"
+     }
+    }
+   ]
+  },
+  "q1-markdown": {
+   "id": "q1-markdown",
+   "gap_ms": 900,
+   "kind": "question answered",
+   "status": "working",
+   "screen": "q1-answered",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a16",
+      "type": "assistant",
+      "seq": 3400,
+      "data": {
+       "agent": "plan",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "tool-calls",
+       "time": {
+        "created": 1796119304400
+       }
+      },
+      "time_created": 1796119304400
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a16",
+      "ordinal": 1,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_q1",
+       "name": "question",
+       "state": {
+        "status": "completed",
+        "input": {
+         "questions": [
+          {
+           "header": "Default format",
+           "question": "Which output format should the config file make the default?",
+           "options": [
+            {
+             "label": "text",
+             "description": "Plain text, as today"
+            },
+            {
+             "label": "json",
+             "description": "JSON unless --text is given"
+            },
+            {
+             "label": "markdown",
+             "description": "A Markdown table"
+            }
+           ]
+          }
+         ]
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "User has answered your questions: \"Which output format should the config file make the default?\"=\"markdown\". You can now continue with the user's answers in mind."
+         }
+        ],
+        "metadata": {
+         "answers": [
+          [
+           "markdown"
+          ]
+         ],
+         "truncated": false
+        }
+       },
+       "time": {
+        "created": 1796119304400,
+        "ran": 1796119304400
+       }
+      },
+      "call_id": "call_q1"
+     }
+    }
+   ]
+  },
+  "q1-dismissed": {
+   "id": "q1-dismissed",
+   "gap_ms": 800,
+   "kind": "question dismissed",
+   "status": "idle",
+   "wait": true,
+   "hint": "Send a message: opencode asks again",
+   "screen": "q1-dismissed",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a16",
+      "type": "assistant",
+      "seq": 3400,
+      "data": {
+       "agent": "plan",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "error",
+       "error": {
+        "type": "aborted",
+        "message": "aborted"
+       },
+       "time": {
+        "created": 1796119304400
+       }
+      },
+      "time_created": 1796119304400
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a16",
+      "ordinal": 1,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_q1",
+       "name": "question",
+       "state": {
+        "status": "error",
+        "input": {
+         "questions": [
+          {
+           "header": "Default format",
+           "question": "Which output format should the config file make the default?",
+           "options": [
+            {
+             "label": "text",
+             "description": "Plain text, as today"
+            },
+            {
+             "label": "json",
+             "description": "JSON unless --text is given"
+            },
+            {
+             "label": "markdown",
+             "description": "A Markdown table"
+            }
+           ]
+          }
+         ]
+        },
+        "metadata": {},
+        "error": {
+         "type": "aborted",
+         "message": "The user dismissed this question"
+        }
+       },
+       "time": {
+        "created": 1796119304400,
+        "ran": 1796119304400
+       }
+      },
+      "call_id": "call_q1"
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "q-retry-user",
+      "q1-again"
+     ],
+     "note": "a new prompt: the question again"
+    }
+   ]
+  },
+  "q-retry-user": {
+   "id": "q-retry-user",
+   "gap_ms": 600,
+   "kind": "user message",
+   "status": "working",
+   "screen": "q-user",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_qr_user",
+      "type": "user",
+      "seq": 3410,
+      "data": {
+       "text": "{{text}}",
+       "files": [],
+       "agents": []
+      }
+     }
+    }
+   ]
+  },
+  "q1-again": {
+   "id": "q1-again",
+   "gap_ms": 1500,
+   "kind": "question",
+   "status": "blocked",
+   "wait": true,
+   "hint": "Answer the question again",
+   "dialog": {
+    "screens": [
+     "q1-1",
+     "q1-2",
+     "q1-3",
+     "q1-4"
+    ],
+    "selected": 0
+   },
+   "sql": [
+    {
+     "message": {
+      "id": "msg_qr",
+      "type": "assistant",
+      "seq": 3420,
+      "data": {
+       "agent": "plan",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": []
+      }
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_qr",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_q1b",
+       "name": "question",
+       "state": {
+        "status": "running",
+        "input": {
+         "questions": [
+          {
+           "header": "Default format",
+           "question": "Which output format should the config file make the default?",
+           "options": [
+            {
+             "label": "text",
+             "description": "Plain text, as today"
+            },
+            {
+             "label": "json",
+             "description": "JSON unless --text is given"
+            },
+            {
+             "label": "markdown",
+             "description": "A Markdown table"
+            }
+           ]
+          }
+         ]
+        },
+        "metadata": {}
+       }
+      },
+      "call_id": "call_q1b"
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "answer": 0
+     },
+     "play": [
+      "q1-again-text"
+     ],
+     "then": "q2",
+     "note": "text"
+    },
+    {
+     "match": {
+      "answer": 1
+     },
+     "play": [
+      "q1-again-json"
+     ],
+     "then": "q2",
+     "note": "json"
+    },
+    {
+     "match": {
+      "answer": 2
+     },
+     "play": [
+      "q1-again-markdown"
+     ],
+     "then": "q2",
+     "note": "markdown"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "q1-again-dismissed"
+     ],
+     "note": "dismiss again"
+    }
+   ]
+  },
+  "q1-again-text": {
+   "id": "q1-again-text",
+   "gap_ms": 900,
+   "kind": "question answered",
+   "status": "working",
+   "screen": "q1-answered",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_qr",
+      "type": "assistant",
+      "seq": 3420,
+      "data": {
+       "agent": "plan",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "tool-calls"
+      }
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_qr",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_q1b",
+       "name": "question",
+       "state": {
+        "status": "completed",
+        "input": {
+         "questions": [
+          {
+           "header": "Default format",
+           "question": "Which output format should the config file make the default?",
+           "options": [
+            {
+             "label": "text",
+             "description": "Plain text, as today"
+            },
+            {
+             "label": "json",
+             "description": "JSON unless --text is given"
+            },
+            {
+             "label": "markdown",
+             "description": "A Markdown table"
+            }
+           ]
+          }
+         ]
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "User has answered your questions: \"Which output format should the config file make the default?\"=\"text\". You can now continue with the user's answers in mind."
+         }
+        ],
+        "metadata": {
+         "answers": [
+          [
+           "text"
+          ]
+         ],
+         "truncated": false
+        }
+       }
+      },
+      "call_id": "call_q1b"
+     }
+    }
+   ]
+  },
+  "q1-again-json": {
+   "id": "q1-again-json",
+   "gap_ms": 900,
+   "kind": "question answered",
+   "status": "working",
+   "screen": "q1-answered",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_qr",
+      "type": "assistant",
+      "seq": 3420,
+      "data": {
+       "agent": "plan",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "tool-calls"
+      }
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_qr",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_q1b",
+       "name": "question",
+       "state": {
+        "status": "completed",
+        "input": {
+         "questions": [
+          {
+           "header": "Default format",
+           "question": "Which output format should the config file make the default?",
+           "options": [
+            {
+             "label": "text",
+             "description": "Plain text, as today"
+            },
+            {
+             "label": "json",
+             "description": "JSON unless --text is given"
+            },
+            {
+             "label": "markdown",
+             "description": "A Markdown table"
+            }
+           ]
+          }
+         ]
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "User has answered your questions: \"Which output format should the config file make the default?\"=\"json\". You can now continue with the user's answers in mind."
+         }
+        ],
+        "metadata": {
+         "answers": [
+          [
+           "json"
+          ]
+         ],
+         "truncated": false
+        }
+       }
+      },
+      "call_id": "call_q1b"
+     }
+    }
+   ]
+  },
+  "q1-again-markdown": {
+   "id": "q1-again-markdown",
+   "gap_ms": 900,
+   "kind": "question answered",
+   "status": "working",
+   "screen": "q1-answered",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_qr",
+      "type": "assistant",
+      "seq": 3420,
+      "data": {
+       "agent": "plan",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "tool-calls"
+      }
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_qr",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_q1b",
+       "name": "question",
+       "state": {
+        "status": "completed",
+        "input": {
+         "questions": [
+          {
+           "header": "Default format",
+           "question": "Which output format should the config file make the default?",
+           "options": [
+            {
+             "label": "text",
+             "description": "Plain text, as today"
+            },
+            {
+             "label": "json",
+             "description": "JSON unless --text is given"
+            },
+            {
+             "label": "markdown",
+             "description": "A Markdown table"
+            }
+           ]
+          }
+         ]
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "User has answered your questions: \"Which output format should the config file make the default?\"=\"markdown\". You can now continue with the user's answers in mind."
+         }
+        ],
+        "metadata": {
+         "answers": [
+          [
+           "markdown"
+          ]
+         ],
+         "truncated": false
+        }
+       }
+      },
+      "call_id": "call_q1b"
+     }
+    }
+   ]
+  },
+  "q1-again-dismissed": {
+   "id": "q1-again-dismissed",
+   "gap_ms": 800,
+   "kind": "question dismissed",
+   "status": "idle",
+   "wait": true,
+   "hint": "Dismissed again: this branch ends here",
+   "screen": "q1-dismissed",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_qr",
+      "type": "assistant",
+      "seq": 3420,
+      "data": {
+       "agent": "plan",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "error",
+       "error": {
+        "type": "aborted",
+        "message": "aborted"
+       }
+      }
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_qr",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_q1b",
+       "name": "question",
+       "state": {
+        "status": "error",
+        "input": {
+         "questions": [
+          {
+           "header": "Default format",
+           "question": "Which output format should the config file make the default?",
+           "options": [
+            {
+             "label": "text",
+             "description": "Plain text, as today"
+            },
+            {
+             "label": "json",
+             "description": "JSON unless --text is given"
+            },
+            {
+             "label": "markdown",
+             "description": "A Markdown table"
+            }
+           ]
+          }
+         ]
+        },
+        "metadata": {},
+        "error": {
+         "type": "aborted",
+         "message": "The user dismissed this question"
+        }
+       }
+      },
+      "call_id": "call_q1b"
+     }
+    }
+   ]
+  },
+  "q2-user": {
+   "id": "q2-user",
+   "gap_ms": 900,
+   "kind": "question answered",
+   "status": "working",
+   "screen": "q2-user",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a17",
+      "type": "assistant",
+      "seq": 3500,
+      "data": {
+       "agent": "plan",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "tool-calls",
+       "time": {
+        "created": 1796119307600
+       }
+      },
+      "time_created": 1796119307600
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a17",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_q2",
+       "name": "question",
+       "state": {
+        "status": "completed",
+        "input": {
+         "questions": [
+          {
+           "header": "Config location",
+           "question": "Where should tally look for the config file?",
+           "options": [
+            {
+             "label": "Project root",
+             "description": ".tallyrc.json next to the Makefile"
+            },
+            {
+             "label": "User config",
+             "description": "~/.config/tally/config.json"
+            }
+           ]
+          }
+         ]
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "User has answered your questions: \"Where should tally look for the config file?\"=\"User config\". You can now continue with the user's answers in mind."
+         }
+        ],
+        "metadata": {
+         "answers": [
+          [
+           "User config"
+          ]
+         ],
+         "truncated": false
+        }
+       },
+       "time": {
+        "created": 1796119307600,
+        "ran": 1796119307600
+       }
+      },
+      "call_id": "call_q2"
+     }
+    }
+   ]
+  },
+  "q2-dismissed": {
+   "id": "q2-dismissed",
+   "gap_ms": 800,
+   "kind": "question dismissed",
+   "status": "idle",
+   "wait": true,
+   "hint": "Dismissed: this branch ends here",
+   "screen": "q2-dismissed",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a17",
+      "type": "assistant",
+      "seq": 3500,
+      "data": {
+       "agent": "plan",
+       "model": {
+        "id": "demo-large",
+        "providerID": "example",
+        "variant": "medium"
+       },
+       "content": [],
+       "finish": "error",
+       "error": {
+        "type": "aborted",
+        "message": "aborted"
+       },
+       "time": {
+        "created": 1796119307600
+       }
+      },
+      "time_created": 1796119307600
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a17",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_q2",
+       "name": "question",
+       "state": {
+        "status": "error",
+        "input": {
+         "questions": [
+          {
+           "header": "Config location",
+           "question": "Where should tally look for the config file?",
+           "options": [
+            {
+             "label": "Project root",
+             "description": ".tallyrc.json next to the Makefile"
+            },
+            {
+             "label": "User config",
+             "description": "~/.config/tally/config.json"
+            }
+           ]
+          }
+         ]
+        },
+        "metadata": {},
+        "error": {
+         "type": "aborted",
+         "message": "The user dismissed this question"
+        }
+       },
+       "time": {
+        "created": 1796119307600,
+        "ran": 1796119307600
+       }
+      },
+      "call_id": "call_q2"
+     }
+    }
+   ]
+  },
+  "bench-queued": {
+   "id": "bench-queued",
+   "gap_ms": 500,
+   "kind": "message held",
+   "status": "working",
+   "screen": "bench-queued",
+   "sql": [
+    {
+     "inbox": {
+      "id": "msg_bs_user",
+      "type": "user",
+      "payload": {
+       "text": "{{text}}",
+       "files": [],
+       "agents": []
+      },
+      "delivery": "steer",
+      "enqueued_seq": 4100
+     }
+    }
+   ]
+  },
+  "bench-finished": {
+   "id": "bench-finished",
+   "gap_ms": 3000,
+   "kind": "tool call: shell",
+   "status": "working",
+   "screen": "bench-finished",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_a19",
+      "type": "assistant",
+      "seq": 4100,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-small",
+        "providerID": "example",
+        "variant": "low"
+       },
+       "content": [],
+       "finish": "tool-calls",
+       "time": {
+        "created": 1796119323300,
+        "completed": 1796119326300
+       }
+      },
+      "time_created": 1796119323300
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_a19",
+      "ordinal": 0,
+      "type": "tool",
+      "data": {
+       "type": "tool",
+       "id": "call_sh_bench",
+       "name": "shell",
+       "state": {
+        "status": "completed",
+        "input": {
+         "command": "make bench",
+         "description": "Run the benchmark"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "parse  41 ms  (last week 52 ms)\ncount  18 ms  (last week 18 ms)\n"
+         }
+        ],
+        "metadata": {
+         "exit": 0,
+         "truncated": false,
+         "output": "parse  41 ms  (last week 52 ms)\ncount  18 ms  (last week 18 ms)\n"
+        }
+       },
+       "time": {
+        "created": 1796119323300,
+        "ran": 1796119323300,
+        "completed": 1796119326300
+       }
+      },
+      "call_id": "call_sh_bench"
+     }
+    }
+   ]
+  },
+  "bench-steer-user": {
+   "id": "bench-steer-user",
+   "gap_ms": 400,
+   "kind": "steered message",
+   "covers": [
+    "opencode-04"
+   ],
+   "status": "working",
+   "screen": "bench-finished",
+   "sql": [
+    {
+     "delete_inbox": "msg_bs_user"
+    },
+    {
+     "message": {
+      "id": "msg_bs_user",
+      "type": "user",
+      "seq": 4110,
+      "data": {
+       "text": "{{text}}",
+       "files": [],
+       "agents": []
+      }
+     }
+    }
+   ]
+  },
+  "bench-steer-answer": {
+   "id": "bench-steer-answer",
+   "gap_ms": 1500,
+   "kind": "answer",
+   "status": "idle",
+   "screen": "bench-steer-answer",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_bs_a",
+      "type": "assistant",
+      "seq": 4120,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-small",
+        "providerID": "example",
+        "variant": "low"
+       },
+       "content": [],
+       "finish": "stop"
+      }
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_bs_a",
+      "ordinal": 0,
+      "type": "text",
+      "data": {
+       "type": "text",
+       "text": "Parse is 21% faster than last week (41 ms against 52 ms); count is unchanged."
+      }
+     }
+    },
+    {
+     "message": {
+      "id": "msg_bs_i",
+      "type": "idle",
+      "seq": 4130,
+      "data": {
+       "outcome": "succeeded"
+      }
+     }
+    }
+   ]
+  },
+  "int-own": {
+   "id": "int-own",
+   "gap_ms": 600,
+   "kind": "user message",
+   "status": "working",
+   "screen": "int-follow",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_int_own",
+      "type": "user",
+      "seq": 4250,
+      "data": {
+       "text": "{{text}}",
+       "files": [],
+       "agents": []
+      }
+     }
+    }
+   ]
+  },
+  "redo": {
+   "id": "redo",
+   "kind": "/redo",
+   "status": "idle",
+   "wait": true,
+   "hint": "Type /undo again, or go on with a message (unscripted)",
+   "screen": "undo-answer",
+   "sql": [
+    {
+     "update_session": {
+      "revert": null
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "/undo"
+     },
+     "play": [
+      "undo-again"
+     ],
+     "note": "/undo again"
+    }
+   ]
+  },
+  "undo-again": {
+   "id": "undo-again",
+   "kind": "/undo staged",
+   "wait": true,
+   "hint": "Send a new message, or /redo",
+   "screen": "undo",
+   "sql": [
+    {
+     "update_session": {
+      "revert": {
+       "messageID": "msg_u12",
+       "snapshot": "9a0c5e3",
+       "diff": "--- a/src/format.ts\n+++ b/src/format.ts\n@@ -9,6 +9,3 @@\n export function printCounts(totals: Totals) {\n-  for (const f of totals.perFile) {\n-    console.log(`${f.words}\\t${f.path}`);\n-  }\n"
+      }
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "/redo"
+     },
+     "play": [
+      "redo"
+     ],
+     "note": "/redo"
+    },
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "undo-commit-own"
+     ],
+     "then": "undo-next-answer",
+     "note": "a new message"
+    }
+   ]
+  },
+  "undo-commit-own": {
+   "id": "undo-commit-own",
+   "kind": "undo committed by a new message",
+   "status": "working",
+   "screen": "undo-next",
+   "sql": [
+    {
+     "delete_message": "msg_u12"
+    },
+    {
+     "delete_message": "msg_a21"
+    },
+    {
+     "delete_message": "msg_i10"
+    },
+    {
+     "update_session": {
+      "revert": null
+     }
+    },
+    {
+     "message": {
+      "id": "msg_undo_own",
+      "type": "user",
+      "seq": 4950,
+      "data": {
+       "text": "{{text}}",
+       "files": [],
+       "agents": []
+      }
+     }
+    }
+   ]
+  },
+  "free-user": {
+   "id": "free-user",
+   "gap_ms": 600,
+   "kind": "user message",
+   "status": "working",
+   "screen": "free-working",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_free_user",
+      "type": "user",
+      "seq": 990000,
+      "data": {
+       "text": "{{text}}",
+       "files": [],
+       "agents": []
+      }
+     }
+    }
+   ]
+  },
+  "free-reply": {
+   "id": "free-reply",
+   "gap_ms": 1200,
+   "kind": "answer",
+   "status": "idle",
+   "screen": "free-reply",
+   "sql": [
+    {
+     "message": {
+      "id": "msg_free_reply",
+      "type": "assistant",
+      "seq": 990010,
+      "data": {
+       "agent": "build",
+       "model": {
+        "id": "demo-small",
+        "providerID": "example",
+        "variant": "low"
+       },
+       "content": [],
+       "finish": "stop"
+      }
+     }
+    },
+    {
+     "part": {
+      "message_id": "msg_free_reply",
+      "ordinal": 0,
+      "type": "text",
+      "data": {
+       "type": "text",
+       "text": "(Test Run has no script for this message; the recording goes on from where it was.)"
+      }
+     }
+    },
+    {
+     "message": {
+      "id": "msg_free_idle",
+      "type": "idle",
+      "seq": 990020,
+      "data": {
+       "outcome": "succeeded"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "unscripted": [
+  "free-user",
+  "free-reply"
+ ],
+ "paths": [
+  {
+   "name": "steer: two messages while it works",
+   "from": "t1-tools",
+   "steps": [
+    {
+     "do": {
+      "send": "Also count headings separately"
+     },
+     "reaction": "rule",
+     "at": "steer-own",
+     "shows": [
+      "Also count headings separately",
+      "\"delivery\":\"steer\""
+     ]
+    },
+    {
+     "do": {
+      "send": "Never mind the headings"
+     },
+     "reaction": "rule",
+     "at": "steer-own-2",
+     "shows": [
+      "Never mind the headings"
+     ]
+    },
+    {
+     "do": "run",
+     "at": "perm1",
+     "waiting": true,
+     "screen": "dialog",
+     "shows": [
+      "Plain text stays the default."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "steer: Enter alone is no message",
+   "from": "t1-tools",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "key": "enter"
+     },
+     "reaction": "ignored",
+     "at": "t1-tools",
+     "waiting": true,
+     "screen": "input_empty"
+    }
+   ]
+  },
+  {
+   "name": "stop between steps, then a new prompt",
+   "from": "t1-tools",
+   "steps": [
+    {
+     "do": "stop",
+     "at": "t1-stopped",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "\"ended\" \"interrupted\""
+     ]
+    },
+    {
+     "do": {
+      "send": "Go on, keep text as the default"
+     },
+     "reaction": "rule",
+     "at": "t1-resume-own",
+     "waiting": false,
+     "shows": [
+      "Go on, keep text as the default"
+     ]
+    },
+    {
+     "do": "run",
+     "at": "perm1",
+     "waiting": true,
+     "screen": "dialog"
+    }
+   ]
+  },
+  {
+   "name": "permission: reject, retry, allow once",
+   "from": "perm1",
+   "steps": [
+    {
+     "do": {
+      "answer": 2
+     },
+     "reaction": "rule",
+     "at": "perm1",
+     "waiting": false
+    },
+    {
+     "do": "run",
+     "at": "perm1-rejected",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "\"decision\":{\"outcome\":\"denied\"}"
+     ]
+    },
+    {
+     "do": {
+      "send": "Only run the unit tests"
+     },
+     "reaction": "rule",
+     "at": "perm1-retry-own",
+     "shows": [
+      "Only run the unit tests"
+     ]
+    },
+    {
+     "do": "run",
+     "at": "perm2",
+     "waiting": true,
+     "screen": "dialog"
+    },
+    {
+     "do": {
+      "answer": 0
+     },
+     "reaction": "rule",
+     "at": "perm2"
+    },
+    {
+     "do": "run",
+     "at": "perm3",
+     "waiting": true,
+     "screen": "dialog",
+     "shows": [
+      "\"call_id\":\"call_sh_unit\"",
+      "The 12 unit tests pass."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "permission: reject, retry, reject again",
+   "from": "perm2",
+   "steps": [
+    {
+     "do": {
+      "answer": 2
+     },
+     "reaction": "rule",
+     "at": "perm2-rejected",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "send": "Run them anyway, it is fine"
+     },
+     "reaction": "rule",
+     "at": "perm2-retry",
+     "waiting": true,
+     "screen": "dialog",
+     "shows": [
+      "Run them anyway, it is fine"
+     ]
+    },
+    {
+     "do": {
+      "answer": 2
+     },
+     "reaction": "rule",
+     "at": "perm2-retry-rejected",
+     "waiting": true,
+     "screen": "input_empty"
+    }
+   ]
+  },
+  {
+   "name": "permission: reject, retry, allow the retry",
+   "from": "perm2",
+   "steps": [
+    {
+     "do": {
+      "answer": 2
+     },
+     "reaction": "rule",
+     "at": "perm2-rejected",
+     "waiting": true
+    },
+    {
+     "do": {
+      "send": "Run them anyway, it is fine"
+     },
+     "reaction": "rule",
+     "at": "perm2-retry",
+     "waiting": true,
+     "screen": "dialog"
+    },
+    {
+     "do": {
+      "answer": 1
+     },
+     "reaction": "rule",
+     "at": "perm2-retry-ran",
+     "shows": [
+      "call_sh_unit2"
+     ]
+    },
+    {
+     "do": "run",
+     "at": "perm3",
+     "waiting": true,
+     "screen": "dialog",
+     "shows": [
+      "The 12 unit tests pass."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "permission: allow once at the first prompt",
+   "from": "perm1",
+   "steps": [
+    {
+     "do": {
+      "answer": 0
+     },
+     "reaction": "rule",
+     "at": "perm1-ran",
+     "shows": [
+      "\"call_id\":\"call_sh_test\",\"display\":{\"command\":\"make test\",\"description\":\"Run the test suite\",\"exit_code\":0"
+     ]
+    },
+    {
+     "do": "run",
+     "at": "perm3",
+     "waiting": true,
+     "screen": "dialog",
+     "shows": [
+      "The 12 unit tests pass."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "permission: always allow, the next make command runs",
+   "from": "perm3",
+   "steps": [
+    {
+     "do": {
+      "answer": 1
+     },
+     "reaction": "rule",
+     "at": "perm3"
+    },
+    {
+     "do": "run",
+     "at": "q1",
+     "waiting": true,
+     "screen": "dialog",
+     "shows": [
+      "\"call_id\":\"call_sh_fix\"",
+      "make lint-fix"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "permission: allow once, the next make command asks",
+   "from": "perm3",
+   "steps": [
+    {
+     "do": {
+      "answer": 0
+     },
+     "reaction": "rule",
+     "at": "perm3-again",
+     "waiting": true,
+     "screen": "dialog"
+    },
+    {
+     "do": {
+      "answer": 0
+     },
+     "reaction": "rule",
+     "at": "lint-fix-asked-ran",
+     "shows": [
+      "call_sh_fix2"
+     ]
+    },
+    {
+     "do": "run",
+     "at": "q1",
+     "waiting": true,
+     "screen": "dialog"
+    }
+   ]
+  },
+  {
+   "name": "permission: reject the linter",
+   "from": "perm3",
+   "steps": [
+    {
+     "do": {
+      "answer": 2
+     },
+     "reaction": "rule",
+     "at": "perm3-rejected",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "\"ended\" \"interrupted\""
+     ]
+    }
+   ]
+  },
+  {
+   "name": "permission: up/down do not move a horizontal dialog",
+   "from": "perm1",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "key": "down"
+     },
+     "reaction": "ignored",
+     "at": "perm1",
+     "waiting": true,
+     "screen": "dialog"
+    }
+   ]
+  },
+  {
+   "name": "permission: a message while the dialog is open",
+   "from": "perm2",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "send": "just run it"
+     },
+     "reaction": "ignored",
+     "at": "perm2",
+     "waiting": true,
+     "screen": "dialog"
+    }
+   ]
+  },
+  {
+   "name": "question: the recorded answers",
+   "from": "q1",
+   "steps": [
+    {
+     "do": {
+      "answer": 1
+     },
+     "reaction": "rule",
+     "at": "q1"
+    },
+    {
+     "do": "run",
+     "at": "q2",
+     "waiting": true,
+     "screen": "dialog",
+     "shows": [
+      "[\"json\"]"
+     ]
+    },
+    {
+     "do": {
+      "answer": 0
+     },
+     "reaction": "rule",
+     "at": "q2"
+    },
+    {
+     "do": "run",
+     "at": "bench-run",
+     "waiting": true,
+     "shows": [
+      "[\"Project root\"]",
+      "Plan:"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "question: other options in both rounds",
+   "from": "q1",
+   "steps": [
+    {
+     "do": {
+      "answer": 0
+     },
+     "reaction": "rule",
+     "at": "q1-text",
+     "shows": [
+      "[\"text\"]"
+     ]
+    },
+    {
+     "do": "run",
+     "at": "q2",
+     "waiting": true,
+     "screen": "dialog"
+    },
+    {
+     "do": {
+      "answer": 1
+     },
+     "reaction": "rule",
+     "at": "q2-user",
+     "shows": [
+      "[\"User config\"]"
+     ]
+    },
+    {
+     "do": "run",
+     "at": "bench-run",
+     "waiting": true,
+     "shows": [
+      "Plan:"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "question: dismiss, ask again and answer, dismiss the next",
+   "from": "q1",
+   "steps": [
+    {
+     "do": {
+      "key": "esc"
+     },
+     "reaction": "rule",
+     "at": "q1-dismissed",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "\"ended\" \"interrupted\""
+     ]
+    },
+    {
+     "do": {
+      "send": "Ask me again, I closed it by mistake"
+     },
+     "reaction": "rule",
+     "at": "q1-again",
+     "waiting": true,
+     "screen": "dialog",
+     "shows": [
+      "Ask me again, I closed it by mistake"
+     ]
+    },
+    {
+     "do": {
+      "answer": 2
+     },
+     "reaction": "rule",
+     "at": "q1-again-markdown",
+     "shows": [
+      "[\"markdown\"]"
+     ]
+    },
+    {
+     "do": "run",
+     "at": "q2",
+     "waiting": true,
+     "screen": "dialog"
+    },
+    {
+     "do": {
+      "key": "esc"
+     },
+     "reaction": "rule",
+     "at": "q2-dismissed",
+     "waiting": true,
+     "screen": "input_empty"
+    }
+   ]
+  },
+  {
+   "name": "question: the typed-answer option has no branch",
+   "from": "q1",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "answer": 3
+     },
+     "reaction": "ignored",
+     "at": "q1",
+     "waiting": true,
+     "screen": "dialog"
+    }
+   ]
+  },
+  {
+   "name": "question: left/right do not move a vertical dialog",
+   "from": "q2",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "key": "right"
+     },
+     "reaction": "ignored",
+     "at": "q2",
+     "waiting": true,
+     "screen": "dialog"
+    }
+   ]
+  },
+  {
+   "name": "interrupt: Esc twice, then a follow-up",
+   "from": "bench-run",
+   "steps": [
+    {
+     "do": "stop",
+     "at": "bench-run",
+     "waiting": false
+    },
+    {
+     "do": "run",
+     "at": "bench-interrupted",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "\"ended\" \"interrupted\""
+     ]
+    },
+    {
+     "do": {
+      "send": "Never mind, list today's changes"
+     },
+     "reaction": "rule",
+     "at": "int-own",
+     "shows": [
+      "Never mind, list today's changes"
+     ]
+    },
+    {
+     "do": "run",
+     "at": "undo-answer",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "Today: a `--json` flag"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a message while the benchmark runs: held, then steered",
+   "from": "bench-run",
+   "steps": [
+    {
+     "do": {
+      "send": "Note that the machine was busy"
+     },
+     "reaction": "rule",
+     "at": "bench-steer-answer",
+     "waiting": false,
+     "screen": "input_empty",
+     "shows": [
+      "Note that the machine was busy",
+      "\"delivery\":\"steer\"",
+      "Parse is 21% faster"
+     ]
+    },
+    {
+     "do": "run",
+     "at": "undo-answer",
+     "waiting": true
+    }
+   ]
+  },
+  {
+   "name": "interrupt: Enter alone does nothing",
+   "from": "bench-run",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "key": "enter"
+     },
+     "reaction": "ignored",
+     "at": "bench-run",
+     "waiting": true
+    }
+   ]
+  },
+  {
+   "name": "/undo, then a new message",
+   "from": "undo-answer",
+   "steps": [
+    {
+     "do": {
+      "send": "/undo"
+     },
+     "reaction": "rule",
+     "at": "undo-answer",
+     "waiting": false
+    },
+    {
+     "do": "run",
+     "at": "undo",
+     "waiting": true,
+     "screen": "draft"
+    },
+    {
+     "do": {
+      "send": "Print per-file totals behind a flag"
+     },
+     "reaction": "rule",
+     "at": "undo-commit-own",
+     "shows": [
+      "Print per-file totals behind a flag"
+     ]
+    },
+    {
+     "do": "run",
+     "at": "undo-next-answer",
+     "waiting": false,
+     "screen": "input_empty",
+     "shows": [
+      "only with `--by-file`"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "/undo, /redo, /undo again, then the next message",
+   "from": "undo-answer",
+   "steps": [
+    {
+     "do": {
+      "send": "/undo"
+     },
+     "reaction": "rule",
+     "at": "undo-answer"
+    },
+    {
+     "do": "run",
+     "at": "undo",
+     "waiting": true,
+     "screen": "draft"
+    },
+    {
+     "do": {
+      "send": "/redo"
+     },
+     "reaction": "rule",
+     "at": "redo",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "Also print per-file totals"
+     ]
+    },
+    {
+     "do": {
+      "send": "/undo"
+     },
+     "reaction": "rule",
+     "at": "undo-again",
+     "waiting": true,
+     "screen": "draft"
+    },
+    {
+     "do": {
+      "send": "Only with a flag, please"
+     },
+     "reaction": "rule",
+     "at": "undo-commit-own",
+     "shows": [
+      "Only with a flag, please"
+     ]
+    },
+    {
+     "do": "run",
+     "at": "undo-next-answer",
+     "screen": "input_empty"
+    }
+   ]
+  },
+  {
+   "name": "/undo: another text is no command",
+   "from": "undo-answer",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "send": "/undo please"
+     },
+     "reaction": "unscripted",
+     "at": "free-reply",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "/undo please"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "after the end: a message without a script",
+   "from": "undo-next-answer",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "send": "Thanks"
+     },
+     "reaction": "unscripted",
+     "at": "free-reply",
+     "screen": "input_empty",
+     "shows": [
+      "Thanks",
+      "Test Run has no script"
+     ]
+    }
+   ]
+  }
+ ]
+}

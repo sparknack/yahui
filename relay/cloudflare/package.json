@@ -1,0 +1,16 @@
+{
+  "name": "yahui-relay-cloudflare",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "The Yahui relay as a Cloudflare Worker + Durable Object (docs/02-gateway/02.08-relay.md). Deployed with Cloudflare's cf CLI; cf builds and runs it locally through Wrangler (its bundler for this project).",
+  "scripts": {
+    "dev": "cf dev",
+    "deploy": "cf deploy",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "cf": "1.0.0-rc.6",
+    "wrangler": "4.169.1"
+  }
+}

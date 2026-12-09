@@ -1,0 +1,3819 @@
+{
+ "id": "pi",
+ "agent": "pi",
+ "name": "pi: one conversation",
+ "about": "A session that adds a --json flag to a small notes CLI: pi's message types in the order they come up, with steering, an interrupt, switches from the chat, compaction, an error and a move in the session tree.",
+ "shapes": "Record shapes of pi 1.6 as core/yahui-agents/src/pi.rs reads them and core/yahui-agents/tests/readers.rs (pi_*) constructs them; screens drawn after core/yahui-agents/tests/fixtures/screens/pi.",
+ "terminal": {
+  "argv": [
+   "pi"
+  ],
+  "title": "π - demo",
+  "cwd": "demo",
+  "report": {
+   "file": "main"
+  }
+ },
+ "files": {
+  "main": {
+   "path": ".pi/agent/sessions/--Users-example-demo--/2026-11-21T09-00-00-000Z_6f1c2a9e-3b4d-4e8f-9a0b-1c2d3e4f5a6b.jsonl",
+   "chain": {
+    "id": "id",
+    "parent": "parentId"
+   },
+   "clock": {
+    "field": "timestamp",
+    "format": "iso_ms"
+   },
+   "times": [
+    "/message/timestamp",
+    "/message/diagnostics/0/timestamp"
+   ]
+  },
+  "models": {
+   "path": ".pi/agent/models.json"
+  }
+ },
+ "initial": {
+  "screen": "idle-start",
+  "status": "idle"
+ },
+ "screens": {
+  "idle-start": {
+   "file": "screens/pi/idle-start.txt"
+  },
+  "working-hello": {
+   "file": "screens/pi/working-hello.txt"
+  },
+  "working-think": {
+   "file": "screens/pi/working-think.txt"
+  },
+  "working-read": {
+   "file": "screens/pi/working-read.txt"
+  },
+  "working-search": {
+   "file": "screens/pi/working-search.txt"
+  },
+  "working-web": {
+   "file": "screens/pi/working-web.txt"
+  },
+  "working-image": {
+   "file": "screens/pi/working-image.txt"
+  },
+  "working-edit": {
+   "file": "screens/pi/working-edit.txt"
+  },
+  "working-write": {
+   "file": "screens/pi/working-write.txt"
+  },
+  "working-tests": {
+   "file": "screens/pi/working-tests.txt"
+  },
+  "working-steer-queued": {
+   "file": "screens/pi/working-steer-queued.txt"
+  },
+  "working-steered": {
+   "file": "screens/pi/working-steered.txt"
+  },
+  "working-after-steer": {
+   "file": "screens/pi/working-after-steer.txt"
+  },
+  "working-tests-2": {
+   "file": "screens/pi/working-tests-2.txt"
+  },
+  "idle-interrupted": {
+   "file": "screens/pi/idle-interrupted.txt"
+  },
+  "idle-high": {
+   "file": "screens/pi/idle-high.txt"
+  },
+  "working-follow-up": {
+   "file": "screens/pi/working-follow-up.txt"
+  },
+  "working-list-tests": {
+   "file": "screens/pi/working-list-tests.txt"
+  },
+  "idle-final": {
+   "file": "screens/pi/idle-final.txt"
+  },
+  "idle-bang": {
+   "file": "screens/pi/idle-bang.txt"
+  },
+  "working-skill": {
+   "file": "screens/pi/working-skill.txt"
+  },
+  "idle-skill": {
+   "file": "screens/pi/idle-skill.txt"
+  },
+  "idle-preview": {
+   "file": "screens/pi/idle-preview.txt"
+  },
+  "working-compacting": {
+   "file": "screens/pi/working-compacting.txt"
+  },
+  "idle-compacted": {
+   "file": "screens/pi/idle-compacted.txt"
+  },
+  "working-retry": {
+   "file": "screens/pi/working-retry.txt"
+  },
+  "idle-error": {
+   "file": "screens/pi/idle-error.txt"
+  },
+  "working-push": {
+   "file": "screens/pi/working-push.txt"
+  },
+  "idle-pushed": {
+   "file": "screens/pi/idle-pushed.txt"
+  },
+  "tree": {
+   "file": "screens/pi/tree.txt"
+  },
+  "tree-summary": {
+   "file": "screens/pi/tree-summary.txt"
+  },
+  "tree-summary-on": {
+   "file": "screens/pi/tree-summary-on.txt"
+  },
+  "idle-branch": {
+   "file": "screens/pi/idle-branch.txt"
+  },
+  "working-new-branch": {
+   "file": "screens/pi/working-new-branch.txt"
+  },
+  "idle-new-branch": {
+   "file": "screens/pi/idle-new-branch.txt"
+  },
+  "working-steer-any": {
+   "file": "screens/pi/working-steer-any.txt"
+  },
+  "working-steer-draft": {
+   "file": "screens/pi/working-steer-draft.txt"
+  },
+  "idle-abort-1": {
+   "file": "screens/pi/idle-abort-1.txt"
+  },
+  "idle-no-summary": {
+   "file": "screens/pi/idle-no-summary.txt"
+  },
+  "idle-branch-reply": {
+   "file": "screens/pi/idle-branch-reply.txt"
+  },
+  "idle-free": {
+   "file": "screens/pi/idle-free.txt"
+  },
+  "idle-image-draft": {
+   "file": "screens/pi/idle-image-draft.txt"
+  },
+  "working-image-user": {
+   "file": "screens/pi/working-image-user.txt"
+  },
+  "working-image-only": {
+   "file": "screens/pi/working-image-only.txt"
+  },
+  "idle-image-reply": {
+   "file": "screens/pi/idle-image-reply.txt"
+  }
+ },
+ "start": "2026-11-21T09:00:00.000Z",
+ "timeline": [
+  {
+   "id": "hello",
+   "kind": "user message with an image",
+   "covers": [
+    "pi-01",
+    "pi-23"
+   ],
+   "status": "working",
+   "screen": "working-hello",
+   "records": [
+    "{\"type\":\"session\",\"version\":3,\"id\":\"6f1c2a9e-3b4d-4e8f-9a0b-1c2d3e4f5a6b\",\"timestamp\":\"2026-11-21T09:00:00.700Z\",\"cwd\":\"/Users/example/demo\"}",
+    {
+     "type": "model_change",
+     "id": "aaa0b550",
+     "provider": "example",
+     "modelId": "model-x"
+    },
+    {
+     "type": "thinking_level_change",
+     "id": "1a8338cf",
+     "thinkingLevel": "medium"
+    },
+    {
+     "type": "message",
+     "id": "fe155e19",
+     "message": {
+      "role": "system",
+      "content": "",
+      "sections": {
+       "preamble": "You are a coding assistant working in the user's terminal.",
+       "cwd": "/Users/example/demo"
+      },
+      "toolsAdded": [
+       {
+        "name": "read",
+        "description": "Read a file",
+        "parameters": {}
+       },
+       {
+        "name": "bash",
+        "description": "Run a shell command",
+        "parameters": {}
+       },
+       {
+        "name": "edit",
+        "description": "Edit a file",
+        "parameters": {}
+       },
+       {
+        "name": "write",
+        "description": "Write a file",
+        "parameters": {}
+       }
+      ],
+      "timestamp": 1795251600700
+     }
+    },
+    {
+     "type": "message",
+     "id": "41c2f46a",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "`notes list` should print JSON when asked. Add a --json flag; docs/list-table.png shows the table it prints today."
+       }
+      ],
+      "timestamp": 1795251600700
+     }
+    }
+   ],
+   "write": [
+    {
+     "file": "models",
+     "records": [
+      {
+       "providers": {
+        "example": {
+         "baseUrl": "https://llm.example.com/v1",
+         "api": "example",
+         "models": [
+          {
+           "id": "model-x",
+           "name": "Model X",
+           "reasoning": true,
+           "thinkingLevelMap": {
+            "low": "low",
+            "medium": "medium",
+            "high": "high"
+           }
+          },
+          {
+           "id": "model-y",
+           "name": "Model Y",
+           "reasoning": true,
+           "thinkingLevelMap": {
+            "low": "low",
+            "medium": "medium",
+            "high": "high"
+           }
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "think",
+   "kind": "thinking, text and a tool call",
+   "covers": [
+    "pi-07",
+    "pi-09"
+   ],
+   "needs": [
+    "hello"
+   ],
+   "screen": "working-think",
+   "records": [
+    {
+     "type": "message",
+     "id": "bebd5c7d",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "thinking",
+        "thinking": "The table printer is in src/list.rs. Read it before deciding where the flag goes.",
+        "thinkingSignature": "sig-1"
+       },
+       {
+        "type": "text",
+        "text": "I'll start with the list command."
+       },
+       {
+        "type": "toolCall",
+        "id": "call_c3e755944e9e",
+        "name": "read",
+        "arguments": {
+         "path": "/Users/example/demo/src/list.rs"
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 2100,
+       "output": 120,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 2220,
+       "cost": {
+        "input": 0.0021,
+        "output": 0.00048,
+        "cacheRead": 0.0,
+        "cacheWrite": 0,
+        "total": 0.0026
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795251602100
+     }
+    }
+   ],
+   "gap_ms": 1400
+  },
+  {
+   "id": "read-result",
+   "kind": "tool result",
+   "needs": [
+    "think"
+   ],
+   "screen": "working-read",
+   "records": [
+    {
+     "type": "message",
+     "id": "abc47bad",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_c3e755944e9e",
+      "toolName": "read",
+      "content": [
+       {
+        "type": "text",
+        "text": "use crate::store::Note;\n\npub fn run(notes: &[Note]) {\n    println!(\"{:<24} {:<10} {}\", \"TITLE\", \"DATE\", \"TAGS\");\n    for n in notes {\n        println!(\"{:<24} {:<10} {}\", n.title, n.date, n.tags.join(\",\"));\n    }\n}\n"
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795251602800
+     }
+    }
+   ]
+  },
+  {
+   "id": "search",
+   "kind": "redacted thinking and parallel tool calls",
+   "covers": [
+    "pi-07",
+    "pi-09"
+   ],
+   "needs": [
+    "read-result"
+   ],
+   "screen": "working-search",
+   "records": [
+    {
+     "type": "message",
+     "id": "7dc31a61",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "thinking",
+        "thinking": "",
+        "thinkingSignature": "enc:6c2f0a…",
+        "redacted": true
+       },
+       {
+        "type": "toolCall",
+        "id": "call_0e021ffe4bf9",
+        "name": "grep",
+        "arguments": {
+         "pattern": "json",
+         "path": "/Users/example/demo/src"
+        }
+       },
+       {
+        "type": "toolCall",
+        "id": "call_276aa5358ce1",
+        "name": "find",
+        "arguments": {
+         "pattern": "*.rs",
+         "path": "/Users/example/demo/tests"
+        }
+       },
+       {
+        "type": "toolCall",
+        "id": "call_eaea4adea967",
+        "name": "ls",
+        "arguments": {
+         "path": "/Users/example/demo"
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 2600,
+       "output": 90,
+       "cacheRead": 2000,
+       "cacheWrite": 0,
+       "totalTokens": 4690,
+       "cost": {
+        "input": 0.0026,
+        "output": 0.00036,
+        "cacheRead": 0.0002,
+        "cacheWrite": 0,
+        "total": 0.0031
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795251604000
+     }
+    },
+    {
+     "type": "message",
+     "id": "2802340d",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_0e021ffe4bf9",
+      "toolName": "grep",
+      "content": [
+       {
+        "type": "text",
+        "text": "src/json.rs:1: //! JSON reading and writing for notes.\nsrc/store.rs:1: use crate::json::FromJson;"
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795251604000
+     }
+    },
+    {
+     "type": "message",
+     "id": "24c1f318",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_276aa5358ce1",
+      "toolName": "find",
+      "content": [
+       {
+        "type": "text",
+        "text": "tests/list.rs\ntests/store.rs"
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795251604000
+     }
+    },
+    {
+     "type": "message",
+     "id": "2848efdd",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_eaea4adea967",
+      "toolName": "ls",
+      "content": [
+       {
+        "type": "text",
+        "text": "Makefile\nREADME.md\ndocs/\nsrc/\ntests/"
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795251604000
+     }
+    }
+   ],
+   "gap_ms": 1200
+  },
+  {
+   "id": "web",
+   "kind": "web search (extension tool)",
+   "covers": [
+    "pi-10"
+   ],
+   "needs": [
+    "search"
+   ],
+   "screen": "working-web",
+   "records": [
+    {
+     "type": "message",
+     "id": "ef9f7507",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "src/json.rs writes JSON already; checking how to pretty-print an array."
+       },
+       {
+        "type": "toolCall",
+        "id": "call_492807f62380",
+        "name": "web_search",
+        "arguments": {
+         "query": "pretty-print a JSON array of records"
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 2900,
+       "output": 70,
+       "cacheRead": 2400,
+       "cacheWrite": 0,
+       "totalTokens": 5370,
+       "cost": {
+        "input": 0.0029,
+        "output": 0.00028,
+        "cacheRead": 0.00024,
+        "cacheWrite": 0,
+        "total": 0.0033
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795251605500
+     }
+    },
+    {
+     "type": "message",
+     "id": "ac07baee",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_492807f62380",
+      "toolName": "web_search",
+      "content": [
+       {
+        "type": "text",
+        "text": "1. Pretty-printing JSON arrays\n   Indent nested values by two spaces; keep one record per array element.\n2. Serializing a Vec<T>\n   With T: Serialize, a Vec<T> serializes as a JSON array."
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795251605500,
+      "details": {
+       "provider": "example-search",
+       "results": 2
+      }
+     }
+    }
+   ],
+   "gap_ms": 1500
+  },
+  {
+   "id": "tool-image",
+   "kind": "tool result with an image",
+   "covers": [
+    "pi-11"
+   ],
+   "needs": [
+    "web"
+   ],
+   "screen": "working-image",
+   "records": [
+    {
+     "type": "message",
+     "id": "da6c0c2a",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "The screenshot of today's table, for the field order:"
+       },
+       {
+        "type": "toolCall",
+        "id": "call_199c6bf16f6f",
+        "name": "read",
+        "arguments": {
+         "path": "/Users/example/demo/docs/list-table.png"
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 3100,
+       "output": 60,
+       "cacheRead": 2800,
+       "cacheWrite": 0,
+       "totalTokens": 5960,
+       "cost": {
+        "input": 0.0031,
+        "output": 0.00024,
+        "cacheRead": 0.00028,
+        "cacheWrite": 0,
+        "total": 0.0034
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795251606200
+     }
+    },
+    {
+     "type": "message",
+     "id": "3d75a3d8",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_199c6bf16f6f",
+      "toolName": "read",
+      "content": [
+       {
+        "type": "text",
+        "text": "Read image file [image/png]"
+       },
+       {
+        "type": "image",
+        "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+        "mimeType": "image/png"
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795251606200
+     }
+    }
+   ]
+  },
+  {
+   "id": "edit",
+   "kind": "file edit with a diff",
+   "covers": [
+    "pi-09"
+   ],
+   "needs": [
+    "tool-image"
+   ],
+   "screen": "working-edit",
+   "records": [
+    {
+     "type": "message",
+     "id": "a398bb45",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "Adding the flag and a JSON printer next to the table."
+       },
+       {
+        "type": "toolCall",
+        "id": "call_74b64689ccf7",
+        "name": "edit",
+        "arguments": {
+         "path": "/Users/example/demo/src/list.rs",
+         "edits": [
+          {
+           "oldText": "pub fn run(notes: &[Note]) {",
+           "newText": "pub fn run(notes: &[Note], json: bool) {\n    if json {\n        println!(\"{}\", json::pretty(notes));\n        return;\n    }"
+          }
+         ]
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 3400,
+       "output": 210,
+       "cacheRead": 3000,
+       "cacheWrite": 0,
+       "totalTokens": 6610,
+       "cost": {
+        "input": 0.0034,
+        "output": 0.00084,
+        "cacheRead": 0.0003,
+        "cacheWrite": 0,
+        "total": 0.0041
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795251607800
+     }
+    },
+    {
+     "type": "message",
+     "id": "31383504",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_74b64689ccf7",
+      "toolName": "edit",
+      "content": [
+       {
+        "type": "text",
+        "text": "Successfully replaced 1 block(s) in /Users/example/demo/src/list.rs."
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795251607800,
+      "details": {
+       "diff": " 2 \n-3 pub fn run(notes: &[Note]) {\n+3 pub fn run(notes: &[Note], json: bool) {\n+4     if json {\n+5         println!(\"{}\", json::pretty(notes));\n+6         return;\n+7     }",
+       "patch": "--- a/src/list.rs\n+++ b/src/list.rs\n@@ -3,1 +3,5 @@\n-pub fn run(notes: &[Note]) {\n+pub fn run(notes: &[Note], json: bool) {\n+    if json {\n+        println!(\"{}\", json::pretty(notes));\n+        return;\n+    }\n",
+       "firstChangedLine": 3
+      }
+     }
+    }
+   ],
+   "gap_ms": 1600
+  },
+  {
+   "id": "write",
+   "kind": "new file",
+   "covers": [
+    "pi-09"
+   ],
+   "needs": [
+    "edit"
+   ],
+   "screen": "working-write",
+   "records": [
+    {
+     "type": "message",
+     "id": "7c7aca26",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "toolCall",
+        "id": "call_8bdddbe94b1a",
+        "name": "write",
+        "arguments": {
+         "path": "/Users/example/demo/tests/json.rs",
+         "content": "use notes::list;\n\n#[test]\nfn prints_json() {\n    let out = list::render_json(&[note(\"a\")]);\n    assert!(out.starts_with('['));\n}\n"
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 3700,
+       "output": 160,
+       "cacheRead": 3300,
+       "cacheWrite": 0,
+       "totalTokens": 7160,
+       "cost": {
+        "input": 0.0037,
+        "output": 0.00064,
+        "cacheRead": 0.00033,
+        "cacheWrite": 0,
+        "total": 0.0043
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795251608500
+     }
+    },
+    {
+     "type": "message",
+     "id": "af720939",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_8bdddbe94b1a",
+      "toolName": "write",
+      "content": [
+       {
+        "type": "text",
+        "text": "Successfully wrote 142 bytes to /Users/example/demo/tests/json.rs"
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795251608500
+     }
+    }
+   ]
+  },
+  {
+   "id": "tests",
+   "kind": "tool running (a message steers, Esc stops)",
+   "needs": [
+    "write"
+   ],
+   "status": "working",
+   "screen": "working-tests",
+   "wait": true,
+   "hint": "Send a message: pi steers it into this turn (the recorded one: \"Also cover an empty notes list\"). Esc stops the run.",
+   "records": [
+    {
+     "type": "message",
+     "id": "538f2f76",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "toolCall",
+        "id": "call_41a7c3f56476",
+        "name": "bash",
+        "arguments": {
+         "command": "make test"
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 3900,
+       "output": 40,
+       "cacheRead": 3600,
+       "cacheWrite": 0,
+       "totalTokens": 7540,
+       "cost": {
+        "input": 0.0039,
+        "output": 0.00016,
+        "cacheRead": 0.00036,
+        "cacheWrite": 0,
+        "total": 0.004
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795251609200
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "Also cover an empty notes list"
+     },
+     "note": "the recorded steer"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "tests-abort"
+     ],
+     "note": "stop the run"
+    },
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "steer-any-queued",
+      "steer-any-delivered"
+     ],
+     "then": "after-steer",
+     "note": "another message: steered in after the run"
+    }
+   ]
+  },
+  {
+   "id": "steer-queued",
+   "kind": "queued steering message (screen only)",
+   "covers": [
+    "pi-04"
+   ],
+   "needs": [
+    "tests"
+   ],
+   "status": "working",
+   "screen": "working-steer-queued",
+   "on": [
+    {
+     "match": {
+      "key": "alt+up"
+     },
+     "play": [
+      "steer-edit"
+     ],
+     "note": "pi's own gesture: the queued message back into the box"
+    }
+   ]
+  },
+  {
+   "id": "steer-delivered",
+   "kind": "steering message delivered",
+   "covers": [
+    "pi-04"
+   ],
+   "needs": [
+    "steer-queued"
+   ],
+   "gap_ms": 3000,
+   "screen": "working-steered",
+   "records": [
+    {
+     "type": "message",
+     "id": "4a24e9ed",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_41a7c3f56476",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "running 9 tests\n.........\ntest result: ok. 9 passed; 0 failed; 0 ignored"
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795251612900
+     }
+    },
+    {
+     "type": "message",
+     "id": "72996bcb",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "Also cover an empty notes list"
+       }
+      ],
+      "timestamp": 1795251612900
+     }
+    }
+   ]
+  },
+  {
+   "id": "after-steer",
+   "kind": "edit after the steer",
+   "needs": [
+    "steer-delivered"
+   ],
+   "screen": "working-after-steer",
+   "records": [
+    {
+     "type": "message",
+     "id": "07d37feb",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "Adding that case to tests/json.rs."
+       },
+       {
+        "type": "toolCall",
+        "id": "call_ccff8f4d4cc0",
+        "name": "edit",
+        "arguments": {
+         "path": "/Users/example/demo/tests/json.rs",
+         "edits": [
+          {
+           "oldText": "}\n",
+           "newText": "}\n\n#[test]\nfn empty_list_is_an_empty_array() {\n    assert_eq!(list::render_json(&[]), \"[]\");\n}\n"
+          }
+         ]
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 4200,
+       "output": 150,
+       "cacheRead": 3900,
+       "cacheWrite": 0,
+       "totalTokens": 8250,
+       "cost": {
+        "input": 0.0042,
+        "output": 0.0006,
+        "cacheRead": 0.00039,
+        "cacheWrite": 0,
+        "total": 0.0045
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795251614200
+     }
+    },
+    {
+     "type": "message",
+     "id": "5e0dfb9e",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_ccff8f4d4cc0",
+      "toolName": "edit",
+      "content": [
+       {
+        "type": "text",
+        "text": "Successfully replaced 1 block(s) in /Users/example/demo/tests/json.rs."
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795251614200,
+      "details": {
+       "diff": "+8 \n+9 #[test]\n+10 fn empty_list_is_an_empty_array() {\n+11     assert_eq!(list::render_json(&[]), \"[]\");\n+12 }",
+       "patch": "--- a/tests/json.rs\n+++ b/tests/json.rs\n@@ -7,0 +8,5 @@\n+\n+#[test]\n+fn empty_list_is_an_empty_array() {\n+    assert_eq!(list::render_json(&[]), \"[]\");\n+}\n",
+       "firstChangedLine": 8
+      }
+     }
+    }
+   ],
+   "gap_ms": 1300
+  },
+  {
+   "id": "tests-2",
+   "kind": "long tool run (Esc stops it)",
+   "needs": [
+    "after-steer"
+   ],
+   "status": "working",
+   "wait": true,
+   "screen": "working-tests-2",
+   "hint": "Stop the turn (Esc): the recorded interrupt. A message steers in instead.",
+   "records": [
+    {
+     "type": "message",
+     "id": "47c52c76",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "toolCall",
+        "id": "call_9233f86f6a53",
+        "name": "bash",
+        "arguments": {
+         "command": "make test"
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 4400,
+       "output": 40,
+       "cacheRead": 4100,
+       "cacheWrite": 0,
+       "totalTokens": 8540,
+       "cost": {
+        "input": 0.0044,
+        "output": 0.00016,
+        "cacheRead": 0.00041,
+        "cacheWrite": 0,
+        "total": 0.0042
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795251614900
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "key": "esc"
+     },
+     "note": "the recorded interrupt"
+    },
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "tests2-ok",
+      "tests2-steered"
+     ],
+     "then": "final",
+     "note": "a message instead: the run ends, the message is steered in"
+    }
+   ]
+  },
+  {
+   "id": "interrupt",
+   "kind": "user interrupt",
+   "covers": [
+    "pi-05",
+    "pi-23"
+   ],
+   "needs": [
+    "tests-2"
+   ],
+   "status": "idle",
+   "screen": "idle-interrupted",
+   "wait": true,
+   "hint": "Switch the thinking level to high from the chat (the recorded step), or send the follow-up",
+   "records": [
+    {
+     "type": "message",
+     "id": "08d75f83",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_9233f86f6a53",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "Command aborted"
+       }
+      ],
+      "isError": true,
+      "timestamp": 1795251617100,
+      "details": {}
+     }
+    },
+    {
+     "type": "message",
+     "id": "d457006e",
+     "message": {
+      "role": "assistant",
+      "content": [],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 0,
+       "cost": {
+        "input": 0.0,
+        "output": 0.0,
+        "cacheRead": 0.0,
+        "cacheWrite": 0,
+        "total": 0.0
+       }
+      },
+      "stopReason": "aborted",
+      "timestamp": 1795251617100,
+      "errorMessage": "Operation aborted"
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "/thinking high"
+     },
+     "note": "the recorded message"
+    },
+    {
+     "match": {
+      "prompt": "Run only the list tests"
+     },
+     "then": "follow-up",
+     "note": "the follow-up without the switch"
+    },
+    {
+     "match": {
+      "prompt": "/model example/model-y"
+     },
+     "play": [
+      "sw-model-y"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/model example/model-x"
+     },
+     "play": [
+      "sw-model-x"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking low"
+     },
+     "play": [
+      "sw-think-low"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking medium"
+     },
+     "play": [
+      "sw-think-medium"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    }
+   ],
+   "gap_ms": 2200
+  },
+  {
+   "id": "switch-thinking",
+   "kind": "thinking level switched from the chat",
+   "covers": [
+    "pi-08"
+   ],
+   "needs": [
+    "interrupt"
+   ],
+   "status": "idle",
+   "screen": "idle-high",
+   "wait": true,
+   "hint": "Send the follow-up: \"Run only the list tests\"",
+   "records": [
+    {
+     "type": "thinking_level_change",
+     "id": "9e1ab263",
+     "thinkingLevel": "high"
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "Run only the list tests"
+     },
+     "note": "the recorded message"
+    },
+    {
+     "match": {
+      "prompt": "/model example/model-y"
+     },
+     "play": [
+      "sw-model-y"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/model example/model-x"
+     },
+     "play": [
+      "sw-model-x"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking low"
+     },
+     "play": [
+      "sw-think-low"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking medium"
+     },
+     "play": [
+      "sw-think-medium"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking high"
+     },
+     "play": [
+      "sw-think-high"
+     ],
+     "then": "stay",
+     "note": "the same level again"
+    }
+   ],
+   "gap_ms": 1500
+  },
+  {
+   "id": "follow-up",
+   "kind": "follow-up message",
+   "needs": [
+    "interrupt"
+   ],
+   "status": "working",
+   "screen": "working-follow-up",
+   "records": [
+    {
+     "type": "message",
+     "id": "b465fb0c",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "Run only the list tests"
+       }
+      ],
+      "timestamp": 1795251619800
+     }
+    }
+   ],
+   "gap_ms": 1200
+  },
+  {
+   "id": "list-tests",
+   "kind": "bash tool call and result",
+   "needs": [
+    "follow-up"
+   ],
+   "screen": "working-list-tests",
+   "records": [
+    {
+     "type": "message",
+     "id": "0ceb4519",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "thinking",
+        "thinking": "Only the json and list test targets.",
+        "thinkingSignature": "sig-2"
+       },
+       {
+        "type": "toolCall",
+        "id": "call_96b532565e4f",
+        "name": "bash",
+        "arguments": {
+         "command": "make test T='json list'"
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 4700,
+       "output": 60,
+       "cacheRead": 4300,
+       "cacheWrite": 0,
+       "totalTokens": 9060,
+       "cost": {
+        "input": 0.0047,
+        "output": 0.00024,
+        "cacheRead": 0.00043,
+        "cacheWrite": 0,
+        "total": 0.0047
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795251625000
+     }
+    },
+    {
+     "type": "message",
+     "id": "855ae326",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_96b532565e4f",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "running 5 tests\n.....\ntest result: ok. 5 passed; 0 failed; 0 ignored"
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795251625000,
+      "details": {}
+     }
+    }
+   ],
+   "gap_ms": 5200
+  },
+  {
+   "id": "final",
+   "kind": "final answer with token usage",
+   "covers": [
+    "pi-06",
+    "pi-18"
+   ],
+   "needs": [
+    "list-tests"
+   ],
+   "status": "idle",
+   "screen": "idle-final",
+   "wait": true,
+   "hint": "Run a shell command from the box: \"!git diff --stat\"",
+   "records": [
+    {
+     "type": "message",
+     "id": "4e0defcd",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "`notes list --json` prints the notes as a JSON array; the table stays the default. tests/json.rs covers an empty list. The full run was stopped; the json and list tests pass."
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 4900,
+       "output": 320,
+       "cacheRead": 4500,
+       "cacheWrite": 120,
+       "totalTokens": 9840,
+       "cost": {
+        "input": 0.0049,
+        "output": 0.00128,
+        "cacheRead": 0.00045,
+        "cacheWrite": 0,
+        "total": 0.0061
+       }
+      },
+      "stopReason": "stop",
+      "timestamp": 1795251626400,
+      "durationMs": 9800
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "!git diff --stat"
+     },
+     "note": "the recorded message"
+    },
+    {
+     "match": {
+      "key": "ctrl+v"
+     },
+     "play": [
+      "paste-image"
+     ],
+     "note": "pi pastes the clipboard image into the box"
+    },
+    {
+     "match": {
+      "prompt": "/model example/model-y"
+     },
+     "play": [
+      "sw-model-y"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/model example/model-x"
+     },
+     "play": [
+      "sw-model-x"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking low"
+     },
+     "play": [
+      "sw-think-low"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking medium"
+     },
+     "play": [
+      "sw-think-medium"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking high"
+     },
+     "play": [
+      "sw-think-high"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    }
+   ],
+   "gap_ms": 1400
+  },
+  {
+   "id": "bang",
+   "kind": "user shell command (!)",
+   "covers": [
+    "pi-03"
+   ],
+   "needs": [
+    "final"
+   ],
+   "status": "idle",
+   "screen": "idle-bang",
+   "wait": true,
+   "hint": "Run a skill: \"/skill:release-notes\"",
+   "records": [
+    {
+     "type": "message",
+     "id": "f3c10369",
+     "message": {
+      "role": "bashExecution",
+      "command": "git diff --stat",
+      "output": " src/list.rs   |  9 +++++++--\n src/main.rs   |  4 +++-\n tests/json.rs | 13 +++++++++++++\n 3 files changed, 23 insertions(+), 3 deletions(-)",
+      "exitCode": 0,
+      "cancelled": false,
+      "truncated": false,
+      "timestamp": 1795251628900
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "/skill:release-notes"
+     },
+     "note": "the recorded message"
+    },
+    {
+     "match": {
+      "prompt": "/model example/model-y"
+     },
+     "play": [
+      "sw-model-y"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/model example/model-x"
+     },
+     "play": [
+      "sw-model-x"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking low"
+     },
+     "play": [
+      "sw-think-low"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking medium"
+     },
+     "play": [
+      "sw-think-medium"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking high"
+     },
+     "play": [
+      "sw-think-high"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    }
+   ],
+   "gap_ms": 2500
+  },
+  {
+   "id": "skill",
+   "kind": "slash command: a skill expanded into the prompt",
+   "covers": [
+    "pi-02"
+   ],
+   "needs": [
+    "bang"
+   ],
+   "status": "working",
+   "screen": "working-skill",
+   "records": [
+    {
+     "type": "message",
+     "id": "372d6ec9",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "<skill name=\"release-notes\" location=\"/Users/example/.pi/agent/skills/release-notes/SKILL.md\">\nReferences are relative to /Users/example/.pi/agent/skills/release-notes.\n\nWrite release notes for the changes since the last tag: one line per user-visible change, newest first.\n</skill>"
+       }
+      ],
+      "timestamp": 1795251630700
+     }
+    }
+   ],
+   "gap_ms": 1800
+  },
+  {
+   "id": "skill-answer",
+   "kind": "answer to the skill; cache-warming usage",
+   "covers": [
+    "pi-18"
+   ],
+   "needs": [
+    "skill"
+   ],
+   "status": "idle",
+   "screen": "idle-skill",
+   "wait": true,
+   "hint": "Run an extension command: \"/preview\"",
+   "records": [
+    {
+     "type": "message",
+     "id": "d73f755c",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "## Unreleased\n\n- `notes list --json` prints the notes as a JSON array."
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 5100,
+       "output": 40,
+       "cacheRead": 4800,
+       "cacheWrite": 0,
+       "totalTokens": 9940,
+       "cost": {
+        "input": 0.0051,
+        "output": 0.00016,
+        "cacheRead": 0.00048,
+        "cacheWrite": 0,
+        "total": 0.0038
+       }
+      },
+      "stopReason": "stop",
+      "timestamp": 1795251633300
+     }
+    },
+    {
+     "type": "usage",
+     "id": "ac4b1f88",
+     "kind": "cache_warm",
+     "provider": "example",
+     "model": "model-x",
+     "usage": {
+      "input": 0,
+      "output": 0,
+      "cacheRead": 50000,
+      "cacheWrite": 0,
+      "totalTokens": 50000,
+      "cost": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0.005,
+       "cacheWrite": 0,
+       "total": 0.005
+      }
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "/preview"
+     },
+     "note": "the recorded message"
+    },
+    {
+     "match": {
+      "prompt": "/model example/model-y"
+     },
+     "play": [
+      "sw-model-y"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/model example/model-x"
+     },
+     "play": [
+      "sw-model-x"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking low"
+     },
+     "play": [
+      "sw-think-low"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking medium"
+     },
+     "play": [
+      "sw-think-medium"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking high"
+     },
+     "play": [
+      "sw-think-high"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    }
+   ],
+   "gap_ms": 2600
+  },
+  {
+   "id": "custom",
+   "kind": "extension message (custom_message)",
+   "covers": [
+    "pi-19",
+    "pi-02"
+   ],
+   "needs": [
+    "skill-answer"
+   ],
+   "status": "idle",
+   "screen": "idle-preview",
+   "wait": true,
+   "hint": "Compact the context: \"/compact\"",
+   "records": [
+    {
+     "type": "custom_message",
+     "id": "680a73da",
+     "customType": "preview",
+     "content": "Preview build ready: http://localhost:4173/notes",
+     "display": true,
+     "details": {
+      "port": 4173
+     }
+    },
+    {
+     "type": "custom",
+     "id": "276a635a",
+     "customType": "preview-state",
+     "data": {
+      "port": 4173,
+      "pid": 48122
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "/compact"
+     },
+     "note": "the recorded message"
+    },
+    {
+     "match": {
+      "prompt": "/model example/model-y"
+     },
+     "play": [
+      "sw-model-y"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/model example/model-x"
+     },
+     "play": [
+      "sw-model-x"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking low"
+     },
+     "play": [
+      "sw-think-low"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking medium"
+     },
+     "play": [
+      "sw-think-medium"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking high"
+     },
+     "play": [
+      "sw-think-high"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    }
+   ],
+   "gap_ms": 1900
+  },
+  {
+   "id": "compacting",
+   "kind": "compaction running (screen only)",
+   "needs": [
+    "custom"
+   ],
+   "status": "working",
+   "screen": "working-compacting",
+   "gap_ms": 900
+  },
+  {
+   "id": "compaction",
+   "kind": "context compaction",
+   "covers": [
+    "pi-16"
+   ],
+   "needs": [
+    "compacting"
+   ],
+   "status": "idle",
+   "screen": "idle-compacted",
+   "wait": true,
+   "hint": "Send: \"Open a PR with these changes\"",
+   "records": [
+    {
+     "type": "compaction",
+     "id": "359e28c2",
+     "summary": "## Goal\nAdd a --json flag to `notes list`.\n\n## Progress\n- src/list.rs prints JSON with --json\n- tests/json.rs covers an empty list\n\n## Next Steps\n- Open a pull request",
+     "firstKeptEntryId": "4e0defcd",
+     "tokensBefore": 48210,
+     "details": {
+      "readFiles": [
+       "src/list.rs",
+       "docs/list-table.png"
+      ],
+      "modifiedFiles": [
+       "src/list.rs",
+       "tests/json.rs"
+      ]
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "Open a PR with these changes"
+     },
+     "note": "the recorded message"
+    },
+    {
+     "match": {
+      "prompt": "/model example/model-y"
+     },
+     "play": [
+      "sw-model-y"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/model example/model-x"
+     },
+     "play": [
+      "sw-model-x"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking low"
+     },
+     "play": [
+      "sw-think-low"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking medium"
+     },
+     "play": [
+      "sw-think-medium"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking high"
+     },
+     "play": [
+      "sw-think-high"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    }
+   ],
+   "gap_ms": 4200
+  },
+  {
+   "id": "pr-ask",
+   "kind": "user message; automatic retry (screen only)",
+   "needs": [
+    "compaction"
+   ],
+   "status": "working",
+   "screen": "working-retry",
+   "records": [
+    {
+     "type": "message",
+     "id": "8054c99d",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "Open a PR with these changes"
+       }
+      ],
+      "timestamp": 1795251641500
+     }
+    }
+   ],
+   "gap_ms": 1200
+  },
+  {
+   "id": "error",
+   "kind": "turn failed with an API error",
+   "covers": [
+    "pi-17"
+   ],
+   "needs": [
+    "pr-ask"
+   ],
+   "status": "idle",
+   "screen": "idle-error",
+   "wait": true,
+   "hint": "Send \"Try again\"",
+   "records": [
+    {
+     "type": "message",
+     "id": "42783fce",
+     "message": {
+      "role": "assistant",
+      "content": [],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 0,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "error",
+      "timestamp": 1795251647500,
+      "errorMessage": "429 Too Many Requests: rate limit reached for model-x, retry after 20s",
+      "diagnostics": [
+       {
+        "type": "provider_error",
+        "timestamp": 1795251647500,
+        "error": {
+         "name": "RateLimitError",
+         "message": "429 Too Many Requests: rate limit reached for model-x, retry after 20s",
+         "code": "429"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "Try again"
+     },
+     "note": "the recorded message"
+    },
+    {
+     "match": {
+      "prompt": "/model example/model-y"
+     },
+     "play": [
+      "sw-model-y"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/model example/model-x"
+     },
+     "play": [
+      "sw-model-x"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking low"
+     },
+     "play": [
+      "sw-think-low"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking medium"
+     },
+     "play": [
+      "sw-think-medium"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking high"
+     },
+     "play": [
+      "sw-think-high"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    }
+   ],
+   "gap_ms": 6000
+  },
+  {
+   "id": "retry",
+   "kind": "retry after the error",
+   "needs": [
+    "error"
+   ],
+   "status": "working",
+   "screen": "working-push",
+   "records": [
+    {
+     "type": "message",
+     "id": "81509b60",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "Try again"
+       }
+      ],
+      "timestamp": 1795251649900
+     }
+    },
+    {
+     "type": "message",
+     "id": "81b233eb",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "toolCall",
+        "id": "call_298ff2c5cb7e",
+        "name": "bash",
+        "arguments": {
+         "command": "git push -u origin notes-json"
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 5300,
+       "output": 40,
+       "cacheRead": 5000,
+       "cacheWrite": 0,
+       "totalTokens": 10340,
+       "cost": {
+        "input": 0.0053,
+        "output": 0.00016,
+        "cacheRead": 0.0005,
+        "cacheWrite": 0,
+        "total": 0.0041
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795251649900
+     }
+    },
+    {
+     "type": "message",
+     "id": "4a23e66a",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_298ff2c5cb7e",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "To example.com:notes.git\n * [new branch]      notes-json -> notes-json\nbranch 'notes-json' set up to track 'origin/notes-json'."
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795251649900
+     }
+    }
+   ],
+   "gap_ms": 2400
+  },
+  {
+   "id": "retry-answer",
+   "kind": "answer",
+   "needs": [
+    "retry"
+   ],
+   "status": "idle",
+   "screen": "idle-pushed",
+   "wait": true,
+   "hint": "Open the session tree: \"/tree\"",
+   "records": [
+    {
+     "type": "message",
+     "id": "ae73a577",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "Pushed notes-json. Open the pull request from the branch page; the release notes above can be its description."
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 5400,
+       "output": 50,
+       "cacheRead": 5200,
+       "cacheWrite": 0,
+       "totalTokens": 10650,
+       "cost": {
+        "input": 0.0054,
+        "output": 0.0002,
+        "cacheRead": 0.00052,
+        "cacheWrite": 0,
+        "total": 0.004
+       }
+      },
+      "stopReason": "stop",
+      "timestamp": 1795251651400
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "/tree"
+     },
+     "note": "the recorded message"
+    },
+    {
+     "match": {
+      "prompt": "/model example/model-y"
+     },
+     "play": [
+      "sw-model-y"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/model example/model-x"
+     },
+     "play": [
+      "sw-model-x"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking low"
+     },
+     "play": [
+      "sw-think-low"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking medium"
+     },
+     "play": [
+      "sw-think-medium"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking high"
+     },
+     "play": [
+      "sw-think-high"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    }
+   ],
+   "gap_ms": 1500
+  },
+  {
+   "id": "tree",
+   "kind": "session tree (/tree)",
+   "covers": [
+    "pi-21"
+   ],
+   "needs": [
+    "retry-answer"
+   ],
+   "wait": true,
+   "screen": "tree",
+   "hint": "Enter: go back to the compaction (the recorded choice); Esc closes the tree",
+   "on": [
+    {
+     "match": {
+      "key": "enter"
+     },
+     "note": "the highlighted entry: the compaction"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "tree-closed"
+     ],
+     "note": "close the tree"
+    }
+   ],
+   "gap_ms": 800
+  },
+  {
+   "id": "tree-summary",
+   "kind": "branch summary choice",
+   "needs": [
+    "tree"
+   ],
+   "wait": true,
+   "screen": "tree-summary",
+   "hint": "↓ then Enter: summarize the branch (the recorded choice); Enter now: no summary",
+   "on": [
+    {
+     "match": {
+      "key": "down"
+     },
+     "play": [
+      "tree-summary-on"
+     ],
+     "note": "move to Summarize"
+    },
+    {
+     "match": {
+      "key": "enter"
+     },
+     "play": [
+      "tree-no-summary"
+     ],
+     "note": "no summary"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "tree-closed"
+     ],
+     "note": "cancel"
+    }
+   ]
+  },
+  {
+   "id": "branch-summary",
+   "kind": "branch summary; the conversation follows the new branch",
+   "covers": [
+    "pi-20",
+    "pi-21"
+   ],
+   "needs": [
+    "tree-summary"
+   ],
+   "status": "idle",
+   "screen": "idle-branch",
+   "wait": true,
+   "hint": "Send: \"Write the PR description to PR.md\"",
+   "records": [
+    {
+     "type": "branch_summary",
+     "id": "fc2ebcba",
+     "parentId": "359e28c2",
+     "fromId": "ae73a577",
+     "summary": "Pushed branch notes-json after a rate-limit error (429) and one retry; no pull request was opened.",
+     "details": {
+      "readFiles": [],
+      "modifiedFiles": []
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "Write the PR description to PR.md"
+     },
+     "note": "the recorded message"
+    },
+    {
+     "match": {
+      "prompt": "/model example/model-y"
+     },
+     "play": [
+      "sw-model-y"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/model example/model-x"
+     },
+     "play": [
+      "sw-model-x"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking low"
+     },
+     "play": [
+      "sw-think-low"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking medium"
+     },
+     "play": [
+      "sw-think-medium"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking high"
+     },
+     "play": [
+      "sw-think-high"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    }
+   ],
+   "gap_ms": 3800
+  },
+  {
+   "id": "new-branch",
+   "kind": "message on the new branch",
+   "needs": [
+    "branch-summary"
+   ],
+   "status": "working",
+   "screen": "working-new-branch",
+   "records": [
+    {
+     "type": "message",
+     "id": "9ff01b93",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "Write the PR description to PR.md"
+       }
+      ],
+      "timestamp": 1795251658000
+     }
+    },
+    {
+     "type": "message",
+     "id": "11a37907",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "toolCall",
+        "id": "call_ba0f7ba08947",
+        "name": "write",
+        "arguments": {
+         "path": "/Users/example/demo/PR.md",
+         "content": "## notes list --json\n\n`notes list --json` prints the notes as a JSON array. The table stays the default.\n\nTests: tests/json.rs (an empty list, one note).\n"
+        }
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 2400,
+       "output": 180,
+       "cacheRead": 1900,
+       "cacheWrite": 0,
+       "totalTokens": 4480,
+       "cost": {
+        "input": 0.0024,
+        "output": 0.00072,
+        "cacheRead": 0.00019,
+        "cacheWrite": 0,
+        "total": 0.003
+       }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 1795251658000
+     }
+    },
+    {
+     "type": "message",
+     "id": "2fc2d33b",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_ba0f7ba08947",
+      "toolName": "write",
+      "content": [
+       {
+        "type": "text",
+        "text": "Successfully wrote 151 bytes to /Users/example/demo/PR.md"
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795251658000
+     }
+    }
+   ],
+   "gap_ms": 1300
+  },
+  {
+   "id": "new-branch-answer",
+   "kind": "answer on the new branch",
+   "needs": [
+    "new-branch"
+   ],
+   "status": "idle",
+   "screen": "idle-new-branch",
+   "wait": true,
+   "hint": "Name the session: \"/name notes list --json\"",
+   "records": [
+    {
+     "type": "message",
+     "id": "a3624372",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "Wrote PR.md with a summary and the test notes."
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 2600,
+       "output": 30,
+       "cacheRead": 2300,
+       "cacheWrite": 0,
+       "totalTokens": 4930,
+       "cost": {
+        "input": 0.0026,
+        "output": 0.00012,
+        "cacheRead": 0.00023,
+        "cacheWrite": 0,
+        "total": 0.0021
+       }
+      },
+      "stopReason": "stop",
+      "timestamp": 1795251659200
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "/name notes list --json"
+     },
+     "note": "the recorded message"
+    },
+    {
+     "match": {
+      "prompt": "/model example/model-y"
+     },
+     "play": [
+      "sw-model-y"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/model example/model-x"
+     },
+     "play": [
+      "sw-model-x"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking low"
+     },
+     "play": [
+      "sw-think-low"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking medium"
+     },
+     "play": [
+      "sw-think-medium"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    },
+    {
+     "match": {
+      "prompt": "/thinking high"
+     },
+     "play": [
+      "sw-think-high"
+     ],
+     "then": "stay",
+     "note": "switched from the chat"
+    }
+   ],
+   "gap_ms": 1200
+  },
+  {
+   "id": "name",
+   "kind": "session name (/name)",
+   "covers": [
+    "pi-21"
+   ],
+   "needs": [
+    "new-branch-answer"
+   ],
+   "status": "idle",
+   "screen": "idle-new-branch",
+   "records": [
+    {
+     "type": "session_info",
+     "id": "a3df59b4",
+     "name": "notes list --json"
+    }
+   ],
+   "gap_ms": 1000
+  }
+ ],
+ "nodes": {
+  "steer-any-queued": {
+   "id": "steer-any-queued",
+   "kind": "queued steering message (screen only)",
+   "status": "working",
+   "screen": "working-steer-any"
+  },
+  "steer-any-delivered": {
+   "id": "steer-any-delivered",
+   "kind": "steering message delivered",
+   "gap_ms": 2500,
+   "screen": "working-steered",
+   "records": [
+    {
+     "type": "message",
+     "id": "4a24e9ed-{{n}}",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_41a7c3f56476",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "running 9 tests\n.........\ntest result: ok. 9 passed; 0 failed; 0 ignored"
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795251660200
+     }
+    },
+    {
+     "type": "message",
+     "id": "72996bcb-{{n}}",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "{{text}}"
+       }
+      ],
+      "timestamp": 1795251660200
+     }
+    }
+   ]
+  },
+  "steer-edit": {
+   "id": "steer-edit",
+   "kind": "queued message taken back for editing (screen only)",
+   "status": "working",
+   "screen": "working-steer-draft",
+   "wait": true,
+   "hint": "Change the text and send it again (pi queues it as steering); Esc stops the run",
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "steer-any-queued",
+      "steer-any-delivered"
+     ],
+     "then": "after-steer",
+     "note": "send the edited message"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "tests-abort"
+     ],
+     "note": "stop the run"
+    }
+   ]
+  },
+  "tests-abort": {
+   "id": "tests-abort",
+   "kind": "user interrupt",
+   "status": "idle",
+   "screen": "idle-abort-1",
+   "wait": true,
+   "hint": "Tell pi how to go on: it runs the tests again",
+   "records": [
+    {
+     "type": "message",
+     "id": "4a24e9ed-a{{n}}",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_41a7c3f56476",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "Command aborted"
+       }
+      ],
+      "isError": true,
+      "timestamp": 1795251660200,
+      "details": {}
+     }
+    },
+    {
+     "type": "message",
+     "id": "7ed831fb-{{n}}",
+     "message": {
+      "role": "assistant",
+      "content": [],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 0,
+       "output": 0,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 0,
+       "cost": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0
+       }
+      },
+      "stopReason": "aborted",
+      "timestamp": 1795251660200,
+      "errorMessage": "Operation aborted"
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "user-again"
+     ],
+     "then": "tests-2",
+     "note": "a follow-up: pi runs the tests again"
+    }
+   ]
+  },
+  "user-again": {
+   "id": "user-again",
+   "kind": "user message",
+   "status": "working",
+   "screen": "working-follow-up",
+   "records": [
+    {
+     "type": "message",
+     "id": "4acb640b-{{n}}",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "{{text}}"
+       }
+      ],
+      "timestamp": 1795251660200
+     }
+    }
+   ]
+  },
+  "tests2-ok": {
+   "id": "tests2-ok",
+   "kind": "tool result",
+   "status": "working",
+   "screen": "working-tests-2",
+   "records": [
+    {
+     "type": "message",
+     "id": "08d75f83-{{n}}",
+     "message": {
+      "role": "toolResult",
+      "toolCallId": "call_9233f86f6a53",
+      "toolName": "bash",
+      "content": [
+       {
+        "type": "text",
+        "text": "running 11 tests\n...........\ntest result: ok. 11 passed; 0 failed; 0 ignored"
+       }
+      ],
+      "isError": false,
+      "timestamp": 1795251660200
+     }
+    }
+   ]
+  },
+  "tests2-steered": {
+   "id": "tests2-steered",
+   "kind": "steering message delivered",
+   "screen": "working-follow-up",
+   "records": [
+    {
+     "type": "message",
+     "id": "ea1d7935-{{n}}",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "{{text}}"
+       }
+      ],
+      "timestamp": 1795251660200
+     }
+    }
+   ]
+  },
+  "sw-model-y": {
+   "id": "sw-model-y",
+   "kind": "model switched from the chat",
+   "records": [
+    {
+     "type": "model_change",
+     "id": "c4036940-{{n}}",
+     "provider": "example",
+     "modelId": "model-y"
+    }
+   ]
+  },
+  "sw-model-x": {
+   "id": "sw-model-x",
+   "kind": "model switched from the chat",
+   "records": [
+    {
+     "type": "model_change",
+     "id": "bf69b2b1-{{n}}",
+     "provider": "example",
+     "modelId": "model-x"
+    }
+   ]
+  },
+  "sw-think-low": {
+   "id": "sw-think-low",
+   "kind": "thinking level switched from the chat",
+   "records": [
+    {
+     "type": "thinking_level_change",
+     "id": "1d791588-{{n}}",
+     "thinkingLevel": "low"
+    }
+   ]
+  },
+  "sw-think-medium": {
+   "id": "sw-think-medium",
+   "kind": "thinking level switched from the chat",
+   "records": [
+    {
+     "type": "thinking_level_change",
+     "id": "c2ab30f0-{{n}}",
+     "thinkingLevel": "medium"
+    }
+   ]
+  },
+  "sw-think-high": {
+   "id": "sw-think-high",
+   "kind": "thinking level switched from the chat",
+   "records": [
+    {
+     "type": "thinking_level_change",
+     "id": "7c175182-{{n}}",
+     "thinkingLevel": "high"
+    }
+   ]
+  },
+  "tree-closed": {
+   "id": "tree-closed",
+   "kind": "session tree closed",
+   "status": "idle",
+   "screen": "idle-pushed",
+   "wait": true,
+   "hint": "Open the tree again (\"/tree\") or send a message",
+   "on": [
+    {
+     "match": {
+      "prompt": "/tree"
+     },
+     "then": "tree",
+     "note": "open the tree again"
+    }
+   ]
+  },
+  "tree-summary-on": {
+   "id": "tree-summary-on",
+   "kind": "branch summary choice: Summarize",
+   "screen": "tree-summary-on",
+   "wait": true,
+   "hint": "Enter: summarize the branch",
+   "on": [
+    {
+     "match": {
+      "key": "enter"
+     },
+     "then": "branch-summary",
+     "note": "summarize (the recorded choice)"
+    },
+    {
+     "match": {
+      "key": "up"
+     },
+     "then": "tree-summary",
+     "note": "back to No summary"
+    },
+    {
+     "match": {
+      "key": "esc"
+     },
+     "play": [
+      "tree-closed"
+     ],
+     "note": "cancel"
+    }
+   ]
+  },
+  "tree-no-summary": {
+   "id": "tree-no-summary",
+   "kind": "moved back without a summary (nothing written yet)",
+   "status": "idle",
+   "screen": "idle-no-summary",
+   "wait": true,
+   "hint": "Send a message: it starts the new branch, and the conversation follows it",
+   "on": [
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "branch-user",
+      "branch-reply"
+     ],
+     "note": "the first message of the new branch"
+    }
+   ]
+  },
+  "branch-user": {
+   "id": "branch-user",
+   "kind": "user message starting a new branch",
+   "status": "working",
+   "screen": "working-follow-up",
+   "records": [
+    {
+     "type": "message",
+     "id": "f61b73d1-{{n}}",
+     "parentId": "359e28c2",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "{{text}}"
+       }
+      ],
+      "timestamp": 1795251660200
+     }
+    }
+   ]
+  },
+  "branch-reply": {
+   "id": "branch-reply",
+   "kind": "answer on the new branch",
+   "status": "idle",
+   "screen": "idle-branch-reply",
+   "wait": true,
+   "hint": "Name the session: \"/name notes list --json\"",
+   "records": [
+    {
+     "type": "message",
+     "id": "b5f9e5d6-{{n}}",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "Done. The previous attempt is still in the session tree."
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 2300,
+       "output": 20,
+       "cacheRead": 1900,
+       "cacheWrite": 0,
+       "totalTokens": 4220,
+       "cost": {
+        "input": 0.0023,
+        "output": 8e-05,
+        "cacheRead": 0.00019,
+        "cacheWrite": 0,
+        "total": 0.002
+       }
+      },
+      "stopReason": "stop",
+      "timestamp": 1795251660200
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "/name notes list --json"
+     },
+     "then": "name",
+     "note": "name the session"
+    }
+   ]
+  },
+  "free-user": {
+   "id": "free-user",
+   "kind": "user message",
+   "status": "working",
+   "screen": "working-follow-up",
+   "records": [
+    {
+     "type": "message",
+     "id": "c2a8df16-{{n}}",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "{{text}}"
+       }
+      ],
+      "timestamp": 1795251660200
+     }
+    }
+   ]
+  },
+  "free-reply": {
+   "id": "free-reply",
+   "kind": "assistant text",
+   "status": "idle",
+   "screen": "idle-free",
+   "records": [
+    {
+     "type": "message",
+     "id": "f4992d8f-{{n}}",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "(Test Run has no script for this message; the recording goes on from where it was.)"
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 100,
+       "output": 20,
+       "cacheRead": 0,
+       "cacheWrite": 0,
+       "totalTokens": 120,
+       "cost": {
+        "input": 0.0001,
+        "output": 8e-05,
+        "cacheRead": 0.0,
+        "cacheWrite": 0,
+        "total": 0.0
+       }
+      },
+      "stopReason": "stop",
+      "timestamp": 1795251660200
+     }
+    }
+   ]
+  },
+  "paste-image": {
+   "id": "paste-image",
+   "kind": "image pasted into the box (screen only)",
+   "wait": true,
+   "screen": "idle-image-draft",
+   "hint": "Enter sends the image; a message pasted into the box goes with it",
+   "on": [
+    {
+     "match": {
+      "key": "enter"
+     },
+     "play": [
+      "image-only",
+      "image-reply"
+     ],
+     "note": "the image alone"
+    },
+    {
+     "match": {
+      "prompt": "*"
+     },
+     "play": [
+      "image-user",
+      "image-reply"
+     ],
+     "note": "a message with the image"
+    }
+   ]
+  },
+  "image-user": {
+   "id": "image-user",
+   "kind": "user message with an image",
+   "covers": [
+    "pi-01"
+   ],
+   "status": "working",
+   "screen": "working-image-user",
+   "records": [
+    {
+     "type": "message",
+     "id": "de8cb08e-{{n}}",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "{{text}}"
+       },
+       {
+        "type": "image",
+        "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+        "mimeType": "image/png"
+       }
+      ],
+      "timestamp": 1795251660200
+     }
+    }
+   ]
+  },
+  "image-only": {
+   "id": "image-only",
+   "kind": "user message: an image alone",
+   "covers": [
+    "pi-01"
+   ],
+   "status": "working",
+   "screen": "working-image-only",
+   "records": [
+    {
+     "type": "message",
+     "id": "92bb7472-{{n}}",
+     "message": {
+      "role": "user",
+      "content": [
+       {
+        "type": "image",
+        "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+        "mimeType": "image/png"
+       }
+      ],
+      "timestamp": 1795251660200
+     }
+    }
+   ]
+  },
+  "image-reply": {
+   "id": "image-reply",
+   "kind": "answer",
+   "status": "idle",
+   "screen": "idle-image-reply",
+   "wait": true,
+   "hint": "Run a shell command from the box: \"!git diff --stat\"",
+   "records": [
+    {
+     "type": "message",
+     "id": "d97b0f85-{{n}}",
+     "message": {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "The image shows the table layout; the JSON output keeps the same field order."
+       }
+      ],
+      "api": "example",
+      "provider": "example",
+      "model": "model-x",
+      "usage": {
+       "input": 5000,
+       "output": 30,
+       "cacheRead": 4600,
+       "cacheWrite": 0,
+       "totalTokens": 9630,
+       "cost": {
+        "input": 0.005,
+        "output": 0.00012,
+        "cacheRead": 0.00046,
+        "cacheWrite": 0,
+        "total": 0.003
+       }
+      },
+      "stopReason": "stop",
+      "timestamp": 1795251660200
+     }
+    }
+   ],
+   "on": [
+    {
+     "match": {
+      "prompt": "!git diff --stat"
+     },
+     "then": "bang",
+     "note": "back on the recorded path"
+    }
+   ]
+  }
+ },
+ "unscripted": [
+  "free-user",
+  "free-reply"
+ ],
+ "paths": [
+  {
+   "name": "steer: queued while the tests run, delivered after them",
+   "from": "tests",
+   "steps": [
+    {
+     "do": {
+      "send": "Also cover an empty notes list"
+     },
+     "reaction": "rule",
+     "at": "tests"
+    },
+    {
+     "do": "run",
+     "at": "tests-2",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "Also cover an empty notes list",
+      "Adding that case to tests/json.rs."
+     ]
+    }
+   ]
+  },
+  {
+   "name": "steer: taken back with Option+Up, edited, delivered",
+   "from": "steer-queued",
+   "steps": [
+    {
+     "do": {
+      "key": "alt+up"
+     },
+     "reaction": "rule",
+     "at": "steer-edit",
+     "waiting": true,
+     "screen": "draft"
+    },
+    {
+     "do": {
+      "send": "Also cover an empty list and a single note"
+     },
+     "reaction": "rule",
+     "at": "steer-any-delivered",
+     "shows": [
+      "Also cover an empty list and a single note"
+     ]
+    },
+    {
+     "do": "run",
+     "at": "tests-2",
+     "waiting": true,
+     "screen": "input_empty"
+    }
+   ]
+  },
+  {
+   "name": "interrupt, thinking level from the chat, follow-up",
+   "from": "tests-2",
+   "steps": [
+    {
+     "do": "stop",
+     "reaction": "rule",
+     "at": "tests-2"
+    },
+    {
+     "do": "run",
+     "at": "interrupt",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "Command aborted"
+     ]
+    },
+    {
+     "do": {
+      "send": "/thinking high"
+     },
+     "reaction": "rule",
+     "at": "interrupt"
+    },
+    {
+     "do": "run",
+     "at": "switch-thinking",
+     "waiting": true,
+     "shows": [
+      "\"value\":\"high\""
+     ]
+    },
+    {
+     "do": {
+      "send": "Run only the list tests"
+     },
+     "reaction": "rule",
+     "at": "switch-thinking"
+    },
+    {
+     "do": "run",
+     "at": "final",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "Run only the list tests",
+      "The full run was stopped"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "model from the chat, then the follow-up without the thinking switch",
+   "from": "interrupt",
+   "steps": [
+    {
+     "do": {
+      "send": "/model example/model-y"
+     },
+     "reaction": "rule",
+     "at": "sw-model-y",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "model-y"
+     ]
+    },
+    {
+     "do": {
+      "send": "/thinking low"
+     },
+     "reaction": "rule",
+     "at": "sw-think-low",
+     "waiting": true,
+     "shows": [
+      "low"
+     ]
+    },
+    {
+     "do": {
+      "send": "Run only the list tests"
+     },
+     "reaction": "rule",
+     "at": "sw-think-low"
+    },
+    {
+     "do": "run",
+     "at": "final",
+     "waiting": true,
+     "screen": "input_empty"
+    }
+   ]
+  },
+  {
+   "name": "image: pasted with Ctrl+V, sent, then back on the recorded path",
+   "from": "final",
+   "steps": [
+    {
+     "do": {
+      "key": "ctrl+v"
+     },
+     "reaction": "rule",
+     "at": "paste-image",
+     "waiting": true,
+     "screen": "draft"
+    },
+    {
+     "do": {
+      "key": "enter"
+     },
+     "reaction": "rule",
+     "at": "image-reply",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "image/png",
+      "same field order"
+     ]
+    },
+    {
+     "do": {
+      "send": "!git diff --stat"
+     },
+     "reaction": "rule",
+     "at": "image-reply"
+    },
+    {
+     "do": "run",
+     "at": "bang",
+     "waiting": true,
+     "shows": [
+      "git diff --stat"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "image: a message with the pasted image; Tab is not taken",
+   "from": "final",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "key": "ctrl+v"
+     },
+     "reaction": "rule",
+     "at": "paste-image",
+     "waiting": true
+    },
+    {
+     "do": {
+      "key": "tab"
+     },
+     "reaction": "ignored",
+     "at": "paste-image",
+     "waiting": true
+    },
+    {
+     "do": {
+      "send": "Same layout for the JSON?"
+     },
+     "reaction": "rule",
+     "at": "image-reply",
+     "waiting": true,
+     "shows": [
+      "Same layout for the JSON?",
+      "image/png"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a message while the second run goes on",
+   "from": "tests-2",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "send": "Is the store test the slow one?"
+     },
+     "reaction": "rule",
+     "at": "tests2-steered",
+     "shows": [
+      "Is the store test the slow one?"
+     ]
+    },
+    {
+     "do": "run",
+     "at": "final",
+     "waiting": true,
+     "screen": "input_empty"
+    }
+   ]
+  },
+  {
+   "name": "Esc during the first run, then a follow-up",
+   "from": "tests",
+   "off": true,
+   "steps": [
+    {
+     "do": "stop",
+     "reaction": "rule",
+     "at": "tests-abort",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "send": "Go on, but skip the store tests"
+     },
+     "reaction": "rule",
+     "at": "user-again",
+     "shows": [
+      "Go on, but skip the store tests"
+     ]
+    },
+    {
+     "do": "run",
+     "at": "tests-2",
+     "waiting": true
+    }
+   ]
+  },
+  {
+   "name": "! bash, a skill, an extension command, compaction",
+   "from": "final",
+   "steps": [
+    {
+     "do": {
+      "send": "!git diff --stat"
+     },
+     "reaction": "rule",
+     "at": "final"
+    },
+    {
+     "do": "run",
+     "at": "bang",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "git diff --stat"
+     ]
+    },
+    {
+     "do": {
+      "send": "/skill:release-notes"
+     },
+     "reaction": "rule",
+     "at": "bang"
+    },
+    {
+     "do": "run",
+     "at": "skill-answer",
+     "waiting": true,
+     "shows": [
+      "## Unreleased"
+     ]
+    },
+    {
+     "do": {
+      "send": "/preview"
+     },
+     "reaction": "rule",
+     "at": "skill-answer"
+    },
+    {
+     "do": "run",
+     "at": "custom",
+     "waiting": true,
+     "shows": [
+      "Preview build ready"
+     ]
+    },
+    {
+     "do": {
+      "send": "/compact"
+     },
+     "reaction": "rule",
+     "at": "custom"
+    },
+    {
+     "do": "run",
+     "at": "compaction",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "48210"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "error, then try again",
+   "from": "error",
+   "steps": [
+    {
+     "do": {
+      "send": "Try again"
+     },
+     "reaction": "rule",
+     "at": "error"
+    },
+    {
+     "do": "run",
+     "at": "retry-answer",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "Pushed notes-json"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "error: a message without a script",
+   "from": "error",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "send": "What happened?"
+     },
+     "reaction": "unscripted",
+     "at": "free-reply",
+     "waiting": true,
+     "shows": [
+      "What happened?"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "tree: back to the compaction, summarize, new branch",
+   "from": "retry-answer",
+   "steps": [
+    {
+     "do": {
+      "send": "/tree"
+     },
+     "reaction": "rule",
+     "at": "retry-answer"
+    },
+    {
+     "do": "run",
+     "at": "tree",
+     "waiting": true,
+     "screen": "menu"
+    },
+    {
+     "do": {
+      "key": "enter"
+     },
+     "reaction": "rule",
+     "at": "tree"
+    },
+    {
+     "do": "run",
+     "at": "tree-summary",
+     "waiting": true,
+     "screen": "menu"
+    },
+    {
+     "do": {
+      "key": "down"
+     },
+     "reaction": "rule",
+     "at": "tree-summary-on",
+     "waiting": true,
+     "screen": "menu"
+    },
+    {
+     "do": {
+      "key": "enter"
+     },
+     "reaction": "rule",
+     "at": "tree-summary-on"
+    },
+    {
+     "do": "run",
+     "at": "branch-summary",
+     "waiting": true,
+     "screen": "input_empty",
+     "shows": [
+      "Pushed branch notes-json after a rate-limit error (429) and one retry; no pull request was opened."
+     ]
+    },
+    {
+     "do": {
+      "send": "Write the PR description to PR.md"
+     },
+     "reaction": "rule",
+     "at": "branch-summary"
+    },
+    {
+     "do": "run",
+     "at": "new-branch-answer",
+     "waiting": true,
+     "shows": [
+      "Wrote PR.md"
+     ]
+    },
+    {
+     "do": {
+      "send": "/name notes list --json"
+     },
+     "reaction": "rule",
+     "at": "new-branch-answer"
+    },
+    {
+     "do": "run",
+     "at": "name",
+     "waiting": false,
+     "shows": [
+      "notes list --json"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "tree: no summary, the next message starts the branch",
+   "from": "tree-summary",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "key": "enter"
+     },
+     "reaction": "rule",
+     "at": "tree-no-summary",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "send": "Leave the PR for now"
+     },
+     "reaction": "rule",
+     "at": "branch-reply",
+     "waiting": true,
+     "shows": [
+      "Leave the PR for now",
+      "Done. The previous attempt"
+     ]
+    },
+    {
+     "do": {
+      "send": "/name notes list --json"
+     },
+     "reaction": "rule",
+     "at": "branch-reply"
+    },
+    {
+     "do": "run",
+     "at": "name",
+     "waiting": false
+    }
+   ]
+  },
+  {
+   "name": "tree: Esc closes it, opened again",
+   "from": "tree",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "key": "esc"
+     },
+     "reaction": "rule",
+     "at": "tree-closed",
+     "waiting": true,
+     "screen": "input_empty"
+    },
+    {
+     "do": {
+      "send": "/tree"
+     },
+     "reaction": "rule",
+     "at": "tree-closed"
+    },
+    {
+     "do": "run",
+     "at": "tree",
+     "waiting": true,
+     "screen": "menu"
+    },
+    {
+     "do": {
+      "key": "tab"
+     },
+     "reaction": "ignored",
+     "at": "tree",
+     "waiting": true
+    }
+   ]
+  },
+  {
+   "name": "after the end: a message without a script",
+   "from": "name",
+   "off": true,
+   "steps": [
+    {
+     "do": {
+      "send": "Thanks"
+     },
+     "reaction": "unscripted",
+     "at": "free-reply",
+     "screen": "input_empty",
+     "shows": [
+      "Thanks"
+     ]
+    }
+   ]
+  }
+ ]
+}

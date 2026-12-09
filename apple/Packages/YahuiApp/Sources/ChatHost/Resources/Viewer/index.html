@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: blob: yahui-file:; font-src 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>File</title>
+<link rel="stylesheet" href="../Chat/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../Chat/tokens.css">
+<link rel="stylesheet" href="../Chat/design.css">
+<link rel="stylesheet" href="../Chat/shared.css">
+<link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+<div id="app" class="vw" data-kind="none">
+  <header id="bar" class="vw-bar">
+    <div id="tabs" class="vw-tabs" role="tablist" aria-label="Open files"></div>
+    <div id="title" class="vw-title"><b id="title-name"></b><span id="title-dir"></span></div>
+    <div class="vw-tools">
+      <div id="dseg" class="vw-seg" role="group" aria-label="Diff layout" hidden>
+        <button type="button" data-layout="unified" aria-pressed="true">Unified</button><button type="button" data-layout="split" aria-pressed="false">Side by Side</button>
+      </div>
+      <button id="dprev" class="vw-ic vw-ic-up" type="button" title="Previous Change (⇧F7)" aria-label="Previous change" hidden><i aria-hidden="true"></i></button>
+      <button id="dnext" class="vw-ic vw-ic-down" type="button" title="Next Change (F7)" aria-label="Next change" hidden><i aria-hidden="true"></i></button>
+      <button id="dopen" class="vw-txt" type="button" title="Open the file at this line" hidden>Open File</button>
+      <div id="mdseg" class="vw-seg" role="group" aria-label="Markdown" hidden>
+        <button type="button" data-mode="source" aria-pressed="true">Source</button><button type="button" data-mode="preview" aria-pressed="false">Preview</button>
+      </div>
+      <button id="wrap" class="vw-ic vw-ic-wrap" type="button" aria-pressed="false" title="Wrap Lines (⌥Z)" aria-label="Wrap lines"><i aria-hidden="true"></i></button>
+      <button id="copyfile" class="cpy" type="button" title="Copy File" aria-label="Copy file"><i aria-hidden="true"></i></button>
+      <button id="max" class="vw-ic vw-ic-max" type="button" aria-pressed="false" title="Maximize" aria-label="Maximize"><i aria-hidden="true"></i></button>
+    </div>
+  </header>
+  <div id="banner" class="vw-banner" role="status" hidden></div>
+  <main id="body" class="vw-body">
+    <div id="editor" class="vw-editor"></div>
+    <div id="md" class="vw-md" hidden><div class="vw-md-col transcript-node assistant-markdown"></div></div>
+    <div id="img" class="vw-img" hidden><img alt=""></div>
+    <div id="diff" class="vw-diff" hidden><div id="dhead" class="vw-dhead"></div><div id="dview" class="vw-dview"></div></div>
+    <div id="screen" class="vw-screen" hidden></div>
+    <div id="progress" class="vw-progress" hidden><i></i></div>
+  </main>
+  <footer id="status" class="vw-status">
+    <span id="s-path" class="vw-path"></span><button id="copypath" class="cpy" type="button" title="Copy Path" aria-label="Copy path"><i aria-hidden="true"></i></button>
+    <span class="sp"></span>
+    <span id="s-load"></span><span id="s-diff" class="vw-sdiff"></span><span id="s-pos"></span><span id="s-lang"></span><span id="s-size"></span><span id="s-ro">Read-only</span>
+  </footer>
+  <div id="announce" class="sr" aria-live="polite"></div>
+</div>
+<script src="vendor/codemirror.min.js"></script>
+<script src="../Chat/vendor/marked.min.js"></script>
+<script src="../Chat/vendor/katex/katex.min.js"></script>
+<script src="../Chat/vendor/katex/copy-tex.min.js"></script>
+<script src="../Chat/render.js"></script>
+<script src="../Chat/diagrams.js"></script>
+<script src="viewer.js"></script>
+</body>
+</html>

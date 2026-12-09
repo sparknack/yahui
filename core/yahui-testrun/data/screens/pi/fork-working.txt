@@ -1,0 +1,40 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+ `notes list` should print JSON when asked. Add a --json flag; docs/list-table.png shows the table it prints today.
+
+ I'll start with the list command.
+
+ read ~/demo/src/list.rs
+
+ Adding the flag and a JSON printer next to the table.
+
+ edit ~/demo/src/list.rs
+
+ -3 pub fn run(notes: &[Note]) {
+ +3 pub fn run(notes: &[Note], json: bool) {
+
+ $ make test
+
+ Command aborted
+
+ Operation aborted
+
+
+ Run only the list tests
+
+── ⠙ Working ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/demo (main)
+↑3.9k ↓420 R33k $0.022 7.4%/272k (auto)                                                      (example) model-x • medium

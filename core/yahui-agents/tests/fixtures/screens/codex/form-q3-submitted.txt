@@ -1,0 +1,44 @@
+
+  >_ OpenAI Codex (v0.170.0)
+     ~/work/w-codex
+
+• Model changed to gpt-6-luna medium for Plan mode.
+
+
+› Call request_user_input once with three questions: id crust, header Crust, question Which crust do you want?, options
+  Thin and Thick; id size, header Size, question Which size?, options Small and Large; id drink, header Drink, question
+  Which drink?, options Water and Juice. Do not edit files and do not plan anything else.
+
+
+• Questions 3/3 answered
+  • Which crust do you want?
+    answer: Thick
+    note: extra crispy
+  • Which size?
+    answer: None of the above
+    note: Medium please
+  • Which drink?
+    answer: Juice
+
+• You selected Thick crust
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+› Ask Codex to do anything
+
+  GPT-6-Luna medium · Context 94% left · work · master · weekly 99% left · Standard
+  ← for agents · ? for shortcuts                                                  Plan mode · ⚠ 2 warnings · f2 to view

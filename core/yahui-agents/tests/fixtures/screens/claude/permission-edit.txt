@@ -1,0 +1,41 @@
+
+  xxx x xxxxx xxxxxxx
+
+⏺ xxxx
+
+✻ xxxxxxxxx xxx xxx · xxxx xx:xx xx
+
+❯ xxx xxxxxxx xxxx xxx xxxx xxxxxxx: xxxxx xx && xxxxx xxxx.xxx . xxxx xxxxx xxxx.
+
+  xx xxxxxx xxxxxxxx xxx x xxxx
+  ⎿  $ xxxxx xx && xxxxx xxxx.xxx
+  ⎿  xxxxxxxxxxx · xxxx xxxxxx xxxxxx xx xxxxxxx?
+
+❯ /xxxxxx
+  ⎿  xxxxxxxxx
+
+❯ /xxxxx
+  ⎿  xxxx xxxxx xx xxx-x-xxxx · xxxxx
+
+❯ xxx xxx xxxx xxxx xx xxxxxx xxxxx xx xxxxx xx xxxxx.xxx. xx xxxxxxx xxxx.
+
+  xxxx x xxxx
+
+⏺ xxxxxx(xxxxx.xxx)
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Edit file
+ notes.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ 1 -alpha
+ 1 +ALPHA
+ 2  BETA
+ 3  gamma
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Do you want to make this edit to notes.txt?
+ ❯ 1. Yes
+   2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)
+   3. No
+
+ Esc to cancel · Tab to amend
+

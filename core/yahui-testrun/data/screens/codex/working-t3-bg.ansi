@@ -1,0 +1,24 @@
+
+
+
+
+
+
+
+
+
+› Serve the summary over HTTP for the dashboard; check issue 41 in the
+  tracker first.
+
+• Called tracker.get_issue({"id":41})
+  └ #41 Summary endpoint for the dashboard
+
+• Searched python http.server json response content-type
+
+• Working (29s • esc to interrupt) · 1 background terminal running · /ps to view · /stop to close
+
+
+[0m[1m› [0m[2mAsk Codex to do anything[0m
+
+  Model-X low · Context 87% left · ~/tasklog · main
+  ← for agents · ? for shortcuts

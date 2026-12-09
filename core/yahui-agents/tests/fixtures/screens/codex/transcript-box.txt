@@ -1,0 +1,40 @@
+
+  Token usage:         x xxxxx  (x xxxxx + x xxxxxx)
+  Limits:              xxxx not available xxx
+
+
+› xxx x xxxxxxxxxx xxxxxxxx xxxxxxxxxxxx xxxxxxx xxxxxxxx xxx xxxxxxxxxxxx xxxxx xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  xxx xxx xxxxxxxx xxxxxxx xxxxx xxx xxxxx xx xxxxxxxxx xxxxx xxxxxxxx xx xxx xxxxxxx xxx xxxxx xxxxxxxx
+
+
+• xxxx xxx xxx xxxxxxxxx xxxxxxxx xxxxxxxx xxxxxxxxxxx xxx xxxx xxx xx xx xxxxxxx
+
+• x xxxxxxxx xxx xxxxx xx: xxx xxxxxxx xxxx xxxxxx xx xxxxx xxxxxxx xxx xxxxxxxxxx xxx xxxxxxxx x xxx xxx xxxxxxx xx xxx
+  xxxxxxx xxxxxxxx
+
+  xxxxxx xxx xx • xx:xx
+
+
+› xxxxx xxxxx xxxxx xxxxx xx x xxxxxx xxxx xxxxxx xxxx xx xxxxx xxxxxxxx xxxxx xxxx xxxx x xxxxxxxxx xxxxxxxx xxxxx
+  xxxxx xx xxxxxx
+  ┌────────────────────────┐
+  │ › xxxxxx xxxxxxx       │
+  └────────────────────────┘
+
+› xxxxx xxxx xxxxxxx xxxxx xxxxxx xxxx xxxxx xxxxx xxxxx xx x xxxxxx xxxx xxxxxx xx xxxxxx
+  ┌────────────────────────┐
+  │ › xxxxxx xxxxxxx       │
+  └────────────────────────┘
+
+
+• ┌────────────────────────┐
+  │ › xxxxxx xxxxxxx       │
+  └────────────────────────┘
+
+  xxxxxx xxx xx • xx:xx
+
+
+› Ask Codex to do anything
+
+  codex/gpt-6-luna low · ~/workxxxxxxxxxxxxxxxxxxxxxxxxxx · xxxxxxx xxxxxxxx xxx xxxxx xx
+  ← for agents · ? for shortcuts                                                               ⚠ 1 warning · f2 to view

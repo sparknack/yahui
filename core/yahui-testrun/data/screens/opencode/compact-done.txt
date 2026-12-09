@@ -1,0 +1,40 @@
+     ▣ Compaction
+
+     The session added a --json flag to tally (src/cli.ts, src/format.ts, a test), a changelog entry and two
+     lint fixes. Unit tests pass. A plan for a config file with one key, format, was agreed; nothing of it
+     is written yet.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Demo Small · Example · low
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  ~/tally:main                                                                     3.1K (1%) · $0.08  ctrl+p commands
+

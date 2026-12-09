@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":"req-2","result":{"watch_id":"watch-1","cache_epoch":"cache-1","seq":"0","snapshot":{"machine_id":"machine-1","revision":"0","runtimes":[],"workspaces":[],"tabs":[],"panes":[]}}}

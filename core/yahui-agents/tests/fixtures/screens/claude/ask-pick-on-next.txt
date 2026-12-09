@@ -1,0 +1,44 @@
+
+❯ xxxx xxx xxxxxxxxxxxxxxx xxxx xxxx xxxx xxxxxxx xxxxx xxx xxxxxxxxx xxx xxxxxxx xxxx. xxxxxxxx x: xxxxxx "xxxx",
+  xxxxxxxx "xxxxx xxxx?", xxxxxxxxxxx xxxxx, xxxxxxx "xxxx" (xxxxxxxxxxx "xxxxx"), "xxxx" (xxxxxxxxxxx "xxxxxxx").
+  xxxxxxxx x: xxxxxx "xxxxxx", xxxxxxxx "xxxxx xxxxxx?", xxxxxxxxxxx xxxx, xxxxxxx "xxxx" (xxxxxxxxxxx "xxxx xxxxxx"),
+  "xxxx" (xxxxxxxxxxx "xxxxx"). xxxxx xxx xxxxxx xxxxx xxxx, xxxxx xxxx xxx xxxx xxxxxx xxxx xxx xxx.
+
+⏺ xxxxxxxx xx xxxxxx xxxxxx'x xxxxxxxxx:
+  ⎿  · xxxxx xxxx? (xxxx / xxxx)
+     · xxxxx xxxxxx? (xxxx / xxxx)
+
+❯ xxxx xxx xxxxxxxxxxxxxxx xxxx xxxx xxxx xxxxxxx xxx xxxxxxxx xxx xxxxxxx xxxx: xxxxxx "xxxx", xxxxxxxx "xxx xxxx?",
+  xxxxxxxxxxx xxxxx, xxxxxxx "xxxx" (xxxxxxxxxxx "xxxxxxx xx xxx"), "xxxxx" (xxxxxxxxxxx "xxx xxxxx xxxxx"). xxxxx xxx
+  xxxxxx xxxxx xxxx, xxxxx xxxx xxx xxxx xxxxxx xxxx xxx xxx.
+
+⏺ xxxxxxxx xxxxxx'x xxxxxxxxx:
+  ⎿  · xxx xxxx? → xxxxx xxxx xx x xxxxxx xxxx xxxx xxxx xx xxx xx xx xxxx xx xxx xx xxxx xxxxxxxxx xx xxx xxxxxx xxx
+     xx xxxx xxxxx
+     xxxxxx xxxx xxx x xxxx xxxxxx xxxx xx xxxxx x xxxx
+
+⏺ xxxx: xxxxx xxxx xx x xxxxxx xxxx xxxx xxxx xx xxx xx xx xxxx xx xxx xx xxxx xxxxxxxxx xx xxx xxxxxx xxx xx xxxx
+  xxxxx
+  xxxxxx xxxx xxx x xxxx xxxxxx xxxx xx xxxxx x xxxx
+
+✻ xxxxxx xxx xx · xxxx x:xx xx
+
+❯ xxxx xxx xxxxxxxxxxxxxxx xxxx xxxx xxxx xxxxxxx xxxxx xxx xxxxxxxxx xxx xxxxxxx xxxx. xxxxxxxx x: xxxxxx "xxxx",
+  xxxxxxxx "xxxxx xxxx?", xxxxxxxxxxx xxxx, xxxxxxx "xxx" (xxxxxxxxxxx "xxxxx"), "xxx" (xxxxxxxxxxx "xxxxxx").
+  xxxxxxxx x: xxxxxx "xxxx", xxxxxxxx "xxxxx xxxx?", xxxxxxxxxxx xxxxx, xxxxxxx "xxx" (xxxxxxxxxxx "xxxxx"), "xx"
+  (xxxxxxxxxxx "xxxxxxxx"). xxxxx xxx xxxxxx xxxxx xxxx, xxxxx xxxx xxx xxxx xxxxxx xxxx xxx xxx.
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☐ Pick  ☐ Last  ✔ Submit  →
+
+Which ones?
+
+  1. [ ] One
+         First
+  2. [ ] Two
+         Second
+  3. [ ] Type something
+❯    Next
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  4. Chat about this
+
+Enter to select · Tab/Arrow keys to navigate · ctrl+g to edit in Vim · Esc to cancel

@@ -1,0 +1,380 @@
+#if os(iOS)
+import AppState
+import Foundation
+import LocalAuthentication
+import Network
+import Observation
+import PhoneState
+import Security
+import SwiftUI
+import UIKit
+import YahuiBridge
+
+/// PhoneState's pairing seam over the client library (YahuiBridge).
+struct LibraryPairing: DevicePairing {
+    func pair(text: String, deviceName: String, kind: String) async -> Result<String, PhonePairingFailure> {
+        await pair(text: text, deviceName: deviceName, kind: kind) { _ in }
+    }
+
+    func pair(text: String, deviceName: String, kind: String,
+              waiting: @escaping @Sendable (Int) -> Void) async -> Result<String, PhonePairingFailure> {
+        switch await LivePairing.pair(text: text, deviceName: deviceName, kind: kind, waiting: waiting) {
+        case .paired(let credential): .success(credential)
+        case let .failed(code, detail): .failure(PhonePairingFailure.from(code: code, detail: detail))
+        }
+    }
+}
+
+/// Face ID, Touch ID, Optic ID or the passcode (device owner authentication).
+enum DeviceOwnerAuth {
+    static var kind: DeviceAuth {
+        let c = LAContext()
+        guard c.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else { return .passcode }
+        switch c.biometryType {
+        case .faceID: return .faceID
+        case .touchID: return .touchID
+        case .opticID: return .opticID
+        default: return .passcode
+        }
+    }
+
+    /// Nil when the owner authenticated; else why not, in words.
+    static func authenticate(_ reason: String) async -> String? {
+        let c = LAContext()
+        var error: NSError?
+        guard c.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+            return error?.localizedDescription ?? "This device has no passcode."
+        }
+        do {
+            return try await c.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) ? nil : "Not authenticated."
+        } catch {
+            return error.localizedDescription
+        }
+    }
+}
+
+/// The paired hubs' credentials (addresses, pinned fingerprint, this
+/// device's private key per hub) in the Keychain: this device only, never
+/// synced, after first unlock (the app reconnects in the background of a
+/// locked phone too).
+public final class KeychainVault: InviteVault {
+    let service: String
+    let account = "invites"
+
+    public init(service: String = "local.yahui.phone.invites") { self.service = service }
+
+    private var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+    }
+
+    public func load() -> String? {
+        var q = query
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
+        return String(data: d, encoding: .utf8)
+    }
+
+    public func save(_ text: String) throws {
+        let data = Data(text.utf8)
+        let update = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if update == errSecSuccess { return }
+        var add = query
+        add[kSecValueData as String] = data
+        // The credentials hold this device's private keys: never synced,
+        // never restored onto another device, readable after first unlock
+        // (the app reconnects in the background of a locked phone).
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        add[kSecAttrSynchronizable as String] = kCFBooleanFalse
+        let s = SecItemAdd(add as CFDictionary, nil)
+        guard s == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(s)) }
+    }
+
+    public func clear() { SecItemDelete(query as CFDictionary) }
+}
+
+/// The process-wide objects of the iPhone app: the shared AppModel (stores
+/// and the client), the phone's navigation, and the invite vault.
+@MainActor @Observable public final class PhoneEnvironment {
+    public let model: AppModel
+    public let nav: PhoneNavigation
+    /// The workspaces shown last and their panes (the pane switcher's recent capsules; this device only).
+    public let recents: RecentWorkspaces
+    /// The terminals (Ghostty runtime, session surfaces and views).
+    public let terminals: PhoneTerminals
+    /// The file viewer of the phone's sheet (made when first shown).
+    @ObservationIgnored var viewerStorage: AnyObject?
+    /// The Changes sheet's workspace while it shows (ChangesSheet.swift).
+    public var changesSheet: WorkspaceRef?
+    @ObservationIgnored let vault: InviteVault
+    @ObservationIgnored let storage: PreferenceStorage
+    /// What the paired invites name (no tokens), for Settings.
+    public private(set) var invites: [InviteSummary] = []
+    /// When the app last came back to the foreground (the connection sheet's note).
+    public private(set) var foregroundedAt: Date?
+
+    /// Require Face ID (default off).
+    public let lock: AppLock
+    /// Settings › Network debug: the capsule's numbers (off: nothing runs).
+    public let netCapsule: NetCapsuleStore
+    @ObservationIgnored private var pathMonitor: NWPathMonitor?
+    @ObservationIgnored private var lastPath: String?
+    /// The background task that keeps the connections for a while in the background.
+    @ObservationIgnored private let backgroundTime: BackgroundTime
+
+    public init(storage: PreferenceStorage, vault: InviteVault) {
+        self.storage = storage
+        self.vault = vault
+        backgroundTime = BackgroundTime(
+            begin: { expired in
+                // The system calls the handler on the main thread.
+                let id = UIApplication.shared.beginBackgroundTask(withName: "Connections") {
+                    MainActor.assumeIsolated { expired() }
+                }
+                return id == .invalid ? nil : id.rawValue
+            },
+            end: { UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: $0)) })
+        lock = AppLock(storage: storage)
+        // The iPhone's own default terminal size; the iPad keeps the Mac's.
+        model = AppModel(storage: storage, windowId: "phone",
+                         terminalFontSize: UIDevice.current.userInterfaceIdiom == .phone ? TerminalPreferences.phoneDefaultSize : nil)
+        // One pane at a time, chosen on the phone: no maximize, no Herdr zoom.
+        model.window.followsSharedZoom = false
+        // The agent choice of New Tab, Split and Start Agent… (AgentPickTouchSheet: the
+        // iPhone's medium sheet, the iPad's form sheet); no ⌥ to invert it.
+        model.offersAgentPick = true
+        nav = PhoneNavigation(storage: storage)
+        recents = RecentWorkspaces(storage: storage)
+        // Project icons from GitHub: fetched and cached by this device only.
+        let prefs = model.preferences
+        var fetcher: any IconFetching = GitHubAvatarFetcher(size: 66)
+        #if DEBUG
+        // UI tests (YAHUI_UITEST_ICONS): a drawn image instead of GitHub (nothing leaves the simulator).
+        if ProcessInfo.processInfo.environment["YAHUI_UITEST_ICONS"] != nil {
+            fetcher = StubIconFetcher()
+            // What an earlier run with the real fetcher cached (a failure included) does not count.
+            if let c = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {
+                try? FileManager.default.removeItem(at: c.appendingPathComponent("project-icons", isDirectory: true))
+            }
+        }
+        #endif
+        model.projectIcons = ProjectIconStore(
+            directory: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+                .appendingPathComponent("project-icons", isDirectory: true),
+            fetcher: fetcher, enabled: { MainActor.assumeIsolated { prefs.projectIconsFromGitHub } })
+        terminals = PhoneTerminals(model: model)
+        // Latency traces describe this device so (Settings › Latency debug); the network follows the path.
+        model.traces.device = (UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone",
+                               TraceBook.buildWord(Bundle.main.infoDictionary), nil)
+        let m = model
+        // The library's links, events and probes (wire bytes; hub, machine and relay-leg round trips).
+        let capsule = NetCapsuleStore(storage: storage, source: { m.client as? any NetworkDebugSource },
+                                      context: { (m.connection.hubs, m.connection.machines) },
+                                      probing: { m.client as? any NetProbing })
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["YAHUI_UITEST_NETDEBUG"] != nil { capsule.enabled = true }
+        #endif
+        netCapsule = capsule
+        // The pane modes the user chose come back with the stack.
+        for (k, v) in nav.modes {
+            let parts = k.split(separator: "/", maxSplits: 1).map(String.init)
+            if parts.count == 2, let mode = PaneMode(rawValue: v) { model.chats.setMode(mode, machineId: parts[0], paneId: parts[1]) }
+        }
+    }
+
+    public var paired: Bool { !invites.isEmpty }
+
+    /// Debug builds with `YAHUI_CTL` (UI tests): the shown chat page answers scripts.
+    public func startDebugBridge() {
+        #if DEBUG
+        PhoneDebugBridge.start(env: self)
+        #endif
+    }
+
+    /// Starts the client from the kept invites, or shows the pairing state.
+    public func start() {
+        #if DEBUG
+        // UI tests (YAHUI_UITEST_DEMO): a made-up fleet instead of a hub (DemoClient).
+        if ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO"] != nil {
+            model.start(invites: "", source: nil) { _ in DemoClient() }
+            return
+        }
+        #endif
+        guard let text = vault.load(), let summaries = try? Pairing.summaries(text) else {
+            invites = []
+            model.noInvite()
+            return
+        }
+        invites = summaries
+        // Every hub credential the client uses (machine hubs from the Mac's
+        // directory included), so machines stay reachable without the Mac.
+        model.onHubCredentials = { [weak self] all in self?.keepAll(all) }
+        let tracing = model.debug.latencyTracing
+        // The Workspace Groups last seen, shown at the next start until their stores answer.
+        let groupsCache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("workspace-groups.json").path
+        let usageCache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("account-usage.json").path
+        model.start(invites: text, source: nil) {
+            try LiveClient(invites: $0, platform: "apple-ios", latencyTracing: tracing, coldStartMsAgo: ProcessStart.coldStartMsAgo(),
+                           groupsCachePath: groupsCache, accountUsageCachePath: usageCache)
+        }
+        watchNetwork()
+    }
+
+    /// Pairs with a credential (merged with the ones kept) and reconnects.
+    /// The pairing flow ends here; a pasted credential (test harnesses:
+    /// `yahui-gateway hub device add --generate-key`) too.
+    public func pair(_ text: String) throws(PairingError) {
+        let merged = try Pairing.merged(existing: vault.load(), adding: text)
+        do { try vault.save(merged) } catch { throw .notJSON }
+        start()
+    }
+
+    /// A pairing screen's model: the library pairs, the credential is kept.
+    public func pairingFlow() -> PhonePairingFlow {
+        let model = Self.modelIdentifier
+        return PhonePairingFlow(pairer: LibraryPairing(), deviceName: DeviceName.proposed(model: model),
+                                kind: DeviceName.kind(model: model)) { [weak self] credential in
+            guard let self else { return }
+            do { try self.pair(credential) } catch { throw error }
+        }
+    }
+
+    /// The client's credentials replace the kept ones (no restart: the
+    /// running client has them already). Never empty: a failed read keeps
+    /// what is there.
+    private func keepAll(_ all: String) {
+        guard let found = try? Pairing.summaries(all), !found.isEmpty else { return }
+        try? vault.save(all)
+    }
+
+    /// `hw.machine` (e.g. `iPhone17,1`): no entitlement needed.
+    static var modelIdentifier: String {
+        if let sim = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] { return sim }
+        var u = utsname()
+        uname(&u)
+        return withUnsafeBytes(of: &u.machine) { raw in
+            String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
+        }
+    }
+
+    /// This device's name as the Macs it paired with show it (Settings).
+    public var deviceName: String? { storage.load(String.self, forKey: "phone.deviceName") }
+
+    /// The name used at pairing (shown in Settings afterwards).
+    public func rememberDeviceName(_ name: String) {
+        storage.save(DeviceName.cleaned(name, model: Self.modelIdentifier), forKey: "phone.deviceName")
+    }
+
+    /// Renames this device on every Mac it paired with (not on machine
+    /// hubs: they get the name with their Mac's next registry copy).
+    public func renameDevice(_ name: String) async -> Bool {
+        let n = DeviceName.cleaned(name, model: Self.modelIdentifier)
+        guard let client = model.client, let text = vault.load(),
+              let arr = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [[String: Any]] else { return false }
+        let primaries = Set(arr.filter { ($0["manager"] as? String ?? "").isEmpty }.compactMap { $0["gateway_id"] as? String })
+        var ok = false
+        for h in model.connection.hubs where primaries.contains(h.gatewayId) {
+            do { try await client.renameThisDevice(hubIndex: h.index, name: n); ok = true } catch {}
+        }
+        if ok { storage.save(n, forKey: "phone.deviceName") }
+        return ok
+    }
+
+    /// Wi-Fi joined or left, VPN (Tailscale) up or down: the library
+    /// re-dials what is down and probes what is up, on every address.
+    private func watchNetwork() {
+        guard pathMonitor == nil else { return }
+        let m = NWPathMonitor()
+        m.pathUpdateHandler = { [weak self] path in
+            let key = "\(path.status)|" + path.availableInterfaces.map { "\($0.name)" }.joined(separator: ",")
+            let network = path.status != .satisfied ? nil
+                : path.usesInterfaceType(.wifi) ? "wifi" : path.usesInterfaceType(.cellular) ? "cellular"
+                : path.usesInterfaceType(.wiredEthernet) ? "wired" : "other"
+            let preload = PreloadNetwork.of(satisfied: path.status == .satisfied, expensive: path.isExpensive, constrained: path.isConstrained)
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.model.traces.device?.network = network
+                self.model.preloads.network = preload
+                if let last = self.lastPath, last != key { self.model.client?.recheckConnections() }
+                self.lastPath = key
+            }
+        }
+        m.start(queue: DispatchQueue(label: "yahui.path"))
+        pathMonitor = m
+    }
+
+    /// Forgets one hub (nil: every hub) and reconnects with what is left.
+    public func forget(gatewayId: String?) {
+        if let gatewayId, let text = vault.load(), let rest = Pairing.removing(gatewayId: gatewayId, from: text) {
+            try? vault.save(rest)
+        } else {
+            vault.clear()
+            nav.popToHome()
+        }
+        start()
+    }
+
+    /// Into the background: the time iOS gives (about 30 s) keeps the
+    /// connections, so a short switch to another app comes back to a live
+    /// screen (BackgroundTime).
+    public func enteredBackground() {
+        // Latency traces: the actions under way are left.
+        model.traces.backgrounded()
+        backgroundTime.enteredBackground()
+    }
+
+    /// Active again: restarts a client that ended. Back from the
+    /// background, the links are checked at once (what died while the app
+    /// was suspended is dialled again without waiting) and the screens keep
+    /// what they showed unless it is still down after a short grace
+    /// (`AppModel.resumed`); else everything is re-read.
+    public func becameActive() {
+        foregroundedAt = Date()
+        let fromBackground = backgroundTime.becameActive()
+        if model.client == nil, paired { start(); return }
+        // Latency traces: `app.foreground`, its reconnect included (begun before the links are checked).
+        if fromBackground { model.traces.foregrounded() }
+        if fromBackground { model.resumed() } else { model.refreshAll() }
+    }
+
+    /// Selections that point at nothing any more are dropped once the catalogs are current.
+    public func prune() {
+        let catalogs = model.catalog.catalogs
+        let current = model.connection.discoverySettled && !catalogs.isEmpty
+            && model.catalog.watched.allSatisfy { catalogs[$0].map { !$0.stale } ?? false }
+        var known = Set<WorkspaceRef>()
+        for (m, c) in catalogs { for w in c.workspaces { known.insert(WorkspaceRef(machineId: m, workspaceId: w.id)) } }
+        nav.prune(knownWorkspaces: known, knownRows: Set(model.sidebar.tree.allRows.map(\.id)), current: current)
+        nav.followGroups(tabGroups.map(\.id), current: current)
+    }
+
+    /// The groups of the Groups tab, an iPhone's only: the iPad shows groups in the Mac's sidebar
+    /// and does not get the tab, in compact width either.
+    var tabGroups: [SidebarGroupRow] { UIDevice.current.userInterfaceIdiom == .phone ? model.sidebar.tree.groups : [] }
+
+    /// The pane's mode as shown (chat or terminal), and the user's choice.
+    public func mode(_ machineId: String, _ paneId: String) -> PaneMode { model.paneMode(machineId, paneId) }
+
+    /// The user's choice; the navigation keeps it (it follows the model's choices, PhoneRoot).
+    public func setMode(_ mode: PaneMode, _ machineId: String, _ paneId: String) {
+        model.chats.setMode(mode, machineId: machineId, paneId: paneId)
+    }
+}
+#if DEBUG
+/// UI tests: an owner's picture drawn here (a 64 px square in a colour from the name), never fetched.
+struct StubIconFetcher: IconFetching {
+    func fetch(owner: String, etag: String?) async -> IconFetch {
+        let hue = CGFloat(abs(owner.hashValue % 360)) / 360
+        let img = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).image { ctx in
+            UIColor(hue: hue, saturation: 0.7, brightness: 0.8, alpha: 1).setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+        }
+        guard let png = img.pngData() else { return .failed }
+        return .image(png, etag: nil)
+    }
+}
+#endif
+#endif

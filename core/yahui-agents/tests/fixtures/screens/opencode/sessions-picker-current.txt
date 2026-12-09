@@ -1,0 +1,40 @@
+
+
+
+
+
+
+
+
+
+
+
+                    Search sessions in demo                                                      esc
+
+                    Today
+                ┃   Second session     
+                    Fifth session
+                    Fourth session
+                    First session         
+                    Third session   
+
+
+                    all projects ctrl+a             pin/unpin ctrl+f   delete ctrl+d   rename ctrl+r
+
+                      ┃  Build · GPT-6-Luna · Codex router · low
+                      ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                      …/demo/work/opencode:main  shift+tab agents  ctrl+p commands
+
+
+
+
+
+
+
+
+
+
+
+
+  ⊙ 1 plugin failed /plugins                                                                                    2.4.2
+

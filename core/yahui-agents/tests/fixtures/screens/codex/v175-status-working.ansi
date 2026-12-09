@@ -1,0 +1,40 @@
+ 
+  [0m[38;2;99;168;248m>_ [0m[1mOpenAI Codex[0m[2m (v0.175.0)[0m
+     [0m[2m~/work/demo[0m
+ 
+[0m[38;2;238;238;238m[48;2;68;68;68m                                                                                                                       [0m
+[0m[1m[2m[38;2;238;238;238m[48;2;68;68;68m› [0m[38;2;238;238;238m[48;2;68;68;68mFor a synthetic timing test, use the terminal command sleep 12 and wait for it to finish, then reply only DONE. Do   [0m
+[0m[38;2;238;238;238m[48;2;68;68;68m  not run other commands or write files.                                                                               [0m
+[0m[38;2;238;238;238m[48;2;68;68;68m                                                                                                                       [0m
+ 
+[0m[2m• [0mDONE
+ 
+[0m[2m  Worked for 3s • 20:02                                                                                                [0m
+ 
+[0m[38;2;238;238;238m[48;2;68;68;68m                                                                                                                       [0m
+[0m[1m[2m[38;2;238;238;238m[48;2;68;68;68m› [0m[38;2;238;238;238m[48;2;68;68;68mSynthetic status timing test, no tools. Generate 240 numbered lines, each reading "synthetic timing sample N" with N [0m
+[0m[38;2;238;238;238m[48;2;68;68;68m  replaced by the number. Finish with TIMING-DONE.                                                                     [0m
+[0m[38;2;238;238;238m[48;2;68;68;68m                                                                                                                       [0m
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+[0m[1m[38;2;128;128;128m• [0m[2mWorking (0s)[0m
+ 
+  [0m[38;2;99;168;248m>_ [0m[1mSession status                                                                                          [0m[2mv0.175.0[0m
+ 
+  [0m[2m Overview   Configuration  [0m[1m[4m Session [0m
+ 
+  [0m[2mThread name:         [0mRun synthetic timing test
+  [0m[2mCollaboration mode:  [0mDefault
+  [0m[2mSession:             [0m00000000-0000-4000-8000-000000000001
+ 
+ 
+ 
+  [0m[1m←/→[0m[2m tabs · [0m[1m↑/↓/j/k[0m[2m select · [0m[1mc[0m[2m copy all · [0m[1mesc[0m[2m close[0m
+ 

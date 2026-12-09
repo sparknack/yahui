@@ -1,0 +1,8 @@
+{
+  "request": {"jsonrpc":"2.0","id":"req-13","method":"worktree.list","params":{"machine_id":"machine-1","runtime_id":"rt-herdr","workspace_id":"ws-1"}},
+  "response": {"jsonrpc":"2.0","id":"req-13","result":{"worktrees":[
+    {"path":"/home/dev/src/yahui","branch":"main","workspace_id":"ws-1"},
+    {"path":"/home/dev/src/yahui-wt/feature","branch":"feature/x","workspace_id":null},
+    {"path":"/home/dev/src/yahui-wt/detached","branch":null,"workspace_id":null}
+  ]}}
+}

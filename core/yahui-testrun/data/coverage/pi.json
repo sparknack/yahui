@@ -1,0 +1,98 @@
+{
+ "pi-01": {
+  "result": "renders",
+  "note": "Text at pi:hello. An image pasted with Ctrl+V (pi:final, off the timeline) is an image block; the message from the GUI carries attachments as path lines."
+ },
+ "pi-02": {
+  "result": "unsupported",
+  "note": "pi handles commands in the TUI and writes nothing for them. The expanded /skill: block (pi:skill) shows as the user's own text; the extension command shows only through its custom_message (pi:custom)."
+ },
+ "pi-03": {
+  "result": "renders",
+  "note": "bashExecution: a ! command with its output and exit code (pi:bang)."
+ },
+ "pi-04": {
+  "result": "renders",
+  "note": "The steered message is a user message inside the running turn (pi:steer-delivered). The queue is screen only (pi:steer-queued); Option+Up editing is pi's own key, Yahui has no edit-queued for pi."
+ },
+ "pi-05": {
+  "result": "renders",
+  "note": "stopReason aborted and \"Command aborted\" end the turn as interrupted (pi:interrupt); Esc from the GUI is the stop key."
+ },
+ "pi-06": {
+  "result": "renders",
+  "note": "Final answer with stopReason stop (pi:final)."
+ },
+ "pi-07": {
+  "result": "renders",
+  "note": "thinking blocks are reasoning; a redacted block has no body (pi:think, pi:search)."
+ },
+ "pi-08": {
+  "result": "renders",
+  "note": "model_change and thinking_level_change set the model and effort; /model and /thinking from the chat switch them (pi:switch-thinking and the switch rules at pi:interrupt)."
+ },
+ "pi-09": {
+  "result": "renders",
+  "note": "read, grep, find, ls, edit (with its diff), write and bash calls with their results (pi:think to pi:list-tests)."
+ },
+ "pi-10": {
+  "result": "renders",
+  "note": "web_search from an extension: a web search with its query and results (pi:web)."
+ },
+ "pi-11": {
+  "result": "renders",
+  "note": "The read result's image block is on the call (images) and the chat page draws it with the row, after its text (pi:tool-image)."
+ },
+ "pi-12": {
+  "result": "na",
+  "note": "pi core has no todo tool."
+ },
+ "pi-13": {
+  "result": "na",
+  "note": "pi core has no sub-agents."
+ },
+ "pi-14": {
+  "result": "na",
+  "note": "pi core has no approval dialog."
+ },
+ "pi-15": {
+  "result": "na",
+  "note": "pi core has no question tool."
+ },
+ "pi-16": {
+  "result": "renders",
+  "note": "compaction with tokensBefore and its summary (pi:compaction); the running compaction is screen only (pi:compacting)."
+ },
+ "pi-17": {
+  "result": "renders",
+  "note": "stopReason error fails the turn with the error message (pi:error). The automatic retry is screen only (pi:pr-ask)."
+ },
+ "pi-18": {
+  "result": "renders",
+  "note": "usage per assistant message and a usage record (cache warming) add up to the session usage and the context in use (pi:final, pi:skill-answer)."
+ },
+ "pi-19": {
+  "result": "renders",
+  "note": "custom_message with display true is a notice; a custom entry stays hidden (pi:custom)."
+ },
+ "pi-20": {
+  "result": "renders",
+  "note": "branch_summary is a recap on the branch the session moved to (pi:branch-summary)."
+ },
+ "pi-21": {
+  "result": "renders",
+  "note": "/tree moves to the compaction and the conversation follows the new branch (pi:branch-summary, pi:new-branch); session_info names the session (pi:name); a /fork session names its parent (pi-fork:forked)."
+ },
+ "pi-22": {
+  "result": "na",
+  "note": "pi has no /btw."
+ },
+ "pi-23": {
+  "result": "renders",
+  "note": "The terminal's agent status (working, idle) at every point (pi:hello on). The error status herdr-core reports is not played: Test Run statuses are idle, working, blocked and done."
+ },
+ "pi-24": {
+  "result": "not_done",
+  "note": "needs a notification output on Test Run's fake terminal (it has screen, status and title only)."
+ }
+}

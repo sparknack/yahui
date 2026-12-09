@@ -88,6 +88,9 @@ import Observation
     public var deviceStore: DeviceStore?
     /// The relay (Settings › Remote Access; the Mac app only).
     public var remoteAccess: RemoteAccessStore?
+    /// The app's own update (Settings › Updates, the Update button; a Mac build that carries the
+    /// update key only).
+    public var updates: UpdateStore?
     /// Project icons from GitHub (ProjectIcons.swift); set by the app (nil in tests and previews).
     public var projectIcons: ProjectIconStore?
     /// The hub credentials changed (new addresses, a machine's own hub

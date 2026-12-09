@@ -28,10 +28,21 @@ when the build was made, UTC YYYYMMDD.HHMM, the same as the gateway's
 (`yahui-gateway build-info`) when both are built together: --build-number,
 else YAHUI_BUILD_NUMBER, else now. Release packaging: apple/scripts/package-mac-release.sh.
 
+Updates (Sparkle; docs/06-release/06.01 "Updates"): Sparkle.framework goes into
+Contents/Frameworks (without its XPC services: the app is not sandboxed). The
+app updates itself only when Info.plist carries the EdDSA public key of the
+release feed (SUPublicEDKey) and the feed (SUFeedURL): the key is
+--sparkle-public-key, else YAHUI_SPARKLE_PUBLIC_KEY, else, for the release
+bundle id dev.yahui.mac only, the file apple/sparkle-public-key; the feed is
+YAHUI_SPARKLE_FEED_URL, else the latest GitHub release's appcast.xml. Without a
+key nothing is written and the build never updates (a test build, a build
+from source).
+
 The default output apple/build/YahuiMac.app is replaced (removed by that literal
 path from the repository root); an --out that exists is refused, never deleted.
 """
 import argparse
+import base64
 import os
 import plistlib
 import shutil
@@ -50,8 +61,41 @@ def build_number(given=None):
     return n
 
 
-def info_plist(bundle_id, version, build, commit, icon_keys):
-    """The app's Info.plist."""
+# The feed every release reads: the appcast of the latest GitHub release.
+DEFAULT_FEED = "https://github.com/zhengbuqian/yahui/releases/latest/download/appcast.xml"
+# The release bundle id: the only one the key file in the repository applies to.
+RELEASE_BUNDLE_ID = "dev.yahui.mac"
+
+
+def read_key_file(path):
+    """The key in `path`: its first line that is neither empty nor a # comment ("" if none)."""
+    try:
+        lines = Path(path).read_text().splitlines()
+    except FileNotFoundError:
+        return ""
+    return next((l.strip() for l in lines if l.strip() and not l.strip().startswith("#")), "")
+
+
+def update_keys(bundle_id, given=None, environ=None, key_file=None):
+    """Info.plist's update keys: SUFeedURL and SUPublicEDKey, or {} when there is no key."""
+    environ = os.environ if environ is None else environ
+    key = (given or environ.get("YAHUI_SPARKLE_PUBLIC_KEY", "")).strip()
+    if not key and bundle_id == RELEASE_BUNDLE_ID and key_file is not None:
+        key = read_key_file(key_file)
+    if not key:
+        return {}
+    try:
+        raw = base64.b64decode(key, validate=True)
+    except ValueError:
+        raw = b""
+    if len(raw) != 32:
+        raise SystemExit(f"the Sparkle public key must be a base64 Ed25519 key (32 bytes), not {key!r}")
+    feed = environ.get("YAHUI_SPARKLE_FEED_URL", "").strip() or DEFAULT_FEED
+    return {"SUFeedURL": feed, "SUPublicEDKey": key}
+
+
+def info_plist(bundle_id, version, build, commit, icon_keys, update=None):
+    """The app's Info.plist (`update`: update_keys())."""
     return {
         "CFBundleExecutable": "YahuiMac", "CFBundleIdentifier": bundle_id,
         "CFBundleName": "Yahui", "CFBundleDisplayName": "Yahui",
@@ -59,7 +103,13 @@ def info_plist(bundle_id, version, build, commit, icon_keys):
         "YahuiCommit": commit, **icon_keys,
         "LSMinimumSystemVersion": "26.0", "NSHighResolutionCapable": True,
         "NSPrincipalClass": "NSApplication", "LSApplicationCategoryType": "public.app-category.developer-tools",
+        **(update or {}),
     }
+
+
+def allowed_library(line):
+    """otool -L lines the executable may have: the system's, and the bundled Sparkle."""
+    return line.startswith(("/usr/lib/", "/System/", "@rpath/Sparkle.framework/"))
 
 
 def main():
@@ -76,11 +126,13 @@ def main():
     p.add_argument("--build-number", help="UTC YYYYMMDD.HHMM; default: YAHUI_BUILD_NUMBER, else now")
     p.add_argument("--gateway", type=Path)
     p.add_argument("--remote-payloads", type=Path)
+    p.add_argument("--sparkle-public-key", help="base64 EdDSA public key of the update feed (SUPublicEDKey)")
     a = p.parse_args()
     root = Path(__file__).resolve().parents[1]
     package = root / "apple/Packages/YahuiApp"
     version = a.version or (root / "apple/VERSION").read_text().strip()
     build = build_number(a.build_number)
+    update = update_keys(a.bundle_id, a.sparkle_public_key, key_file=root / "apple/sparkle-public-key")
     out = (a.out or root / "apple/build/YahuiMac.app").absolute()
     if a.out and out.exists():
         raise SystemExit(f"{out} exists: remove it or choose another --out")
@@ -104,6 +156,13 @@ def main():
     contents = out / "Contents"
     (contents / "MacOS").mkdir(parents=True)
     shutil.copy2(bin_dir / "YahuiMac", contents / "MacOS/YahuiMac")
+    # Sparkle (the app's update), without its XPC services (only sandboxed apps use them).
+    sparkle = bin_dir / "Sparkle.framework"
+    if not sparkle.is_dir():
+        sys.exit(f"no Sparkle.framework in {bin_dir}")
+    (contents / "Frameworks").mkdir()
+    shutil.copytree(sparkle, contents / "Frameworks/Sparkle.framework", symlinks=True,
+                    ignore=lambda d, names: ["XPCServices"] if "XPCServices" in names else [])
     resources = contents / "Resources"
     resources.mkdir()
     for bundle in bin_dir.glob("*.bundle"):
@@ -138,19 +197,24 @@ def main():
         # The asset catalog's icon, with the dark design (Assets.car).
         icon_keys["CFBundleIconName"] = "AppIcon"
     with (contents / "Info.plist").open("wb") as f:
-        plistlib.dump(info_plist(a.bundle_id, version, build, a.commit, icon_keys), f)
-    # Ad-hoc signatures (no developer account): the helper first, then the app.
+        plistlib.dump(info_plist(a.bundle_id, version, build, a.commit, icon_keys, update), f)
+    # Ad-hoc signatures (no developer account), inside out: Sparkle's helpers and the framework
+    # (its own signature no longer covers it without the XPC services), the gateway, the app.
+    framework = contents / "Frameworks/Sparkle.framework"
+    for part in ("Versions/B/Autoupdate", "Versions/B/Updater.app", ""):
+        subprocess.run(["codesign", "--force", "--sign", "-", str(framework / part)], check=True)
     if a.gateway:
         subprocess.run(["codesign", "--force", "--sign", "-", str(contents / "Helpers/yahui-gateway")], check=True)
     subprocess.run(["codesign", "--force", "--sign", "-", str(out)], check=True)
 
     libs = subprocess.check_output(["otool", "-L", str(contents / "MacOS/YahuiMac")], text=True).splitlines()[1:]
-    foreign = [l.strip() for l in libs if not l.strip().startswith(("/usr/lib/", "/System/"))]
+    foreign = [l.strip() for l in libs if not allowed_library(l.strip())]
     if foreign:
         print("unexpected dylibs:", *foreign, sep="\n  ", file=sys.stderr)
         sys.exit(1)
     size = (contents / "MacOS/YahuiMac").stat().st_size
-    print(f"{out}  {version} ({build})  ({size / 1e6:.1f} MB executable, {len(libs)} system libraries, build {t_build:.0f} s)")
+    print(f"{out}  {version} ({build})  ({size / 1e6:.1f} MB executable, {len(libs)} libraries, build {t_build:.0f} s)"
+          f"  updates {'on: ' + update['SUFeedURL'] if update else 'off (no key)'}")
 
 
 if __name__ == "__main__":

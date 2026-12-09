@@ -939,6 +939,8 @@ private struct SidebarFooter: View {
                 .help("\(L10n.t("sidebar.settings")) ⌘,")
                 .accessibilityLabel(L10n.t("sidebar.settings"))
                 .debugFrame("footer-settings")
+                // Update: only while an update of the app is offered (UpdateStore.showsButton).
+                if let updates = model.updates, updates.showsButton { UpdateButton(store: updates) }
                 Spacer(minLength: 0)
                 // ⇄ n: only while a forward exists (localhost links of other machines; 01.06).
                 if !model.forwards.forwards.isEmpty {
@@ -984,6 +986,79 @@ private struct SidebarFooter: View {
         }
         .padding(.top, 4)
         .padding(.bottom, 6)
+    }
+}
+
+/// The Update button beside the Settings button (shown only while an update is offered): a pill
+/// in the accent colour; while the update downloads or installs, a spinner in it. Clicking it
+/// shows the release notes with Install and Relaunch.
+private struct UpdateButton: View {
+    let store: UpdateStore
+    @Environment(\.theme) private var theme
+    private typealias Layout = DesignTokens.Layout
+
+    var body: some View {
+        Button { store.openNotes() } label: {
+            HStack(spacing: 5) {
+                if store.phase.installable {
+                    Image(systemName: "arrow.down.circle.fill").font(.system(size: 11, weight: .semibold))
+                } else {
+                    ProgressView().controlSize(.mini)
+                }
+                Text(L10n.t("updates.button")).font(.yahui(.macCaption)).lineLimit(1)
+            }
+            .padding(.horizontal, Layout.macStatusPillPadding)
+            .frame(height: Layout.macStatusPillHeight)
+            .background(Capsule().fill(theme.color(.nativeAccent).opacity(DesignTokens.Opacity.macStatusPillFill)))
+            .foregroundStyle(theme.color(.nativeAccent))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(store.phase.offer.map { L10n.t("updates.title", $0.version) } ?? "")
+        .popover(isPresented: Binding(get: { store.showsNotes }, set: { store.showsNotes = $0 }), arrowEdge: .top) {
+            UpdateNotes(store: store)
+        }
+        .debugFrame("footer-update")
+    }
+}
+
+/// The Update button's popover: the version offered, its release notes, Later and Install and
+/// Relaunch (a progress bar while it downloads).
+private struct UpdateNotes: View {
+    let store: UpdateStore
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let offer = store.phase.offer {
+                Text(L10n.t("updates.title", offer.version)).font(.yahui(.macHeadline))
+                if !offer.notes.isEmpty {
+                    ScrollView {
+                        Text(offer.notes)
+                            .font(.yahui(.macBody))
+                            .foregroundStyle(theme.color(.nativeText))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 280)
+                }
+                if case .downloading(_, let progress) = store.phase {
+                    ProgressView(value: progress ?? 0).progressViewStyle(.linear)
+                }
+                HStack {
+                    Spacer()
+                    Button(L10n.t("updates.later")) { store.showsNotes = false }
+                        .keyboardShortcut(.cancelAction)
+                    Button(L10n.t("updates.install")) { store.install() }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!store.phase.installable)
+                        .debugFrame("update-install")
+                }
+            }
+        }
+        .padding(14)
+        .frame(width: 340)
+        .debugFrame("update-notes")
     }
 }
 

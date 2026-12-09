@@ -24,7 +24,12 @@ import PackageDescription
 //   (terminal surfaces, placeholders), gap dragging; re-exports ChatHost.
 // - ShellUI: the shell views (sidebar, tab strip, inspector, settings,
 //   sheets, toasts) and the Mac's window around them.
-// - YahuiMac: the app executable (launch configuration, debug control socket).
+// - YahuiMac: the app executable (launch configuration, debug control socket,
+//   the app's update through Sparkle).
+//
+// Sparkle (MIT, a binary framework fetched by SwiftPM at the exact version below)
+// is the only remote dependency, of the Mac executable only;
+// scripts/apple-mac-package.py copies Sparkle.framework into Contents/Frameworks.
 //
 // GhosttyKit.xcframework is built by apple/scripts/build-ghosttykit.sh and
 // copied here (not committed). On Linux only the Foundation targets and their
@@ -80,7 +85,10 @@ let package = Package(
         .library(name: "ShellUI", targets: ["ShellUI"]),
         .executable(name: "YahuiMac", targets: ["YahuiMac"])
     ],
-    dependencies: [.package(path: "../YahuiKit")],
+    dependencies: [
+        .package(path: "../YahuiKit"),
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1")
+    ],
     targets: [
         .binaryTarget(name: "GhosttyKit", path: "GhosttyKit.xcframework"),
         .target(name: "DesignSystem", exclude: ["tokens.json"]),
@@ -103,7 +111,10 @@ let package = Package(
         .target(name: "ShellUI", dependencies: ["AppState", "TerminalSession", "PaneLayout", "TerminalKit", "DesignSystem", "ChatHost", "SharedUI"]),
         .executableTarget(
             name: "YahuiMac",
-            dependencies: ["ShellUI", "SharedUI", "AppState", "TerminalSession", "PaneLayout", "TerminalKit", "YahuiBridge", "DesignSystem"]
+            dependencies: ["ShellUI", "SharedUI", "AppState", "TerminalSession", "PaneLayout", "TerminalKit", "YahuiBridge", "DesignSystem",
+                           .product(name: "Sparkle", package: "Sparkle", condition: .when(platforms: [.macOS]))],
+            // Sparkle.framework is in the bundle's Contents/Frameworks.
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
         ),
         .testTarget(name: "AppStateTests", dependencies: ["AppState"]),
         .testTarget(name: "TerminalSessionTests", dependencies: ["TerminalSession", "AppState"]),

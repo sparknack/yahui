@@ -966,6 +966,18 @@ public enum L10n {
         "settings.about": "About",
         "settings.version": "Version",
         "settings.build": "Build",
+        "settings.updates": "Updates",
+
+        // Updates (the Mac app; docs/06-release/06.01 "Updates")
+        "updates.checkAutomatically": "Check for updates automatically",
+        "updates.downloadAutomatically": "Download updates automatically",
+        "updates.checkNow": "Check Now",
+        "updates.upToDate": "Yahui is up to date",
+        "updates.available": "Yahui %@ is available",
+        "updates.button": "Update",
+        "updates.title": "Yahui %@",
+        "updates.install": "Install and Relaunch",
+        "updates.later": "Later",
         "settings.debug": "Debug",
         "settings.networkDebug": "Network debug",
         "settings.networkDebugDetail": "The route in use and live traffic, under the tab strip and on Home.",

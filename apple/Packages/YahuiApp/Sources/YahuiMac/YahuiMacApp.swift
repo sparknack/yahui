@@ -116,6 +116,8 @@ struct YahuiMacApp: App {
     var hub: BuiltInHub?
     /// The network kind preloading follows (a hotspot or Low Data Mode: only the current tab's panes).
     var preloadNetwork: PreloadNetworkMonitor?
+    /// The app's own update (only a build that carries the update key).
+    var updater: AppUpdater?
 
     /// The Test Run window's controller (its gateway: the one the app's hub runs).
     lazy var testRun = TestRunController(gateway: BuiltInHub.gatewayURL(launch), runtime: runtime, preferences: storage)
@@ -141,6 +143,13 @@ struct YahuiMacApp: App {
         #endif
         // The chosen app icon in the Dock (the bundle's own icon is Cursor).
         AppIconMac.apply(model.appIcon.value)
+        // The app's own update: a build without the feed and key in its Info.plist never updates.
+        if let store = UpdateStore.make(info: Bundle.main.infoDictionary ?? [:], storage: storage) {
+            model.updates = store
+            let u = AppUpdater(store: store, relaunches: launch.prefsPath == nil)
+            updater = u
+            u.start()
+        }
         // Project icons from GitHub (whichever hub: the app's own or an invite's).
         let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
             .appendingPathComponent("Yahui/project-icons", isDirectory: true)

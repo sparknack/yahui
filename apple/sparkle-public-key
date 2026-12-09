@@ -1,0 +1,4 @@
+# The EdDSA (Ed25519) public key of the update feed, base64, on the first line that is not a
+# comment: the SUPublicEDKey of release builds (bundle id dev.yahui.mac), which update themselves
+# from the feed. Without a key here they do not update (docs/06-release/06.01 "Updates").
+zEhWCOkPxjehFCrNQRu93y5fkTYZqpPFdiZyYcS8c9Q=

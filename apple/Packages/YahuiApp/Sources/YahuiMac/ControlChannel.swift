@@ -348,6 +348,22 @@ import TerminalSession
             guard let store = model.machineStore else { return fail("no built-in hub") }
             Task { await store.refresh() }
             return ok()
+        case "updates":
+            // The app's update (UpdateStore): "act" check | notes | install, then its state.
+            guard let u = model.updates else { return ok(["enabled": false]) }
+            switch req["act"] as? String ?? "" {
+            case "check": u.checkNow()
+            case "notes": u.openNotes()
+            case "install": u.install()
+            default: break
+            }
+            var phase = "\(u.phase)"
+            if let i = phase.firstIndex(of: "(") { phase = String(phase[..<i]) }
+            return ok(["enabled": true, "feed": u.feed.absoluteString, "version": u.version, "build": u.build,
+                       "phase": phase, "offer_version": u.phase.offer?.version ?? "", "offer_build": u.phase.offer?.build ?? "",
+                       "notes": u.phase.offer?.notes ?? "", "button": u.showsButton, "notes_open": u.showsNotes,
+                       "check": u.checkAutomatically, "download": u.downloadAutomatically,
+                       "error": { if case .failed(let m) = u.phase { m } else { "" } }()])
         case "ping":
             // The pid: the scripts stop only the app they started.
             return ok(["pid": Int(ProcessInfo.processInfo.processIdentifier)])

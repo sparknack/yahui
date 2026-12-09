@@ -272,4 +272,6 @@ public enum PreferenceKey {
     public static let setupDone = "yahui.setupDone"
     /// Settings › Agents and the last tile used per machine (LaunchStore).
     public static let agentLaunch = "yahui.agentLaunch"
+    /// Settings › Updates: check and download automatically (UpdateStore; the Mac app).
+    public static let updates = "yahui.updates"
 }

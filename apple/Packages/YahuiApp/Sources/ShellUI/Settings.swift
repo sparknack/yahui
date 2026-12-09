@@ -16,8 +16,8 @@ import TerminalKit
 /// sidebar's glass and toggles), Machines (read-only), Devices and Hub
 /// (the app's own hub: pairing, revocation, listener, Stop/Start, Start at
 /// login; Devices.swift), Shortcuts (the
-/// one registry), Terminal (the spec's "libghostty" page), Connection.
-/// The spec's General and Usage pages have no design or data yet.
+/// one registry), Terminal (the spec's "libghostty" page), Connection,
+/// Updates (the Mac only). The spec's General and Usage pages have no design or data yet.
 public struct SettingsView: View {
     let shell: Shell
     @State private var page: Page? = .appearance
@@ -28,8 +28,16 @@ public struct SettingsView: View {
     private var model: AppModel { shell.model }
 
     enum Page: String, CaseIterable, Identifiable {
-        case appearance, agents, machines, devices, remoteAccess, hub, shortcuts, terminal, connection
+        case appearance, agents, machines, devices, remoteAccess, hub, shortcuts, terminal, connection, updates
         var id: String { rawValue }
+        /// The pages listed: Updates only on the Mac (the iPhone and iPad update from the App Store).
+        static var shown: [Page] {
+            #if os(macOS)
+            allCases
+            #else
+            allCases.filter { $0 != .updates }
+            #endif
+        }
         var title: String { L10n.t("settings.\(rawValue)") }
         var symbol: String {
             switch self {
@@ -42,12 +50,13 @@ public struct SettingsView: View {
             case .shortcuts: "keyboard"
             case .terminal: "terminal"
             case .connection: "globe"
+            case .updates: "arrow.down.circle"
             }
         }
     }
 
     private func step(_ by: Int) -> KeyPress.Result {
-        let all = Page.allCases, i = all.firstIndex(of: page ?? .appearance) ?? 0
+        let all = Page.shown, i = all.firstIndex(of: page ?? .appearance) ?? 0
         page = all[max(0, min(all.count - 1, i + by))]
         return .handled
     }
@@ -57,7 +66,7 @@ public struct SettingsView: View {
             // Plain rows, not a `List`: SwiftUI's outline list drew nothing here on macOS 27.2.
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(Page.allCases) { p in
+                    ForEach(Page.shown) { p in
                         SettingsNavRow(page: p, selected: (page ?? .appearance) == p) {
                             page = p
                             navFocused = true
@@ -89,6 +98,7 @@ public struct SettingsView: View {
                 case .shortcuts: ShortcutsPage(store: model.shortcuts)
                 case .terminal: TerminalPage(settings: model.terminalSettings)
                 case .connection: ConnectionPage(shell: shell)
+                case .updates: UpdatesPage(model: model)
                 }
             }
             .navigationTitle((page ?? .appearance).title)
@@ -903,6 +913,71 @@ private struct ConnectionPage: View {
         }
         .formStyle(.grouped)
         .debugFrame("settings-connection")
+    }
+}
+
+/// Settings › Updates (the Mac): this build's version and build number; when the build updates
+/// itself (it carries the update key), Check for updates automatically, Download updates
+/// automatically, Check Now and what the last check found.
+private struct UpdatesPage: View {
+    let model: AppModel
+
+    var body: some View {
+        let info = Bundle.main.infoDictionary ?? [:]
+        Form {
+            Section {
+                LabeledContent(L10n.t("settings.version"), value: info["CFBundleShortVersionString"] as? String ?? "?")
+                LabeledContent(L10n.t("settings.build"), value: info["CFBundleVersion"] as? String ?? "?")
+                    .textSelection(.enabled)
+            }
+            if let store = model.updates {
+                Section {
+                    Toggle(L10n.t("updates.checkAutomatically"),
+                           isOn: Binding(get: { store.checkAutomatically }, set: { store.checkAutomatically = $0 }))
+                        .debugFrame("settings-updates-check")
+                    Toggle(L10n.t("updates.downloadAutomatically"),
+                           isOn: Binding(get: { store.downloadAutomatically }, set: { store.downloadAutomatically = $0 }))
+                        .disabled(!store.checkAutomatically)
+                        .debugFrame("settings-updates-download")
+                    HStack(spacing: 10) {
+                        Button(L10n.t("updates.checkNow")) { store.checkNow() }
+                            .disabled(store.phase == .checking || (store.phase.offer != nil && !store.phase.installable))
+                            .debugFrame("settings-updates-check-now")
+                        UpdateStatus(store: store)
+                        Spacer(minLength: 0)
+                        if let offer = store.phase.offer {
+                            Button(L10n.t("updates.install")) { store.install() }
+                                .disabled(!store.phase.installable)
+                                .help(L10n.t("updates.title", offer.version))
+                                .debugFrame("settings-updates-install")
+                        }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .debugFrame("settings-updates")
+    }
+}
+
+/// What the last check found, beside Check Now.
+private struct UpdateStatus: View {
+    let store: UpdateStore
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        switch store.phase {
+        case .idle: EmptyView()
+        case .checking: ProgressView().controlSize(.small)
+        case .upToDate: Text(L10n.t("updates.upToDate")).foregroundStyle(theme.color(.nativeSecondary))
+        case .failed(let message):
+            Text(message).foregroundStyle(theme.color(.danger)).lineLimit(2).textSelection(.enabled)
+        case .available(let o), .ready(let o):
+            Text(L10n.t("updates.available", o.version)).foregroundStyle(theme.color(.nativeSecondary))
+        case .downloading(_, let progress):
+            ProgressView(value: progress ?? 0).progressViewStyle(.linear).frame(maxWidth: 160)
+        case .installing: ProgressView().controlSize(.small)
+        }
     }
 }
 

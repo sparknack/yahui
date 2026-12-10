@@ -19,6 +19,17 @@ struct SidePanelTests {
     /// The tab row's middle line below the window content's top.
     private let rowMid = Layout.macSidebarInset + Layout.macTabCapsuleHeight / 2
 
+    @Test func fullScreenReserveOnlyFollowsTheKeyWindowsMenu() {
+        func inset(key: Bool = true, active: Bool = true, menuVisible: Bool = true) -> CGFloat {
+            WindowConfigurationView.revealedInset(fullScreen: true, keyWindow: key, appActive: active,
+                                                   menuBarVisible: menuVisible) { 33 }
+        }
+        #expect(inset() == 33)
+        #expect(inset(key: false) == 0)
+        #expect(inset(active: false) == 0)
+        #expect(inset(menuVisible: false) == 0)
+    }
+
     @Test func theToggleRowFollowsThePanelsInset() {
         // A panel inset 8 pt from the window's top under a 52 pt title bar, one at the top, full screen.
         let inset = PanelStripMetrics(panelTop: 8, safeTop: 44)

@@ -105,6 +105,15 @@ final class WindowConfigurationView: NSView {
         for name in [NSWindow.didResizeNotification, NSWindow.didExitFullScreenNotification, NSWindow.didBecomeKeyNotification] {
             observers.append(nc.addObserver(forName: name, object: window, queue: .main, using: hide))
         }
+        let updateReveal: @Sendable (Notification) -> Void = { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshReveal() }
+        }
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            observers.append(nc.addObserver(forName: name, object: window, queue: .main, using: updateReveal))
+        }
+        for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
+            observers.append(nc.addObserver(forName: name, object: NSApp, queue: .main, using: updateReveal))
+        }
         // Full screen: in and out (the "will" ones, so nothing is drawn the old way during the animation).
         let full: @Sendable (Notification) -> Void = { [weak self] n in
             let name = n.name
@@ -132,12 +141,14 @@ final class WindowConfigurationView: NSView {
         revealTimer = nil
         guard on else { return }
         revealTimer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, let w = self.window, let shell = self.shell else { return }
-                let inset = Self.revealedInset(w)
-                if abs(inset - shell.fullScreenTopInset) >= 1 { shell.fullScreenTopInset = inset }
-            }
+            MainActor.assumeIsolated { self?.refreshReveal() }
         }
+    }
+
+    private func refreshReveal() {
+        guard let window, let shell, shell.windowFullScreen else { return }
+        let inset = Self.revealedInset(window)
+        if abs(inset - shell.fullScreenTopInset) >= 1 { shell.fullScreenTopInset = inset }
     }
 }
 
@@ -151,14 +162,22 @@ extension WindowConfigurationView {
     /// AppKit moves the titlebar (with the traffic lights) into a window of its own that slides down with
     /// the menu bar; hidden, it sits above the screen.
     static func revealedInset(_ window: NSWindow) -> CGFloat {
-        // The titlebar's window keeps its place while hidden (measured: the same 65 pt either way): the
-        // menu bar's visibility says whether they are revealed.
-        guard window.styleMask.contains(.fullScreen), let screen = window.screen, NSMenu.menuBarVisible() else { return 0 }
-        let bar = NSApp.mainMenu?.menuBarHeight ?? 0
-        if let tw = window.standardWindowButton(.closeButton)?.window, tw !== window, tw.isVisible {
-            return max(bar, min(160, (screen.frame.maxY - tw.frame.minY).rounded()))
+        revealedInset(fullScreen: window.styleMask.contains(.fullScreen), keyWindow: window.isKeyWindow,
+                      appActive: NSApp.isActive, menuBarVisible: NSMenu.menuBarVisible()) {
+            guard let screen = window.screen else { return 0 }
+            let bar = NSApp.mainMenu?.menuBarHeight ?? 0
+            if let tw = window.standardWindowButton(.closeButton)?.window, tw !== window, tw.isVisible {
+                return max(bar, min(160, (screen.frame.maxY - tw.frame.minY).rounded()))
+            }
+            return bar
         }
-        return bar
+    }
+
+    static func revealedInset(fullScreen: Bool, keyWindow: Bool, appActive: Bool,
+                              menuBarVisible: @autoclosure () -> Bool, measure: () -> CGFloat) -> CGFloat {
+        // Menu visibility is global. Another app or window can own the visible menu bar.
+        guard fullScreen, keyWindow, appActive, menuBarVisible() else { return 0 }
+        return measure()
     }
 
     static func applyFullScreen(_ window: NSWindow, _ on: Bool) {

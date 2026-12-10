@@ -16,8 +16,12 @@ struct ShortcutKeysTests {
         private var continuation: AsyncStream<ClientSignal>.Continuation?
         /// The runtime's agents (none: every create opens a shell).
         let launchers: [LauncherInfo]
+        let withChat: Bool
 
-        init(launchers: [LauncherInfo] = []) { self.launchers = launchers }
+        init(launchers: [LauncherInfo] = [], withChat: Bool = false) {
+            self.launchers = launchers
+            self.withChat = withChat
+        }
 
         var submits: [(kind: String, input: String)] { lock.withLock { submitted } }
 
@@ -30,6 +34,10 @@ struct ShortcutKeysTests {
             var rt = RuntimeInfo(id: "r1", backend: "herdr", live: true,
                                  capabilities: ["tab.create", "pane.split", "pane.close", "agent.launch", "launch.answer", "launch.send"])
             rt.launchers = launchers
+            var first = TerminalInfo(id: "x1", runtimeId: "r1", label: "shell", paneIds: ["p1"])
+            if withChat {
+                first.chatBinding = .bound(conversationId: "c1", token: "test", agentKind: "codex", agentName: nil)
+            }
             return CatalogSnapshot(
                 machineId: "A", runtimes: [rt],
                 workspaces: [WorkspaceInfo(id: "w1", runtimeId: "r1", label: "one", order: 0, tabIds: ["t1"], activeTabId: "t1"),
@@ -38,7 +46,7 @@ struct ShortcutKeysTests {
                        TabInfo(id: "t2", workspaceId: "w2", runtimeId: "r1", label: "1", order: 0, paneIds: ["p2"], layout: .pane("p2"))],
                 panes: [PaneInfo(id: "p1", runtimeId: "r1", workspaceId: "w1", tabId: "t1", content: .terminal("x1")),
                         PaneInfo(id: "p2", runtimeId: "r1", workspaceId: "w2", tabId: "t2", content: .terminal("x2"))],
-                terminals: [TerminalInfo(id: "x1", runtimeId: "r1", label: "shell", paneIds: ["p1"]),
+                terminals: [first,
                             TerminalInfo(id: "x2", runtimeId: "r1", label: "shell", paneIds: ["p2"])])
         }
         func watchCatalog(machineId: String) {}
@@ -77,10 +85,11 @@ struct ShortcutKeysTests {
 
     /// The shell of a model with machine A (w1 selected, its pane p1 focused), its window `window`
     /// (`identifier`), its key monitor installed.
-    private func shell(windowIdentifier identifier: String, launchers: [LauncherInfo] = []) async throws -> (Shell, NSWindow, Stub) {
+    private func shell(windowIdentifier identifier: String, launchers: [LauncherInfo] = [],
+                       withChat: Bool = false) async throws -> (Shell, NSWindow, Stub) {
         _ = NSApplication.shared
         let runtime = try #require(ShellWindowSuites.SidebarListTests.runtime, "a Ghostty runtime for the shell")
-        let stub = Stub(launchers: launchers)
+        let stub = Stub(launchers: launchers, withChat: withChat)
         let model = AppModel(storage: MemoryStorage())
         model.attach(stub)
         for _ in 0..<100 where model.catalog.catalog("A") == nil { await pump() }
@@ -97,6 +106,28 @@ struct ShortcutKeysTests {
     }
 
     private func splits(_ stub: Stub) -> [String] { stub.submits.filter { $0.kind == "pane.split" }.map(\.input) }
+
+    @Test func textSizeShortcutsFollowTheFocusedPanesMode() async throws {
+        let (shell, window, _) = try await shell(windowIdentifier: Shell.mainWindowIdentifier, withChat: true)
+        defer { shell.aliases.uninstall() }
+        let model = shell.model
+        let plus = KeyChord("=", [.command, .shift])
+        let minus = KeyChord("-", [.command])
+        let reset = KeyChord("0", [.command])
+        try #require(model.paneMode("A", "p1") == .chat)
+        #expect(shell.aliases.handle(plus, keyWindow: window, responder: nil))
+        #expect(model.preferences.chatZoomPercent == 110)
+        #expect(model.terminalSettings.value.fontSize == 13)
+
+        // The same pane and shortcut now use the terminal preference.
+        model.showTerminal("A", "p1")
+        #expect(shell.aliases.handle(minus, keyWindow: window, responder: nil))
+        #expect(model.terminalSettings.value.fontSize == 12)
+        #expect(model.preferences.chatZoomPercent == 110)
+        #expect(shell.aliases.handle(reset, keyWindow: window, responder: nil))
+        #expect(model.terminalSettings.value.fontSize == 13)
+        #expect(model.preferences.chatZoomPercent == 110)
+    }
 
     /// SwiftUI names the main window `<scene id>-AppWindow-<n>` and may name it so again after the
     /// app set its own identifier: ⌥/ bound to Split Down still splits the focused pane down.

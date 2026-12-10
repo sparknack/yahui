@@ -115,6 +115,10 @@ public struct ShellCommands: Commands {
             // Back / Forward over focused panes (NavigationHistory).
             item(.goBack)
             item(.goForward)
+            Divider()
+            item(.increasePaneTextSize)
+            item(.decreasePaneTextSize)
+            item(.resetPaneTextSize)
         }
         CommandGroup(before: .windowList) {
             item(.nextTab)
@@ -179,6 +183,24 @@ extension Shell {
         case .settings:
             guard let open = openSettingsAction else { return CommandEntry(.hidden) }
             return CommandEntry(.enabled) { open() }
+        case .increasePaneTextSize, .decreasePaneTextSize, .resetPaneTextSize:
+            guard let pane = focusedPaneId, let machine = model.window.selectedWorkspace?.machineId,
+                  window?.attachedSheet == nil else { return CommandEntry(.disabled(L10n.t("availability.noPane"))) }
+            let reset = command == .resetPaneTextSize
+            let step = command == .increasePaneTextSize ? 1 : -1
+            return CommandEntry(.enabled) { [weak self] in
+                guard let model = self?.model else { return }
+                if model.paneMode(machine, pane) == .chat {
+                    model.preferences.setChatZoomPercent(reset ? 100 : model.preferences.chatZoomPercent + step * 10)
+                } else {
+                    var prefs = model.terminalSettings.value
+                    let range = TerminalPreferences.sizes
+                    let size = reset ? TerminalPreferences().fontSize : min(range.upperBound, max(range.lowerBound, prefs.fontSize + Double(step)))
+                    guard prefs.fontSize != size else { return }
+                    prefs.fontSize = size
+                    model.terminalSettings.value = prefs
+                }
+            }
         default:
             break
         }
@@ -318,7 +340,10 @@ extension Shell {
         // Back and Forward run here whatever their chord (`runFromKeyMonitor`): the key is taken,
         // so no view hears it after the command moved the keyboard, and no alert sound plays.
         if shell.ownsAppState, owns(key),
-           let command = ShortcutCommand.allCases.first(where: { model.shortcuts.chord($0) == chord }),
+           let command = ShortcutCommand.allCases.first(where: {
+               let assigned = model.shortcuts.chord($0)
+               return assigned == chord || ($0 == .increasePaneTextSize && assigned == $0.defaultChord && $0.aliases.contains(chord))
+           }),
            chord.runsBeforeViews || ShortcutCommand.runFromKeyMonitor.contains(command),
            !(responder is TerminalSurfaceView && chord.isTerminalReserved) {
             let ran = shell.perform(command)

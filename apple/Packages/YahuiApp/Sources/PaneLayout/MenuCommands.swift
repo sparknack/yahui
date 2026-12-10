@@ -158,7 +158,7 @@ extension AppModel {
         case .workspace1, .workspace2, .workspace3, .workspace4, .workspace5, .workspace6, .workspace7, .workspace8, .workspace9:
             let n = command.number ?? 0
             return CommandEntry(n <= workspaceOrder.count ? .enabled : noSelection) { self.selectWorkspace(number: n) }
-        case .closeWindow, .networkDebug, .settings:
+        case .closeWindow, .networkDebug, .settings, .increasePaneTextSize, .decreasePaneTextSize, .resetPaneTextSize:
             return CommandEntry(.hidden)
         }
     }

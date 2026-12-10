@@ -153,6 +153,7 @@ public enum ShortcutCommand: String, CaseIterable, Codable, Sendable {
     case copyWorkingDirectory, toggleChatTerminal, toggleComposer
     // View
     case toggleSidebar, toggleInspector, goBack, goForward
+    case increasePaneTextSize, decreasePaneTextSize, resetPaneTextSize
     // Window
     case nextTab, previousTab, nextWorkspace, previousWorkspace
     case tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9
@@ -168,7 +169,8 @@ public enum ShortcutCommand: String, CaseIterable, Codable, Sendable {
         case .renameTab, .moveTabLeft, .moveTabRight, .closeOtherTabs: .tab
         case .splitRight, .splitDown, .renamePane, .toggleMaximize, .focusLeft, .focusRight, .focusUp, .focusDown,
              .swapLeft, .swapRight, .swapUp, .swapDown, .copyWorkingDirectory, .toggleChatTerminal, .toggleComposer: .pane
-        case .toggleSidebar, .toggleInspector, .goBack, .goForward: .view
+        case .toggleSidebar, .toggleInspector, .goBack, .goForward,
+             .increasePaneTextSize, .decreasePaneTextSize, .resetPaneTextSize: .view
         case .settings: .app
         default: .window
         }
@@ -225,6 +227,9 @@ public enum ShortcutCommand: String, CaseIterable, Codable, Sendable {
         case .toggleComposer: KeyChord("e", [.control, .command])
         case .goBack: KeyChord(.leftArrow, [.control, .command])
         case .goForward: KeyChord(.rightArrow, [.control, .command])
+        case .increasePaneTextSize: KeyChord("=", [.command])
+        case .decreasePaneTextSize: KeyChord("-", [.command])
+        case .resetPaneTextSize: KeyChord("0", [.command])
         case .settings: KeyChord(",", [.command])
         case .networkDebug: KeyChord("n", [.option, .shift, .command])
         default:
@@ -239,6 +244,7 @@ public enum ShortcutCommand: String, CaseIterable, Codable, Sendable {
         switch self {
         case .nextTab: [KeyChord(.tab, [.control])]
         case .previousTab: [KeyChord(.tab, [.control, .shift])]
+        case .increasePaneTextSize: [KeyChord("=", [.command, .shift]), KeyChord("+", [.command])]
         default: []
         }
     }
@@ -367,5 +373,7 @@ extension ShortcutCommand {
     /// the key never travels on: Back and Forward. Offered to the menu bar, the key ran the
     /// command (which moves the keyboard to another pane) and also went on to a view that does
     /// not take it, and macOS played its alert sound.
-    public static let runFromKeyMonitor: Set<ShortcutCommand> = [.goBack, .goForward]
+    public static let runFromKeyMonitor: Set<ShortcutCommand> = [
+        .goBack, .goForward, .increasePaneTextSize, .decreasePaneTextSize, .resetPaneTextSize
+    ]
 }

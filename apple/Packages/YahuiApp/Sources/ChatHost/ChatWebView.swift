@@ -794,6 +794,7 @@ extension ChatWebController {
 /// The pane's chat content: hosts the pane's kept web view.
 public struct ChatPaneContent: NSViewRepresentable {
     let controller: ChatWebController
+    private var zoomPercent = 100
     let session: ChatSession?
     /// The pane's launch as JSON while an agent is being started (no session yet).
     let launchJSON: String?
@@ -818,8 +819,16 @@ public struct ChatPaneContent: NSViewRepresentable {
 
     public func makeNSView(context: Context) -> ChatHostView { ChatHostView() }
 
+    public func chatZoom(_ percent: Int) -> Self {
+        var view = self
+        view.zoomPercent = percent
+        return view
+    }
+
     public func updateNSView(_ view: ChatHostView, context: Context) {
         view.host(controller.webView)
+        let zoom = Double(zoomPercent) / 100
+        if controller.webView.pageZoom != zoom { controller.webView.pageZoom = zoom }
         (controller.webView as? ChatWKWebView)?.paneMenu = contextMenu
         controller.setTheme(themeId)
         controller.setMeta(metaJSON)

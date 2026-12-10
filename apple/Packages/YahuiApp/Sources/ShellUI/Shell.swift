@@ -246,6 +246,9 @@ import TerminalSession
         terminalTheme = v
         appliedConfig = text
         runtime.updateConfig(text)
+        if let session = pool.current, let tab = model.displayedTab, let area = paneArea {
+            PaneGrid.size(session, tab: tab, area: area, cell: runtime.cellSize)
+        }
         pool.current?.setTheme(v)
     }
 

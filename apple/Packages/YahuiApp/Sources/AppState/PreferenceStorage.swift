@@ -211,6 +211,15 @@ public enum MessageWidth: String, Codable, CaseIterable, Identifiable, Sendable 
     @ObservationIgnored public var onGroupProjects: ((Bool) -> Void)?
     /// How wide the chat's message column may grow (a preset; Standard by default, the width before the setting).
     public var messageWidth: MessageWidth { didSet { save() } }
+    public static let chatZoomRange = 70...200
+    public private(set) var chatZoomPercent: Int
+
+    public func setChatZoomPercent(_ percent: Int) {
+        let clamped = min(Self.chatZoomRange.upperBound, max(Self.chatZoomRange.lowerBound, percent))
+        guard clamped != chatZoomPercent else { return }
+        chatZoomPercent = clamped
+        storage.save(clamped, forKey: PreferenceKey.chatZoom)
+    }
     /// "Fewer preloads on cellular": on cellular, preloading (03.03 §8.2) takes only the hovered pane and
     /// the current tab's other panes; off, the same panes as on Wi-Fi. On by default. Low Data Mode always
     /// takes fewer.
@@ -222,6 +231,8 @@ public enum MessageWidth: String, Codable, CaseIterable, Identifiable, Sendable 
 
     public init(storage: PreferenceStorage) {
         self.storage = storage
+        let zoom = storage.load(Int.self, forKey: PreferenceKey.chatZoom) ?? 100
+        chatZoomPercent = Self.chatZoomRange.contains(zoom) ? zoom : 100
         let s = storage.load(Saved.self, forKey: PreferenceKey.appearance) ?? Saved()
         showAgentStatus = s.showAgentStatus
         showInspectorOnLaunch = s.showInspectorOnLaunch
@@ -257,6 +268,7 @@ public enum MessageWidth: String, Codable, CaseIterable, Identifiable, Sendable 
 /// Preference keys of the app.
 public enum PreferenceKey {
     public static let appearance = "yahui.appearance"
+    public static let chatZoom = "yahui.chatZoom"
     public static let sidebar = "yahui.sidebar"
     public static let shortcuts = "yahui.shortcuts"
     public static let terminalAppearance = "yahui.terminalAppearance"

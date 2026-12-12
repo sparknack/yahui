@@ -525,25 +525,24 @@ impl Hub {
         self.owner.addresses.lock().unwrap().clone()
     }
 
-    /// Exactly the addresses listened on, then the names that lead to them.
+    /// Exactly the addresses listened on, then the names that lead to them,
+    /// then `--advertise` ([`crate::addresses::offered`]).
     fn compute_addresses(&self) -> Vec<String> {
+        let cfg = self.config();
         let bound = self.bound();
-        if bound.is_empty() {
-            return Vec::new();
-        }
-        let ips = (self.config().interface_ips)();
-        let mut names = self.config().names.clone();
+        let ips = (cfg.interface_ips)();
+        let mut names = cfg.names.clone();
         if let Some(t) = self.owner.tailscale.lock().unwrap().clone() {
             names.push(t);
         }
-        let mut out =
-            crate::addresses::dialable_with(&bound, &ips, &names, self.config().offer_loopback);
-        for a in &self.config().advertise {
-            if !out.contains(a) {
-                out.push(a.clone());
-            }
-        }
-        out
+        crate::addresses::offered(
+            &bound,
+            &ips,
+            &names,
+            cfg.offer_loopback,
+            &cfg.advertise,
+            cfg.advertise_only,
+        )
     }
 
     /// Recomputes the addresses; when they changed, tells every device.

@@ -45,6 +45,10 @@ pub struct HubConfig {
     pub listen_unix: Option<PathBuf>,
     /// Further addresses offered to devices, as given.
     pub advertise: Vec<String>,
+    /// Offer only [`HubConfig::advertise`]: devices cannot dial the listen
+    /// addresses themselves (a port forward, a proxy, a container), so
+    /// neither those nor any name ([`HubConfig::names`], MagicDNS) is offered.
+    pub advertise_only: bool,
     /// Host names that reach this computer (`name.local`), offered with
     /// the listener's port.
     pub names: Vec<String>,
@@ -100,6 +104,7 @@ impl HubConfig {
             listen_settings: false,
             listen_unix: None,
             advertise: Vec::new(),
+            advertise_only: false,
             names: Vec::new(),
             tailscale_cli: Vec::new(),
             interface_ips: Arc::new(crate::addresses::interface_ips),

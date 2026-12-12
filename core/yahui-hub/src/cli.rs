@@ -100,6 +100,11 @@ pub struct RunArgs {
     /// A further address offered to devices (repeatable), besides the listen address.
     #[arg(long = "advertise")]
     advertise: Vec<String>,
+    /// Offer devices only the `--advertise` addresses, in the order given,
+    /// not the listen address: for a hub that devices reach only through
+    /// those (a port forward, a proxy, a container).
+    #[arg(long, requires = "advertise")]
+    advertise_only: bool,
     /// Bridge argv (JSON array) to this machine's own source. Default:
     /// this executable with `bridge`.
     #[arg(long)]
@@ -324,6 +329,7 @@ fn build_config(a: RunArgs) -> Result<HubConfig, String> {
     };
     cfg.listen_unix = a.listen_unix.clone();
     cfg.advertise = a.advertise;
+    cfg.advertise_only = a.advertise_only;
     cfg.hub_name = a.local_label.clone().unwrap_or_else(hostname);
     cfg.poll_interval = Duration::from_millis(a.poll_interval_ms.max(50));
     cfg.client_queue_bytes = a.client_queue_bytes;
@@ -451,6 +457,48 @@ pub fn run_with(cfg: HubConfig, lifeline: bool, started: impl FnOnce(&Arc<Hub>))
 
 #[cfg(test)]
 mod tests {
+    use clap::Parser;
+
+    #[derive(Parser)]
+    struct Run {
+        #[command(flatten)]
+        args: super::RunArgs,
+    }
+
+    fn parse(extra: &[&str]) -> Result<super::RunArgs, clap::Error> {
+        let base = [
+            "run",
+            "--state-dir",
+            "/Users/example/state",
+            "--no-local",
+            "--herdr-endpoints",
+            "off",
+            "--hc-socket",
+            "off",
+        ];
+        Run::try_parse_from(base.iter().chain(extra)).map(|r| r.args)
+    }
+
+    #[test]
+    fn advertise_only_needs_an_advertised_address() {
+        let e = parse(&["--advertise-only"]).expect_err("refused");
+        assert_eq!(e.kind(), clap::error::ErrorKind::MissingRequiredArgument);
+        assert!(e.to_string().contains("--advertise"), "{e}");
+
+        let a = parse(&[
+            "--advertise",
+            "machine-a.example.ts.net:7443",
+            "--advertise-only",
+        ])
+        .unwrap();
+        let cfg = super::build_config(a).unwrap();
+        assert!(cfg.advertise_only);
+        assert_eq!(cfg.advertise, ["machine-a.example.ts.net:7443"]);
+
+        let cfg = super::build_config(parse(&[]).unwrap()).unwrap();
+        assert!(!cfg.advertise_only && cfg.advertise.is_empty());
+    }
+
     #[test]
     fn system_hostname_is_the_hosts_name() {
         let name = super::system_hostname().expect("gethostname");

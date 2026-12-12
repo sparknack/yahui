@@ -4,9 +4,11 @@
 //! directly. The device listener binds each private or Tailscale interface
 //! address ([`listen_ips`]; never a globally routable one), and exactly the
 //! addresses it listens on are offered, plus names that lead to them (the
-//! Mac's `.local` name, the Tailscale MagicDNS name when Tailscale runs).
-//! The list goes into the pairing QR code and into every device's hello,
-//! and is pushed again (`hub.addresses`) whenever it changes (DHCP).
+//! Mac's `.local` name, the Tailscale MagicDNS name when Tailscale runs),
+//! then the `--advertise` entries; with `--advertise-only`, those entries
+//! alone ([`offered`]). The list goes into the pairing QR code and into
+//! every device's hello, and is pushed again (`hub.addresses`) whenever it
+//! changes (DHCP).
 
 use std::net::{IpAddr, SocketAddr};
 use std::process::Stdio;
@@ -193,6 +195,34 @@ pub fn dialable_with(
     out
 }
 
+/// The list a hub offers devices (pairing code, claim result, hello,
+/// `hub.addresses`): nothing while no device listener is bound; else the
+/// [`dialable_with`] addresses, then each `advertise` entry not already
+/// there. With `advertise_only`, just the `advertise` entries in their order.
+pub fn offered(
+    bound: &[SocketAddr],
+    ips: &[IpAddr],
+    names: &[String],
+    loopback: bool,
+    advertise: &[String],
+    advertise_only: bool,
+) -> Vec<String> {
+    if bound.is_empty() {
+        return Vec::new();
+    }
+    let mut out = if advertise_only {
+        Vec::new()
+    } else {
+        dialable_with(bound, ips, names, loopback)
+    };
+    for a in advertise {
+        if !out.contains(a) {
+            out.push(a.clone());
+        }
+    }
+    out
+}
+
 /// Runs a command for at most `limit`, returning its stdout when it succeeded.
 fn run_for(cmd: &str, args: &[&str], limit: Duration) -> Option<String> {
     let mut child = std::process::Command::new(cmd)
@@ -293,6 +323,38 @@ mod tests {
         let one: SocketAddr = "127.0.0.1:9".parse().unwrap();
         assert_eq!(dialable(&[one], &ips, &[]), ["127.0.0.1:9"]);
         assert!(dialable(&[], &ips, &names).is_empty());
+    }
+
+    #[test]
+    fn advertise_only_offers_exactly_the_advertised_addresses() {
+        let ips: Vec<IpAddr> = ["192.168.1.20", "100.101.102.103"]
+            .iter()
+            .map(|s| s.parse().unwrap())
+            .collect();
+        let bound: SocketAddr = "0.0.0.0:7443".parse().unwrap();
+        let names = vec!["machine-a.local".to_owned()];
+        let advertise = vec![
+            "192.0.2.10:8443".to_owned(),
+            "machine-a.example.ts.net:7443".to_owned(),
+            "192.168.1.20:7443".to_owned(),
+        ];
+        assert_eq!(
+            offered(&[bound], &ips, &names, false, &advertise, false),
+            [
+                "192.168.1.20:7443",
+                "100.101.102.103:7443",
+                "machine-a.local:7443",
+                "192.0.2.10:8443",
+                "machine-a.example.ts.net:7443"
+            ]
+        );
+        assert_eq!(
+            offered(&[bound], &ips, &names, false, &advertise, true),
+            advertise
+        );
+        // Nothing bound yet: nothing offered, with or without the option.
+        assert!(offered(&[], &ips, &names, false, &advertise, false).is_empty());
+        assert!(offered(&[], &ips, &names, false, &advertise, true).is_empty());
     }
 
     #[test]

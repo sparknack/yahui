@@ -640,6 +640,10 @@
     // room. Off the screen above the row being read nothing is seen to move, and the list's top row is
     // no message (it is pushed away by a page arriving above). A row not drawn before moves with the
     // nearest drawn row above it (the room it gets opens with it), else with the one below it.
+    // The row being read not drawn before: the view jumped there (the user's own jump, a scroll bar dragged
+    // far), onto rows drawn and measured for the first time. Nothing seen moved, so nothing slides, as after
+    // a reveal; the rows drawn before, below, would lend them the heights measured above them as a slide.
+    if (this.lastAnchor && !was.has(this.lastAnchor.key)) { this.stopMotion(); return; }
     const from = this.following || !this.lastAnchor ? 0 : (this.index.get(this.lastAnchor.key) || 0);
     const keys = [...shown.keys()].filter(k => { const i = this.index.get(k); return i >= from && this.rows[i].type !== 'top'; });
     const moves = keys.map(k => {

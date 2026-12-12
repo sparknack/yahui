@@ -6,7 +6,8 @@
 // - a row above the screen growing after it was drawn (an image, a code block) keeps it in the same frame, not one later;
 //   so does the part above the view of the row the view's top is in: what is seen of it and below it does not move;
 // - a control tapped on the screen (a tool opened in a fold whose header is above the view) stays where it was tapped;
-// - a jump to a row (reveal) draws the rows where they belong at once: nothing slides after it;
+// - a jump to a row (reveal) draws the rows where they belong at once: nothing slides after it; nor after the
+//   user's own jump (a scroll bar dragged far up);
 // - a message arriving at the bottom while the user reads above moves nothing;
 // - following the bottom, a new message ends at the bottom, and the rows above slide up to make room over
 //   several frames instead of jumping in one;
@@ -37,10 +38,24 @@ function turns(start, n, tag, long = 1) {
   return {items, turns: ts};
 }
 const BASE = 5000000;
+/** `n` turns as the surface view carries them (03.03 §8.1): prompt, the run of work as one `work` item, a
+ *  one-line answer (every third with a code block): rows much shorter or taller than their estimates. */
+function surfaceTurns(n) {
+  const items = [], ts = [];
+  for (let t = 0; t < n; t++) {
+    const tid = 'sT' + t, at = k => String(BASE + (t * 8 + k) * 256), c = {revision: '1', turn_id: tid, created_at: '2026-01-01T10:00:00Z'};
+    ts.push({id: tid, position: at(0), revision: '1', state: 'ended', outcome: 'completed', duration_ms: 4000});
+    items.push(Object.assign({id: 'sp' + t, kind: 'user_message', position: at(0), blocks: text('Step ' + t)}, c));
+    items.push(Object.assign({id: 'w:s' + t, kind: 'work', position: at(1), last_position: at(3), tool_calls: 2}, c));
+    items.push(Object.assign({id: 'sa' + t, kind: 'assistant_message', phase: 'answer', position: at(6),
+      blocks: text(t % 3 ? `Page ${t} is unchanged` : `Page ${t} changed:\n\n- key\n- budget\n\n\`\`\`go\nfunc page() {}\n\`\`\``)}, c));
+  }
+  return {items, turns: ts};
+}
 
 async function setUp(engine, o = {}) {
   const t = await openPage({engine, width: 800, height: 700, touch: engine === 'chromium', media: o.media});
-  const c = turns(BASE, 30, 'n');
+  const c = o.conv || turns(BASE, 30, 'n');
   await t.page.evaluate(([c, more]) => {
     yahuiChat.setMeta({agentName: 'Codex', agentKind: 'codex', provider: 'codex', machine: 'm', home: '/h', markHtml: ''});
     yahuiChat.reset({});
@@ -152,6 +167,39 @@ for (const engine of ['chromium', 'webkit']) {
       await t.page.waitForTimeout(300);
       await t.frame();
       close(await topOf(t.page, 'np20'), y0, 'np20 where the jump put it');
+      assert.deepEqual(t.errors, []);
+    } finally { await t.browser.close(); }
+  });
+
+  test(`${engine}: the user's own jump far up (a scroll bar dragged): the rows drawn there are where they belong at once, nothing slides`, {skip: sk}, async () => {
+    // Short rows of the surface view: the top of the list is not quite two screens above the rows drawn at
+    // the bottom (drawn one screen beyond the view), so measuring the rows there moves those by less than a
+    // screen (a move of a screen or more never slides).
+    const t = await setUp(engine, {conv: surfaceTurns(12)});
+    try {
+      const d = await t.dbg();
+      assert.ok(d.following && d.scrollTop > d.clientHeight * 1.5, `at the bottom, well above the top ${JSON.stringify([d.scrollTop, d.clientHeight])}`);
+      // One scroll write of screens, then every frame from the one after the page drew the new place. The
+      // rows there were never drawn (their heights estimated); measured, they keep the row being read, and the
+      // rows drawn before, now off the screen below, lend them no slide.
+      const frames = await t.page.evaluate(() => new Promise(done => {
+        const sc = document.getElementById('scroller'), out = [];
+        sc.scrollTop = 200;
+        let n = 0;
+        const tick = () => {
+          const s = sc.getBoundingClientRect();
+          const seen = [...document.querySelectorAll('#rows > .row')].filter(x => { const b = x.getBoundingClientRect(); return b.bottom > s.top && b.top < s.bottom; });
+          out.push({anims: seen.filter(x => x.getAnimations().length).map(x => x.dataset.key),
+            tops: Object.fromEntries(seen.map(x => [x.dataset.key, Math.round(x.getBoundingClientRect().top - s.top)]))});
+          if (++n < 20) requestAnimationFrame(tick); else done(out);
+        };
+        requestAnimationFrame(() => requestAnimationFrame(tick));
+      }));
+      assert.deepEqual(frames.flatMap(f => f.anims), [], 'no row on the screen slides');
+      const first = frames[0].tops, last = frames[frames.length - 1].tops;
+      const keys = Object.keys(first).filter(k => k in last);
+      assert.ok(keys.length >= 5, `rows on the screen: ${JSON.stringify(first)}`);
+      for (const k of keys) close(last[k], first[k], `${k} from the first frame on`);
       assert.deepEqual(t.errors, []);
     } finally { await t.browser.close(); }
   });

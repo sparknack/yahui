@@ -10,6 +10,7 @@
 
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
+use std::net::SocketAddr;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -69,12 +70,35 @@ pub fn wait_sync<T>(what: &str, mut f: impl FnMut() -> Option<T>) -> T {
     }
 }
 
-pub fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+/// Waits until a hub (`child`) logs "hub listening for devices" in `log`
+/// after byte `from`, and returns the `bound=` address of that line. The
+/// line comes after the listener is bound and listening (and after the
+/// hub's state is set up). Panics at once if the hub exits first.
+pub fn wait_listening(child: &mut Child, log: &Path, from: u64) -> SocketAddr {
+    wait_sync("hub listening", || {
+        if let Some(st) = child.try_wait().unwrap() {
+            panic!("hub exited before listening: {st}");
+        }
+        listening_addr(log, from)
+    })
+}
+
+fn listening_addr(log: &Path, from: u64) -> Option<SocketAddr> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(log).ok()?;
+    f.seek(SeekFrom::Start(from)).ok()?;
+    let mut raw = Vec::new();
+    f.read_to_end(&mut raw).ok()?;
+    let text = String::from_utf8_lossy(&raw);
+    // Whole lines only: the hub may be writing the last one.
+    text.split_inclusive('\n')
+        .filter(|l| l.ends_with('\n') && l.contains("hub listening for devices"))
+        .find_map(|l| {
+            l.split_whitespace()
+                .find_map(|w| w.strip_prefix("bound="))?
+                .parse()
+                .ok()
+        })
 }
 
 fn sh_quote(s: &str) -> String {
@@ -370,7 +394,8 @@ pub struct HubProc {
     pub name: String,
     pub dir: PathBuf,
     pub state: PathBuf,
-    pub port: u16,
+    /// The device port the first start got; later starts ask for it again.
+    port: Option<u16>,
     pub config: PathBuf,
     pub local_bridge: Vec<String>,
     pub local_label: String,
@@ -394,7 +419,7 @@ impl HubProc {
         HubProc {
             name: name.to_owned(),
             state: dir.join("state"),
-            port: free_port(),
+            port: None,
             config,
             local_bridge: local.bridge(),
             local_label: local.name.clone(),
@@ -411,8 +436,12 @@ impl HubProc {
         self
     }
 
+    /// The address devices dial; known once the hub has started.
     pub fn addr(&self) -> String {
-        format!("127.0.0.1:{}", self.port)
+        let port = self
+            .port
+            .unwrap_or_else(|| panic!("hub {}: no address before its first start", self.name));
+        format!("127.0.0.1:{port}")
     }
 
     pub fn start(mut self) -> HubProc {
@@ -420,16 +449,22 @@ impl HubProc {
         self
     }
 
+    /// Starts the hub and waits until it listens. The first start takes
+    /// port 0 (the system picks the port); later starts ask for that port
+    /// again, since devices of the test hold the address.
     pub fn spawn(&mut self) {
+        let log_path = self.dir.join("hub.log");
         let log = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
-            .open(self.dir.join("hub.log"))
+            .open(&log_path)
             .unwrap();
+        let from = log.metadata().unwrap().len();
+        let listen = format!("127.0.0.1:{}", self.port.unwrap_or(0));
         let mut cmd = Command::new(gateway());
         cmd.args(["hub", "run", "--state-dir"])
             .arg(&self.state)
-            .args(["--listen", &self.addr()])
+            .args(["--listen", &listen])
             .args([
                 "--local-bridge",
                 &serde_json::to_string(&self.local_bridge).unwrap(),
@@ -447,15 +482,11 @@ impl HubProc {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(log);
-        let mut child = cmd.spawn().unwrap();
-        let addr = self.addr();
-        wait_sync("hub listening", || {
-            if let Some(st) = child.try_wait().unwrap() {
-                panic!("hub exited early: {st}");
-            }
-            std::net::TcpStream::connect(&addr).ok()
-        });
-        self.child = Some(child);
+        // Held before the wait, so that a hub that never gets ready is
+        // killed with the test.
+        let child = self.child.insert(cmd.spawn().unwrap());
+        let bound = wait_listening(child, &log_path, from);
+        self.port = Some(bound.port());
     }
 
     /// SIGKILL: the hub vanishes without any goodbye.

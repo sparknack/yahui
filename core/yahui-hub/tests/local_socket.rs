@@ -7,6 +7,7 @@ mod common;
 
 use common::*;
 use serde_json::{json, Value};
+use std::net::SocketAddr;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -14,20 +15,23 @@ use std::time::Duration;
 use yahui_client::{ConnectError, ConnectOptions, Connection, Invite};
 
 /// A hub with only the local socket (no `--listen`): no TCP port at all.
+/// With `tcp`, it also listens on a loopback port the system picks.
 struct LocalHub {
     dir: PathBuf,
     state: PathBuf,
     socket: PathBuf,
+    tcp: Option<SocketAddr>,
     child: Option<Child>,
 }
 
 impl LocalHub {
-    fn start(root: &Path, local: &Src, tcp: Option<u16>) -> LocalHub {
+    fn start(root: &Path, local: &Src, tcp: bool) -> LocalHub {
         let dir = root.join("hub-local");
         std::fs::create_dir_all(&dir).unwrap();
         let state = dir.join("state");
         let socket = dir.join("run/hub.sock");
-        let log = std::fs::File::create(dir.join("hub.log")).unwrap();
+        let log_path = dir.join("hub.log");
+        let log = std::fs::File::create(&log_path).unwrap();
         let mut cmd = Command::new(gateway());
         cmd.args(["hub", "run", "--state-dir"])
             .arg(&state)
@@ -47,8 +51,8 @@ impl LocalHub {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(log);
-        if let Some(p) = tcp {
-            cmd.args(["--listen", &format!("127.0.0.1:{p}")]);
+        if tcp {
+            cmd.args(["--listen", "127.0.0.1:0"]);
         }
         let mut child = cmd.spawn().unwrap();
         let s = socket.clone();
@@ -58,10 +62,12 @@ impl LocalHub {
             }
             std::os::unix::net::UnixStream::connect(&s).ok()
         });
+        let tcp = tcp.then(|| wait_listening(&mut child, &log_path, 0));
         LocalHub {
             dir,
             state,
             socket,
+            tcp,
             child: Some(child),
         }
     }
@@ -94,7 +100,7 @@ impl Drop for LocalHub {
 async fn the_owner_on_the_local_socket_has_control_without_a_key() {
     let w = World::new();
     let a = w.source("A").start();
-    let h = LocalHub::start(w.root(), &a, None);
+    let h = LocalHub::start(w.root(), &a, false);
 
     // Directory 0700, socket 0600.
     let dm = std::fs::metadata(h.socket.parent().unwrap()).unwrap();
@@ -172,11 +178,8 @@ async fn the_owner_on_the_local_socket_has_control_without_a_key() {
 async fn tcp_never_gets_the_owners_trust() {
     let w = World::new();
     let a = w.source("A").start();
-    let port = free_port();
-    let h = LocalHub::start(w.root(), &a, Some(port));
-    wait_sync("tcp port", || {
-        std::net::TcpStream::connect(("127.0.0.1", port)).ok()
-    });
+    let h = LocalHub::start(w.root(), &a, true);
+    let addr = h.tcp.unwrap().to_string();
     let info: Value = {
         let out = Command::new(gateway())
             .args(["hub", "info", "--state-dir"])
@@ -188,7 +191,7 @@ async fn tcp_never_gets_the_owners_trust() {
     // The owner's invite shape over TCP: the device id the local socket
     // reports, no token. Refused.
     let mut forged = h.invite();
-    forged.addresses = vec![format!("127.0.0.1:{port}")];
+    forged.addresses = vec![addr.clone()];
     forged.cert_sha256 = info["cert_sha256"].as_str().unwrap().to_owned();
     forged.device_key = yahui_client::DeviceKey::generate().unwrap().to_base64();
     match Connection::connect(&forged, &ConnectOptions::default()).await {
@@ -210,14 +213,14 @@ async fn tcp_never_gets_the_owners_trust() {
             "--public-key",
             &key.public_key_base64(),
         ])
-        .args(["--address", &format!("127.0.0.1:{port}"), "--state-dir"])
+        .args(["--address", &addr, "--state-dir"])
         .arg(&h.state)
         .output()
         .unwrap();
     let v: Value = serde_json::from_slice(&out.stdout).unwrap();
     let invite = Invite {
         gateway_id: v["gateway_id"].as_str().unwrap().into(),
-        addresses: vec![format!("127.0.0.1:{port}")],
+        addresses: vec![addr],
         cert_sha256: v["cert_sha256"].as_str().unwrap().into(),
         device_id: v["device_id"].as_str().unwrap().into(),
         device_key: key.to_base64(),
@@ -251,7 +254,7 @@ fn another_os_user_is_kept_out() {
     }
     let w = World::new();
     let a = w.source("A").start();
-    let h = LocalHub::start(w.root(), &a, None);
+    let h = LocalHub::start(w.root(), &a, false);
     // Everything above the hub's own run directory open to others: only
     // that directory (0700) and the socket (0600) keep `nobody` out.
     for p in [w.root(), h.dir.as_path()] {

@@ -18,11 +18,14 @@ public struct HubInfo: Equatable, Hashable, Sendable {
     public var refusal: String?
     /// The hub's display name (the Mac's name), when known.
     public var name: String?
+    /// The link's route word when connected: `tls`, `relay`, `local_socket`, or `tailnet` (through the
+    /// device's own Tailscale node, docs/02-gateway/02.09; `address` is then the plain tailnet address).
+    public var route: String?
 
     public init(index: Int, gatewayId: String, connected: Bool, lastError: String? = nil,
-                address: String? = nil, refusal: String? = nil, name: String? = nil) {
+                address: String? = nil, refusal: String? = nil, name: String? = nil, route: String? = nil) {
         self.index = index; self.gatewayId = gatewayId; self.connected = connected; self.lastError = lastError
-        self.address = address; self.refusal = refusal; self.name = name
+        self.address = address; self.refusal = refusal; self.name = name; self.route = route
     }
 
     /// This device was removed on the hub's Mac.
@@ -59,15 +62,19 @@ public struct MachineInfo: Equatable, Hashable, Sendable, Identifiable {
     /// Its selected route negotiated the `groups` protocol: it can keep Workspace Groups
     /// (Settings › Sidebar › Keep New Groups On lists it).
     public var speaksGroups: Bool
+    /// The hub (`HubInfo.index`) its selected route goes through; its link's route word says whether
+    /// that is the device's own Tailscale node.
+    public var hubIndex: Int?
 
     public init(id: String, label: String, reachable: Bool, link: String? = nil, needsUpgrade: Bool = false,
                 upgradeNotices: [String] = [], readOnly: Bool = false, hubKey: String? = nil,
                 activity: String? = nil, lastError: String? = nil, route: MachineRouteKind? = nil,
-                routeAddress: String? = nil, speaksGroups: Bool = false) {
+                routeAddress: String? = nil, speaksGroups: Bool = false, hubIndex: Int? = nil) {
         self.id = id; self.label = label; self.reachable = reachable; self.link = link
         self.needsUpgrade = needsUpgrade; self.upgradeNotices = upgradeNotices; self.readOnly = readOnly
         self.hubKey = hubKey; self.activity = activity; self.lastError = lastError
         self.route = route; self.routeAddress = routeAddress; self.speaksGroups = speaksGroups
+        self.hubIndex = hubIndex
     }
 
     /// Yahui's gateway on it is being updated (a quiet note, not an error).

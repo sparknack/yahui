@@ -241,6 +241,11 @@ pub struct HubStatus {
     pub last_error: Option<String>,
     /// The address the connection uses now (its route), when connected.
     pub address: Option<String>,
+    /// How the connection reaches the hub: `tls`, `relay`, `local_socket`,
+    /// or `tailnet` (through this device's own Tailscale node); empty
+    /// while not connected.
+    #[uniffi(default = "")]
+    pub route: String,
     /// The hub's refusal of this device until it accepts it again
     /// (`device_revoked`, `unauthorized`).
     pub refusal: Option<String>,

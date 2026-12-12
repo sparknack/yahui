@@ -15,6 +15,7 @@ Run the checks for what you changed:
 | Rust (gateway, client library, agent adapters, protocol) | `cd core && cargo test --workspace` (or `-p <crate>`; on macOS raise the open-file limit first: `ulimit -n 4096`) |
 | Swift (Mac and shared modules) | `swift test --package-path apple/Packages/YahuiApp` (needs the two xcframeworks, see [apple/README.md](apple/README.md#building-and-testing)) |
 | Chat and file viewer pages | `cd apple/Packages/YahuiApp && node --test Tests/chat/*.test.mjs Tests/viewer/*.test.mjs` with Playwright, in Chromium and WebKit ([apple/README.md](apple/README.md#building-and-testing)) |
+| The device's Tailscale node (Go, `core/yahui-tailnet/go`) | `cd core/yahui-tailnet/go && go test -tags "$(grep -v '^#' build-tags.txt \| paste -sd, -)" ./...`; the end-to-end tests start a test network on loopback and run only with `YAHUI_TAILNET_E2E=1`. Building it for the app: `apple/scripts/build-tailnet.sh` (needs Go and Xcode; [apple/README.md](apple/README.md#scripts-applescripts)) |
 | Field claims of the agent protocol | `node scripts/check-agent-field-claims.mjs` |
 | Packaging scripts | `python3 -m unittest discover -s scripts -p 'test_*.py'` |
 | Cloudflare relay Worker | `cd relay/cloudflare && node --test` (no install needed) |

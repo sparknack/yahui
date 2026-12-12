@@ -15,6 +15,7 @@ members = [
     "yahui-relay",
     "yahui-hub",
     "yahui-client",
+    "yahui-tailnet",
     "yahui-cli",
     "yahui-gateway",
     "yahui-ffi",

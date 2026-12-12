@@ -2414,6 +2414,7 @@ dependencies = [
  "yahui-client",
  "yahui-hub",
  "yahui-protocol",
+ "yahui-tailnet",
 ]
 
 [[package]]
@@ -2526,6 +2527,14 @@ dependencies = [
  "yahui-agents",
  "yahui-protocol",
  "yahui-testrun",
+]
+
+[[package]]
+name = "yahui-tailnet"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

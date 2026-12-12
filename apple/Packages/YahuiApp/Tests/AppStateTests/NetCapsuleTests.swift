@@ -51,6 +51,32 @@ private func report(down: UInt64, up: UInt64, rateDown: UInt64, rateUp: UInt64, 
         #expect(NetRouteClass.title(route: .direct, address: "192.168.1.9", hubAddress: nil) == "LAN · direct")
     }
 
+    /// A hub link through the device's own node (route word `tailnet`) is named apart from the system's
+    /// Tailscale, though its address is a tailnet address either way.
+    @Test func theDevicesOwnNodeIsNamedApart() {
+        #expect(NetRouteClass.kind(link: "tailnet", address: "100.100.1.1:7443") == .tailnet)
+        #expect(NetRouteClass.kind(link: "tls", address: "100.100.1.1:7443") == .tailscale)
+        #expect(NetRouteClass.kind(link: nil, address: "192.168.1.9") == .lan)
+        #expect(NetRouteClass.title(route: .direct, address: "100.100.1.1", hubAddress: nil, link: "tailnet") == "Tailscale (Yahui) · direct")
+        #expect(NetRouteClass.title(route: .viaHub, address: nil, hubAddress: "100.100.1.1", link: "tailnet") == "Tailscale (Yahui) · via Mac")
+        #expect(NetRouteClass.title(route: .relayViaHub, address: nil, hubAddress: "100.100.1.1", link: "tailnet") == "Relay · via Mac")
+        // A machine's route takes the link of the hub it goes through.
+        let hubs = [HubInfo(index: 0, gatewayId: "g0", connected: true, address: "192.168.1.9:7443", route: "tls"),
+                    HubInfo(index: 1, gatewayId: "g1", connected: true, address: "100.100.1.1:7443", route: "tailnet")]
+        let s = NetCapsuleStore(storage: MemoryStorage(), source: { nil }, context: { (hubs, []) })
+        s.observe(machines: [MachineInfo(id: "m", label: "studio", reachable: true, route: .direct, routeAddress: "100.100.1.1", hubIndex: 1),
+                             MachineInfo(id: "n", label: "lab", reachable: true, route: .direct, routeAddress: "100.100.1.2", hubIndex: 0)],
+                  hubs: hubs, now: Date(timeIntervalSince1970: 1000))
+        #expect(s.route(machineId: "m") == "Tailscale (Yahui) · direct")
+        #expect(s.route(machineId: "n") == "Tailscale · direct")
+        // Home with no machine routes yet: the first connected hub's link.
+        let home = NetCapsuleStore(storage: MemoryStorage(), source: { nil }, context: { ([hubs[1]], []) })
+        #expect(home.homeRoute == "Tailscale (Yahui)")
+        // Settings › Machines, the hubs list.
+        #expect(DeviceRoute.shown("100.100.1.1:7443", link: "tailnet") == "Tailscale (Yahui) · 100.100.1.1:7443")
+        #expect(DeviceRoute.shown("100.100.1.1:7443", link: "tls") == "100.100.1.1:7443")
+    }
+
     @Test func bytesAndRatesScale() {
         #expect(NetCapsuleFormat.bytes(0) == "0 B")
         #expect(NetCapsuleFormat.bytes(999) == "999 B")

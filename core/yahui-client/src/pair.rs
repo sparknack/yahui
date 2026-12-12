@@ -3,18 +3,20 @@
 //!
 //! 1. The text is parsed ([`PairingPayload::decode`]).
 //! 2. A new key pair is made for this hub.
-//! 3. Every address in the payload is raced ([`crate::conn::race_with_relay`]),
-//!    and, when the code names a relay, its one-time rendezvous after them
-//!    (ranked like every relay route: after the direct ones): mutual TLS
-//!    with the hub pinned by the payload's fingerprint, then one
-//!    `pairing.claim {code, name}` frame. Only the real hub can complete
-//!    that handshake, so the code is never shown to anyone else, the relay
-//!    included.
+//! 3. Every address in the payload is raced ([`crate::conn::race_routes`]),
+//!    with its `tailnet:` form when the device's tailnet node runs
+//!    ([`crate::tailnet`]: a direct pairing as well), and, when the code
+//!    names a relay, its one-time rendezvous after them (ranked like every
+//!    relay route: after the direct ones): mutual TLS with the hub pinned
+//!    by the payload's fingerprint. On the connection that wins, and only
+//!    there, one `pairing.claim {code, name}` frame. Only the real hub can
+//!    complete that handshake, so the code is never shown to anyone else,
+//!    the relay included.
 //! 4. A claim through the relay waits until the owner approves it on the Mac
 //!    (the hub says so with `pairing.pending`; [`PairProgress`]).
 //! 5. The result is the credential ([`Invite`]) to keep in the Keychain.
 
-use crate::conn::{race_with_relay, ConnectError, ConnectOptions};
+use crate::conn::{race_routes, Attempt, ConnectError, ConnectOptions, Duplex};
 
 /// What the phone says when no address of a code without a relay answers:
 /// pairing then needs a direct route.
@@ -27,7 +29,7 @@ use crate::device::DeviceKey;
 use crate::invite::Invite;
 use serde_json::{json, Value};
 use std::time::Duration;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use yahui_protocol::frame::{encode_frame, HEADER_LEN, MAX_FRAME_LEN};
 use yahui_protocol::jsonrpc::RpcError;
 use yahui_protocol::pairing::{
@@ -134,10 +136,6 @@ pub async fn pair_with_key(
     pair_with_key_observed(payload, key, name, kind, opts, |_| {}).await
 }
 
-/// A byte stream of either route (TCP or relayed) under TLS.
-trait Duplex: AsyncRead + AsyncWrite + Unpin + Send {}
-impl<T: AsyncRead + AsyncWrite + Unpin + Send> Duplex for T {}
-
 /// The first answer to a claim: the result, or "waiting for approval" with
 /// the connection to read the result from later.
 enum FirstAnswer {
@@ -160,9 +158,10 @@ pub async fn pair_with_key_observed(
     let claim = json!({"jsonrpc": "2.0", "id": "pair", "method": PAIRING_CLAIM,
         "params": ClaimParams { code: payload.code.clone(), name: name.to_owned(), kind: kind.to_owned() }});
     let claim = serde_json::to_vec(&claim).expect("serializes");
-    // The direct addresses, then the relay rendezvous (whose id derives
-    // from the code; the relay learns the dial token only when we dial).
-    let mut candidates = payload.addresses.clone();
+    // The direct addresses (and their `tailnet:` forms), then the relay
+    // rendezvous (whose id derives from the code; the relay learns the dial
+    // token only when we dial).
+    let mut candidates = crate::tailnet::with_forms(&payload.addresses, opts.tailnet.as_ref());
     let with_relay = !payload.relay_url.is_empty();
     if with_relay {
         let token = yahui_relay::pairing::dial_token(&payload.code);
@@ -178,33 +177,61 @@ pub async fn pair_with_key_observed(
         payload.relay_ticket.clone(),
         payload.expires_at_unix,
     );
-    let batching = opts.relay_batching;
-    let first = race_with_relay(
-        &candidates,
-        opts.stagger,
-        opts.relay_delay,
-        false,
-        opts.timeout,
-        move |addr| {
-            let pin = pin.clone();
-            let key = key2.clone();
-            let claim = claim.clone();
-            let (code, ticket) = (code.clone(), ticket.clone());
-            Box::pin(async move {
-                let io: Box<dyn Duplex> = match yahui_relay::parse_address(&addr) {
-                    Some((url, _)) => {
-                        let ws = yahui_relay::dial_pairing(url, &code, &ticket, expires, batching)
-                            .await
-                            .map_err(ConnectError::Relay)?;
-                        Box::new(crate::conn::tls_over(ws, &pin, &key).await?)
-                    }
-                    None => Box::new(crate::conn::connect_tls(&addr, &pin, &key).await?),
-                };
-                claim_first(io, &claim).await
-            })
-        },
-    )
-    .await;
+    let opts2 = opts.clone();
+    // One candidate's connection: dial and TLS, which checks the pinned
+    // fingerprint.
+    let connect = move |addr: String| -> Attempt<(Box<dyn Duplex>, String)> {
+        let pin = pin.clone();
+        let key = key2.clone();
+        let (code, ticket) = (code.clone(), ticket.clone());
+        let opts = opts2.clone();
+        Box::pin(async move {
+            let io: Box<dyn Duplex> = match yahui_relay::parse_address(&addr) {
+                Some((url, _)) => Box::new(
+                    yahui_relay::dial_pairing(url, &code, &ticket, expires, opts.relay_batching)
+                        .await
+                        .map_err(ConnectError::Relay)?,
+                ),
+                None => crate::conn::dial_direct(&addr, &opts).await?.0,
+            };
+            let tls = crate::conn::tls_over(io, &pin, &key).await?;
+            Ok((Box::new(tls) as Box<dyn Duplex>, addr))
+        })
+    };
+    // Only the connections race; the claim goes on the one that wins. Two
+    // routes to the same hub (its LAN and tailnet addresses, an address and
+    // its `tailnet:` form) must not both claim the code: the hub refuses
+    // the second claim, and that refusal can arrive before the first one's
+    // result. A pairing has no last link: plain addresses go first. A claim
+    // lost on the way (no answer; not a refusal) goes to the next route.
+    let mut left = candidates;
+    let first = loop {
+        let (io, addr) = match race_routes(
+            &left,
+            opts.stagger,
+            opts.relay_delay,
+            None,
+            opts.timeout,
+            &connect,
+        )
+        .await
+        {
+            Ok(won) => won,
+            Err(e) => break Err(e),
+        };
+        let answer = tokio::time::timeout(opts.timeout, claim_first(io, &claim))
+            .await
+            .unwrap_or_else(|_| {
+                Err(ConnectError::Io(format!(
+                    "{}: no answer to the claim",
+                    crate::tailnet::plain(&addr)
+                )))
+            });
+        match answer {
+            Err(e) if !e.is_final() && left.len() > 1 => left.retain(|a| *a != addr),
+            answer => break answer,
+        }
+    };
     let unreachable = |e: PairError| match e {
         // Say where to be (no relay), or that nothing answered.
         PairError::Unreachable(m) if with_relay => {

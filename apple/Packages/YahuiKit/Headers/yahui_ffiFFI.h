@@ -1280,6 +1280,52 @@ RustBuffer uniffi_yahui_ffi_fn_func_link_plan(RustBuffer url, int8_t machine_is_
 RustBuffer uniffi_yahui_ffi_fn_func_link_rewrite(RustBuffer url, uint16_t local_port, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_TAILNET_AVAILABLE
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_TAILNET_AVAILABLE
+int8_t uniffi_yahui_ffi_fn_func_tailnet_available(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_TAILNET_LOGIN
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_TAILNET_LOGIN
+uint64_t uniffi_yahui_ffi_fn_func_tailnet_login(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_TAILNET_LOGOUT
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_TAILNET_LOGOUT
+uint64_t uniffi_yahui_ffi_fn_func_tailnet_logout(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_TAILNET_NEXT_STATUS
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_TAILNET_NEXT_STATUS
+uint64_t uniffi_yahui_ffi_fn_func_tailnet_next_status(int64_t seen
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_TAILNET_START
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_TAILNET_START
+uint64_t uniffi_yahui_ffi_fn_func_tailnet_start(RustBuffer dir, RustBuffer hostname, RustBuffer control_url
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_TAILNET_STATUS
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_TAILNET_STATUS
+RustBuffer uniffi_yahui_ffi_fn_func_tailnet_status(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_TAILNET_STOP
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_TAILNET_STOP
+void uniffi_yahui_ffi_fn_func_tailnet_stop(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_TAILNET_WAKE
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_TAILNET_WAKE
+void uniffi_yahui_ffi_fn_func_tailnet_wake(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_FFI_YAHUI_FFI_RUSTBUFFER_ALLOC
 #define UNIFFI_FFIDEF_FFI_YAHUI_FFI_RUSTBUFFER_ALLOC
 RustBuffer ffi_yahui_ffi_rustbuffer_alloc(uint64_t size, RustCallStatus *_Nonnull out_status
@@ -1573,6 +1619,54 @@ uint16_t uniffi_yahui_ffi_checksum_func_link_plan(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_LINK_REWRITE
 #define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_LINK_REWRITE
 uint16_t uniffi_yahui_ffi_checksum_func_link_rewrite(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_TAILNET_AVAILABLE
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_TAILNET_AVAILABLE
+uint16_t uniffi_yahui_ffi_checksum_func_tailnet_available(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_TAILNET_LOGIN
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_TAILNET_LOGIN
+uint16_t uniffi_yahui_ffi_checksum_func_tailnet_login(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_TAILNET_LOGOUT
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_TAILNET_LOGOUT
+uint16_t uniffi_yahui_ffi_checksum_func_tailnet_logout(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_TAILNET_NEXT_STATUS
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_TAILNET_NEXT_STATUS
+uint16_t uniffi_yahui_ffi_checksum_func_tailnet_next_status(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_TAILNET_START
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_TAILNET_START
+uint16_t uniffi_yahui_ffi_checksum_func_tailnet_start(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_TAILNET_STATUS
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_TAILNET_STATUS
+uint16_t uniffi_yahui_ffi_checksum_func_tailnet_status(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_TAILNET_STOP
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_TAILNET_STOP
+uint16_t uniffi_yahui_ffi_checksum_func_tailnet_stop(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_TAILNET_WAKE
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_TAILNET_WAKE
+uint16_t uniffi_yahui_ffi_checksum_func_tailnet_wake(void
     
 );
 #endif

@@ -93,7 +93,7 @@ ClockOffset   {at_ms, error_ms}       // the hop's reference on the device's clo
 ```
 
 - `outcome`: `done`, `timeout`, `failed`, `cancelled` (the user left the action before its end: closed the pane, switched away, sent the app to the background). `end`: the last state reached (with `done`, the action's end word below), or the reason or error code with `failed`. `ms`: from the start of the action to its end or time limit.
-- `client`: `platform` (`mac`, `iphone`, `ipad`); `build` (the app's version and build as one word, `1.4.0-212`); `route`, how the device reached the hub (`local_socket`, `tls`, `relay`); `machine_route` (`direct`, `via_hub`, `relay_direct`, `relay_via_hub`); `network` (`wifi`, `cellular`, `wired`, `other`).
+- `client`: `platform` (`mac`, `iphone`, `ipad`); `build` (the app's version and build as one word, `1.4.0-212`); `route`, how the device reached the hub (`local_socket`, `tls`, `relay`, `tailnet`: through the device's own Tailscale node); `machine_route` (`direct`, `via_hub`, `relay_direct`, `relay_via_hub`); `network` (`wifi`, `cellular`, `wired`, `other`).
 - `events`: moments only the device sees, in order (words below).
 - `requests`: in the order sent. `kind`: a `command.submit`'s kind. `result`: `ok`, a command's state, or the error code; `reason`: a refusal's `error.details.reason`. `bytes_out` / `bytes_in`: the frames' sizes as written on the wire (compressed when they were).
 - `pushes`: marked pushes in the order read, at most 64: the first 63 and the last; `pushes_dropped` counts the rest. `what`: a `watch.event`'s type, else the notification's method.

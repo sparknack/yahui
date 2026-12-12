@@ -77,11 +77,13 @@ public enum NetDebugFormat {
         }
     }
 
-    /// A hub link's kind: Relay, Local socket, else the path its address is on (LAN, Tailscale, …).
+    /// A hub link's kind: Relay, Local socket, the device's own Tailscale node, else the path its address
+    /// is on (LAN, Tailscale through the system, …).
     public static func linkKind(route: String?, address: String?) -> String {
         switch route {
         case "relay": return NetPathKind.relay.title
         case "local_socket": return "Local socket"
+        case "tailnet": return NetPathKind.tailnet.title
         default: return NetRouteClass.kind(address: address)?.title ?? route?.uppercased() ?? "—"
         }
     }

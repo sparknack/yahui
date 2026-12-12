@@ -23,7 +23,12 @@ let package = Package(
             path: "Sources/YahuiFFI",
             // Generated code; strict Swift 6 checking is left to YahuiKit.
             swiftSettings: [.swiftLanguageMode(.v5)],
-            linkerSettings: [.linkedFramework("Security")]
+            linkerSettings: [
+                .linkedFramework("Security"),
+                // The iOS slices carry the Go runtime of the Tailscale node
+                // (build-tailnet.sh), which also needs CoreFoundation.
+                .linkedFramework("CoreFoundation", .when(platforms: [.iOS]))
+            ]
         ),
         .target(name: "YahuiKit", dependencies: ["YahuiFFI"]),
         .testTarget(name: "YahuiKitTests", dependencies: ["YahuiKit"])

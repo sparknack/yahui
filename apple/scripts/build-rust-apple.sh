@@ -8,8 +8,14 @@
 #   apple/scripts/build-rust-apple.sh --ios      + iOS device and simulator
 #   apple/scripts/build-rust-apple.sh --debug    debug profile instead of release
 #
+# The iOS slices carry the device's Tailscale node (cargo feature `tailnet`;
+# docs/02-gateway/02.09-device-tailnet.md): --ios first runs build-tailnet.sh,
+# whose Go archive rustc bundles into libyahui_ffi.a. The macOS slice is built
+# without it.
+#
 # Needs macOS with Xcode (xcodebuild, the SDKs and clang: `ring` compiles C
-# and assembly per target) and the Rust targets (`rustup target add …`).
+# and assembly per target), the Rust targets (`rustup target add …`) and,
+# with --ios, Go.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -33,13 +39,21 @@ targets=(aarch64-apple-darwin)
 # own minimum does not matter: the app's final link sets it.
 export IPHONEOS_DEPLOYMENT_TARGET="${IPHONEOS_DEPLOYMENT_TARGET:-18.0}"
 
+[ "$ios" = 1 ] && "$root/apple/scripts/build-tailnet.sh"
+
 cd "$root/core"
 flags=()
 [ "$profile" = release ] && flags+=(--release)
 args=()
 for t in "${targets[@]}"; do
-    # (bash 3.2 on macOS: an empty array must not be expanded under set -u)
-    cargo build -p yahui-ffi --lib --target "$t" ${flags[@]+"${flags[@]}"}
+    case "$t" in
+        *-apple-ios*)
+            # (bash 3.2 on macOS: an empty array must not be expanded under set -u)
+            YAHUI_TAILNET_LIB_DIR="$root/apple/build/tailnet/$t" \
+                cargo build -p yahui-ffi --lib --target "$t" --features tailnet ${flags[@]+"${flags[@]}"} ;;
+        *)
+            cargo build -p yahui-ffi --lib --target "$t" ${flags[@]+"${flags[@]}"} ;;
+    esac
     args+=(-library "${CARGO_TARGET_DIR:-$root/core/target}/$t/$profile/libyahui_ffi.a" -headers "$pkg/Headers")
 done
 

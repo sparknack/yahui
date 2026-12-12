@@ -526,15 +526,19 @@ impl HubSlot {
     }
 
     /// How this hub is dialled: its machine list asked for in the same
-    /// flight as the hello, and the relay first when its last connection
-    /// went through the relay (no wait for the direct addresses that did
-    /// not answer then either).
+    /// flight as the hello.
     fn dial_options(&self, base: &ConnectOptions) -> ConnectOptions {
         ConnectOptions {
-            relay_first: self.last_link.as_ref().is_some_and(|l| l.kind == "relay"),
             watch_machines: true,
             ..base.clone()
         }
+    }
+
+    /// The route dialled first: that of the hub's last link (the relay, or
+    /// the tailnet node: no wait for the addresses that did not answer then
+    /// either); none before the first link.
+    fn first_route(&self) -> Option<String> {
+        self.last_link.as_ref().map(|l| l.kind.clone())
     }
 }
 
@@ -3903,7 +3907,7 @@ async fn hub_session(inner: Weak<Inner>, i: usize) {
             continue;
         }
         let Some(me) = inner.upgrade() else { return };
-        let (invite, opts, connect, meter, kick, wire) = {
+        let (invite, opts, connect, first, meter, kick, wire) = {
             let st = me.st.lock().unwrap();
             if st.stopped || st.hubs[i].disabled {
                 return;
@@ -3912,6 +3916,7 @@ async fn hub_session(inner: Weak<Inner>, i: usize) {
                 st.hubs[i].invite.clone(),
                 me.opts.clone(),
                 st.hubs[i].dial_options(&me.opts.connect),
+                st.hubs[i].first_route(),
                 st.hubs[i].meter.clone(),
                 st.hubs[i].kick.clone(),
                 st.hubs[i].wire.clone(),
@@ -3919,7 +3924,7 @@ async fn hub_session(inner: Weak<Inner>, i: usize) {
         };
         let mut refused = false;
         drop(me);
-        match Connection::connect_wired(&invite, &connect, meter, wire).await {
+        match Connection::connect_wired(&invite, &connect, first.as_deref(), meter, wire).await {
             Ok(c) => {
                 failures = 0;
                 let Some(next) = serve_hub(&inner, i, c).await else {
@@ -4222,22 +4227,22 @@ mod tests {
     }
 
     /// A hub is dialled with its machine list asked for in the hello's
-    /// flight, and relay first exactly when its last connection was relayed.
+    /// flight, and the route of its last connection first: the relay
+    /// exactly when it was relayed, the tailnet node's forms when it went
+    /// through the node.
     #[test]
-    fn a_hub_last_reached_through_the_relay_is_dialled_relay_first() {
+    fn a_hub_is_dialled_on_the_route_of_its_last_link_first() {
         let mut slot = HubSlot::new(Invite::local("gw", std::path::Path::new("/nonexistent/hub.sock")));
-        let base = ConnectOptions::default();
-        let first = slot.dial_options(&base);
-        assert!(first.watch_machines);
-        assert!(!first.relay_first);
+        assert!(slot.dial_options(&ConnectOptions::default()).watch_machines);
+        assert_eq!(slot.first_route(), None);
         let link = |kind: &str| crate::probe::NetRoute {
             kind: kind.into(),
             address: Some("relay.example.com".into()),
             hub: Some(0),
         };
-        slot.last_link = Some(link("relay"));
-        assert!(slot.dial_options(&base).relay_first);
-        slot.last_link = Some(link("tls"));
-        assert!(!slot.dial_options(&base).relay_first);
+        for kind in ["relay", "tailnet", "tls"] {
+            slot.last_link = Some(link(kind));
+            assert_eq!(slot.first_route().as_deref(), Some(kind));
+        }
     }
 }

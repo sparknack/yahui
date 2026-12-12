@@ -11,14 +11,16 @@ import Observation
 
 // MARK: - Route
 
-/// What kind of path an address is on.
+/// What kind of path an address is on. `tailscale` is a tailnet address reached through the system (the
+/// Tailscale app's VPN); `tailnet` a link through the device's own node (route word `tailnet`, 02.09).
 public enum NetPathKind: String, Equatable, Sendable {
-    case lan, tailscale, relay, local, internet
+    case lan, tailscale, tailnet, relay, local, internet
 
     public var title: String {
         switch self {
         case .lan: "LAN"
         case .tailscale: "Tailscale"
+        case .tailnet: "Tailscale (Yahui)"
         case .relay: "Relay"
         case .local: "Local"
         case .internet: "Internet"
@@ -59,15 +61,21 @@ public enum NetRouteClass {
         return .internet
     }
 
+    /// The path of a hub link: the device's own node for the route word `tailnet`, else by its address.
+    public static func kind(link: String?, address: String?) -> NetPathKind? {
+        link == "tailnet" ? .tailnet : kind(address: address)
+    }
+
     /// The capsule's words for a machine's route: "Tailscale · direct", "Relay · via Mac", "LAN · via Mac".
-    public static func title(route: MachineRouteKind?, address: String?, hubAddress: String?) -> String? {
-        guard let route else { return kind(address: address ?? hubAddress).map(\.title) }
+    /// `link`: the route word of the hub link the route goes through ("Tailscale (Yahui) · direct").
+    public static func title(route: MachineRouteKind?, address: String?, hubAddress: String?, link: String? = nil) -> String? {
+        guard let route else { return kind(link: link, address: address ?? hubAddress).map(\.title) }
         let via = route == .viaHub || route == .relayViaHub
         let path: String
         switch route {
         case .relayDirect, .relayViaHub: path = NetPathKind.relay.title
-        case .viaHub: path = (kind(address: hubAddress ?? address) ?? .internet).title
-        case .direct: path = (kind(address: address) ?? .internet).title
+        case .viaHub: path = (kind(link: link, address: hubAddress ?? address) ?? .internet).title
+        case .direct: path = (kind(link: link, address: address) ?? .internet).title
         }
         return path + (via ? " · via Mac" : " · direct")
     }
@@ -196,7 +204,7 @@ public struct NetLatencyStats: Equatable, Sendable {
         let ctx = context()
         let titles = ctx.machines.compactMap { routes[$0.id] }
         guard let worst = titles.max(by: { rank($0) < rank($1) }) else {
-            return ctx.hubs.first(where: \.connected).flatMap { NetRouteClass.kind(address: $0.address)?.title }
+            return ctx.hubs.first(where: \.connected).flatMap { NetRouteClass.kind(link: $0.route, address: $0.address)?.title }
         }
         let n = ctx.hubs.filter(\.connected).count
         return n > 1 ? "\(n) hubs · \(worst)" : worst
@@ -329,10 +337,13 @@ public struct NetLatencyStats: Equatable, Sendable {
         observe(machines: ctx.machines, hubs: ctx.hubs, now: now)
         // The library saw the route change (and how long it was unreachable): its numbers win.
         let hubAddress = ctx.hubs.first(where: \.connected)?.address
+        // Each slot's route word now (`tailnet`: the device's own node).
+        let links = Dictionary(l.slots.map { ($0.index, $0.route ?? "") }, uniquingKeysWith: { a, _ in a })
         for e in events where e.kind == "machine" {
             lastEventSeq = max(lastEventSeq, e.seq)
             guard let m = e.machineId else { continue }
-            let from = NetRouteClass.title(e.from, hubAddress: hubAddress), to = NetRouteClass.title(e.to, hubAddress: hubAddress)
+            let from = NetRouteClass.title(e.from, hubAddress: hubAddress, link: e.from?.hub.flatMap { links[$0] })
+            let to = NetRouteClass.title(e.to, hubAddress: hubAddress, link: e.to?.hub.flatMap { links[$0] })
             guard from != to || e.unreachableMs != nil else { continue }
             let label = ctx.machines.first { $0.id == m }?.label ?? m
             lastChange[m] = NetRouteChange(machine: label, from: from, to: to, at: Date(timeIntervalSince1970: Double(e.atUnixMs) / 1000),
@@ -387,7 +398,8 @@ public struct NetLatencyStats: Equatable, Sendable {
     public func observe(machines: [MachineInfo], hubs: [HubInfo], now: Date = Date()) {
         let hubAddress = hubs.first(where: \.connected)?.address
         for m in machines {
-            let t = m.reachable ? NetRouteClass.title(route: m.route, address: m.routeAddress, hubAddress: hubAddress) : nil
+            let link = m.hubIndex.flatMap { i in hubs.first { $0.index == i }?.route }
+            let t = m.reachable ? NetRouteClass.title(route: m.route, address: m.routeAddress, hubAddress: hubAddress, link: link) : nil
             if t == nil { if unreachableSince[m.id] == nil { unreachableSince[m.id] = now } }
             let old = routes[m.id]
             if old != t {

@@ -135,15 +135,17 @@ impl YahuiClient {
     pub fn hubs(&self) -> Vec<HubStatus> {
         (0..self.client.hub_count())
             .filter_map(|i| Some((i, self.client.hub_invite(i)?)))
-            .map(|(i, inv)| HubStatus {
+            .map(|(i, inv)| {
+                let live = self.client.hub_connection(i).filter(|c| !c.is_closed());
+                (i, inv, live)
+            })
+            .map(|(i, inv, live)| HubStatus {
                 index: i as u32,
                 gateway_id: inv.gateway_id.clone(),
                 manager: inv.manager.clone(),
                 retired: self.client.hub_retired(i),
-                connected: self
-                    .client
-                    .hub_connection(i)
-                    .is_some_and(|c| !c.is_closed()),
+                connected: live.is_some(),
+                route: live.map(|c| c.route().to_owned()).unwrap_or_default(),
                 last_error: self.client.hub_error(i),
                 address: self.client.hub_address(i),
                 refusal: self.client.hub_refusal(i),
@@ -533,6 +535,7 @@ impl YahuiClient {
                 timeout: ms(config.connect_timeout_ms),
                 platform: config.platform.clone(),
                 tracer,
+                tailnet: crate::tailnet::dialer(),
                 ..ConnectOptions::default()
             },
             discovery_limit: ms(config.discovery_limit_ms),

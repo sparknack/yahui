@@ -1,0 +1,23 @@
+[package]
+name = "yahui-tailnet"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+license.workspace = true
+publish.workspace = true
+description = "The device's own Tailscale node (docs/02-gateway/02.09): a safe interface to the Go wrapper's C functions."
+build = "build.rs"
+links = "yahui_tailnet"
+
+[features]
+# Links the Go wrapper's static archive (`libyahui_tailnet.a` in
+# `YAHUI_TAILNET_LIB_DIR`). Without it nothing references Go and the node is
+# reported as not available.
+embedded = []
+
+[dependencies]
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "net", "sync", "time"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt", "macros", "net", "io-util", "sync", "time"] }

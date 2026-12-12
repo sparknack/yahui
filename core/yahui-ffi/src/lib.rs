@@ -61,6 +61,14 @@
 //!   (`ClientConfig.account_usage_cache_path`).
 //! - Network Debug: [`YahuiClient::network_debug`] and [`NetworkDebugFeed`]
 //!   (`next`, `reset`, `close`); reports cross as JSON.
+//! - The device's own Tailscale node (docs/02-gateway/02.09, feature
+//!   `tailnet`): `tailnet_available`, `tailnet_start`, `tailnet_stop`,
+//!   `tailnet_status`, `tailnet_next_status` ([`TailnetStatus`]),
+//!   `tailnet_login`, `tailnet_logout`, `tailnet_wake`; the calls that can
+//!   block (`start`, `next_status`, `login`, `logout`) are async and run
+//!   on a thread of their own. Every client and pairing dials a hub's
+//!   tailnet addresses through it as well while it runs; such a link's
+//!   route word (`HubStatus.route`) is `tailnet`.
 //! - Latency traces (protocol/latency-traces.md): the switch
 //!   (`set_latency_tracing`, `ClientConfig.latency_tracing`), the device
 //!   (`set_trace_device`), `trace_begin`, `trace_event`, `trace_end`,
@@ -125,6 +133,7 @@ mod network;
 pub mod records;
 mod rt;
 pub mod sidebar;
+mod tailnet;
 mod trace;
 mod view;
 #[cfg(test)]
@@ -165,6 +174,10 @@ pub use records::*;
 pub use sidebar::{
     Sidebar, SidebarAction, SidebarChanges, SidebarCounts, SidebarGroup, SidebarKind, SidebarModel,
     SidebarNode, SidebarPrefs, SidebarStatus, SidebarUpdate,
+};
+pub use tailnet::{
+    tailnet_available, tailnet_login, tailnet_logout, tailnet_next_status, tailnet_start,
+    tailnet_status, tailnet_stop, tailnet_wake, TailnetStatus,
 };
 pub use view::TerminalView;
 
@@ -227,11 +240,7 @@ impl PairingAttempt {
         let rt = rt::Rt::new(1).map_err(|e| PairingError::Other {
             message: e.to_string(),
         })?;
-        let opts = yahui_client::ConnectOptions {
-            timeout: std::time::Duration::from_millis(u64::from(config.connect_timeout_ms.max(1))),
-            platform: config.platform.clone(),
-            ..yahui_client::ConnectOptions::default()
-        };
+        let opts = pairing_options(&config);
         let me = self.clone();
         let r = rt
             .run(async move {
@@ -254,6 +263,17 @@ impl PairingAttempt {
     }
 }
 
+/// How a pairing dials: the client's per-address timeout and platform,
+/// and the device's tailnet node when this build has one.
+fn pairing_options(config: &ClientConfig) -> yahui_client::ConnectOptions {
+    yahui_client::ConnectOptions {
+        timeout: std::time::Duration::from_millis(u64::from(config.connect_timeout_ms.max(1))),
+        platform: config.platform.clone(),
+        tailnet: tailnet::dialer(),
+        ..yahui_client::ConnectOptions::default()
+    }
+}
+
 /// Pairs this device with the hub of a pairing text: makes a new key
 /// pair, proves the one-time code to the hub over TLS pinned to the code's
 /// fingerprint, and returns the credential to keep in the Keychain.
@@ -269,11 +289,7 @@ pub async fn pair_device(
     let rt = rt::Rt::new(1).map_err(|e| PairingError::Other {
         message: e.to_string(),
     })?;
-    let opts = yahui_client::ConnectOptions {
-        timeout: std::time::Duration::from_millis(u64::from(config.connect_timeout_ms.max(1))),
-        platform: config.platform.clone(),
-        ..yahui_client::ConnectOptions::default()
-    };
+    let opts = pairing_options(&config);
     let r = rt
         .run(async move { yahui_client::pair(&text, &name, &kind, &opts).await })
         .await

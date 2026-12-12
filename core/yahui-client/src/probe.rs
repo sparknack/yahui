@@ -81,8 +81,8 @@ pub struct Rtts {
     pub relay_heartbeat: Option<Rtt>,
 }
 
-/// A route: of a hub link (`kind` `tls`, `relay` or `local_socket`) or of
-/// a machine (`direct`, `via_hub`, `relay_direct`, `relay_via_hub`).
+/// A route: of a hub link (`kind` `tls`, `relay`, `tailnet` or
+/// `local_socket`) or of a machine (`direct`, `via_hub`, `relay_direct`, `relay_via_hub`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NetRoute {
     pub kind: String,
@@ -102,7 +102,7 @@ pub struct NetSlot {
     /// directly.
     pub machine_hub: bool,
     pub connected: bool,
-    /// `tls`, `relay` or `local_socket` (while connected).
+    /// `tls`, `relay`, `tailnet` or `local_socket` (while connected).
     #[serde(default)]
     pub route: Option<String>,
     #[serde(default)]

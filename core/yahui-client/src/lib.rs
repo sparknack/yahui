@@ -4,6 +4,8 @@
 //!   certificate fingerprint, device id and this device's key);
 //!   [`pair`] does the pairing, [`device`] holds the key pair and TLS.
 //! - [`conn`]: one TLS connection to one hub: hello, requests, notifications.
+//! - [`tailnet`]: the device's own tailnet node as a transport: the
+//!   `tailnet:` form of a hub's tailnet addresses, dialled through it.
 //! - [`agent`]: watched agent conversations (reducer state, history, content).
 //! - [`attachment`]: files and pasted images for a prompt (same-machine
 //!   references, resumable uploads over stream frames).
@@ -49,6 +51,7 @@ pub mod route;
 pub mod runtime;
 pub mod screen;
 pub mod sidebar;
+pub mod tailnet;
 pub mod terminal;
 pub mod trace;
 pub mod usage;

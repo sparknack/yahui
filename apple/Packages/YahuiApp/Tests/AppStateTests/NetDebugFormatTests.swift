@@ -50,6 +50,9 @@ import Testing
         #expect(NetDebugFormat.linkKind(route: "local_socket", address: nil) == "Local socket")
         #expect(NetDebugFormat.linkKind(route: "tls", address: "100.100.1.1:7443") == "Tailscale")
         #expect(NetDebugFormat.linkKind(route: "tls", address: nil) == "TLS")
+        // The device's own node, apart from the system's Tailscale at the same address.
+        #expect(NetDebugFormat.linkKind(route: "tailnet", address: "100.100.1.1:7443") == "Tailscale (Yahui)")
+        #expect(NetDebugFormat.linkKind(route: "tailnet", address: nil) == "Tailscale (Yahui)")
         #expect(NetDebugFormat.linkKind(route: nil, address: nil) == "—")
     }
 

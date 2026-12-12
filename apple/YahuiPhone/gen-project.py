@@ -102,7 +102,8 @@ with open(os.path.join(out, "BuildInfo.plist"), "w") as fh:
              '</dict></plist>\n')
 assets_ref = add("ref/AppIcons.xcassets", "PBXFileReference", lastKnownFileType="folder.assetcatalog", path="AppIcons.xcassets", sourceTree="<group>")
 # The privacy manifest App Store Connect asks for: the required-reason APIs the binary uses (stat and
-# fstat for file metadata, UserDefaults), no tracking, nothing collected.
+# fstat for file metadata, UserDefaults, mach_absolute_time for elapsed time in the Tailscale node's Go
+# runtime), no tracking, nothing collected.
 privacy_ref = add("ref/PrivacyInfo.xcprivacy", "PBXFileReference", lastKnownFileType="text.xml", path="PrivacyInfo.xcprivacy", sourceTree="<group>")
 uit_refs = file_refs("UITests", uit_files)
 app_group = add("group/App", "PBXGroup", children=app_refs, path="App", sourceTree="<group>")
@@ -156,8 +157,10 @@ app_settings = dict(common, **{
     "INFOPLIST_KEY_NSCameraUsageDescription": "Yahui scans the pairing code your Mac shows. Nothing is recorded.",
     "INFOPLIST_KEY_NSFaceIDUsageDescription": "Yahui asks for Face ID when you turn on Require Face ID.",
     "INFOPLIST_KEY_NSPhotoLibraryUsageDescription": "Yahui reads a pairing code from an image you choose.",
-    # Export compliance: the only encryption is standard TLS through rustls, which is exempt, so App Store
-    # Connect does not hold each build as "Missing Compliance".
+    # Export compliance: all encryption is standard and non-proprietary, from common libraries: TLS through
+    # rustls, and in the Tailscale node TLS, WireGuard (Noise, ChaCha20-Poly1305, Curve25519, BLAKE2s) and
+    # NaCl box through Go's libraries. Declared exempt, so App Store Connect does not hold each build as
+    # "Missing Compliance".
     "INFOPLIST_KEY_ITSAppUsesNonExemptEncryption": "NO",
     "LD_RUNPATH_SEARCH_PATHS": "$(inherited) @executable_path/Frameworks",
     "ENABLE_PREVIEWS": "NO",

@@ -114,8 +114,10 @@ public enum DeviceRoute {
 
     /// The address a hub connection uses, as a list shows it: a direct
     /// address as it is; a relay address as "Relay · host" (never the
-    /// hub's relay id).
-    public static func shown(_ address: String) -> String {
+    /// hub's relay id); a link through the device's own Tailscale node
+    /// (`link` `tailnet`) as "Tailscale (Yahui) · address".
+    public static func shown(_ address: String, link: String? = nil) -> String {
+        if link == "tailnet" { return NetPathKind.tailnet.title + " · " + address }
         if address == "relay" { return MachineRouteKind.relayDirect.title }
         return address.hasPrefix("relay:") ? MachineRouteKind.relayDirect.text(address: address) : address
     }

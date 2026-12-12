@@ -130,6 +130,8 @@ public final class KeychainVault: InviteVault {
 
     /// Require Face ID (default off).
     public let lock: AppLock
+    /// Settings › Tailscale: the device's own Tailscale node (off by default; offered when the build has it).
+    public let tailnet: TailnetSettings
     /// Settings › Network debug: the capsule's numbers (off: nothing runs).
     public let netCapsule: NetCapsuleStore
     @ObservationIgnored private var pathMonitor: NWPathMonitor?
@@ -150,6 +152,10 @@ public final class KeychainVault: InviteVault {
             },
             end: { UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: $0)) })
         lock = AppLock(storage: storage)
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        tailnet = TailnetSettings(node: LiveTailnet(), storage: storage,
+                                  hostname: { TailnetSettings.hostname(deviceName: storage.load(String.self, forKey: "phone.deviceName"), pad: pad) },
+                                  prepare: PhoneEnvironment.tailnetDirectory)
         // The iPhone's own default terminal size; the iPad keeps the Mac's.
         model = AppModel(storage: storage, windowId: "phone",
                          terminalFontSize: UIDevice.current.userInterfaceIdiom == .phone ? TerminalPreferences.phoneDefaultSize : nil)
@@ -198,6 +204,29 @@ public final class KeychainVault: InviteVault {
         }
         // What is on screen as chat: the iPad's window, else the pane screen's pane.
         model.onScreenReader = { [weak self] in self?.onScreen() ?? .nothing }
+        // The node reached `running` or left it: the hubs are dialled again at once, with or without their
+        // `tailnet:` candidates. Started now when Settings › Tailscale is on.
+        tailnet.onRunningChanged = { [weak self] in self?.model.client?.recheckConnections() }
+        let node = tailnet
+        Task { await node.launched() }
+    }
+
+    /// The node's state directory under Application Support (`name`: `tailnet/default`,
+    /// `tailnet/custom-…`): made when missing, readable after the first unlock (the app reconnects in the
+    /// background of a locked device), and left out of backups (a restored device signs in again). Never
+    /// deleted: another control server is another directory.
+    nonisolated static func tailnetDirectory(_ name: String) throws -> String {
+        let fm = FileManager.default
+        let support = try fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let dir = support.appendingPathComponent(name, isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        for var url in [support.appendingPathComponent("tailnet", isDirectory: true), dir] {
+            try fm.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: url.path)
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try url.setResourceValues(values)
+        }
+        return dir.path
     }
 
     /// The chat on screen (`AppModel.onScreenReader`).
@@ -223,6 +252,8 @@ public final class KeychainVault: InviteVault {
             return
         }
         #endif
+        // Also before pairing: a pairing through the device's own Tailscale node needs it awake.
+        watchNetwork()
         guard let text = vault.load(), let summaries = try? Pairing.summaries(text) else {
             invites = []
             model.noInvite()
@@ -242,7 +273,6 @@ public final class KeychainVault: InviteVault {
             try LiveClient(invites: $0, platform: "apple-ios", latencyTracing: tracing, coldStartMsAgo: ProcessStart.coldStartMsAgo(),
                            groupsCachePath: groupsCache, accountUsageCachePath: usageCache)
         }
-        watchNetwork()
     }
 
     /// Pairs with a credential (merged with the ones kept) and reconnects.
@@ -258,7 +288,7 @@ public final class KeychainVault: InviteVault {
     public func pairingFlow() -> PhonePairingFlow {
         let model = Self.modelIdentifier
         return PhonePairingFlow(pairer: LibraryPairing(), deviceName: DeviceName.proposed(model: model),
-                                kind: DeviceName.kind(model: model)) { [weak self] credential in
+                                kind: DeviceName.kind(model: model), tailnetState: { [weak self] in self?.tailnet.nodeState }) { [weak self] credential in
             guard let self else { return }
             do { try self.pair(credential) } catch { throw error }
         }
@@ -305,8 +335,9 @@ public final class KeychainVault: InviteVault {
         return ok
     }
 
-    /// Wi-Fi joined or left, VPN (Tailscale) up or down: the library
-    /// re-dials what is down and probes what is up, on every address.
+    /// Wi-Fi joined or left, VPN (Tailscale) up or down: the device's own
+    /// Tailscale node (when on) rebinds and looks at its links, then the
+    /// library re-dials what is down and probes what is up, on every address.
     private func watchNetwork() {
         guard pathMonitor == nil else { return }
         let m = NWPathMonitor()
@@ -320,7 +351,7 @@ public final class KeychainVault: InviteVault {
                 guard let self else { return }
                 self.model.traces.device?.network = network
                 self.model.preloads.network = preload
-                if let last = self.lastPath, last != key { self.model.client?.recheckConnections() }
+                if let last = self.lastPath, last != key { self.tailnet.wake { self.model.client?.recheckConnections() } }
                 self.lastPath = key
             }
         }
@@ -352,19 +383,25 @@ public final class KeychainVault: InviteVault {
     }
 
     /// Active again: restarts a client that ended. Back from the
-    /// background, the links are checked at once (what died while the app
-    /// was suspended is dialled again without waiting) and the screens keep
+    /// background, the device's own Tailscale node (when on) rebinds its
+    /// sockets first, then the links are checked at once (what died while the
+    /// app was suspended is dialled again without waiting) and the screens keep
     /// what they showed unless it is still down after a short grace
     /// (`AppModel.resumed`); else everything is re-read.
     public func becameActive() {
         foregroundedAt = Date()
         // On screen again, before the links are checked (`AppModel.resumed`).
         model.window.windowVisible = true
-        let fromBackground = backgroundTime.becameActive()
-        if model.client == nil, paired { start(); return }
-        // Latency traces: `app.foreground`, its reconnect included (begun before the links are checked).
-        if fromBackground { model.traces.foregrounded() }
-        if fromBackground { model.resumed() } else { model.refreshAll() }
+        guard backgroundTime.becameActive() else {
+            if model.client == nil, paired { start() } else { model.refreshAll() }
+            return
+        }
+        tailnet.wake {
+            if model.client == nil, paired { start(); return }
+            // Latency traces: `app.foreground`, its reconnect included (begun before the links are checked).
+            model.traces.foregrounded()
+            model.resumed()
+        }
     }
 
     /// Selections that point at nothing any more are dropped once the catalogs are current.

@@ -70,7 +70,7 @@ public final class LiveClient: ClientAPI, @unchecked Sendable {
         client.hubs().map { h in
             let name = client.hubInvite(index: h.index).map(\.hubName).flatMap { $0.isEmpty ? nil : $0 }
             return HubInfo(index: Int(h.index), gatewayId: h.gatewayId, connected: h.connected, lastError: h.lastError,
-                           address: h.address, refusal: h.refusal, name: name)
+                           address: h.address, refusal: h.refusal, name: name, route: h.route.isEmpty ? nil : h.route)
         }
     }
 
@@ -371,7 +371,7 @@ public final class LiveClient: ClientAPI, @unchecked Sendable {
                            upgradeNotices: m.upgradeRequired.map { "\($0.protocol): \($0.tooOld.joined(separator: ", "))" },
                            readOnly: readOnly, hubKey: m.hubKey, activity: m.activity, lastError: m.lastError,
                            route: m.route.flatMap(MachineRouteKind.init(rawValue:)), routeAddress: m.routeAddress,
-                           speaksGroups: m.protocols.contains { $0.name == "groups" })
+                           speaksGroups: m.protocols.contains { $0.name == "groups" }, hubIndex: m.selectedHub.map { Int($0) })
     }
 
     static func backend(_ b: Backend) -> String {

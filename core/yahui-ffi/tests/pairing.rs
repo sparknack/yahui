@@ -120,6 +120,7 @@ fn a_phone_pairs_and_connects_through_the_ffi() {
         hubs = c.hubs();
     }
     assert!(hubs[0].connected, "{hubs:?}");
+    assert_eq!(hubs[0].route, "tls");
     assert_eq!(
         hubs[0].address.as_deref(),
         Some(invite.addresses[0].as_str())

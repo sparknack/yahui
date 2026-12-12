@@ -43,6 +43,15 @@ pub(crate) async fn dial_tcp(
     addr: &str,
     recv_buffer: Option<u32>,
 ) -> Result<tokio::net::TcpStream, ConnectError> {
+    // This crate's tests never dial a tailnet address through this
+    // computer's routes: its own Tailscale would carry them into a real
+    // tailnet. They fail at once, as an unreachable address.
+    #[cfg(test)]
+    if crate::tailnet::is_tailnet_address(addr) {
+        return Err(ConnectError::Io(format!(
+            "{addr}: not dialled through the system in tests"
+        )));
+    }
     let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host(addr)
         .await
         .map_err(|e| ConnectError::Io(format!("{addr}: {e}")))?
@@ -119,11 +128,51 @@ pub(crate) async fn dial_relay(
         .map_err(ConnectError::Relay)
 }
 
+/// A byte stream of any transport under TLS (TCP, relayed, the tailnet node's).
+pub trait Duplex: AsyncRead + AsyncWrite + Unpin + Send {}
+impl<T: AsyncRead + AsyncWrite + Unpin + Send> Duplex for T {}
+
+/// The byte stream of a direct candidate and its link's route word:
+/// `tailnet:<address>` through the device's tailnet node within the
+/// attempt's timeout (`tailnet`), any other address over TCP (`tls`).
+pub(crate) async fn dial_direct(
+    addr: &str,
+    opts: &ConnectOptions,
+) -> Result<(Box<dyn Duplex>, &'static str), ConnectError> {
+    let Some(plain) = addr.strip_prefix(crate::tailnet::PREFIX) else {
+        return Ok((Box::new(dial_tcp(addr, opts.recv_buffer).await?), "tls"));
+    };
+    let node = opts
+        .tailnet
+        .as_ref()
+        .ok_or_else(|| ConnectError::Io(format!("{plain}: no tailnet node")))?;
+    let io = node
+        .dial(plain, opts.timeout)
+        .await
+        .map_err(|e| ConnectError::Io(format!("{plain} through the tailnet: {e}")))?;
+    Ok((io, "tailnet"))
+}
+
 /// The path of a local-socket address (`unix:/path/to/hub.sock`): the
 /// owner's hub on this computer, reached without TLS or a key.
 pub fn local_socket(addr: &str) -> Option<&str> {
     addr.strip_prefix("unix:").filter(|p| !p.is_empty())
 }
+
+/// The route word of a link dialled on candidate `addr`: `local_socket`
+/// (`unix:`), `relay` (`relay:`), `tailnet` (`tailnet:`) or `tls`.
+pub fn route_of(addr: &str) -> &'static str {
+    if local_socket(addr).is_some() {
+        "local_socket"
+    } else if crate::route::RouteKind::is_relay_address(addr) {
+        "relay"
+    } else if addr.starts_with(crate::tailnet::PREFIX) {
+        "tailnet"
+    } else {
+        "tls"
+    }
+}
+
 /// Options of one connection.
 #[derive(Debug, Clone)]
 pub struct ConnectOptions {
@@ -140,11 +189,10 @@ pub struct ConnectOptions {
     /// Step 3: a relay candidate starts only after this long, or as soon
     /// as every direct candidate has failed (direct routes always win).
     pub relay_delay: Duration,
-    /// Step 3: the hub's last connection went through the relay, so the
-    /// relay candidate starts first and at once (the route that worked
-    /// last goes first, as the address that worked last does); the direct
-    /// addresses follow it, staggered, and whichever completes first wins.
-    pub relay_first: bool,
+    /// The device's own tailnet node (docs/02-gateway/02.09): while it
+    /// runs, every tailnet address is also raced as `tailnet:<address>`
+    /// through it. `None`: no node in this app.
+    pub tailnet: Option<Arc<dyn crate::tailnet::TailnetDialer>>,
     /// Writes `machines.watch` right after `session.hello`, without
     /// waiting for the hello's answer (the hub reads a connection's frames
     /// in order): the machine list comes one round trip sooner. Its answer
@@ -172,7 +220,7 @@ impl Default for ConnectOptions {
             platform: "yahui-client".into(),
             stagger: Duration::from_millis(250),
             relay_delay: Duration::from_millis(1500),
-            relay_first: false,
+            tailnet: None,
             watch_machines: false,
             direct_probe: Duration::from_secs(20),
             relay_batching: yahui_relay::Batching::default(),
@@ -351,10 +399,11 @@ pub struct Connection {
     gateway: String,
     /// Network Debug: this link as the client sees it (round trips).
     meter: Arc<Meter>,
-    /// `local_socket` or `tls`.
+    /// The route word: `local_socket`, `tls`, `relay` or `tailnet`.
     route: &'static str,
     /// The address this connection was dialled on (`192.0.2.4:7443`, a
-    /// name, or `unix:/path`).
+    /// name, `unix:/path` or `relay:…`; through the tailnet node, the plain
+    /// address).
     address: String,
     /// Its bytes on the wire since it was dialled ([`crate::wire`]).
     wire: Arc<WireCount>,
@@ -430,35 +479,67 @@ pub async fn race<T: Send + 'static>(
     timeout: Duration,
     attempt: impl Fn(String) -> Attempt<T>,
 ) -> Result<T, ConnectError> {
-    race_with_relay(addresses, stagger, Duration::ZERO, false, timeout, attempt).await
+    race_routes(addresses, stagger, Duration::ZERO, None, timeout, attempt).await
 }
 
-/// [`race`] where relay candidates (`relay:` addresses, step 3) are held
-/// back: one starts once `relay_delay` has passed since the race began,
-/// or at once when nothing else is running. With `relay_first` (the last
-/// connection went through the relay) the relay candidates go first and
-/// the first starts at once; the direct ones follow, staggered. A relay
-/// attempt gets twice the timeout (WebSocket + relay + TLS).
-pub async fn race_with_relay<T: Send + 'static>(
+/// The place of a candidate in a race (lower first): the route of the
+/// hub's last link, then plain addresses, `tailnet:` forms, relays.
+fn race_rank(addr: &str, first_route: Option<&str>) -> u8 {
+    let route = route_of(addr);
+    if first_route == Some(route) {
+        return 0;
+    }
+    match route {
+        "tailnet" => 2,
+        "relay" => 3,
+        _ => 1,
+    }
+}
+
+/// How telling a failed attempt's error is (the higher one is kept; of
+/// two alike, the later): a hub certificate that is not the pinned one,
+/// then a relay's answer (over quota, credential refused), then a plain
+/// address's failure, then a `tailnet:` form's (an extra way to the same
+/// address, which must not hide what the address itself said).
+fn telling(e: &ConnectError, addr: &str) -> u8 {
+    if e.is_identity_mismatch() {
+        3
+    } else if matches!(e, ConnectError::Relay(_)) {
+        2
+    } else if route_of(addr) == "tailnet" {
+        0
+    } else {
+        1
+    }
+}
+
+/// [`race`] over candidates of every route. Plain addresses go first,
+/// then `tailnet:` forms (direct candidates as well), then relay
+/// candidates (`relay:` addresses, step 3), which are held back: one starts
+/// once `relay_delay` has passed since the race began, or at once when
+/// nothing else is running. The candidates of `first_route` (the hub's last
+/// link) go before all others, a relay one at once. A relay attempt gets
+/// twice the timeout (WebSocket + relay + TLS).
+pub async fn race_routes<T: Send + 'static>(
     addresses: &[String],
     stagger: Duration,
     relay_delay: Duration,
-    relay_first: bool,
+    first_route: Option<&str>,
     timeout: Duration,
     attempt: impl Fn(String) -> Attempt<T>,
 ) -> Result<T, ConnectError> {
     let began = tokio::time::Instant::now();
     let is_relay = |a: &String| crate::route::RouteKind::is_relay_address(a);
-    // Direct candidates first, relays last; or the other way round.
-    let mut pending: std::collections::VecDeque<String> = addresses
-        .iter()
-        .filter(|a| is_relay(a) == relay_first)
-        .chain(addresses.iter().filter(|a| is_relay(a) != relay_first))
-        .cloned()
-        .collect();
-    let relay_delay = if relay_first { Duration::ZERO } else { relay_delay };
-    let mut set: tokio::task::JoinSet<Result<T, ConnectError>> = tokio::task::JoinSet::new();
-    let mut last: Option<ConnectError> = None;
+    let mut ordered = addresses.to_vec();
+    ordered.sort_by_key(|a| race_rank(a, first_route));
+    let mut pending: std::collections::VecDeque<String> = ordered.into();
+    let relay_delay = if first_route == Some("relay") {
+        Duration::ZERO
+    } else {
+        relay_delay
+    };
+    let mut set: tokio::task::JoinSet<(u8, Result<T, ConnectError>)> = tokio::task::JoinSet::new();
+    let mut last: Option<(u8, ConnectError)> = None;
     let start = |set: &mut tokio::task::JoinSet<_>, addr: String| {
         let fut = attempt(addr.clone());
         let limit = if is_relay(&addr) {
@@ -467,9 +548,11 @@ pub async fn race_with_relay<T: Send + 'static>(
             timeout
         };
         set.spawn(async move {
-            tokio::time::timeout(limit, fut)
+            let r = tokio::time::timeout(limit, fut)
                 .await
-                .unwrap_or_else(|_| Err(ConnectError::Io(format!("{addr}: timed out"))))
+                .unwrap_or_else(|_| Err(ConnectError::Io(format!("{addr}: timed out"))));
+            let rank = r.as_ref().err().map_or(0, |e| telling(e, &addr));
+            (rank, r)
         });
     };
     match pending.pop_front() {
@@ -490,25 +573,17 @@ pub async fn race_with_relay<T: Send + 'static>(
         tokio::select! {
             j = set.join_next() => {
                 match j {
-                    Some(Ok(Ok(v))) => {
+                    Some(Ok((_, Ok(v)))) => {
                         set.abort_all();
                         return Ok(v);
                     }
-                    Some(Ok(Err(e))) if e.is_final() => {
+                    Some(Ok((_, Err(e)))) if e.is_final() => {
                         set.abort_all();
                         return Err(e);
                     }
-                    Some(Ok(Err(e))) => {
-                        // The most telling error: a wrong certificate, then a
-                        // relay's answer (over quota, credential refused),
-                        // then plain unreachability.
-                        let keep = last.as_ref().is_some_and(|l| {
-                            l.is_identity_mismatch()
-                                || (matches!(l, ConnectError::Relay(_))
-                                    && !e.is_identity_mismatch())
-                        });
-                        if !keep {
-                            last = Some(e);
+                    Some(Ok((rank, Err(e)))) => {
+                        if last.as_ref().is_none_or(|(kept, _)| rank >= *kept) {
+                            last = Some((rank, e));
                         }
                     }
                     Some(Err(_)) | None => {}
@@ -516,7 +591,9 @@ pub async fn race_with_relay<T: Send + 'static>(
                 if set.is_empty() {
                     match pending.pop_front() {
                         Some(a) => start(&mut set, a),
-                        None => return Err(last.unwrap_or(ConnectError::NoAddress)),
+                        None => {
+                            return Err(last.map(|(_, e)| e).unwrap_or(ConnectError::NoAddress))
+                        }
                     }
                 }
             }
@@ -539,31 +616,37 @@ impl Connection {
         Self::connect_metered(invite, opts, Arc::new(Meter::new(LatencyKind::RoundTrip))).await
     }
 
-    /// Dials the invite's addresses with [`race`]; the first connection to
-    /// complete its hello wins. LAN, Tailscale and names are all just
-    /// addresses here. Every frame is counted on `meter` (a client keeps one
+    /// Dials the invite's addresses with [`race_routes`]; the first
+    /// connection to complete its hello wins. LAN, Tailscale and names are
+    /// all just addresses here; with a running tailnet node
+    /// ([`ConnectOptions::tailnet`]) a tailnet address is also dialled
+    /// through it. Every frame is counted on `meter` (a client keeps one
     /// per hub across reconnects).
     pub async fn connect_metered(
         invite: &Invite,
         opts: &ConnectOptions,
         meter: Arc<Meter>,
     ) -> Result<(Arc<Connection>, mpsc::UnboundedReceiver<Value>), ConnectError> {
-        Self::connect_wired(invite, opts, meter, WireCount::new()).await
+        Self::connect_wired(invite, opts, None, meter, WireCount::new()).await
     }
 
     /// [`Connection::connect_metered`] whose bytes on the wire are also
     /// counted on `wire` (a client keeps one per hub slot; [`crate::wire`]).
+    /// `first_route` is the route word of the hub's last link: its
+    /// candidates go first ([`race_routes`]).
     pub async fn connect_wired(
         invite: &Invite,
         opts: &ConnectOptions,
+        first_route: Option<&str>,
         meter: Arc<Meter>,
         wire: Arc<WireCount>,
     ) -> Result<(Arc<Connection>, mpsc::UnboundedReceiver<Value>), ConnectError> {
-        Self::connect_on(invite, &invite.candidates(), opts, meter, wire).await
+        Self::connect_on(invite, &invite.candidates(), opts, first_route, meter, wire).await
     }
 
-    /// Only the direct addresses (no relay): the probe that moves a
-    /// relayed connection back to a direct one.
+    /// Only the direct addresses (no relay; their `tailnet:` forms with a
+    /// running node): the probe that moves a relayed connection back to a
+    /// direct one.
     pub async fn connect_direct(
         invite: &Invite,
         opts: &ConnectOptions,
@@ -579,23 +662,24 @@ impl Connection {
         meter: Arc<Meter>,
         wire: Arc<WireCount>,
     ) -> Result<(Arc<Connection>, mpsc::UnboundedReceiver<Value>), ConnectError> {
-        Self::connect_on(invite, &invite.addresses, opts, meter, wire).await
+        Self::connect_on(invite, &invite.addresses, opts, None, meter, wire).await
     }
 
     async fn connect_on(
         invite: &Invite,
         candidates: &[String],
         opts: &ConnectOptions,
+        first_route: Option<&str>,
         meter: Arc<Meter>,
         wire: Arc<WireCount>,
     ) -> Result<(Arc<Connection>, mpsc::UnboundedReceiver<Value>), ConnectError> {
         let invite2 = invite.clone();
         let opts2 = opts.clone();
-        race_with_relay(
-            candidates,
+        race_routes(
+            &crate::tailnet::with_forms(candidates, opts.tailnet.as_ref()),
             opts.stagger,
             opts.relay_delay,
-            opts.relay_first,
+            first_route,
             opts.timeout,
             move |addr| {
                 let invite = invite2.clone();
@@ -634,23 +718,25 @@ impl Connection {
         let key = DeviceKey::from_base64(&invite.device_key).map_err(|e| ConnectError::Key(e.0))?;
         let connector = crate::device::connector(&invite.cert_sha256, &key)
             .map_err(|e| ConnectError::Key(e.0))?;
-        if crate::route::RouteKind::is_relay_address(addr) {
-            // Step 3: the same TLS (pinned hub, this device's key) inside a
-            // relayed WebSocket; the relay sees only TLS records.
-            let ws = dial_relay(invite.relay.as_ref(), addr, opts.relay_batching).await?;
-            let leg = ws.leg();
-            let tls = connector
-                .connect(hub_server_name(), Counted::new(ws, counts))
-                .await
-                .map_err(|e| ConnectError::Tls(e.to_string()))?;
-            return Self::handshake(invite, tls, opts, meter, "relay", addr, wire, Some(leg)).await;
-        }
-        let tcp = dial_tcp(addr, opts.recv_buffer).await?;
+        // The transport: a relayed WebSocket (step 3; the relay sees only
+        // TLS records), the tailnet node's stream or TCP. The same TLS
+        // (pinned hub, this device's key) and hello on every one; the link
+        // records the plain address.
+        let (io, route, leg): (Box<dyn Duplex>, _, _) =
+            if crate::route::RouteKind::is_relay_address(addr) {
+                let ws = dial_relay(invite.relay.as_ref(), addr, opts.relay_batching).await?;
+                let leg = ws.leg();
+                (Box::new(ws), "relay", Some(leg))
+            } else {
+                let (io, route) = dial_direct(addr, opts).await?;
+                (io, route, None)
+            };
         let tls = connector
-            .connect(hub_server_name(), Counted::new(tcp, counts))
+            .connect(hub_server_name(), Counted::new(io, counts))
             .await
             .map_err(|e| ConnectError::Tls(e.to_string()))?;
-        Self::handshake(invite, tls, opts, meter, "tls", addr, wire, None).await
+        let address = crate::tailnet::plain(addr);
+        Self::handshake(invite, tls, opts, meter, route, address, wire, leg).await
     }
 
     /// `session.hello` on an established stream, then the reader and writer tasks.
@@ -1028,7 +1114,7 @@ impl Connection {
         &self.meter
     }
 
-    /// `local_socket` or `tls`.
+    /// The route word: `local_socket`, `tls`, `relay` or `tailnet`.
     pub fn route(&self) -> &'static str {
         self.route
     }
@@ -1194,14 +1280,21 @@ mod tests {
             Duration::from_secs(5),
         );
         let t0 = Instant::now();
-        let won = race_with_relay(&addrs, stagger, delay, true, timeout, only_the_relay_answers)
-            .await
-            .unwrap();
+        let won = race_routes(
+            &addrs,
+            stagger,
+            delay,
+            Some("relay"),
+            timeout,
+            only_the_relay_answers,
+        )
+        .await
+        .unwrap();
         assert_eq!(won, RELAY);
         assert!(t0.elapsed() < Duration::from_millis(300), "{:?}", t0.elapsed());
 
         let t0 = Instant::now();
-        let won = race_with_relay(&addrs, stagger, delay, false, timeout, only_the_relay_answers)
+        let won = race_routes(&addrs, stagger, delay, None, timeout, only_the_relay_answers)
             .await
             .unwrap();
         assert_eq!(won, RELAY);

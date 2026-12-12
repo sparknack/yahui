@@ -11,8 +11,10 @@ it for distribution under your own developer team, see
 
 1. On the Mac, in this checkout, build the Rust core and the terminal
    library for the iPhone (Xcode with its iOS platform and Metal toolchain,
-   Rust with `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`):
-   `apple/scripts/build-rust-apple.sh --ios`, then
+   Rust with `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`,
+   and Go from https://go.dev/dl/):
+   `apple/scripts/build-rust-apple.sh --ios` (it first builds the app's own
+   Tailscale node, written in Go, with `apple/scripts/build-tailnet.sh`), then
    `GHOSTTYKIT_TARGET=native-ios apple/scripts/build-ghosttykit.sh` and copy
    the result into the package (`ditto apple/build/GhosttyKit.xcframework
    apple/Packages/YahuiApp/GhosttyKit.xcframework`; `cp -R` into an existing
@@ -89,3 +91,57 @@ and run it on an iPhone or iPad simulator.
   Local Network.
 - **Camera**: when you tap Scan on the pairing screen.
 - **Face ID**: when you turn on Require Face ID in Yahui's settings.
+
+## Tailscale in Yahui
+
+Yahui can join your tailnet by itself, without the Tailscale app and
+without a VPN configuration: Settings › Tailscale › Use Tailscale, then
+Sign In… (the sign-in page opens inside Yahui; it closes once you are
+in). Its routes read "Tailscale (Yahui)" in Settings › Machines and the
+network views; "Tailscale" alone is a tailnet address reached through the
+Tailscale app. Control Server takes another control server's URL (empty:
+Tailscale's) and can be changed only while Use Tailscale is off. Turning it
+off keeps the sign-in; Sign Out ends it. The page is there only in builds
+that include the node. The node's state stays on the device (Application
+Support, not in backups); its name in the tailnet is `yahui-` and this
+device's name in Yahui (Settings › This Device), taken when the node
+starts.
+
+When your iPhone or iPad reaches your Macs only through the tailnet (not
+on their network, no Tailscale app running, no relay), sign in before you
+pair: the pairing screen has a Tailscale row, showing whether Yahui's node
+is off, starting, waiting for a sign-in or an approval, or in which
+tailnet it is; it opens the same page. Back on the pairing screen, scan or
+paste the code; the pairing goes through the node (a node still starting
+gets a few seconds first). If a pairing fails because the Mac could only
+be reached over Tailscale, the error offers Set Up Tailscale; once Yahui's
+node runs, come back and tap Try Again, with no new scan.
+
+## Tests
+
+The unit tests run on the Mac without a simulator:
+
+```sh
+swift test --package-path apple/Packages/YahuiPhone
+```
+
+The UI tests (`UITests/`) run in the Simulator through the generated
+project. Most need the test stack that serves a test hub; the Tailscale
+test (`TailnetTests`, which signs in from a fresh install's pairing screen
+and then pairs) is skipped unless it is given a test control server
+and a pairing text of a test hub in that test tailnet (or the path of a
+file that holds one); `YAHUI_TAILNET_LOGIN=1` adds the sign-in through the
+in-app browser. The pairing text must name only the hub's MagicDNS name in
+the test network (`machine-a.example.ts.net:7443`), never a `100.64.x.y`
+address: on a Mac that runs Tailscale itself, the Simulator dials such an
+address into that real tailnet. The test fails at once when the text names
+any address that is not a `.ts.net` name.
+
+```sh
+TEST_RUNNER_YAHUI_TAILNET_CONTROL=http://127.0.0.1:8080 \
+TEST_RUNNER_YAHUI_TAILNET_PAIRING=/path/to/pairing-text \
+TEST_RUNNER_YAHUI_TAILNET_LOGIN=1 \
+xcodebuild test -project apple/YahuiPhone/YahuiPhone.xcodeproj -scheme YahuiPhone \
+    -destination 'platform=iOS Simulator,name=iPhone 17' ARCHS=arm64 \
+    -only-testing:YahuiPhoneUITests/TailnetTests
+```

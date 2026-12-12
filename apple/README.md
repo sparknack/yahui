@@ -25,6 +25,7 @@ page's `tokens.css` (`design.css` beside it is committed as is).
 | Script | Does |
 |---|---|
 | `build-rust-apple.sh [--ios]` | Builds `core/yahui-ffi` for macOS (and iOS) and assembles `Packages/YahuiKit/YahuiFFI.xcframework`. |
+| `build-tailnet.sh [--testnet]` | Builds the device's Tailscale node (`core/yahui-tailnet/go`, Go over `tsnet`) as `libyahui_tailnet.a` for the iOS device, the iOS Simulator and macOS (for tests) into `apple/build/tailnet/<Rust target>/`; `build-rust-apple.sh --ios` runs it and bundles the archive into the iOS slices. `--testnet` also builds `apple/build/tailnet/yahui-testnet`, a test network on loopback for the tests. |
 | `gen-bindings.sh` | Regenerates the Swift bindings in `Packages/YahuiKit` (a test in `core/yahui-ffi/tests/bindings.rs` checks they are current). |
 | `build-ghosttykit.sh` | Builds `GhosttyKit.xcframework` from the pinned Ghostty plus `ghostty/patches` (`GHOSTTYKIT_TARGET=native-ios` for the iPhone). |
 | `ghostty-deps.py` | Fetches Ghostty's zig dependencies so the build needs no network of its own. |
@@ -44,7 +45,7 @@ apple/scripts/build-ghosttykit.sh                  # pinned Ghostty + ghostty/pa
 ditto apple/build/GhosttyKit.xcframework apple/Packages/YahuiApp/GhosttyKit.xcframework   # again after each rebuild
 ```
 
-`build-ghosttykit.sh` downloads the pinned zig into `~/.local/share/yahui/zig` (checked by SHA-256) and Ghostty's dependencies through `ghostty-deps.py`; no Homebrew, no sudo. For the iPhone, add `--ios` to `build-rust-apple.sh` (with `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`) and build GhosttyKit with the iOS platform installed (`GHOSTTYKIT_TARGET=native-ios`).
+`build-ghosttykit.sh` downloads the pinned zig into `~/.local/share/yahui/zig` (checked by SHA-256) and Ghostty's dependencies through `ghostty-deps.py`; no Homebrew, no sudo. For the iPhone, add `--ios` to `build-rust-apple.sh` (with `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`) and build GhosttyKit with the iOS platform installed (`GHOSTTYKIT_TARGET=native-ios`). `--ios` also needs Go (https://go.dev/dl/; the go command fetches the toolchain version that `core/yahui-tailnet/go/go.mod` names): it first runs `build-tailnet.sh`, which builds the device's Tailscale node as a static library, and builds the iOS slices of `core/yahui-ffi` with its `tailnet` feature, which links that library in. The macOS slice is built without it.
 
 Then:
 

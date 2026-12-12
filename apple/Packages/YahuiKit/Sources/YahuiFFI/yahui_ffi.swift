@@ -9323,6 +9323,12 @@ public struct HubStatus: Equatable, Hashable {
      */
     public var address: String?
     /**
+     * How the connection reaches the hub: `tls`, `relay`, `local_socket`,
+     * or `tailnet` (through this device's own Tailscale node); empty
+     * while not connected.
+     */
+    public var route: String
+    /**
      * The hub's refusal of this device until it accepts it again
      * (`device_revoked`, `unauthorized`).
      */
@@ -9354,6 +9360,11 @@ public struct HubStatus: Equatable, Hashable {
          * The address the connection uses now (its route), when connected.
          */address: String?, 
         /**
+         * How the connection reaches the hub: `tls`, `relay`, `local_socket`,
+         * or `tailnet` (through this device's own Tailscale node); empty
+         * while not connected.
+         */route: String = "", 
+        /**
          * The hub's refusal of this device until it accepts it again
          * (`device_revoked`, `unauthorized`).
          */refusal: String?, 
@@ -9372,6 +9383,7 @@ public struct HubStatus: Equatable, Hashable {
         self.connected = connected
         self.lastError = lastError
         self.address = address
+        self.route = route
         self.refusal = refusal
         self.addresses = addresses
         self.manager = manager
@@ -9399,6 +9411,7 @@ public struct FfiConverterTypeHubStatus: FfiConverterRustBuffer {
                 connected: FfiConverterBool.read(from: &buf), 
                 lastError: FfiConverterOptionString.read(from: &buf), 
                 address: FfiConverterOptionString.read(from: &buf), 
+                route: FfiConverterString.read(from: &buf), 
                 refusal: FfiConverterOptionString.read(from: &buf), 
                 addresses: FfiConverterSequenceString.read(from: &buf), 
                 manager: FfiConverterString.read(from: &buf), 
@@ -9412,6 +9425,7 @@ public struct FfiConverterTypeHubStatus: FfiConverterRustBuffer {
         FfiConverterBool.write(value.connected, into: &buf)
         FfiConverterOptionString.write(value.lastError, into: &buf)
         FfiConverterOptionString.write(value.address, into: &buf)
+        FfiConverterString.write(value.route, into: &buf)
         FfiConverterOptionString.write(value.refusal, into: &buf)
         FfiConverterSequenceString.write(value.addresses, into: &buf)
         FfiConverterString.write(value.manager, into: &buf)
@@ -12837,6 +12851,125 @@ public func FfiConverterTypeTab_lift(_ buf: RustBuffer) throws -> Tab {
 #endif
 public func FfiConverterTypeTab_lower(_ value: Tab) -> RustBuffer {
     return FfiConverterTypeTab.lower(value)
+}
+
+
+/**
+ * The node's status.
+ */
+public struct TailnetStatus: Equatable, Hashable {
+    /**
+     * Bumped on every change; pass it to `tailnet_next_status`.
+     */
+    public var seq: Int64
+    /**
+     * `off`, `starting`, `needs_login`, `needs_approval` or `running`.
+     */
+    public var state: String
+    /**
+     * The sign-in URL while `needs_login`.
+     */
+    public var authUrl: String
+    /**
+     * While `running`: the tailnet's name, this device's name in it and
+     * its addresses.
+     */
+    public var tailnet: String
+    public var name: String
+    public var addresses: [String]
+    /**
+     * When the node key expires (RFC 3339); none when it does not.
+     */
+    public var keyExpiry: String?
+    /**
+     * The node's own last failure; empty when none.
+     */
+    public var error: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Bumped on every change; pass it to `tailnet_next_status`.
+         */seq: Int64, 
+        /**
+         * `off`, `starting`, `needs_login`, `needs_approval` or `running`.
+         */state: String, 
+        /**
+         * The sign-in URL while `needs_login`.
+         */authUrl: String, 
+        /**
+         * While `running`: the tailnet's name, this device's name in it and
+         * its addresses.
+         */tailnet: String, name: String, addresses: [String], 
+        /**
+         * When the node key expires (RFC 3339); none when it does not.
+         */keyExpiry: String?, 
+        /**
+         * The node's own last failure; empty when none.
+         */error: String) {
+        self.seq = seq
+        self.state = state
+        self.authUrl = authUrl
+        self.tailnet = tailnet
+        self.name = name
+        self.addresses = addresses
+        self.keyExpiry = keyExpiry
+        self.error = error
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TailnetStatus: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTailnetStatus: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TailnetStatus {
+        return
+            try TailnetStatus(
+                seq: FfiConverterInt64.read(from: &buf), 
+                state: FfiConverterString.read(from: &buf), 
+                authUrl: FfiConverterString.read(from: &buf), 
+                tailnet: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                addresses: FfiConverterSequenceString.read(from: &buf), 
+                keyExpiry: FfiConverterOptionString.read(from: &buf), 
+                error: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TailnetStatus, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.seq, into: &buf)
+        FfiConverterString.write(value.state, into: &buf)
+        FfiConverterString.write(value.authUrl, into: &buf)
+        FfiConverterString.write(value.tailnet, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterSequenceString.write(value.addresses, into: &buf)
+        FfiConverterOptionString.write(value.keyExpiry, into: &buf)
+        FfiConverterString.write(value.error, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTailnetStatus_lift(_ buf: RustBuffer) throws -> TailnetStatus {
+    return try FfiConverterTypeTailnetStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTailnetStatus_lower(_ value: TailnetStatus) -> RustBuffer {
+    return FfiConverterTypeTailnetStatus.lower(value)
 }
 
 
@@ -21481,6 +21614,123 @@ public func linkRewrite(url: String, localPort: UInt16) -> String?  {
     )
 })
 }
+/**
+ * Whether this build has the node (the iOS app's does).
+ */
+public func tailnetAvailable() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_yahui_ffi_fn_func_tailnet_available(uniffiCallStatus
+    )
+})
+}
+/**
+ * Asks for a new sign-in URL (it appears in the status). Runs on a thread
+ * of its own, never on the caller's.
+ */
+public func tailnetLogin()async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_yahui_ffi_fn_func_tailnet_login(
+                )
+            },
+            pollFunc: ffi_yahui_ffi_rust_future_poll_void,
+            completeFunc: ffi_yahui_ffi_rust_future_complete_void,
+            freeFunc: ffi_yahui_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeFfiError_lift
+        )
+}
+/**
+ * Logs the node out of the tailnet (it returns to `needs_login`). Talks
+ * to the control server, up to 20 s; runs on a thread of its own, never
+ * on the caller's.
+ */
+public func tailnetLogout()async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_yahui_ffi_fn_func_tailnet_logout(
+                )
+            },
+            pollFunc: ffi_yahui_ffi_rust_future_poll_void,
+            completeFunc: ffi_yahui_ffi_rust_future_complete_void,
+            freeFunc: ffi_yahui_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeFfiError_lift
+        )
+}
+/**
+ * The status once its `seq` differs from `seen`, or after about 30 s as
+ * it is; never at once with `seen` as its `seq`. Waits on a thread of its
+ * own, never on the caller's; a stop of the node answers at once.
+ */
+public func tailnetNextStatus(seen: Int64)async  -> TailnetStatus  {
+    return
+        try!  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_yahui_ffi_fn_func_tailnet_next_status(FfiConverterInt64.lower(seen)
+                )
+            },
+            pollFunc: ffi_yahui_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_yahui_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_yahui_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeTailnetStatus_lift,
+            errorHandler: nil
+            
+        )
+}
+/**
+ * Starts the node: its state in `dir` (made by the app), named
+ * `hostname` in the tailnet, against `control_url` (empty: Tailscale's).
+ * Nothing happens when it is already started. Runs on a thread of its
+ * own, never on the caller's.
+ */
+public func tailnetStart(dir: String, hostname: String, controlUrl: String)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_yahui_ffi_fn_func_tailnet_start(FfiConverterString.lower(dir),FfiConverterString.lower(hostname),FfiConverterString.lower(controlUrl)
+                )
+            },
+            pollFunc: ffi_yahui_ffi_rust_future_poll_void,
+            completeFunc: ffi_yahui_ffi_rust_future_complete_void,
+            freeFunc: ffi_yahui_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeFfiError_lift
+        )
+}
+/**
+ * The node's status now.
+ */
+public func tailnetStatus() -> TailnetStatus  {
+    return try!  FfiConverterTypeTailnetStatus_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_yahui_ffi_fn_func_tailnet_status(uniffiCallStatus
+    )
+})
+}
+/**
+ * Stops the node at once (closed in the background); its identity stays.
+ */
+public func tailnetStop()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_yahui_ffi_fn_func_tailnet_stop(uniffiCallStatus
+    )
+}
+}
+/**
+ * The app is back in the foreground or the network path changed: the
+ * node rebinds its sockets and looks at the links again (call it before
+ * `YahuiClient::network_changed`).
+ */
+public func tailnetWake()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_yahui_ffi_fn_func_tailnet_wake(uniffiCallStatus
+    )
+}
+}
 
 private enum InitializationResult {
     case ok
@@ -21513,6 +21763,30 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_yahui_ffi_checksum_func_link_rewrite() != 27558) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_yahui_ffi_checksum_func_tailnet_available() != 48391) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_yahui_ffi_checksum_func_tailnet_login() != 85) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_yahui_ffi_checksum_func_tailnet_logout() != 50221) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_yahui_ffi_checksum_func_tailnet_next_status() != 35093) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_yahui_ffi_checksum_func_tailnet_start() != 57901) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_yahui_ffi_checksum_func_tailnet_status() != 35230) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_yahui_ffi_checksum_func_tailnet_stop() != 20317) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_yahui_ffi_checksum_func_tailnet_wake() != 65003) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_yahui_ffi_checksum_method_pairingattempt_approval_timeout_secs() != 41858) {

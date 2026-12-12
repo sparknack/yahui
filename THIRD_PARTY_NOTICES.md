@@ -4,7 +4,7 @@ Yahui itself is licensed under the MIT License; see [LICENSE](LICENSE). This fil
 
 Shipped artifacts:
 
-- The Mac app and the iPhone/iPad app, which link `YahuiFFI.xcframework` (Rust, `core/yahui-ffi`) and `GhosttyKit.xcframework` (Ghostty), and carry the web resources in `apple/Packages/YahuiApp/Sources/ChatHost/Resources/`. The Mac app also carries `Sparkle.framework` (its update; [section 5](#5-swift-packages)).
+- The Mac app and the iPhone/iPad app, which link `YahuiFFI.xcframework` (Rust, `core/yahui-ffi`; its iOS slices also carry the device's Tailscale node, written in Go, [section 4](#4-go-modules-in-the-tailscale-node)) and `GhosttyKit.xcframework` (Ghostty), and carry the web resources in `apple/Packages/YahuiApp/Sources/ChatHost/Resources/`. The Mac app also carries `Sparkle.framework` (its update; [section 6](#6-swift-packages)).
 - `yahui-gateway` (Rust): a macOS binary in the Mac app, and static Linux binaries (x86_64 and aarch64, musl) that the Mac app installs on remote machines.
 - `yahui` (Rust, `core/yahui-cli`), a command-line client in the same workspace. The Mac release does not package it; its crates are included in section 1.
 - The relay Worker in `relay/cloudflare/`, which users deploy to their own Cloudflare account.
@@ -14,12 +14,13 @@ Contents:
 1. [Rust crates](#1-rust-crates)
 2. [Herdr upstream](#2-herdr-upstream)
 3. [Ghostty and GhosttyKit](#3-ghostty-and-ghosttykit)
-4. [JavaScript](#4-javascript)
-5. [Swift packages](#5-swift-packages)
-6. [Other resources and trademarks](#6-other-resources-and-trademarks)
-7. [License files in this repository](#7-license-files-in-this-repository)
-8. [Programs downloaded at run time](#8-programs-downloaded-at-run-time)
-9. [Tools the release build downloads](#9-tools-the-release-build-downloads)
+4. [Go modules in the Tailscale node](#4-go-modules-in-the-tailscale-node)
+5. [JavaScript](#5-javascript)
+6. [Swift packages](#6-swift-packages)
+7. [Other resources and trademarks](#7-other-resources-and-trademarks)
+8. [License files in this repository](#8-license-files-in-this-repository)
+9. [Programs downloaded at run time](#9-programs-downloaded-at-run-time)
+10. [Tools the release build downloads](#10-tools-the-release-build-downloads)
 
 ## 1. Rust crates
 
@@ -389,9 +390,44 @@ Ghostty also declares these dependencies; with the build options above they are 
 
 Used to build GhosttyKit and not part of it as source: Zig 0.17.1 (MIT), translate-c (MIT) and Aro (MIT). Zig also provides the compiler runtime (`compiler_rt`, MIT) and, because Ghostty links C++ code, LLVM's libc++ and libc++abi (Apache-2.0 WITH LLVM-exception); parts of these may be included in the static library.
 
-## 4. JavaScript
+## 4. Go modules in the Tailscale node
 
-### 4.1 Vendored bundles in the app
+The iPhone/iPad app carries the device's own Tailscale node (`core/yahui-tailnet/go`, Yahui code over Tailscale's `tsnet` package; docs/02-gateway/02.09-device-tailnet.md). `apple/scripts/build-tailnet.sh` builds it with Go 1.27.5 and the build tags in `core/yahui-tailnet/go/build-tags.txt` as the static library `libyahui_tailnet.a`, which is bundled into the iOS slices of `YahuiFFI.xcframework`. The Mac app does not carry it.
+
+The list is generated from that build with `go list -deps` (`GOOS=ios GOARCH=arm64 CGO_ENABLED=1` and those tags); each license was read from the license file in the module's download. The iOS Simulator slice has the same modules.
+
+| Module | Version | License | Notes |
+|---|---|---|---|
+| Go standard library and runtime, https://go.dev | 1.27.5 | BSD-3-Clause | includes the C code of `runtime/cgo` and the `golang.org/x` packages that the standard library vendors |
+| tailscale.com, https://github.com/tailscale/tailscale | v1.106.5 | BSD-3-Clause | `tsnet` and what it uses: control client, DERP client, magicsock, netstack, LocalAPI |
+| github.com/tailscale/wireguard-go | v0.0.0-20261204003109-5d2f71d36889 | MIT | WireGuard |
+| gvisor.dev/gvisor | v0.0.0-20261117040555-0303b2605d5e | Apache-2.0; the files of `pkg/sync` that come from Go are BSD-3-Clause | the user-space TCP/IP stack |
+| golang.org/x/crypto | v0.59.0 | BSD-3-Clause | |
+| golang.org/x/exp | v0.0.0-20260908205506-85c1c2202aba | BSD-3-Clause | |
+| golang.org/x/net | v0.62.0 | BSD-3-Clause | |
+| golang.org/x/sys | v0.50.0 | BSD-3-Clause | |
+| golang.org/x/term | v0.48.0 | BSD-3-Clause | |
+| golang.org/x/text | v0.44.0 | BSD-3-Clause | |
+| golang.org/x/time | v0.16.0 | BSD-3-Clause | |
+| filippo.io/edwards25519 | v1.2.0 | BSD-3-Clause | |
+| github.com/hdevalence/ed25519consensus | v0.2.0 | BSD-3-Clause | |
+| github.com/go-json-experiment/json | v0.0.0-20260820222146-c27c302e5fc3 | BSD-3-Clause | |
+| github.com/klauspost/compress | v1.20.2 | BSD-3-Clause; `zstd/internal/xxhash` is MIT | only `zstd` and the packages it uses |
+| go4.org/netipx | v0.0.0-20260823151212-3075585bcbeb | BSD-3-Clause | |
+| go4.org/mem | v0.0.0-20240501181205-ae6ca9944745 | Apache-2.0 | |
+| github.com/google/btree | v1.1.3 | Apache-2.0 | |
+| github.com/golang/groupcache | v0.0.0-20241129210726-2c02b8208cf8 | Apache-2.0 | only `lru` |
+| github.com/fxamacker/cbor/v2 | v2.9.3 | MIT | |
+| github.com/x448/float16 | v0.8.4 | MIT | |
+| github.com/gaissmai/bart | v0.29.0 | MIT | |
+
+- The test network `core/yahui-tailnet/go/cmd/yahui-testnet` and the package's tests are not shipped. Besides the modules above they use tailscale.com's test control server, DERP server and STUN code and these modules: github.com/axiomhq/hyperloglog v0.2.6 (MIT), github.com/coder/websocket v1.8.15 (ISC), github.com/dgryski/go-metro v0.0.0-20250106013310-edb8663e5e33 (MIT), github.com/go4org/hashtriemap v0.0.0-20260925222741-44e5305f85d9 (BSD-3-Clause), github.com/kamstrup/intmap v0.5.2 (BSD-2-Clause).
+- The macOS build of the library (`aarch64-apple-darwin`), used only by tests, also contains github.com/tailscale/certstore v0.1.1-0.20260409135935-3638fb84b77d (MIT).
+- Other modules in `core/yahui-tailnet/go/go.sum` are not compiled into either.
+
+## 5. JavaScript
+
+### 5.1 Vendored bundles in the app
 
 These minified files are in the app bundle (`Resources/Chat` and `Resources/Viewer` are copied as they are). Each one has a license file next to it, which is also in the app bundle.
 
@@ -416,11 +452,11 @@ Unlicense (1): robust-predicates@3.0.3
 
 Packages bundled in `codemirror.min.js` (39, all MIT): @codemirror/autocomplete@6.20.4, @codemirror/commands@6.11.2, @codemirror/lang-cpp@6.0.3, @codemirror/lang-css@6.3.1, @codemirror/lang-go@6.0.1, @codemirror/lang-html@6.4.12, @codemirror/lang-java@6.0.2, @codemirror/lang-javascript@6.2.5, @codemirror/lang-json@6.0.2, @codemirror/lang-markdown@6.5.3, @codemirror/lang-python@6.2.1, @codemirror/lang-rust@6.0.2, @codemirror/lang-sql@6.10.0, @codemirror/lang-yaml@6.1.3, @codemirror/language@6.13.1, @codemirror/legacy-modes@6.5.5, @codemirror/merge@6.13.0, @codemirror/search@6.7.3, @codemirror/state@6.7.6, @codemirror/streamparser@6.0.0, @codemirror/view@6.44.2, @lezer/common@1.5.7, @lezer/cpp@1.1.6, @lezer/css@1.3.9, @lezer/go@1.0.1, @lezer/highlight@1.2.5, @lezer/html@1.3.13, @lezer/java@1.2.1, @lezer/javascript@1.5.7, @lezer/json@1.0.3, @lezer/lr@1.4.13, @lezer/markdown@1.8.3, @lezer/python@1.1.20, @lezer/rust@1.0.3, @lezer/yaml@1.0.4, @marijn/find-cluster-break@1.0.4, crelt@1.0.7, style-mod@4.1.5, w3c-keyname@2.2.8.
 
-### 4.2 `apple/Packages/YahuiApp/Tools/viewer-vendor`
+### 5.2 `apple/Packages/YahuiApp/Tools/viewer-vendor`
 
 A build tool that produces `codemirror.min.js`; it is not shipped. Its `package-lock.json` resolves 67 packages, all MIT. 39 of them are in the bundle (list above). `@codemirror/lint` 6.9.8 is resolved but not included in the bundle. `esbuild` 0.28.2 and its 26 platform packages (`@esbuild/*` 0.28.2) are the bundler.
 
-### 4.3 `relay/cloudflare`
+### 5.3 `relay/cloudflare`
 
 The Worker has no runtime dependencies: the deployed code is `src/index.js` and `src/auth.js`, which are Yahui code. `package.json` has only `devDependencies`, `cf` 1.0.0-rc.6 and `wrangler` 4.169.1 (both MIT OR Apache-2.0), which bundle and deploy the Worker. With their transitive dependencies, `package-lock.json` resolves 146 packages, all marked dev. They are used on the deploying machine and are not part of the deployed Worker. Licenses as recorded in `package-lock.json`:
 
@@ -441,17 +477,17 @@ The Worker has no runtime dependencies: the deployed code is `src/index.js` and 
 
 </details>
 
-## 5. Swift packages
+## 6. Swift packages
 
 - The Swift packages are local: `apple/Packages/YahuiApp`, `apple/Packages/YahuiKit`, and `apple/Packages/YahuiPhone` (Yahui code).
 - One remote package: **Sparkle** 2.10.1 (https://github.com/sparkle-project/Sparkle), pinned to that exact version in `apple/Packages/YahuiApp/Package.swift` (resolved in its `Package.resolved`), a dependency of the Mac app's executable only. SwiftPM fetches Sparkle's prebuilt binary framework (`Sparkle-for-Swift-Package-Manager.zip`, checked against the checksum in Sparkle's manifest); no Sparkle source is in this repository. The Mac app carries `Contents/Frameworks/Sparkle.framework` (without its XPC services) and uses it to update itself. License: MIT (Copyright (c) 2006-2013 Andy Matuschak and others, as listed in Sparkle's `LICENSE`); the same file lists the code inside Sparkle under other permissive licenses: bsdiff/bspatch 4.3 (BSD-2-Clause), sais-lite (MIT), the portable Ed25519 implementation by Orson Peters (zlib) and `SUSignatureVerifier` (BSD-2-Clause). The full texts are in Sparkle's `LICENSE` at https://github.com/sparkle-project/Sparkle/blob/2.10.1/LICENSE.
-- Binary targets: `GhosttyKit.xcframework` ([section 3](#3-ghostty-and-ghosttykit)) and `YahuiFFI.xcframework`, built from `core/yahui-ffi` ([section 1](#1-rust-crates)).
+- Binary targets: `GhosttyKit.xcframework` ([section 3](#3-ghostty-and-ghosttykit)) and `YahuiFFI.xcframework`, built from `core/yahui-ffi` ([section 1](#1-rust-crates)); its iOS slices also contain the Go library of [section 4](#4-go-modules-in-the-tailscale-node).
 - `apple/Packages/YahuiKit/Sources/YahuiFFI/yahui_ffi.swift` and `apple/Packages/YahuiKit/Headers/yahui_ffiFFI.h` are generated by UniFFI 0.32.2 (MPL-2.0, https://github.com/mozilla/uniffi-rs) from Yahui's Rust interface. They contain code from UniFFI's templates and have no license header.
 - Apple's system frameworks are used from the operating system and are not bundled.
 
-## 6. Other resources and trademarks
+## 7. Other resources and trademarks
 
-### 6.1 Agent brand marks
+### 7.1 Agent brand marks
 
 `apple/Packages/YahuiApp/Sources/ChatHost/Resources/Brands/` holds the marks shown next to an agent's name, and they are in the app bundle. They are trademarks of their owners. They identify the agent only and do not imply sponsorship or endorsement. Yahui's MIT License and the repository licenses listed here do not grant any trademark rights. `Brands/SOURCES.md` records each mark's source and terms, and `Brands/SHA256SUMS` records the files.
 
@@ -464,12 +500,12 @@ The Worker has no runtime dependencies: the deployed code is `src/index.js` and 
 | Oh My Pi icon | `omp.png`, `Sources/omp-favicon.svg`, `Sources/omp-favicon.png` | the Oh My Pi project | site icon of https://omp.sh | repository license MIT; no brand terms stated |
 | Google Antigravity icon | `agy.png`, `Sources/antigravity-logo.png`, `Sources/antigravity-favicon.svg` | Google | site icon of https://antigravity.google | Google's site terms and brand permissions |
 
-### 6.2 Fonts, icons and other resources
+### 7.2 Fonts, icons and other resources
 
-- The KaTeX fonts (woff2, `Chat/vendor/katex/fonts/`) draw math in the chat page and the file viewer; they come with KaTeX and are under the SIL Open Font License 1.1, whose text is in `katex.LICENSE.md` ([section 4.1](#41-vendored-bundles-in-the-app)). Yahui ships no other third-party font of its own. The fonts embedded in GhosttyKit are listed in [section 3.1](#31-libraries-and-data-compiled-into-ghosttykit-for-macos-and-ios).
+- The KaTeX fonts (woff2, `Chat/vendor/katex/fonts/`) draw math in the chat page and the file viewer; they come with KaTeX and are under the SIL Open Font License 1.1, whose text is in `katex.LICENSE.md` ([section 5.1](#51-vendored-bundles-in-the-app)). Yahui ships no other third-party font of its own. The fonts embedded in GhosttyKit are listed in [section 3.1](#31-libraries-and-data-compiled-into-ghosttykit-for-macos-and-ios).
 - The app icons (`design/app-icons/`, and the icons drawn in code in `apple/Packages/YahuiApp/Sources/AppState/AppIcon.swift` and `apple/Packages/YahuiApp/Sources/ShellUI/AppIconMac.swift`) and the inline SVG icons in the chat page's CSS are Yahui's own.
 
-## 7. License files in this repository
+## 8. License files in this repository
 
 - `LICENSE` and `NOTICE`: Yahui.
 - `third_party/herdr/LICENSE`: Herdr (Apache-2.0).
@@ -481,9 +517,9 @@ The Worker has no runtime dependencies: the deployed code is `src/index.js` and 
 - `apple/Packages/YahuiApp/Sources/ChatHost/Resources/Brands/Sources/LICENSE-Anthropic-SDK` (Apache-2.0)
 - `apple/Packages/YahuiApp/Sources/ChatHost/Resources/Brands/Sources/LICENSE-Pi` (MIT)
 
-The license texts of the Rust crates are in each crate's published package and repository; the license texts of Ghostty and its dependencies, and Sparkle's, are in their repositories.
+The license texts of the Rust crates are in each crate's published package and repository, those of the Go modules in each module's download and repository; the license texts of Ghostty and its dependencies, and Sparkle's, are in their repositories.
 
-## 8. Programs downloaded at run time
+## 9. Programs downloaded at run time
 
 These are not shipped with Yahui, not compiled into it and not in this repository. A Yahui component downloads them on the user's machine when a feature that needs them is turned on, and runs them there as separate programs.
 
@@ -491,10 +527,10 @@ These are not shipped with Yahui, not compiled into it and not in this repositor
 |---|---|---|---|---|
 | tokscale (https://github.com/junhoyeo/tokscale) | reading the agents' account usage (`protocol/account-usage.md`) | `yahui-gateway`'s source, only on a machine that an agent's account usage is assigned to, the version the user's settings pin | the npm registry: the platform package `@tokscale/cli-<os>-<arch>[-libc]`, checked against the registry's SHA-512 integrity | MIT |
 
-## 9. Tools the release build downloads
+## 10. Tools the release build downloads
 
 Used only while making a release (`apple/scripts/release-mac.sh`, docs/06-release/06.04-release-workflow.md); not shipped with Yahui, not compiled into it and not in this repository.
 
 | Tool | Used for | From | License |
 |---|---|---|---|
-| Sparkle's `sign_update` (Sparkle 2.10.1, https://github.com/sparkle-project/Sparkle) | the EdDSA signatures of the image and of the update feed | Sparkle's release archive `Sparkle-2.10.1.tar.xz` on GitHub, checked by SHA-256 | MIT, with the parts listed in [section 5](#5-swift-packages) |
+| Sparkle's `sign_update` (Sparkle 2.10.1, https://github.com/sparkle-project/Sparkle) | the EdDSA signatures of the image and of the update feed | Sparkle's release archive `Sparkle-2.10.1.tar.xz` on GitHub, checked by SHA-256 | MIT, with the parts listed in [section 6](#6-swift-packages) |

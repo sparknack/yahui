@@ -16,7 +16,9 @@ import UniformTypeIdentifiers
 /// as it is. Pair (for the pasted text) is a bar under the form, above the keyboard, so it is
 /// in view whatever the form shows: the pasted text, the keyboard, a short sheet. (As the
 /// navigation bar's confirming action, its first tap was lost now and then while a field was
-/// being edited.)
+/// being edited.) With the device's own Tailscale node in the build, Settings › Tailscale is pushed
+/// over this screen (the entry's Tailscale row, the failure's Set Up Tailscale), which stays beneath it
+/// with its code: back from the page, Try Again dials the same code.
 struct PairingView: View {
     let env: PhoneEnvironment
     @State private var flow: PhonePairingFlow?
@@ -25,18 +27,23 @@ struct PairingView: View {
     @State private var photo: PhotosPickerItem?
     @State private var importing = false
     @State private var pasteError: PairingError?
+    /// The pages pushed over the screen.
+    @State private var pages: [PairingPage] = []
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $pages) {
             Group {
                 if let flow { content(flow) } else { ProgressView() }
             }
             .navigationTitle(PL10n.t("pairing.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.t("common.cancel")) { dismiss() } } }
+            .navigationDestination(for: PairingPage.self) { _ in TailnetSettingsView(tailnet: env.tailnet) }
         }
         .onAppear { if flow == nil { flow = env.pairingFlow() } }
+        // Closed: a pairing still waiting for the node goes no further.
+        .onDisappear { flow?.cancel() }
         .fullScreenCover(isPresented: $scanning) {
             QRScannerScreen { codes in
                 scanning = false
@@ -100,20 +107,32 @@ struct PairingView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Label(f.title, systemImage: "exclamationmark.triangle.fill").font(.headline).foregroundStyle(.orange)
                     .accessibilityIdentifier("pairing.error")
-                Text(f.remedy).foregroundStyle(.secondary)
+                Text(flow.remedy(f)).foregroundStyle(.secondary)
                 if case .unreachable(let detail) = f, !detail.isEmpty {
                     Text(detail).font(.caption.monospaced()).foregroundStyle(.tertiary).lineLimit(3)
                 }
-                HStack {
-                    if flow.canRetry {
-                        Button(PL10n.t("pairing.again")) { Task { await flow.retry() } }.buttonStyle(.borderedProminent)
-                    }
-                    Button(PL10n.t("pairing.another")) { flow.reset() }.accessibilityIdentifier("pairing.reset")
+                // Side by side when they fit, else one under another.
+                ViewThatFits(in: .horizontal) {
+                    HStack { failureActions(flow, f) }
+                    VStack(alignment: .leading, spacing: 12) { failureActions(flow, f) }
                 }
             }
             .padding()
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
+    }
+
+    @ViewBuilder private func failureActions(_ flow: PhonePairingFlow, _ f: PhonePairingFailure) -> some View {
+        if flow.canRetry {
+            Button(PL10n.t("pairing.again")) { Task { await flow.retry() } }.buttonStyle(.borderedProminent)
+        }
+        // With the Tailscale remedy: its page, over this screen.
+        if flow.offersTailnet(f) {
+            Button(PL10n.t("pairing.openTailnet")) { pages.append(.tailnet) }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("pairing.openTailnet")
+        }
+        Button(PL10n.t("pairing.another")) { flow.reset() }.accessibilityIdentifier("pairing.reset")
     }
 
     private func entry(_ flow: PhonePairingFlow) -> some View {
@@ -131,6 +150,19 @@ struct PairingView: View {
                     .accessibilityIdentifier("pairing.files")
             } footer: {
                 if let n = flow.notice { Text(n).foregroundStyle(.orange).accessibilityIdentifier("pairing.notice") }
+            }
+            // A device that reaches its Macs only through the tailnet signs in here first.
+            if env.tailnet.offered {
+                Section {
+                    NavigationLink(value: PairingPage.tailnet) {
+                        LabeledContent {
+                            Text(env.tailnet.stateWords)
+                        } label: {
+                            Label(SettingsPage.tailnet.title, systemImage: SettingsPage.tailnet.symbol)
+                        }
+                    }
+                    .accessibilityIdentifier("pairing.tailnet")
+                }
             }
             Section {
                 // How the Mac will list this device (iOS only tells apps "iPhone").
@@ -187,6 +219,12 @@ struct PairingView: View {
             pasteError = error
         }
     }
+}
+
+/// What the pairing screen pushes.
+private enum PairingPage: Hashable {
+    /// Settings › Tailscale.
+    case tailnet
 }
 
 /// The camera, reading QR codes (AVFoundation's metadata output: no

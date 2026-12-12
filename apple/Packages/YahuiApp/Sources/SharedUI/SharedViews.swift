@@ -102,9 +102,11 @@ public struct HubsSection: View {
                         if let name = h.name { Text(name) } else {
                             Text(String(h.gatewayId.prefix(12))).font(.system(.body, design: .monospaced))
                         }
-                        // The route: the address this connection uses (LAN, Tailscale, a name).
+                        // The route: the address this connection uses (LAN, Tailscale, a name), and
+                        // whether it goes through the device's own Tailscale node.
                         if h.connected, let a = h.address, !a.hasPrefix("unix:") {
-                            Text(DeviceRoute.shown(a)).font(.caption.monospaced()).foregroundStyle(.secondary).accessibilityIdentifier("hub.\(h.index).route")
+                            Text(DeviceRoute.shown(a, link: h.route)).font(.caption.monospaced()).foregroundStyle(.secondary)
+                                .accessibilityIdentifier("hub.\(h.index).route")
                         }
                         if h.revoked {
                             Text(L10n.t("hubs.revoked")).font(.caption).foregroundStyle(theme.color(.danger)).lineLimit(3)
@@ -115,6 +117,8 @@ public struct HubsSection: View {
                     Spacer()
                     Text(L10n.t(h.connected ? "sidebar.route.online" : "sidebar.route.reconnecting")).foregroundStyle(.secondary)
                 }
+                // A container, so the lines inside keep their own identifiers (the route's).
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("hub.\(h.index)")
             }
         }

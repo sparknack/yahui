@@ -92,9 +92,9 @@ public struct NetLinkEvent: Decodable, Equatable, Sendable {
 
 extension NetRouteClass {
     /// The capsule's words for a route the library reports (`direct`, `via_hub`, `relay_direct`,
-    /// `relay_via_hub` and its address).
-    public static func title(_ r: NetLinkRoute?, hubAddress: String?) -> String? {
+    /// `relay_via_hub` and its address); `link`: its hub slot's route word.
+    public static func title(_ r: NetLinkRoute?, hubAddress: String?, link: String? = nil) -> String? {
         guard let r else { return nil }
-        return title(route: MachineRouteKind(rawValue: r.kind), address: r.address, hubAddress: hubAddress)
+        return title(route: MachineRouteKind(rawValue: r.kind), address: r.address, hubAddress: hubAddress, link: link)
     }
 }

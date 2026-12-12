@@ -39,7 +39,8 @@ pub struct ClientNetwork {
 pub struct ClientHub {
     pub index: u32,
     pub gateway_id: String,
-    /// `local_socket` or `tls`.
+    /// The link's route word: `local_socket`, `tls`, `relay` or `tailnet`
+    /// (while disconnected, what its first address names).
     pub route: String,
     pub connected: bool,
     #[serde(default)]

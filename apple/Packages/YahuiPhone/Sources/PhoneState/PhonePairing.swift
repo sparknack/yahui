@@ -30,6 +30,10 @@ public struct PairingPreview: Equatable, Sendable {
     /// relay" when the code names one).
     public var places: [String] { addresses.map(DeviceRoute.host) + (relayURL == nil ? [] : [PL10n.t("pairing.viaRelay")]) }
 
+    /// The code names a tailnet address (100.64.0.0/10, fd7a:115c:a1e0::/48, `*.ts.net`): one the
+    /// device's own Tailscale node dials once it runs.
+    public var hasTailnetAddress: Bool { addresses.contains { NetRouteClass.kind(address: $0) == .tailscale } }
+
     /// Reads `yahui-pair:1:<base64url JSON>` (whitespace ignored, so a
     /// wrapped paste works). Nil for anything else.
     public static func parse(_ text: String) -> PairingPreview? {
@@ -171,12 +175,37 @@ extension DevicePairing {
     @ObservationIgnored let proposedName: String
     @ObservationIgnored let kind: String
     @ObservationIgnored let now: () -> Date
+    /// The state of this build's Tailscale node; nil without one (`TailnetSettings.nodeState`).
+    @ObservationIgnored let tailnetState: () -> TailnetInfo.State?
+    /// The longest a pairing waits for a node that is still starting (`submit`).
+    @ObservationIgnored let nodeStartLimit: Duration
+    /// The code of the last pairing: Try Again dials it again, also after a visit to Settings › Tailscale.
     @ObservationIgnored private var lastText: String?
+    @ObservationIgnored private var lastPreview: PairingPreview?
+    /// Counts pairings and `cancel`s: a wait for the node goes on only while its own is the last.
+    @ObservationIgnored private var attempt = 0
 
     public init(pairer: any DevicePairing, deviceName: String, kind: String, now: @escaping () -> Date = Date.init,
+                tailnetState: @escaping () -> TailnetInfo.State? = { nil }, nodeStartLimit: Duration = .seconds(5),
                 save: @escaping (String) throws -> Void) {
         self.pairer = pairer; self.deviceName = deviceName; self.proposedName = deviceName
-        self.kind = kind; self.now = now; self.save = save
+        self.kind = kind; self.now = now; self.tailnetState = tailnetState; self.nodeStartLimit = nodeStartLimit
+        self.save = save
+    }
+
+    /// A code that reached no address and has a tailnet address, while this build's Tailscale node is off
+    /// or waits for a sign-in: the failure says to turn it on and sign in, and offers its page.
+    public func offersTailnet(_ f: PhonePairingFailure) -> Bool {
+        guard case .unreachable = f, let p = lastPreview, let s = tailnetState(), s == .off || s == .needsLogin else {
+            return false
+        }
+        return p.hasTailnetAddress
+    }
+
+    /// What to do about a failure: turn on Tailscale and sign in (`offersTailnet`), else (also while the
+    /// node starts, waits for approval or runs) the failure's own remedy.
+    public func remedy(_ f: PhonePairingFailure) -> String {
+        offersTailnet(f) ? PL10n.t("pairing.remedy.tailnet") : f.remedy
     }
 
     /// A code from any source (camera, image, paste). Several codes found
@@ -196,8 +225,25 @@ extension DevicePairing {
             phase = .failed(.expired)
             return
         }
+        attempt += 1
+        let mine = attempt
         lastText = text
+        lastPreview = preview
         phase = .pairing(preview)
+        // A tailnet address goes through this build's node only once it runs: a node still starting (just
+        // turned on, the app just launched) gets up to `nodeStartLimit`, then the code is dialled in
+        // whatever state it reached. Closing the screen meanwhile (`cancel`) ends the pairing here.
+        if preview.hasTailnetAddress, tailnetState() == .starting {
+            let clock = ContinuousClock()
+            let end = clock.now.advanced(by: nodeStartLimit)
+            while attempt == mine, !Task.isCancelled, tailnetState() == .starting, clock.now < end {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            guard attempt == mine, !Task.isCancelled else {
+                if attempt == mine { phase = .entry }
+                return
+            }
+        }
         let name = String(deviceName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(64))
         let result = await pairer.pair(text: text, deviceName: name.isEmpty ? proposedName : name, kind: kind) { secs in
             Task { @MainActor [weak self] in
@@ -237,6 +283,13 @@ extension DevicePairing {
     public func reset() {
         phase = .entry
         notice = nil
+    }
+
+    /// The pairing screen closed (Cancel, a swipe, Esc): a pairing that still waits for the node goes no
+    /// further, its code dialled to no Mac. One already handed to the pairer runs on (its credential is kept).
+    public func cancel() {
+        attempt += 1
+        if case .pairing = phase { phase = .entry }
     }
 
     public var canRetry: Bool {

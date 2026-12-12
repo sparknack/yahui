@@ -40,6 +40,7 @@
 | [02.06 管理命令](02-gateway/02.06-management-commands.md) | 两种后端通用的目录管理命令：workspace、tab、pane、terminal、worktree，以及在 terminal 里启动 agent。 |
 | [02.07 配对、设备与 hub 生命周期](02-gateway/02.07-pairing-and-devices.md) | 按钉住密钥的双向 TLS 1.3、二维码配对、设备注册表与撤销、直连地址、独立运行的 hub、手机的 Face ID 锁；每台机器自己的 hub 与直连（第 2 步）、注册表复制、路由优先级；第 3 步如何接上。 |
 | [02.08 Relay](02-gateway/02.08-relay.md) | 第 3 步：机主部署在自己 Cloudflare 账号里的 Relay（Worker + Durable Object），协议、只转发密文、Relay 凭证与轮换、配置分发、批量发送、免费额度、威胁模型、部署与检查命令。 |
+| [02.09 设备自己的 Tailscale 节点](02-gateway/02.09-device-tailnet.md) | iPhone 和 iPad 的 app 在进程内运行的 Tailscale 节点：它是什么、怎么拨号（`tailnet:` 候选、在竞速里的位置、路由词）、节点状态与登录、存什么发什么、构建与 C 接口、设置页、测试。 |
 
 ### 03 Agent — 会话协议与 provider
 

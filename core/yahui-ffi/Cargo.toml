@@ -17,12 +17,22 @@ name = "uniffi-bindgen-swift"
 path = "src/bin/uniffi-bindgen-swift.rs"
 required-features = ["bindgen-cli"]
 
+[[test]]
+# End to end through a real node and the test network (opt-in, see the file).
+name = "tailnet"
+required-features = ["tailnet"]
+
 [features]
 bindgen-cli = ["uniffi/cli"]
+# The device's own Tailscale node (docs/02-gateway/02.09): links the Go
+# wrapper's archive from YAHUI_TAILNET_LIB_DIR. Off: the node is reported
+# as not available.
+tailnet = ["yahui-tailnet/embedded"]
 
 [dependencies]
 yahui-client = { path = "../yahui-client" }
 yahui-protocol = { path = "../yahui-protocol" }
+yahui-tailnet = { path = "../yahui-tailnet" }
 serde = "1"
 uniffi = { version = "=0.32.2", default-features = false }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }

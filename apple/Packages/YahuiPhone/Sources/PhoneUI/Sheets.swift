@@ -12,18 +12,19 @@ import TerminalKit
 /// (`PadSettingsView`), each page beside it. A mobile client only: nothing here configures a
 /// machine, a hub or an agent's data sources.
 enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
-    case machines, appearance, appIcon, terminal, newTabsAndPanes, accountUsage, paneDrops, thisDevice, security, debug, about
+    case machines, tailnet, appearance, appIcon, terminal, newTabsAndPanes, accountUsage, paneDrops, thisDevice, security, debug, about
     var id: String { rawValue }
 
     /// Debug is listed once unlocked (the version tapped five times); Dragging Panes only with the window's
-    /// panes (`window`), not the iPhone's one pane at a time.
-    static func shown(debug: Bool, window: Bool) -> [SettingsPage] {
-        allCases.filter { ($0 != .debug || debug) && ($0 != .paneDrops || window) }
+    /// panes (`window`), not the iPhone's one pane at a time; Tailscale only when the build has the node.
+    static func shown(debug: Bool, window: Bool, tailnet: Bool) -> [SettingsPage] {
+        allCases.filter { ($0 != .debug || debug) && ($0 != .paneDrops || window) && ($0 != .tailnet || tailnet) }
     }
 
     var title: String {
         switch self {
         case .machines: PL10n.t("settings.machines")
+        case .tailnet: PL10n.t("settings.tailnet")
         case .appearance: PL10n.t("settings.appearance")
         case .appIcon: PL10n.t("settings.appIcon")
         case .terminal: PL10n.t("settings.terminal")
@@ -40,6 +41,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
     var symbol: String {
         switch self {
         case .machines: "desktopcomputer"
+        case .tailnet: "network"
         case .appearance: "paintbrush"
         case .appIcon: "app.badge"
         case .terminal: "terminal"
@@ -56,7 +58,7 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
     /// The page on its own (the iPad's detail column).
     @MainActor @ViewBuilder func page(env: PhoneEnvironment) -> some View {
         switch self {
-        case .machines, .appearance, .newTabsAndPanes: ownPage(env: env)
+        case .machines, .tailnet, .appearance, .newTabsAndPanes: ownPage(env: env)
         default:
             List { sectionContent(env: env) }
                 .listStyle(.insetGrouped)
@@ -68,16 +70,17 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
     /// The page in the iPhone's list: a link to its own page, or a section of the list.
     @MainActor @ViewBuilder func section(env: PhoneEnvironment) -> some View {
         switch self {
-        case .machines, .appearance, .newTabsAndPanes:
+        case .machines, .tailnet, .appearance, .newTabsAndPanes:
             NavigationLink(title) { ownPage(env: env) }.accessibilityIdentifier("settings.\(rawValue)")
         default: sectionContent(env: env)
         }
     }
 
-    /// Machines, Appearance and New Tabs and Panes: pages of their own on both.
+    /// Machines, Tailscale, Appearance and New Tabs and Panes: pages of their own on both.
     @MainActor @ViewBuilder private func ownPage(env: PhoneEnvironment) -> some View {
         switch self {
         case .machines: MachinesView(env: env)
+        case .tailnet: TailnetSettingsView(tailnet: env.tailnet)
         case .appearance: AppearanceView(preferences: env.model.preferences, window: env.showsWindow)
         case .newTabsAndPanes: AgentLaunchSettingsView(model: env.model)
         default: EmptyView()
@@ -110,6 +113,7 @@ struct SettingsView: View {
         NavigationStack {
             List {
                 SettingsPage.machines.section(env: env)
+                if env.tailnet.offered { SettingsPage.tailnet.section(env: env) }
                 SettingsPage.appearance.section(env: env)
                 SettingsPage.appIcon.section(env: env)
                 SettingsPage.terminal.section(env: env)
@@ -136,7 +140,8 @@ struct PadSettingsView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(SettingsPage.shown(debug: env.model.debug.unlocked, window: env.showsWindow), selection: $page) { p in
+            List(SettingsPage.shown(debug: env.model.debug.unlocked, window: env.showsWindow, tailnet: env.tailnet.offered),
+                 selection: $page) { p in
                 NavigationLink(value: p) { Label(p.title, systemImage: p.symbol) }
                     .accessibilityIdentifier("settings.\(p.rawValue)")
             }

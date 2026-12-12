@@ -1,0 +1,258 @@
+import AppState
+import Foundation
+import Observation
+#if canImport(CryptoKit)
+import CryptoKit
+#endif
+
+// Settings › Tailscale (docs/02-gateway/02.09): the device's own Tailscale node. The node is in the
+// client library, which dials through it by itself once it is running; this keeps the setting, starts
+// and stops the node and follows its status. Foundation and AppState only (tested with a fake node).
+
+@MainActor @Observable public final class TailnetSettings {
+    public nonisolated static let enabledKey = "phone.tailnet"
+    public nonisolated static let controlKey = "phone.tailnetControl"
+
+    /// This build has the node (not a Mac or test build): the page is offered only then.
+    public let offered: Bool
+    /// Use Tailscale (off by default): the node runs while it is on.
+    public private(set) var enabled: Bool
+    /// The control server's URL as typed; empty: Tailscale's. Changed only while off.
+    public private(set) var controlURL: String
+    /// The node's status as it last reported it.
+    public private(set) var status: TailnetInfo
+    /// The last start, sign-in or sign-out that failed, in the node's words.
+    public private(set) var failure: String?
+    /// The sign-in page the browser sheet shows: set by Sign In, nil once the state leaves `needs_login`.
+    public private(set) var signInPage: URL?
+    /// Runs when the node reaches `running` and when it leaves it: the hubs are checked again at once,
+    /// with or without their `tailnet:` candidates.
+    @ObservationIgnored public var onRunningChanged: (() -> Void)?
+
+    @ObservationIgnored private let node: any TailnetNode
+    @ObservationIgnored private let storage: PreferenceStorage
+    /// The node's name, read when it starts (`hostname(deviceName:pad:)` in the app).
+    @ObservationIgnored private let nodeName: () -> String
+    /// Makes the state directory (a name from `directoryName`) and gives its absolute path.
+    @ObservationIgnored private let prepare: (String) throws -> String
+    /// The status loop while the setting is on (`follow`); cancelled with the model.
+    @ObservationIgnored nonisolated(unsafe) private var following: Task<Void, Never>?
+    @ObservationIgnored private var launchedOnce = false
+    /// Sign In was tapped and the node has no page yet: it is shown when it comes.
+    @ObservationIgnored private var wantsPage = false
+
+    public init(node: any TailnetNode, storage: PreferenceStorage, hostname: @escaping () -> String,
+                prepare: @escaping (String) throws -> String) {
+        let available = node.available
+        self.node = node; self.storage = storage; nodeName = hostname; self.prepare = prepare
+        offered = available
+        enabled = storage.load(Bool.self, forKey: Self.enabledKey) ?? false
+        controlURL = storage.load(String.self, forKey: Self.controlKey) ?? ""
+        status = available ? node.status() : TailnetInfo()
+    }
+
+    deinit { following?.cancel() }
+
+    /// What to show as wrong: a failed action, else the node's own last failure.
+    public var problem: String? { failure ?? (status.error.isEmpty ? nil : status.error) }
+
+    /// The control server can be changed: only while the setting is off.
+    public var controlEditable: Bool { !enabled }
+
+    /// The node's state; nil when this build has no node (a pairing that reached no tailnet address
+    /// words its remedy by it).
+    public var nodeState: TailnetInfo.State? { offered ? status.state : nil }
+
+    /// The node's state in a word or two, the same on Settings › Tailscale and in the pairing screen's
+    /// Tailscale row: Off, Starting, Sign In, Waiting for approval, or the tailnet's domain once running.
+    public var stateWords: String {
+        switch status.state {
+        case .off: PL10n.t("tailnet.state.off")
+        case .starting: PL10n.t("tailnet.state.starting")
+        case .needsLogin: PL10n.t("tailnet.state.needsLogin")
+        case .needsApproval: PL10n.t("tailnet.state.needsApproval")
+        case .running: status.tailnet
+        }
+    }
+
+    /// At app launch, once: starts the node when the setting is on.
+    public func launched() async {
+        guard offered, !launchedOnce else { return }
+        launchedOnce = true
+        if enabled { await start() }
+    }
+
+    /// Use Tailscale on (starts the node) or off (stops it; its identity stays, so on again needs no
+    /// new sign-in).
+    public func setEnabled(_ on: Bool) async {
+        guard offered, on != enabled else { return }
+        enabled = on
+        storage.save(on, forKey: Self.enabledKey)
+        if on {
+            await start()
+        } else {
+            failure = nil
+            closePage()
+            // The status loop ends once it has taken the node's `off`.
+            node.stop()
+        }
+    }
+
+    /// Another control server (empty: Tailscale's), while off. It is another identity, in its own
+    /// directory; the old one is kept.
+    public func setControlURL(_ url: String) {
+        guard controlEditable, url != controlURL else { return }
+        controlURL = url
+        storage.save(url, forKey: Self.controlKey)
+    }
+
+    /// Sign In…: the node's sign-in page in the browser sheet; the node is asked for one when it has none.
+    public func signIn() async {
+        guard status.state == .needsLogin else { return }
+        failure = nil
+        wantsPage = true
+        if showPage(status) { return }
+        do {
+            try await node.login()
+        } catch {
+            failure = Self.words(error)
+            wantsPage = false
+        }
+    }
+
+    /// The sheet was closed by hand (Done, a swipe): not shown again until Sign In.
+    public func closePage() {
+        signInPage = nil
+        wantsPage = false
+    }
+
+    /// Sign Out: the node leaves the tailnet and waits for a sign-in again.
+    public func signOut() async {
+        guard status.state == .running || status.state == .needsApproval else { return }
+        failure = nil
+        do { try await node.logout() } catch { failure = Self.words(error) }
+    }
+
+    /// Back from the background, or a network path change: the node (when on) rebinds its sockets and
+    /// looks at its links again, then `check` checks the hubs' links.
+    public func wake(then check: () -> Void) {
+        if offered && enabled { node.wake() }
+        check()
+    }
+
+    // MARK: - Names
+
+    /// The state directory under Application Support: `tailnet/default` for Tailscale's control server,
+    /// `tailnet/custom-<the first 16 hex digits of the URL's SHA-256>` for another one.
+    public nonisolated static func directoryName(control: String) -> String {
+        let url = control.trimmingCharacters(in: .whitespacesAndNewlines)
+        return url.isEmpty ? "tailnet/default" : "tailnet/custom-" + digest16(url)
+    }
+
+    nonisolated static func digest16(_ s: String) -> String {
+        #if canImport(CryptoKit)
+        return SHA256.hash(data: Data(s.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+        #else
+        // Builds without CryptoKit (Linux, tests only): FNV-1a, still one name per URL.
+        var h: UInt64 = 0xcbf2_9ce4_8422_2325
+        for b in s.utf8 { h = (h ^ UInt64(b)) &* 0x0000_0100_0000_01b3 }
+        return String(format: "%016llx", h)
+        #endif
+    }
+
+    /// The node's name in the tailnet: `yahui-` and the device name as a DNS label (lowercase letters,
+    /// digits and hyphens; spaces, dots and underscores become hyphens, other characters are dropped; at
+    /// most 63 characters in all); `yahui-iphone` or `yahui-ipad` when nothing of the name is left.
+    public nonisolated static func hostname(deviceName: String?, pad: Bool) -> String {
+        let prefix = "yahui-"
+        var label = ""
+        var gap = false
+        for c in (deviceName ?? "").folding(options: .diacriticInsensitive, locale: nil).lowercased() {
+            if c.isASCII, c.isLetter || c.isNumber {
+                if gap, !label.isEmpty { label.append("-") }
+                gap = false
+                label.append(c)
+            } else if c == " " || c == "-" || c == "_" || c == "." {
+                gap = true
+            }
+        }
+        label = String(label.prefix(63 - prefix.count))
+        while label.hasSuffix("-") { label.removeLast() }
+        return prefix + (label.isEmpty ? (pad ? "ipad" : "iphone") : label)
+    }
+
+    // MARK: - The node
+
+    private func start() async {
+        failure = nil
+        let control = controlURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let directory: String
+        do {
+            directory = try prepare(Self.directoryName(control: control))
+        } catch {
+            failure = error.localizedDescription
+            return
+        }
+        let host = nodeName()
+        follow()
+        var e: String?
+        do {
+            try await node.start(directory: directory, hostname: host, controlURL: control)
+        } catch {
+            e = Self.words(error)
+        }
+        // Turned off while it started: the stop issued then may have come before the start took
+        // effect, so it is stopped again.
+        guard enabled else {
+            node.stop()
+            return
+        }
+        failure = e
+    }
+
+    /// Applies each status the node reports (the only place `status` changes, so they never go back),
+    /// while the setting is on: started with the node, it ends once the setting is off and it has taken
+    /// the node's `off` (on again before that keeps it). One loop at a time; none while off.
+    private func follow() {
+        guard following == nil else { return }
+        let node = self.node
+        following = Task { [weak self] in
+            var seen = self?.status.seq ?? 0
+            while !Task.isCancelled {
+                let s = await node.nextStatus(seen: seen)
+                guard let self, !Task.isCancelled else { return }
+                seen = s.seq
+                if s != self.status { self.apply(s) }
+                if !self.enabled && s.state == .off {
+                    self.following = nil
+                    return
+                }
+            }
+        }
+    }
+
+    func apply(_ s: TailnetInfo) {
+        let wasRunning = status.state == .running
+        status = s
+        if s.state != .needsLogin {
+            closePage()
+        } else if wantsPage {
+            showPage(s)
+        }
+        if (s.state == .running) != wasRunning { onRunningChanged?() }
+    }
+
+    /// Shows the status's sign-in page when none is shown; whether one is shown now. Only a web page:
+    /// the in-app browser takes nothing else.
+    @discardableResult private func showPage(_ s: TailnetInfo) -> Bool {
+        if signInPage == nil, let u = URL(string: s.authURL), ["http", "https"].contains(u.scheme?.lowercased() ?? "") {
+            signInPage = u
+        }
+        return signInPage != nil
+    }
+
+    /// Why a node call failed, in the node's words.
+    private static func words(_ error: any Error) -> String {
+        (error as? TailnetFailure)?.message ?? "\(error)"
+    }
+}

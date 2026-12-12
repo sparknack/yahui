@@ -229,7 +229,7 @@ pub struct TraceClient {
     pub platform: String,
     /// The app's version and build as one word (`1.4.0-212`).
     pub build: String,
-    /// How the device reached the hub: `local_socket`, `tls`, `relay`.
+    /// How the device reached the hub: `local_socket`, `tls`, `relay`, `tailnet`.
     pub route: String,
     /// The route to the machine the action went to: `direct`, `via_hub`,
     /// `relay_direct`, `relay_via_hub`.

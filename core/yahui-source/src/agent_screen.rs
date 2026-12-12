@@ -538,6 +538,73 @@ pub(super) fn recheck(state: &mut ScreenState, record: Option<&yahui_agents::Pro
     }
 }
 
+/// Whether a screen read shows no dialog its reader knows, for a question
+/// only the record shows (03.03 §6): nothing recognised, the input box
+/// without a draft, or a dialog of a kind the reader does not know. A read
+/// that failed shows nothing, and the box during Yahui's own write is
+/// Yahui's text; a menu, a draft and a view without a session are what
+/// they are.
+pub(super) fn no_known_dialog(state: &ScreenState) -> bool {
+    match state {
+        ScreenState::Unknown { why } => !matches!(*why, "read_failed" | "own_write"),
+        ScreenState::Input { input } => *input != InputBox::Draft,
+        ScreenState::Dialog { dialog } => dialog.kind == DialogKind::Other && dialog.answer_in_terminal == Some("unknown_dialog"),
+        ScreenState::Menu { .. } | ScreenState::NoSession { .. } => false,
+    }
+}
+
+/// The question the record says the agent asks, as a request answered in
+/// the terminal (03.03 §6 "A question only the record shows"): the one
+/// open question call of the current turn ([`scr::pages::open_calls`]),
+/// every question with options; none for no such call, or several. Its id
+/// comes from the binding `token` and the call. When it stands (the
+/// screen, the status, the binding) is the caller's.
+pub(super) fn record_question(token: &str, record: &yahui_agents::Projection) -> Option<Request> {
+    let [call] = <[scr::pages::OpenCall; 1]>::try_from(scr::pages::open_calls(record)).ok()?;
+    if call.questions.iter().any(|q| q.options.is_empty()) {
+        return None;
+    }
+    let key = format!("{token}\u{1f}record\u{1f}{}", call.item);
+    let id = RequestId::from(format!("rq_{}", yahui_agents::follower::short_hash(key.as_bytes()).trim_start_matches('g')));
+    // One question: its options, with its own ids, are the request's (the
+    // card lists them); several: each question carries its own.
+    let options = match call.questions.as_slice() {
+        [q] => q
+            .options
+            .iter()
+            .map(|o| RequestOption {
+                id: o.id.clone(),
+                label: o.label.clone(),
+                kind: OptionKind::Submit,
+                description: o.description.clone(),
+                takes_text: None,
+                scope: None,
+                rule: None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    Some(Request {
+        id,
+        kind: RequestKind::Question,
+        title: None,
+        message: None,
+        created_at: record.item(&call.item).and_then(|it| it.created_at.clone()),
+        tool_call: Some(call.item),
+        subject: None,
+        options,
+        questions: call.questions,
+        requester: None,
+        deadline: None,
+        default_option: None,
+        blocking: Some(true),
+        unavailable: Some(UnavailableReason::AnswerInTerminal),
+        unavailable_detail: Some("unknown_dialog".to_owned()),
+        types_text: None,
+        answer_by: None,
+    })
+}
+
 /// The option of a paged dialog's request (`answer_by: questions`): it
 /// sends the answers given for every question.
 const SUBMIT_OPTION: &str = "submit";
@@ -1962,6 +2029,101 @@ mod tests {
         let mut state = ScreenState::Dialog { dialog: d };
         recheck(&mut state, Some(f.projection()));
         assert_eq!(state.dialog().unwrap().answer_in_terminal, Some("selection_unreadable"));
+    }
+
+    /// A Claude Code record whose running turn holds the AskUserQuestion
+    /// calls `calls` (each its questions as the call writes them), the
+    /// ones named in `answered` with their results (hand-written).
+    fn claude_asks(calls: &[serde_json::Value], answered: &[usize]) -> (tempfile::TempDir, yahui_agents::Follower) {
+        use serde_json::json;
+        let ts = "2026-01-01T00:00:00.000Z";
+        let mut lines = vec![json!({"type": "user", "uuid": "u1", "sessionId": "s1", "timestamp": ts, "cwd": "/w",
+                                    "message": {"role": "user", "content": "Ask me"}})];
+        let content: Vec<serde_json::Value> =
+            calls.iter().enumerate().map(|(k, qs)| json!({"type": "tool_use", "id": format!("toolu_{k}"), "name": "AskUserQuestion", "input": {"questions": qs}})).collect();
+        lines.push(json!({"type": "assistant", "uuid": "a1", "parentUuid": "u1", "sessionId": "s1", "timestamp": ts, "requestId": "req-1",
+                          "message": {"id": "msg-1", "model": "model-x", "role": "assistant", "stop_reason": "tool_use", "content": content}}));
+        for k in answered {
+            lines.push(json!({"type": "user", "uuid": format!("r{k}"), "parentUuid": "a1", "sessionId": "s1", "timestamp": ts,
+                              "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": format!("toolu_{k}"), "content": "answered"}]}}));
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("0199a0a0-0000-7000-8000-0000000000a5.jsonl");
+        std::fs::write(&path, lines.iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n") + "\n").unwrap();
+        let f = yahui_agents::read_all(&path, yahui_agents::claude::factory).unwrap();
+        (dir, f)
+    }
+
+    fn question(text: &str, labels: &[&str]) -> serde_json::Value {
+        serde_json::json!({"question": text, "header": "H", "multiSelect": false,
+                           "options": labels.iter().map(|l| serde_json::json!({"label": l, "description": "d"})).collect::<Vec<_>>()})
+    }
+
+    /// The question only the record shows (03.03 §6) is the one open
+    /// question call of the turn, answered in the terminal: one question's
+    /// options are the request's, several questions keep theirs; the id
+    /// follows the binding and the call. None for no open call, two, or a
+    /// question without options.
+    #[test]
+    fn a_question_only_the_record_shows_is_its_one_open_call() {
+        let one = serde_json::json!([question("Which colour?", &["Red", "Green"])]);
+        let (_d, f) = claude_asks(std::slice::from_ref(&one), &[]);
+        let req = record_question("b_1", f.projection()).expect("a question");
+        assert_eq!((req.kind.clone(), req.unavailable, req.unavailable_detail.as_deref()), (RequestKind::Question, Some(UnavailableReason::AnswerInTerminal), Some("unknown_dialog")));
+        assert_eq!((req.answer_by.clone(), req.types_text, req.blocking, req.title.clone(), req.message.clone()), (None, None, Some(true), None, None));
+        assert_eq!(req.questions.len(), 1);
+        assert_eq!(req.options.iter().map(|o| (o.id.as_str(), o.label.as_str(), o.kind.clone())).collect::<Vec<_>>(), [("q0o0", "Red", OptionKind::Submit), ("q0o1", "Green", OptionKind::Submit)]);
+        let call = f.projection().item(req.tool_call.as_ref().expect("its call")).unwrap();
+        assert!(matches!(&call.body, ItemBody::ToolCall(t) if t.call_id == "toolu_0"), "{call:?}");
+        assert_eq!(req.created_at, call.created_at);
+        assert_eq!(record_question("b_1", f.projection()).unwrap().id, req.id, "the same while the call is open");
+        assert_ne!(record_question("b_2", f.projection()).unwrap().id, req.id, "another binding, another id");
+
+        let two = serde_json::json!([question("Which colour?", &["Red", "Green"]), question("Which size?", &["Small", "Large"])]);
+        let (_d, f) = claude_asks(std::slice::from_ref(&two), &[]);
+        let req = record_question("b_1", f.projection()).expect("a question");
+        assert_eq!(req.questions.iter().map(|q| q.text.as_str()).collect::<Vec<_>>(), ["Which colour?", "Which size?"]);
+        assert!(req.options.is_empty());
+
+        // Answered: nothing open. Two open calls: none. One of two answered:
+        // the other.
+        let (_d, f) = claude_asks(std::slice::from_ref(&one), &[0]);
+        assert_eq!(record_question("b_1", f.projection()), None);
+        let (_d, f) = claude_asks(&[one.clone(), two.clone()], &[]);
+        assert_eq!(record_question("b_1", f.projection()), None);
+        let (_d, f) = claude_asks(&[one.clone(), two.clone()], &[0]);
+        assert_eq!(record_question("b_1", f.projection()).map(|q| q.questions.len()), Some(2));
+        // A question without options (a typed answer only): none.
+        let bare = serde_json::json!([question("Which colour?", &["Red"]), {"question": "Anything else?", "header": "More", "options": []}]);
+        let (_d, f) = claude_asks(&[bare], &[]);
+        assert_eq!(record_question("b_1", f.projection()), None);
+        // No call in the record: none.
+        let (_d, f) = long_form_record(1);
+        assert_eq!(record_question("b_1", f.projection()), None);
+    }
+
+    /// The screens that leave a question to the record: nothing recognised
+    /// (a read that worked), the input box without a draft, a dialog of a
+    /// kind the reader does not know. Not a failed read, Yahui's own text,
+    /// a draft, a menu, a view without a session, or a dialog it knows.
+    #[test]
+    fn only_a_screen_without_a_known_dialog_leaves_the_question_to_the_record() {
+        assert!(no_known_dialog(&ScreenState::Unknown { why: "no_input_box" }));
+        assert!(no_known_dialog(&EMPTY));
+        assert!(no_known_dialog(&ScreenState::Input { input: InputBox::Unreadable }));
+        assert!(!no_known_dialog(&ScreenState::Unknown { why: "read_failed" }));
+        assert!(!no_known_dialog(&ScreenState::Unknown { why: "own_write" }));
+        assert!(!no_known_dialog(&DRAFT));
+        assert!(!no_known_dialog(&ScreenState::Menu { menu: scr::MenuKind::Picker, dismiss: None }));
+        assert!(!no_known_dialog(&ScreenState::NoSession { view: "home" }));
+        let known = tabbed_screen("ask2-1");
+        assert!(!no_known_dialog(&ScreenState::Dialog { dialog: known.clone() }));
+        let mut other = known;
+        other.kind = DialogKind::Other;
+        other.pages = None;
+        assert!(!no_known_dialog(&ScreenState::Dialog { dialog: other.clone() }), "a dialog of kind other it answers");
+        other.answer_in_terminal = Some("unknown_dialog");
+        assert!(no_known_dialog(&ScreenState::Dialog { dialog: other }));
     }
 
     /// A Codex 0.170 record: a blocking `request_user_input` call with three

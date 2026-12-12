@@ -308,6 +308,11 @@ struct LiveInputs {
     /// The dialog its screen shows, read under that status (or under
     /// none): the request's id and since when it shows.
     dialog: Option<(yahui_agents::screen::Dialog, RequestId, String)>,
+    /// The question only the record shows (03.03 §6): the terminal waits
+    /// at a prompt its screen shows as no dialog the reader knows, and the
+    /// bound process's turn has one open question call. It takes the place
+    /// of `dialog`'s request (a dialog of unknown kind).
+    asked: Option<Request>,
     /// The settings its status line shows.
     shown: Vec<Setting>,
     /// The messages its screen shows held ([`screen_held`]).
@@ -323,8 +328,8 @@ impl LiveInputs {
     /// process's times (compared on their own, once per poll: they also
     /// decide which sub-agents' records are read).
     fn same_besides_work(&self, o: &LiveInputs) -> bool {
-        let LiveInputs { status, dialog, shown, held, children: _, process: _ } = self;
-        *status == o.status && *dialog == o.dialog && *shown == o.shown && *held == o.held
+        let LiveInputs { status, dialog, asked, shown, held, children: _, process: _ } = self;
+        *status == o.status && *dialog == o.dialog && *asked == o.asked && *shown == o.shown && *held == o.held
     }
 }
 
@@ -1355,8 +1360,12 @@ impl AgentService {
     /// the main session's own turn running ([`main_turn_runs`]).
     fn live_of(r: &Reader, i: &LiveInputs, turn_runs: bool) -> Option<LiveState> {
         let status = i.status.as_ref()?;
-        // A request exists while the screen shows its dialog.
-        let requests: Vec<Request> = i.dialog.iter().map(|(d, id, since)| screen::request_of(id.clone(), since, d, r.follower.as_ref().map(|f| f.projection()))).collect();
+        // A request exists while the screen shows its dialog; while it
+        // shows none the reader knows, the question only the record shows.
+        let requests: Vec<Request> = match &i.asked {
+            Some(q) => vec![q.clone()],
+            None => i.dialog.iter().map(|(d, id, since)| screen::request_of(id.clone(), since, d, r.follower.as_ref().map(|f| f.projection()))).collect(),
+        };
         let none = yahui_agents::projection::Facts::default();
         let facts = r.follower.as_ref().map_or(&none, |f| f.projection().facts());
         // The main session's state; its tasks never make it working.
@@ -1394,11 +1403,22 @@ impl AgentService {
     /// `t`: its terminal as published; `rt`: that terminal's runtime;
     /// `gate`: the terminal's write gate. Answering requests is not offered
     /// in this phase; nothing can be attached.
-    /// `signed_out`: the live state's `auth` is present.
+    /// `signed_out`: the live state's `auth` is present. `asked`: a
+    /// question only the record shows is pending (03.03 §6).
     #[allow(clippy::too_many_arguments)]
-    fn capabilities_of(c: &Conv, t: Option<&Terminal>, rt: Option<&RuntimeView>, gate: Option<&Gate>, obs: Option<&ScreenObs>, moved: Option<Moved>, unverified: bool, signed_out: bool) -> Capabilities {
+    fn capabilities_of(
+        c: &Conv,
+        t: Option<&Terminal>,
+        rt: Option<&RuntimeView>,
+        gate: Option<&Gate>,
+        obs: Option<&ScreenObs>,
+        moved: Option<Moved>,
+        unverified: bool,
+        signed_out: bool,
+        asked: bool,
+    ) -> Capabilities {
         let unclear = moved.is_some();
-        let mut caps = Self::capabilities_inner(c, t, rt, gate, obs, moved, signed_out);
+        let mut caps = Self::capabilities_inner(c, t, rt, gate, obs, moved, signed_out, asked);
         // A session proved from the agent's own file: nothing is typed (an
         // in-TUI `/new` writes no file until its first prompt); Stop stays.
         if unverified {
@@ -1476,14 +1496,16 @@ impl AgentService {
         caps
     }
 
-    fn capabilities_inner(c: &Conv, t: Option<&Terminal>, rt: Option<&RuntimeView>, gate: Option<&Gate>, obs: Option<&ScreenObs>, moved: Option<Moved>, signed_out: bool) -> Capabilities {
+    #[allow(clippy::too_many_arguments)]
+    fn capabilities_inner(c: &Conv, t: Option<&Terminal>, rt: Option<&RuntimeView>, gate: Option<&Gate>, obs: Option<&ScreenObs>, moved: Option<Moved>, signed_out: bool, asked: bool) -> Capabilities {
         let mut caps = Capabilities::default();
         // What the screen showed under the status the terminal has now.
         let status = t.and_then(|t| t.status.as_ref()).map(|s| s.state.clone());
         let screen = obs.filter(|o| o.status == status || o.status.is_none()).map(|o| &o.state);
         let dialog = screen.and_then(ScreenState::dialog);
-        // `request.answer` is listed while a request is pending.
-        let answer = c.agent.screen.is_some() && dialog.is_some();
+        // `request.answer` is listed while a request is pending: a dialog's,
+        // or the question only the record shows (answered in the terminal).
+        let answer = c.agent.screen.is_some() && (dialog.is_some() || asked);
         let intents: &[&str] = if answer { &[PROMPT_SUBMIT, AGENT_INTERRUPT, REQUEST_ANSWER] } else { &[PROMPT_SUBMIT, AGENT_INTERRUPT] };
         let all = |r: UnavailableReason, caps: &mut Capabilities| {
             for k in intents {
@@ -1842,7 +1864,8 @@ impl AgentService {
         // What tells the status line's parts apart (read before the lock).
         let recorded = r.follower.as_ref().and_then(|f| f.projection().info().setting(&SettingCategory::Model).map(|s| s.value.clone()));
         let known = if agent.status_line.is_some() { self.known_for(agent, recorded) } else { Default::default() };
-        let (caps, obs, shown, held) = {
+        let state = terminal.as_ref().and_then(|t| t.status.as_ref()).map(|s| s.state.clone());
+        let (caps, obs, shown, held, asked) = {
             let mut inner = self.inner.lock().unwrap();
             // A form read before the record had its call is checked again
             // with the record read now (the terminal's own conversation,
@@ -1877,11 +1900,47 @@ impl AgentService {
                 (Some(c), Some(screen)) => screen_held(c.agent, screen, working),
                 _ => Vec::new(),
             };
+            // The question only the record shows (03.03 §6): the terminal
+            // waits at a prompt (`blocked`, its runtime live), the last read
+            // under that status shows no dialog the reader knows, and the
+            // bound process still holds this conversation (not moved) and
+            // began the turn whose one open question call it is
+            // (`turn_runs`: a call left open by an earlier process is not).
+            let bound_here = header
+                .terminal_id
+                .as_ref()
+                .and_then(|t| inner.bindings.get(t))
+                .is_some_and(|b| b.token.is_some() && b.conversation.as_ref() == Some(id) && b.moved.is_none());
+            let waits = state.as_deref() == Some("blocked") && rt.as_ref().is_some_and(|rt| rt.live);
+            let unread = obs.as_ref().is_some_and(|o| (o.status == state || o.status.is_none()) && screen::no_known_dialog(&o.state));
+            let asked = match (&header.binding, r.follower.as_ref()) {
+                (Some(token), Some(f)) if own && bound_here && turn_runs && waits && unread => screen::record_question(token.as_str(), f.projection()),
+                _ => None,
+            };
             match inner.convs.get(id) {
-                Some(c) => (Self::capabilities_of(c, terminal.as_ref(), rt.as_ref(), gate, obs.as_ref(), moved, unverified, c.signed_out), obs, shown, held),
+                Some(c) => (
+                    Self::capabilities_of(c, terminal.as_ref(), rt.as_ref(), gate, obs.as_ref(), moved, unverified, c.signed_out, asked.is_some()),
+                    obs,
+                    shown,
+                    held,
+                    asked,
+                ),
                 None => return out,
             }
         };
+        // One line when the question only the record shows comes or goes
+        // (the screen read and the status behind it, no screen text).
+        if asked.as_ref().map(|q| &q.id) != r.built.as_ref().and_then(|b| b.asked.as_ref()).map(|q| &q.id) {
+            info!(
+                terminal = header.terminal_id.as_ref().map_or("", |t| t.as_str()),
+                conversation = %id,
+                request = asked.as_ref().map_or("", |q| q.id.as_str()),
+                screen = obs.as_ref().map_or("", |o| o.state.word()),
+                why = obs.as_ref().map_or("", |o| o.state.why()),
+                status = state.as_deref().unwrap_or(""),
+                "question from the record (no dialog the reader knows)"
+            );
+        }
         // One line when why a message cannot be sent changes: the reason,
         // the screen read and the status behind it (no screen text), so a
         // report of the composer turned off can be settled from the log.
@@ -1899,7 +1958,6 @@ impl AgentService {
                 "prompt.submit availability changed"
             );
         }
-        let state = terminal.as_ref().and_then(|t| t.status.as_ref()).map(|s| s.state.clone());
         let inputs = LiveInputs {
             status: terminal.map(|t| t.status),
             // A request exists while the screen shows its dialog, read
@@ -1908,6 +1966,7 @@ impl AgentService {
                 .filter(|o| o.status == state || o.status.is_none())
                 .and_then(|o| Some((o.state.dialog()?.clone(), o.request?)))
                 .map(|(d, (id, since))| (d, id, since)),
+            asked,
             shown,
             held,
             children,
@@ -3635,7 +3694,7 @@ mod prompt_capability_tests {
             reverse: Default::default(),
         };
         let obs = ScreenObs { state: screen, status: Some(state.into()), at: Instant::now(), record_rev: 1, follow_ups: 0, request: None };
-        let caps = AgentService::capabilities_of(&c, Some(&terminal(state, reason)), Some(&rt), None, Some(&obs), None, false, false);
+        let caps = AgentService::capabilities_of(&c, Some(&terminal(state, reason)), Some(&rt), None, Some(&obs), None, false, false, false);
         match caps.unavailable.get(PROMPT_SUBMIT) {
             Some(r) => Err(*r),
             None => {
@@ -3711,7 +3770,7 @@ mod prompt_capability_tests {
         };
         let rt = RuntimeView { runtime_id: "rt-1".into(), session: "main".into(), epoch: "e1".into(), live: true, capabilities: vec![AGENT_INPUT_CAPABILITY.into()], reverse: Default::default() };
         let obs = ScreenObs { state: claude_screen("❯\u{a0}"), status: Some("unknown".into()), at: Instant::now(), record_rev: 1, follow_ups: 0, request: None };
-        let caps = AgentService::capabilities_of(&c, Some(&terminal("unknown", None)), Some(&rt), None, Some(&obs), None, false, false);
+        let caps = AgentService::capabilities_of(&c, Some(&terminal("unknown", None)), Some(&rt), None, Some(&obs), None, false, false, false);
         assert_eq!(caps.unavailable.get(AGENT_INTERRUPT), Some(&UnavailableReason::StatusUnknown));
     }
 }
@@ -3965,7 +4024,7 @@ mod self_status_tests {
         let def = agents::find("claude").unwrap();
         let c = Conv { agent: def, session_id: "s1".into(), path: None, parent: None, terminal: Some(id), binding: Some(BindingToken::from("b_1")), reader: None, turn_runs: false, signed_out: false };
         let rt = RuntimeView { runtime_id: "rt-1".into(), session: "main".into(), epoch: "e1".into(), live: true, capabilities: vec![AGENT_INPUT_CAPABILITY.into()], reverse: Default::default() };
-        let caps = AgentService::capabilities_of(&c, Some(&t), Some(&rt), None, None, None, false, false);
+        let caps = AgentService::capabilities_of(&c, Some(&t), Some(&rt), None, None, None, false, false, false);
         let prompt = match caps.unavailable.get(PROMPT_SUBMIT) {
             Some(r) => Err(*r),
             None => Ok(()),
@@ -4478,7 +4537,7 @@ mod gate_command_tests {
             extra: Default::default(),
         };
         let rt = RuntimeView { runtime_id: "rt-1".into(), session: "main".into(), epoch: "e1".into(), live: true, capabilities: vec![AGENT_INPUT_CAPABILITY.into()], reverse: Default::default() };
-        AgentService::capabilities_of(&c, Some(&t), Some(&rt), gate, None, None, false, false)
+        AgentService::capabilities_of(&c, Some(&t), Some(&rt), gate, None, None, false, false, false)
     }
 
     #[test]
@@ -4665,7 +4724,7 @@ mod delivery_tests {
             let rt = self.engine.locate(IdKind::Terminal, self.id.as_str()).map(|(rt, _)| rt);
             let inner = self.svc.inner.lock().unwrap();
             let c = inner.convs.get(&ConversationId::from("c_1")).unwrap();
-            let caps = AgentService::capabilities_of(c, t.as_ref(), rt.as_ref(), inner.gates.get(&self.id), inner.screens.get(&self.id), None, false, false);
+            let caps = AgentService::capabilities_of(c, t.as_ref(), rt.as_ref(), inner.gates.get(&self.id), inner.screens.get(&self.id), None, false, false, false);
             caps.unavailable.get(PROMPT_SUBMIT).copied()
         }
 
@@ -5041,7 +5100,7 @@ mod delivery_tests {
             let rt = r.engine.locate(IdKind::Terminal, r.id.as_str()).map(|(rt, _)| rt);
             let inner = r.svc.inner.lock().unwrap();
             let c = inner.convs.get(&ConversationId::from("c_1")).unwrap();
-            AgentService::capabilities_of(c, t.as_ref(), rt.as_ref(), inner.gates.get(&r.id), inner.screens.get(&r.id), None, false, false)
+            AgentService::capabilities_of(c, t.as_ref(), rt.as_ref(), inner.gates.get(&r.id), inner.screens.get(&r.id), None, false, false, false)
         };
         Rig::screen_rpc(r.svc.clone(), r.id.clone()).await;
         assert!(caps(&r).overridable.is_empty(), "Send is on");
@@ -5104,6 +5163,278 @@ mod delivery_tests {
         let req = &live.requests[0];
         assert_eq!((req.unavailable.clone(), req.answer_by.clone()), (None, Some(AnswerBy::Questions)), "{req:?}");
         assert!(req.tool_call.is_some(), "{req:?}");
+    }
+
+    /// A question dialog drawn in a way Claude Code's reader does not know
+    /// (hand-written): no input box and no key hint row it reads.
+    const UNREAD_FORM: &str = "\n  ◇ Colour\n\n  Which colour should the banner use?\n\n  ▸ Red    Warm\n    Green  Calm\n\n  ⏎ pick · ⌫ back\n";
+
+    /// Claude Code's records of a turn whose answer so far is one
+    /// AskUserQuestion call (`toolu_q`) asking `questions` (hand-written);
+    /// `call: false`: the prompt alone (the call not written yet).
+    fn asks(questions: Value, call: bool) -> Vec<Value> {
+        let ts = "2026-01-01T00:00:00.000Z";
+        let mut lines = vec![json!({"type": "user", "uuid": "u1", "sessionId": "s1", "timestamp": ts, "cwd": "/w",
+                                    "message": {"role": "user", "content": "Pick a banner colour with me"}})];
+        if call {
+            lines.push(asked_call(questions));
+        }
+        lines
+    }
+
+    fn asked_call(questions: Value) -> Value {
+        json!({"type": "assistant", "uuid": "a1", "parentUuid": "u1", "sessionId": "s1", "timestamp": "2026-01-01T00:00:01.000Z", "requestId": "req-1",
+               "message": {"id": "msg-1", "model": "model-x", "role": "assistant", "stop_reason": "tool_use", "content": [
+                   {"type": "tool_use", "id": "toolu_q", "name": "AskUserQuestion", "input": {"questions": questions}}]}})
+    }
+
+    fn one_question() -> Value {
+        json!([{"question": "Which colour should the banner use?", "header": "Colour", "multiSelect": false,
+                "options": [{"label": "Red", "description": "Warm"}, {"label": "Green", "description": "Calm"}]}])
+    }
+
+    /// The two questions of Test Run's `ask2` screens (`ask2-1.txt`).
+    fn two_questions() -> Value {
+        let q = |text: &str, header: &str, opts: [(&str, &str); 2]| {
+            json!({"question": text, "header": header, "multiSelect": false,
+                   "options": opts.iter().map(|(l, d)| json!({"label": l, "description": d})).collect::<Vec<_>>()})
+        };
+        json!([
+            q("Where should verbose output go?", "Output", [("stderr", "Keeps stdout clean for pipes"), ("stdout", "Mixed with the normal output")]),
+            q("Should -v repeat for more detail?", "Levels", [("No, one level", "Only -v"), ("Yes, -vv adds debug output", "-v for steps, -vv for debug output")]),
+        ])
+    }
+
+    /// The call's result: answered in the terminal.
+    fn answered() -> Value {
+        json!({"type": "user", "uuid": "r1", "parentUuid": "a1", "sessionId": "s1", "timestamp": "2026-01-01T00:00:09.000Z",
+               "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_q",
+                   "content": "User has answered your questions: \"Which colour should the banner use?\"=\"Green\"."}]},
+               "toolUseResult": {"answers": {"Which colour should the banner use?": "Green"}}})
+    }
+
+    impl Rig {
+        /// The bound conversation's record: `lines` written to it.
+        fn record(&self, lines: &[Value]) -> std::path::PathBuf {
+            let path = self._dir.path().join("s1.jsonl");
+            super::sub_agent_tests::append(&path, lines);
+            self.svc.inner.lock().unwrap().convs.get_mut(&ConversationId::from("c_1")).unwrap().path = Some(path.clone());
+            path
+        }
+
+        async fn watch(&self) -> (AgentWatchResult, Arc<WatchQueue>) {
+            let p: AgentWatchParams = serde_json::from_value(json!({"machine_id": "m_t", "conversation_id": "c_1"})).unwrap();
+            self.svc.watch(p, Arc::new(tokio::sync::Notify::new()), false).await.unwrap()
+        }
+
+        /// One poll of the conversation, as the poller makes it: its live
+        /// state and capabilities after it.
+        fn poll(&self) -> (LiveState, Capabilities) {
+            let id = ConversationId::from("c_1");
+            let reader = self.svc.inner.lock().unwrap().convs.get(&id).and_then(|c| c.reader.clone()).expect("its reader");
+            let mut rd = reader.lock().unwrap();
+            self.svc.advance(&id, &mut rd);
+            (rd.live.clone().expect("live"), rd.capabilities.clone())
+        }
+
+        /// The fake's terminal status set to `status`, as the backend
+        /// reports a change.
+        async fn status(&self, status: &str) {
+            self.fb.control("fake.set_terminal", &json!({"session": "main", "terminal_id": "term-1", "agent": "claude", "status": status})).unwrap().unwrap();
+            self.engine.reread("main").await;
+        }
+    }
+
+    /// The terminal waits at a prompt the reader does not know, and the
+    /// record's turn has one open question call: the question is one
+    /// request, from the record, answered in the terminal (no keys: an
+    /// answer naming it is refused before any). Its result in the record
+    /// ends it. Before: no request, only `at_terminal_prompt`.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_question_only_the_record_shows_is_a_card_answered_in_the_terminal() {
+        assert!(matches!(yahui_agents::screen::claude::read(&yahui_agents::screen::Screen::from_text(UNREAD_FORM)), ScreenState::Unknown { .. }));
+        let r = rig("blocked", true).await;
+        let path = r.record(&asks(one_question(), true));
+        r.set_screen(json!({"text": UNREAD_FORM}));
+        let (w, _q) = r.watch().await;
+        let live = w.snapshot.live.expect("live");
+        let [req] = live.requests.as_slice() else { panic!("one request: {live:?}") };
+        assert_eq!(
+            (req.kind.clone(), req.unavailable, req.unavailable_detail.as_deref(), req.answer_by.clone(), req.types_text, req.blocking),
+            (RequestKind::Question, Some(UnavailableReason::AnswerInTerminal), Some("unknown_dialog"), None, None, Some(true))
+        );
+        let [q] = req.questions.as_slice() else { panic!("{req:?}") };
+        assert_eq!((q.text.as_str(), q.header.as_deref()), ("Which colour should the banner use?", Some("Colour")));
+        let options: Vec<(&str, &str, Option<&str>)> = req.options.iter().map(|o| (o.id.as_str(), o.label.as_str(), o.description.as_deref())).collect();
+        assert_eq!(options, [("q0o0", "Red", Some("Warm")), ("q0o1", "Green", Some("Calm"))]);
+        assert_eq!(q.options.iter().map(|o| o.id.as_str()).collect::<Vec<_>>(), ["q0o0", "q0o1"], "the card's options are the question's");
+        assert!(req.tool_call.is_some(), "{req:?}");
+        let caps = &w.snapshot.capabilities;
+        assert_eq!(caps.unavailable.get(PROMPT_SUBMIT), Some(&UnavailableReason::AtTerminalPrompt));
+        assert_eq!(caps.unavailable.get(REQUEST_ANSWER), Some(&UnavailableReason::AnswerInTerminal));
+        assert!(!caps.allows(REQUEST_ANSWER));
+
+        // Nothing answers it: an answer naming it presses no key.
+        let mut adm = r.admitted("");
+        adm.message = false;
+        adm.answer = Some(RequestAnswer { request_id: req.id.clone(), option_id: OptionId::from("q0o1"), text: None, answers: Vec::new() });
+        let e = r.svc.answer(&adm).await.unwrap_err();
+        assert_eq!(reason(&e).as_deref(), Some("dialog_unreadable"));
+        assert!(r.typed().is_empty(), "{:?}", r.typed());
+
+        // Read and polled again: the same request.
+        Rig::screen_rpc(r.svc.clone(), r.id.clone()).await;
+        let (live, _) = r.poll();
+        assert_eq!(live.requests, vec![req.clone()]);
+
+        // Answered in the terminal: the record's result ends it, whatever
+        // the screen and the status still show.
+        super::sub_agent_tests::append(&path, &[answered()]);
+        let (live, caps) = r.poll();
+        assert!(live.requests.is_empty(), "{:?}", live.requests);
+        assert_eq!(caps.unavailable.get(REQUEST_ANSWER), None);
+        assert_eq!(caps.unavailable.get(PROMPT_SUBMIT), Some(&UnavailableReason::AtTerminalPrompt));
+    }
+
+    /// While the screen shows the form as the reader knows it, its request
+    /// is the only one; read as unknown again, the record's card comes back
+    /// with the same id. Several questions: each from the record, and no
+    /// options of the card's own. A dialog of a kind the reader does not
+    /// know gives way to the card; a dialog it knows does not. Before: no
+    /// card; the dialog of unknown kind was a request of kind `other`.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_dialog_the_reader_knows_is_the_only_request_for_its_call() {
+        let r = rig("blocked", true).await;
+        r.record(&asks(two_questions(), true));
+        r.set_screen(json!({"text": UNREAD_FORM}));
+        let (w, _q) = r.watch().await;
+        let live = w.snapshot.live.expect("live");
+        let [card] = live.requests.as_slice() else { panic!("one request: {live:?}") };
+        assert_eq!((card.unavailable_detail.as_deref(), card.answer_by.clone()), (Some("unknown_dialog"), None));
+        assert_eq!(card.questions.iter().map(|q| q.header.as_deref().unwrap()).collect::<Vec<_>>(), ["Output", "Levels"]);
+        assert!(card.options.is_empty(), "{card:?}");
+
+        let form = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../yahui-testrun/data/screens/claude/ask2-1.txt");
+        r.set_screen(json!({"text": std::fs::read_to_string(form).unwrap()}));
+        Rig::screen_rpc(r.svc.clone(), r.id.clone()).await;
+        let (live, caps) = r.poll();
+        let [req] = live.requests.as_slice() else { panic!("one request: {:?}", live.requests) };
+        assert_eq!((req.unavailable, req.answer_by.clone()), (None, Some(AnswerBy::Questions)), "{req:?}");
+        assert_ne!(req.id, card.id);
+        assert!(caps.allows(REQUEST_ANSWER));
+        assert_eq!(caps.unavailable.get(PROMPT_SUBMIT), Some(&UnavailableReason::RequestPending));
+
+        r.set_screen(json!({"text": UNREAD_FORM}));
+        Rig::screen_rpc(r.svc.clone(), r.id.clone()).await;
+        let (live, _) = r.poll();
+        assert_eq!(live.requests, vec![card.clone()]);
+
+        // A dialog of a kind the reader does not know: the card in its
+        // place. One it knows (here one answered by its options): its own.
+        let token = BindingToken::from("b_1");
+        let other = |unknown: bool| yahui_agents::screen::Dialog {
+            kind: yahui_agents::screen::DialogKind::Other,
+            title: "Banner".into(),
+            question: Some("Which one?".into()),
+            subject: Vec::new(),
+            options: ["Red", "Green"]
+                .iter()
+                .map(|l| yahui_agents::screen::ShownOption { label: (*l).into(), digit: None, key: None, description: None, takes_text: false, ends_agent: false })
+                .collect(),
+            selected: Some(0),
+            chosen: None,
+            on_submit: false,
+            confirm: yahui_agents::screen::Confirm::Enter,
+            horizontal: false,
+            esc: yahui_agents::screen::EscMeaning::Unknown,
+            progress: None,
+            answer_in_terminal: unknown.then_some("unknown_dialog"),
+            opens_with: None,
+            input_below: None,
+            pages: None,
+            form: None,
+        };
+        r.svc.observe(&r.id, Some(&token), ScreenState::Dialog { dialog: other(true) }, screen::WriteMark::default(), Some("blocked".into()), 0);
+        let (live, caps) = r.poll();
+        assert_eq!(live.requests, vec![card.clone()]);
+        assert_eq!(caps.unavailable.get(REQUEST_ANSWER), Some(&UnavailableReason::AnswerInTerminal));
+        assert_eq!(caps.unavailable.get(PROMPT_SUBMIT), Some(&UnavailableReason::RequestPending), "under a dialog: as before");
+        r.svc.observe(&r.id, Some(&token), ScreenState::Dialog { dialog: other(false) }, screen::WriteMark::default(), Some("blocked".into()), 0);
+        let (live, _) = r.poll();
+        let [req] = live.requests.as_slice() else { panic!("one request: {:?}", live.requests) };
+        assert_eq!((req.kind.clone(), req.unavailable), (RequestKind::Other, None));
+    }
+
+    /// No card while the terminal does not wait at a prompt, once the
+    /// bound process no longer holds the conversation (it ended), or for a
+    /// call of a turn begun before the bound process started (left open by
+    /// a process that ended). Before the binding and turn checks: a card
+    /// for a call nobody will answer.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn no_card_unless_the_bound_process_waits_on_the_call() {
+        // The status says the agent takes input: no card.
+        let r = rig("idle", true).await;
+        r.record(&asks(one_question(), true));
+        r.set_screen(json!({"text": UNREAD_FORM}));
+        let (w, _q) = r.watch().await;
+        assert!(w.snapshot.live.expect("live").requests.is_empty());
+
+        // The process ends: the binding no longer names the conversation
+        // (as when its probe finds the process gone).
+        let r = rig("blocked", true).await;
+        r.record(&asks(one_question(), true));
+        r.set_screen(json!({"text": UNREAD_FORM}));
+        let (w, _q) = r.watch().await;
+        assert_eq!(w.snapshot.live.expect("live").requests.len(), 1);
+        {
+            let mut inner = r.svc.inner.lock().unwrap();
+            let b = inner.bindings.get_mut(&r.id).unwrap();
+            b.token = None;
+            b.conversation = None;
+            b.process = None;
+        }
+        let (live, caps) = r.poll();
+        assert!(live.requests.is_empty(), "{:?}", live.requests);
+        assert_eq!(caps.unavailable.get(REQUEST_ANSWER), None);
+
+        // A process bound after the turn began (the session resumed in a
+        // new process): the call was left open by the one before.
+        let r = rig("blocked", true).await;
+        r.record(&asks(one_question(), true));
+        r.set_screen(json!({"text": UNREAD_FORM}));
+        r.svc.inner.lock().unwrap().bindings.get_mut(&r.id).unwrap().times.started_at = agents::unix_ms_from_rfc3339("2026-01-01T00:05:00.000Z");
+        let (w, _q) = r.watch().await;
+        assert!(w.snapshot.live.expect("live").requests.is_empty());
+    }
+
+    /// The record and the screen can lag each other: a call written after
+    /// the screen was read gives the card at the next poll; a status that
+    /// turned `blocked` gives it once a read under that status shows no
+    /// dialog the reader knows.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_card_follows_the_later_of_the_record_and_the_screen() {
+        let r = rig("blocked", true).await;
+        let path = r.record(&asks(one_question(), false));
+        r.set_screen(json!({"text": UNREAD_FORM}));
+        let (w, _q) = r.watch().await;
+        assert!(w.snapshot.live.expect("live").requests.is_empty());
+        super::sub_agent_tests::append(&path, &[asked_call(one_question())]);
+        let (live, _) = r.poll();
+        assert_eq!(live.requests.len(), 1, "{:?}", live.requests);
+
+        // The call in the record while the agent still works; then the
+        // status turns `blocked` before the screen is read again.
+        let r = rig("working", true).await;
+        r.record(&asks(one_question(), true));
+        let (w, _q) = r.watch().await;
+        assert!(w.snapshot.live.expect("live").requests.is_empty());
+        r.set_screen(json!({"text": UNREAD_FORM}));
+        r.status("blocked").await;
+        let (live, _) = r.poll();
+        assert!(live.requests.is_empty(), "no read under `blocked` yet: {:?}", live.requests);
+        Rig::screen_rpc(r.svc.clone(), r.id.clone()).await;
+        let (live, _) = r.poll();
+        assert_eq!(live.requests.len(), 1, "{:?}", live.requests);
     }
 
     /// agy's model switch (`setting.set`) from an empty input box, as typed
@@ -5232,7 +5563,7 @@ mod delivery_tests {
             let inner = self.svc.inner.lock().unwrap();
             let c = inner.convs.get(&ConversationId::from(id)).unwrap();
             let moved = inner.bindings.get(&self.id).and_then(|b| b.moved.clone());
-            let caps = AgentService::capabilities_of(c, t.as_ref(), rt.as_ref(), inner.gates.get(&self.id), inner.screens.get(&self.id), moved, false, false);
+            let caps = AgentService::capabilities_of(c, t.as_ref(), rt.as_ref(), inner.gates.get(&self.id), inner.screens.get(&self.id), moved, false, false, false);
             (caps.allows(AGENT_VERIFY_SESSION), caps.unavailable.get(AGENT_VERIFY_SESSION).copied())
         }
     }
@@ -6086,7 +6417,7 @@ mod sub_agent_tests {
             capabilities: vec![AGENT_INPUT_CAPABILITY.into()],
             reverse: Default::default(),
         };
-        let caps = AgentService::capabilities_of(&c, Some(&terminal("idle")), Some(&rt), None, None, None, false, false);
+        let caps = AgentService::capabilities_of(&c, Some(&terminal("idle")), Some(&rt), None, None, None, false, false, false);
         assert!(caps.allows(PROMPT_SUBMIT), "{caps:?}");
         for k in [AGENT_INTERRUPT, AGENT_STEER, AGENT_EDIT_QUEUED] {
             assert_eq!(caps.unavailable.get(k), Some(&UnavailableReason::NotWorking), "{k}: {caps:?}");

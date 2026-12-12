@@ -28,7 +28,7 @@
 - **Full terminal** for every pane, rendered with Ghostty's terminal library: shells and any other program get the terminal, and agent panes switch between chat and terminal.
 - **Files and changes**: a read-only file tree and viewer, and the Git changes of the pane's checkout with per-file diffs, on local and remote machines. File links in messages open in the viewer.
 - **Pairing and devices**: phones and other clients pair with a QR code over mutual TLS 1.3 with pinned keys, with control or read-only access, and can be revoked. The iPhone app can require Face ID.
-- **Reachable from anywhere**: clients connect directly (same machine, local network, Tailscale) and fall back to an optional relay that you run, either as a Cloudflare Worker in your own account or on your own server. The relay forwards only end-to-end encrypted bytes.
+- **Reachable from anywhere**: clients connect directly (same machine, local network, Tailscale) and fall back to an optional relay that you run, either as a Cloudflare Worker in your own account or on your own server. The relay forwards only end-to-end encrypted bytes. The iPhone and iPad app can also join your tailnet by itself (Settings › Tailscale: a Tailscale node inside the app, no VPN profile), so it reaches and pairs with machines on the tailnet without the Tailscale app running.
 - **Command line**: `yahui-gateway` runs the hub, the source and the self-hosted relay; `yahui` is a command-line client of a hub.
 
 ## How it works
@@ -70,7 +70,7 @@ Then:
 1. Open 雅灰 Yahui. If Herdr runs on this Mac, choose **Add This Mac**.
 2. Add other machines from **Add Machine…** (or Settings › Machines): pick one of Herdr's saved machines or type `user@host`. The app installs its gateway into `~/.yahui` on that machine over ssh.
 3. To use an iPhone or iPad: install the app from TestFlight (or build it: [apple/YahuiPhone/README.md](apple/YahuiPhone/README.md)), then on the Mac open Settings › Devices › **Add Device**, choose Control or Read only, and scan the code in 雅灰 Yahui on the device.
-4. Optional, to reach your machines when no direct route works: Settings › Remote Access sets up a relay. Guide: [docs/guides/relay-setup.md](docs/guides/relay-setup.md).
+4. Optional, to reach your machines when no direct route works: Settings › Remote Access sets up a relay. Guide: [docs/guides/relay-setup.md](docs/guides/relay-setup.md). If your machines are on a tailnet, the iPhone and iPad app can join it instead: Settings › Tailscale, or the Tailscale row of its pairing screen.
 
 The Mac app's hub keeps running after the app quits; its state is in `~/Library/Application Support/Yahui`. Install, upgrade and removal: [docs/06-release/06.01-mac-release.md](docs/06-release/06.01-mac-release.md).
 

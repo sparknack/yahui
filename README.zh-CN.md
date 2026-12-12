@@ -28,7 +28,7 @@
 - **完整终端**：每个 pane 都可以用 Ghostty 的终端库渲染为终端；shell 和其他程序直接显示终端，agent pane 可以在聊天和终端之间切换。
 - **文件与变更**：只读的文件树和查看器，以及 pane 所在 checkout 的 Git 变更与逐文件 diff，本机和远程机器都支持。消息中的文件链接在查看器中打开。
 - **配对与设备**：手机和其他客户端扫二维码配对，使用钉住密钥的双向 TLS 1.3，可授予控制或只读权限，可撤销。iPhone 应用可以要求 Face ID。
-- **随处可达**：客户端优先直连（同一台机器、局域网、Tailscale），直连不可达时使用可选的、由你自己运行的 relay：部署在你自己 Cloudflare 账号里的 Worker，或你自己的服务器。relay 只转发端到端加密的字节。
+- **随处可达**：客户端优先直连（同一台机器、局域网、Tailscale），直连不可达时使用可选的、由你自己运行的 relay：部署在你自己 Cloudflare 账号里的 Worker，或你自己的服务器。relay 只转发端到端加密的字节。iPhone 和 iPad 应用还可以自己加入你的 tailnet（Settings › Tailscale：应用内置的 Tailscale 节点，不安装 VPN 配置），不开 Tailscale 应用也能连接 tailnet 里的机器并与之配对。
 - **命令行**：`yahui-gateway` 运行 hub、source 和自托管 relay；`yahui` 是 hub 的命令行客户端。
 
 ## 工作方式
@@ -70,7 +70,7 @@ flowchart LR
 1. 打开雅灰 Yahui。如果这台 Mac 上运行着 Herdr，选择 **Add This Mac**。
 2. 在 **Add Machine…**（或 Settings › Machines）添加其他机器：从 Herdr 已保存的机器中选一台，或输入 `user@host`。应用经 ssh 把它的 gateway 安装到那台机器的 `~/.yahui`。
 3. 在 iPhone 或 iPad 上使用：先从 TestFlight 安装应用（或自行构建：[apple/YahuiPhone/README.md](apple/YahuiPhone/README.md)），然后在 Mac 上打开 Settings › Devices › **Add Device**，选择 Control 或 Read only，在设备上的雅灰 Yahui 里扫码。
-4. 可选：直连不可达时也要访问你的机器，在 Settings › Remote Access 设置 relay。指南：[docs/guides/relay-setup.md](docs/guides/relay-setup.md)。
+4. 可选：直连不可达时也要访问你的机器，在 Settings › Remote Access 设置 relay。指南：[docs/guides/relay-setup.md](docs/guides/relay-setup.md)。如果你的机器在 tailnet 里，iPhone 和 iPad 应用也可以改为自己加入：Settings › Tailscale，或配对页面上的 Tailscale 一行。
 
 Mac 应用退出后，它的 hub 继续运行；状态保存在 `~/Library/Application Support/Yahui`。安装、升级和卸载见 [docs/06-release/06.01-mac-release.md](docs/06-release/06.01-mac-release.md)。
 

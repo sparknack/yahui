@@ -314,16 +314,46 @@ fn structure_through_commands() {
         "layout_conflict",
     );
 
-    // pane.move within its own tab: Herdr does nothing (`same_tab`).
-    fails(
+    // pane.move within its own tab, beside a pane it is stacked with (not side by side): Herdr has
+    // no such move, so it goes out into a new tab and back, right of the target. That tab is gone
+    // afterwards and the terminal is the same.
+    let t2 = term_of(&m.state, &p2);
+    let r = run(
         &mut c,
         &m,
         "pane.move",
         json!({"pane_id": p2, "destination": {"tab_id": tab1, "beside_pane_id": p1}}),
-        "command_not_supported",
     );
+    let p2 = s(&r["pane_id"]);
+    check!();
+    assert_eq!(m.panes_of_tab(&tab1), [p3.clone(), p1.clone(), p2.clone()]);
+    assert_eq!(
+        term_of(&m.state, &p2),
+        t2,
+        "the terminal moved with the pane"
+    );
+    assert_eq!(m.tabs_of(&alpha), [tab1.clone(), tab2.clone()]);
+    // The same drop again: the pane is already there, nothing moves.
+    let r = run(
+        &mut c,
+        &m,
+        "pane.move",
+        json!({"pane_id": p2, "destination": {"tab_id": tab1, "beside_pane_id": p1}}),
+    );
+    assert_eq!(s(&r["pane_id"]), p2);
+    check!();
+    assert_eq!(m.panes_of_tab(&tab1), [p3.clone(), p1.clone(), p2.clone()]);
+    // Left of the pane it is beside: the two swap places.
+    let r = run(
+        &mut c,
+        &m,
+        "pane.move",
+        json!({"pane_id": p2, "destination": {"tab_id": tab1, "beside_pane_id": p1, "direction": "left"}}),
+    );
+    assert_eq!(s(&r["pane_id"]), p2);
+    check!();
+    assert_eq!(m.panes_of_tab(&tab1), [p3.clone(), p2.clone(), p1.clone()]);
     // To another tab of the same workspace, below a given pane.
-    let t2 = term_of(&m.state, &p2);
     let r = run(
         &mut c,
         &m,

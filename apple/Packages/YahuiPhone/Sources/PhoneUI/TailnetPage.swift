@@ -5,15 +5,20 @@ import SafariServices
 import SwiftUI
 
 /// Settings › Tailscale (docs/02-gateway/02.09): Use Tailscale, the node's state while it is on (Sign In…,
-/// waiting for approval, or the tailnet with this device's name and address and Sign Out), and the
-/// control server, which changes only while it is off. Offered only when the build has the node.
+/// waiting for approval, or the tailnet with this device's name and address and Sign Out), and the node's
+/// name and control server, which change only while it is off. Offered only when the build has the node.
 struct TailnetSettingsView: View {
     let tailnet: TailnetSettings
+    /// The node's name as being typed: kept on Return, when the field loses focus, before the node starts
+    /// and when the page closes.
+    @State private var name = ""
+    @FocusState private var naming: Bool
 
     var body: some View {
         List {
             Section {
                 Toggle(PL10n.t("tailnet.use"), isOn: Binding(get: { tailnet.enabled }, set: { on in
+                    if on { keepName() }
                     Task { await tailnet.setEnabled(on) }
                 }))
                 .accessibilityIdentifier("tailnet.toggle")
@@ -25,6 +30,17 @@ struct TailnetSettingsView: View {
                     if let p = tailnet.problem { Text(p).accessibilityIdentifier("tailnet.problem") }
                 }
             }
+            Section(PL10n.t("tailnet.deviceName")) {
+                TextField(PL10n.t("tailnet.deviceName"), text: $name, prompt: Text(tailnet.namePlaceholder))
+                    .keyboardType(.asciiCapable)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .focused($naming)
+                    .onSubmit(keepName)
+                    .onChange(of: naming) { _, focused in if !focused { keepName() } }
+                    .disabled(!tailnet.editable)
+                    .accessibilityIdentifier("tailnet.deviceName")
+            }
             Section(PL10n.t("tailnet.controlServer")) {
                 TextField(PL10n.t("tailnet.controlServer"),
                           text: Binding(get: { tailnet.controlURL }, set: { tailnet.setControlURL($0) }),
@@ -33,10 +49,12 @@ struct TailnetSettingsView: View {
                     .textContentType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    .disabled(!tailnet.controlEditable)
+                    .disabled(!tailnet.editable)
                     .accessibilityIdentifier("tailnet.controlServer")
             }
         }
+        .onAppear { name = tailnet.customName }
+        .onDisappear(perform: keepName)
         .listStyle(.insetGrouped)
         .navigationTitle(PL10n.t("settings.tailnet"))
         .navigationBarTitleDisplayMode(.inline)
@@ -81,6 +99,12 @@ struct TailnetSettingsView: View {
     private var signOut: some View {
         Button(PL10n.t("tailnet.signOut"), role: .destructive) { Task { await tailnet.signOut() } }
             .accessibilityIdentifier("tailnet.signOut")
+    }
+
+    /// The typed name to the setting (refused while on), then the field shows what was kept.
+    private func keepName() {
+        tailnet.setCustomName(name)
+        name = tailnet.customName
     }
 }
 

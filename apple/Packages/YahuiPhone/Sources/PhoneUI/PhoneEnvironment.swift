@@ -154,7 +154,7 @@ public final class KeychainVault: InviteVault {
         lock = AppLock(storage: storage)
         let pad = UIDevice.current.userInterfaceIdiom == .pad
         tailnet = TailnetSettings(node: LiveTailnet(), storage: storage,
-                                  hostname: { TailnetSettings.hostname(deviceName: storage.load(String.self, forKey: "phone.deviceName"), pad: pad) },
+                                  defaultName: { TailnetSettings.hostname(deviceName: storage.load(String.self, forKey: "phone.deviceName"), pad: pad) },
                                   prepare: PhoneEnvironment.tailnetDirectory)
         // The iPhone's own default terminal size; the iPad keeps the Mac's.
         model = AppModel(storage: storage, windowId: "phone",

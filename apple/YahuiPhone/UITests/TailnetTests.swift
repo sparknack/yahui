@@ -9,9 +9,9 @@ import XCTest
 //                          dials such an address into that real tailnet. The tests fail at once when the
 //                          text names an address that is not a .ts.net name.
 //   YAHUI_TAILNET_LOGIN=1  test 2 too: the sign-in through the in-app browser
-// 1. A fresh install, the pairing screen's Tailscale row: control server typed, Use Tailscale on, running;
-//    back on the pairing screen, paired through the node; Settings › Machines names the hub's route as
-//    Yahui's own node.
+// 1. A fresh install, the pairing screen's Tailscale row: device name and control server typed, Use
+//    Tailscale on, running under the typed name; back on the pairing screen, paired through the node;
+//    Settings › Machines names the hub's route as Yahui's own node.
 // 2. Sign In: the control server's page in the in-app browser; the sheet closes once the node leaves
 //    needs_login; running. Off and on again: running with no new sign-in (the identity is kept).
 // Each test starts from a reset app (no pairing, no settings); the node's own state is kept.
@@ -102,6 +102,19 @@ final class TailnetTests: XCTestCase {
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: v.count))
         }
         field.typeText(env["YAHUI_TAILNET_CONTROL"]! + "\n")
+    }
+
+    /// Types a name for the node; once it is kept the field shows it as a DNS label, `kept`.
+    func typeDeviceName(_ typed: String, kept: String) {
+        let field = wait(el("tailnet.deviceName"), 5, "the device name field")
+        XCTAssertTrue(field.isEnabled, "the device name is editable while off")
+        field.tap()
+        if let v = field.value as? String, !v.isEmpty, v != field.placeholderValue {
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: v.count))
+        }
+        field.typeText(typed + "\n")
+        XCTAssertTrue(until(5) { (field.value as? String) == kept },
+                      "the device name kept as \(kept): \((field.value as? String) ?? "")")
     }
 
     /// Sign In…: the sign-in page opens in the in-app browser over the page. The test control server
@@ -199,12 +212,19 @@ final class TailnetTests: XCTestCase {
     func test1PairThroughTheNode() throws {
         let text = pairing
         openTailscaleFromPairing()
+        typeDeviceName("Test Phone 2", kept: "test-phone-2")
         typeControlServer()
         setUse(true)
         XCTAssertFalse(el("tailnet.controlServer").isEnabled, "the control server is fixed while on")
+        XCTAssertFalse(el("tailnet.deviceName").isEnabled, "the device name is fixed while on")
         waitRunning()
         shot("t1-running")
-        print("t1 node: \(el("tailnet.name").label) \(el("tailnet.address").label)")
+        let node = el("tailnet.name")
+        print("t1 node: \(node.label) \(el("tailnet.address").label)")
+        // The test control server names a node when it first registers: on a fresh test network, the
+        // name typed.
+        XCTAssertTrue("\(node.label) \((node.value as? String) ?? "")".contains("test-phone-2"),
+                      "the node runs under the typed name: \(node.label)")
         // The page's own back button (the Home screen's bar is under the pairing sheet).
         app.navigationBars["Tailscale"].buttons.element(boundBy: 0).tap()
         wait(el("pairing.tailnet"), 5, "back on the pairing screen")

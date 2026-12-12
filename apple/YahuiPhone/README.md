@@ -99,13 +99,13 @@ without a VPN configuration: Settings › Tailscale › Use Tailscale, then
 Sign In… (the sign-in page opens inside Yahui; it closes once you are
 in). Its routes read "Tailscale (Yahui)" in Settings › Machines and the
 network views; "Tailscale" alone is a tailnet address reached through the
-Tailscale app. Control Server takes another control server's URL (empty:
-Tailscale's) and can be changed only while Use Tailscale is off. Turning it
-off keeps the sign-in; Sign Out ends it. The page is there only in builds
-that include the node. The node's state stays on the device (Application
-Support, not in backups); its name in the tailnet is `yahui-` and this
-device's name in Yahui (Settings › This Device), taken when the node
-starts.
+Tailscale app. Device Name is the node's name in the tailnet, kept as a
+DNS label (empty: `yahui-` and this device's name in Yahui, from Settings ›
+This Device); Control Server takes another control server's URL (empty:
+Tailscale's). Both can be changed only while Use Tailscale is off and are
+taken when the node starts. Turning it off keeps the sign-in; Sign Out ends
+it. The page is there only in builds that include the node. The node's
+state stays on the device (Application Support, not in backups).
 
 When your iPhone or iPad reaches your Macs only through the tailnet (not
 on their network, no Tailscale app running, no relay), sign in before you

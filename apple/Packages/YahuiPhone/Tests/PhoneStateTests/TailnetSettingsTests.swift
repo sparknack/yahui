@@ -149,8 +149,9 @@ private func settle() async {
 @MainActor @Suite struct TailnetSettingsTests {
     /// Settings over `node`; each check of the hubs (`onRunningChanged`) is logged as "recheck".
     func settings(_ node: FakeTailnetNode, storage: PreferenceStorage = MemoryStorage(),
+                  defaultName: @escaping () -> String = { "yahui-test-phone" },
                   prepare: @escaping (String) throws -> String = { "/Users/example/support/" + $0 }) -> TailnetSettings {
-        let s = TailnetSettings(node: node, storage: storage, hostname: { "yahui-test-phone" }, prepare: prepare)
+        let s = TailnetSettings(node: node, storage: storage, defaultName: defaultName, prepare: prepare)
         s.onRunningChanged = { node.record("recheck") }
         return s
     }
@@ -257,11 +258,11 @@ private func settle() async {
         let node = FakeTailnetNode()
         let storage = MemoryStorage()
         let s = settings(node, storage: storage)
-        #expect(s.controlEditable)
+        #expect(s.editable)
         s.setControlURL(" https://control.example.com ")
         #expect(storage.load(String.self, forKey: TailnetSettings.controlKey) == " https://control.example.com ")
         await s.setEnabled(true)
-        #expect(!s.controlEditable)
+        #expect(!s.editable)
         s.setControlURL("https://other.example.com")
         #expect(s.controlURL == " https://control.example.com ")
         let dir = TailnetSettings.directoryName(control: "https://control.example.com")
@@ -304,6 +305,107 @@ private func settle() async {
         #expect(cut == "yahui-" + String(repeating: "a", count: 56))
     }
 
+    /// The default name's rule without the prefix: what a typed name is kept as.
+    @Test func dnsLabels() {
+        #expect(TailnetSettings.dnsLabel("Test Phone 2") == "test-phone-2")
+        #expect(TailnetSettings.dnsLabel("  José’s iPhone 15 ") == "joses-iphone-15")
+        #expect(TailnetSettings.dnsLabel("iPad_Pro.2") == "ipad-pro-2")
+        #expect(TailnetSettings.dnsLabel("--a -- b--") == "a-b")
+        #expect(TailnetSettings.dnsLabel("machine-a") == "machine-a")
+        // Nothing left.
+        #expect(TailnetSettings.dnsLabel("测试 😀").isEmpty)
+        #expect(TailnetSettings.dnsLabel(" . _ - ").isEmpty)
+        // At most 63 characters, never ending in a hyphen.
+        #expect(TailnetSettings.dnsLabel(String(repeating: "a", count: 80)) == String(repeating: "a", count: 63))
+        #expect(TailnetSettings.dnsLabel(String(repeating: "a", count: 62) + " b") == String(repeating: "a", count: 62))
+        #expect(TailnetSettings.dnsLabel("abc def", limit: 4) == "abc")
+    }
+
+    /// A name typed while off is kept as a DNS label, stored, and is the name the node starts with.
+    @Test func customNameReachesTheStart() async {
+        let node = FakeTailnetNode()
+        let storage = MemoryStorage()
+        let s = settings(node, storage: storage)
+        #expect(s.customName.isEmpty && s.name == "yahui-test-phone")
+        s.setCustomName("Test Phone 2")
+        #expect(s.customName == "test-phone-2" && s.name == "test-phone-2")
+        #expect(storage.load(String.self, forKey: TailnetSettings.nameKey) == "test-phone-2")
+        await s.setEnabled(true)
+        #expect(node.log == ["start /Users/example/support/tailnet/default test-phone-2 -"])
+    }
+
+    /// Nothing valid typed, or the field cleared: no name of the user's, and the default applies.
+    @Test func anEmptyNameFallsBackToTheDefault() async {
+        let node = FakeTailnetNode()
+        let storage = MemoryStorage()
+        let s = settings(node, storage: storage)
+        s.setCustomName("Phone")
+        #expect(s.customName == "phone")
+        s.setCustomName("测试 😀")
+        #expect(s.customName.isEmpty && s.name == "yahui-test-phone")
+        #expect(storage.load(String.self, forKey: TailnetSettings.nameKey) == "")
+        s.setCustomName("Phone")
+        s.setCustomName("")
+        #expect(s.customName.isEmpty)
+        #expect(storage.load(String.self, forKey: TailnetSettings.nameKey) == "")
+        await s.setEnabled(true)
+        #expect(node.log == ["start /Users/example/support/tailnet/default yahui-test-phone -"])
+    }
+
+    /// The name changes only while off, like the control server. The node, already registered, starts
+    /// with the new name in the same directory (the same identity).
+    @Test func nameOnlyWhileOff() async {
+        let node = FakeTailnetNode()
+        let storage = MemoryStorage()
+        let s = settings(node, storage: storage)
+        s.setCustomName("first")
+        await s.setEnabled(true)
+        #expect(!s.editable)
+        s.setCustomName("second")
+        s.setCustomName("")
+        #expect(s.customName == "first")
+        #expect(storage.load(String.self, forKey: TailnetSettings.nameKey) == "first")
+        await s.setEnabled(false)
+        #expect(s.editable)
+        s.setCustomName("second")
+        await s.setEnabled(true)
+        #expect(node.log.filter { $0.hasPrefix("start ") } == [
+            "start /Users/example/support/tailnet/default first -",
+            "start /Users/example/support/tailnet/default second -",
+        ])
+    }
+
+    /// The name is kept with the preferences: a new model (the next launch) starts the node with it.
+    @Test func theNameOutlivesTheModel() async {
+        let storage = MemoryStorage()
+        settings(FakeTailnetNode(), storage: storage).setCustomName("Test Phone 2")
+        storage.save(true, forKey: TailnetSettings.enabledKey)
+        let node = FakeTailnetNode()
+        let s = settings(node, storage: storage)
+        #expect(s.customName == "test-phone-2")
+        await s.launched()
+        #expect(node.log == ["start /Users/example/support/tailnet/default test-phone-2 -"])
+    }
+
+    /// The name field's placeholder: while off, the default name as it is now; while on, the name the node
+    /// was started with, also when the default changes meanwhile (the device renamed).
+    @Test func placeholderIsTheNameInUse() async {
+        var device = "yahui-test-phone"
+        let node = FakeTailnetNode()
+        let s = settings(node, defaultName: { device })
+        #expect(s.namePlaceholder == "yahui-test-phone")
+        device = "yahui-other-phone"
+        #expect(s.namePlaceholder == "yahui-other-phone")
+        await s.setEnabled(true)
+        device = "yahui-third-phone"
+        #expect(s.namePlaceholder == "yahui-other-phone")
+        await s.setEnabled(false)
+        #expect(s.namePlaceholder == "yahui-third-phone")
+        s.setCustomName("Test Phone 2")
+        await s.setEnabled(true)
+        #expect(s.namePlaceholder == "test-phone-2")
+    }
+
     /// A start that fails, a state directory that cannot be made, a sign-in that fails and the node's
     /// own last failure are shown in their words; turning off clears a failed action.
     @Test func failuresInTheNodesWords() async {
@@ -340,7 +442,7 @@ private func settle() async {
         storage.save("https://control.example.com", forKey: TailnetSettings.controlKey)
         let node = FakeTailnetNode()
         let s = settings(node, storage: storage)
-        #expect(s.enabled && s.controlURL == "https://control.example.com" && !s.controlEditable)
+        #expect(s.enabled && s.controlURL == "https://control.example.com" && !s.editable)
         await s.launched()
         await s.launched()
         #expect(node.log.filter { $0.hasPrefix("start ") }.count == 1)
@@ -586,7 +688,7 @@ private func settle() async {
 
     /// Settings over `node`, as in the app.
     func tailnet(_ node: FakeTailnetNode) -> TailnetSettings {
-        TailnetSettings(node: node, storage: MemoryStorage(), hostname: { "yahui-test-phone" },
+        TailnetSettings(node: node, storage: MemoryStorage(), defaultName: { "yahui-test-phone" },
                         prepare: { "/Users/example/support/" + $0 })
     }
 

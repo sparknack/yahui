@@ -82,6 +82,7 @@ public enum PL10n {
         "tailnet.name": "Name",
         "tailnet.address": "Address",
         "tailnet.signOut": "Sign Out",
+        "tailnet.deviceName": "Device Name",
         "tailnet.controlServer": "Control Server",
         "tailnet.controlServer.placeholder": "Tailscale (default)",
         "settings.lockImmediately": "Immediately",

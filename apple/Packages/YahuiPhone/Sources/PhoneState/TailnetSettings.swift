@@ -12,6 +12,7 @@ import CryptoKit
 @MainActor @Observable public final class TailnetSettings {
     public nonisolated static let enabledKey = "phone.tailnet"
     public nonisolated static let controlKey = "phone.tailnetControl"
+    public nonisolated static let nameKey = "phone.tailnetName"
 
     /// This build has the node (not a Mac or test build): the page is offered only then.
     public let offered: Bool
@@ -19,6 +20,10 @@ import CryptoKit
     public private(set) var enabled: Bool
     /// The control server's URL as typed; empty: Tailscale's. Changed only while off.
     public private(set) var controlURL: String
+    /// The node's name as the user set it, a DNS label; empty: the default. Changed only while off.
+    public private(set) var customName: String
+    /// The name the node was last started with.
+    private var startedName: String?
     /// The node's status as it last reported it.
     public private(set) var status: TailnetInfo
     /// The last start, sign-in or sign-out that failed, in the node's words.
@@ -31,8 +36,8 @@ import CryptoKit
 
     @ObservationIgnored private let node: any TailnetNode
     @ObservationIgnored private let storage: PreferenceStorage
-    /// The node's name, read when it starts (`hostname(deviceName:pad:)` in the app).
-    @ObservationIgnored private let nodeName: () -> String
+    /// The node's default name, read when it starts (`hostname(deviceName:pad:)` in the app).
+    @ObservationIgnored private let fallbackName: () -> String
     /// Makes the state directory (a name from `directoryName`) and gives its absolute path.
     @ObservationIgnored private let prepare: (String) throws -> String
     /// The status loop while the setting is on (`follow`); cancelled with the model.
@@ -41,13 +46,14 @@ import CryptoKit
     /// Sign In was tapped and the node has no page yet: it is shown when it comes.
     @ObservationIgnored private var wantsPage = false
 
-    public init(node: any TailnetNode, storage: PreferenceStorage, hostname: @escaping () -> String,
+    public init(node: any TailnetNode, storage: PreferenceStorage, defaultName: @escaping () -> String,
                 prepare: @escaping (String) throws -> String) {
         let available = node.available
-        self.node = node; self.storage = storage; nodeName = hostname; self.prepare = prepare
+        self.node = node; self.storage = storage; fallbackName = defaultName; self.prepare = prepare
         offered = available
         enabled = storage.load(Bool.self, forKey: Self.enabledKey) ?? false
         controlURL = storage.load(String.self, forKey: Self.controlKey) ?? ""
+        customName = storage.load(String.self, forKey: Self.nameKey) ?? ""
         status = available ? node.status() : TailnetInfo()
     }
 
@@ -56,8 +62,17 @@ import CryptoKit
     /// What to show as wrong: a failed action, else the node's own last failure.
     public var problem: String? { failure ?? (status.error.isEmpty ? nil : status.error) }
 
-    /// The control server can be changed: only while the setting is off.
-    public var controlEditable: Bool { !enabled }
+    /// The control server and the node's name can be changed: only while the setting is off.
+    public var editable: Bool { !enabled }
+
+    /// The node's name when the user set none, read now.
+    public var defaultName: String { fallbackName() }
+
+    /// The name the node takes at its next start: the user's, else the default.
+    public var name: String { customName.isEmpty ? defaultName : customName }
+
+    /// The name field's placeholder: the default name; while on, the name the node was started with.
+    public var namePlaceholder: String { enabled ? (startedName ?? defaultName) : defaultName }
 
     /// The node's state; nil when this build has no node (a pairing that reached no tailnet address
     /// words its remedy by it).
@@ -101,9 +116,18 @@ import CryptoKit
     /// Another control server (empty: Tailscale's), while off. It is another identity, in its own
     /// directory; the old one is kept.
     public func setControlURL(_ url: String) {
-        guard controlEditable, url != controlURL else { return }
+        guard editable, url != controlURL else { return }
         controlURL = url
         storage.save(url, forKey: Self.controlKey)
+    }
+
+    /// The node's name as typed, while off: kept as a DNS label (`dnsLabel`); nothing left clears it, and
+    /// the default applies. It is passed at the next start.
+    public func setCustomName(_ typed: String) {
+        let label = Self.dnsLabel(typed)
+        guard editable, label != customName else { return }
+        customName = label
+        storage.save(label, forKey: Self.nameKey)
     }
 
     /// Sign In…: the node's sign-in page in the browser sheet; the node is asked for one when it has none.
@@ -160,14 +184,21 @@ import CryptoKit
         #endif
     }
 
-    /// The node's name in the tailnet: `yahui-` and the device name as a DNS label (lowercase letters,
-    /// digits and hyphens; spaces, dots and underscores become hyphens, other characters are dropped; at
+    /// The node's default name in the tailnet: `yahui-` and the device name as a DNS label (`dnsLabel`, at
     /// most 63 characters in all); `yahui-iphone` or `yahui-ipad` when nothing of the name is left.
     public nonisolated static func hostname(deviceName: String?, pad: Bool) -> String {
         let prefix = "yahui-"
+        let label = dnsLabel(deviceName ?? "", limit: 63 - prefix.count)
+        return prefix + (label.isEmpty ? (pad ? "ipad" : "iphone") : label)
+    }
+
+    /// `text` as a DNS label of at most `limit` characters: lowercase ASCII letters, digits and hyphens.
+    /// Accents are folded; spaces, dots, underscores and hyphens between other characters become one
+    /// hyphen; other characters are dropped; no hyphen at either end. Empty when nothing is left.
+    public nonisolated static func dnsLabel(_ text: String, limit: Int = 63) -> String {
         var label = ""
         var gap = false
-        for c in (deviceName ?? "").folding(options: .diacriticInsensitive, locale: nil).lowercased() {
+        for c in text.folding(options: .diacriticInsensitive, locale: nil).lowercased() {
             if c.isASCII, c.isLetter || c.isNumber {
                 if gap, !label.isEmpty { label.append("-") }
                 gap = false
@@ -176,9 +207,9 @@ import CryptoKit
                 gap = true
             }
         }
-        label = String(label.prefix(63 - prefix.count))
+        label = String(label.prefix(limit))
         while label.hasSuffix("-") { label.removeLast() }
-        return prefix + (label.isEmpty ? (pad ? "ipad" : "iphone") : label)
+        return label
     }
 
     // MARK: - The node
@@ -193,7 +224,8 @@ import CryptoKit
             failure = error.localizedDescription
             return
         }
-        let host = nodeName()
+        let host = name
+        startedName = host
         follow()
         var e: String?
         do {

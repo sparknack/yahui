@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::io::Write;
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use yahui_protocol::jsonrpc::Permission;
@@ -96,6 +97,23 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
         let _ = d.sync_all();
     }
     Ok(())
+}
+
+/// An exclusive `flock` on `dir`, held until the returned file is dropped.
+/// The lock belongs to this open descriptor, so it excludes other threads of
+/// this process as well as other processes.
+fn lock_dir(dir: &Path) -> Result<std::fs::File, StoreError> {
+    let f = std::fs::File::open(dir).map_err(io_err(dir))?;
+    loop {
+        // SAFETY: a valid descriptor owned by `f`.
+        if unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX) } == 0 {
+            return Ok(f);
+        }
+        let e = std::io::Error::last_os_error();
+        if e.kind() != std::io::ErrorKind::Interrupted {
+            return Err(StoreError::Io(dir.to_owned(), e));
+        }
+    }
 }
 
 fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<Option<T>, StoreError> {
@@ -279,6 +297,10 @@ pub struct HubStore {
 
 impl HubStore {
     /// Opens the state directory, creating identity and certificate on first use.
+    ///
+    /// Every open reads or creates them under an exclusive lock on the
+    /// directory, so concurrent opens (a hub starting while a command opens
+    /// the same directory) all get the identity and pair the first one made.
     pub fn open(dir: &Path) -> Result<HubStore, StoreError> {
         std::fs::DirBuilder::new()
             .recursive(true)
@@ -287,6 +309,7 @@ impl HubStore {
             .map_err(io_err(dir))?;
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
             .map_err(io_err(dir))?;
+        let _lock = lock_dir(dir)?;
         let id_path = dir.join("identity.json");
         let identity = match read_json::<Identity>(&id_path)? {
             Some(i) => i,
@@ -300,7 +323,14 @@ impl HubStore {
         };
         let cert_path = dir.join("cert.pem");
         let key_path = dir.join("key.pem");
-        if !cert_path.exists() || !key_path.exists() {
+        // Each file appears whole (`write_private`), and the certificate after
+        // its key, so the pair is complete only when both exist. A key alone
+        // is a creation that did not finish (its certificate was never served
+        // or pinned), and a certificate alone cannot be served: either way a
+        // new pair replaces what is there.
+        let complete = key_path.try_exists().map_err(io_err(&key_path))?
+            && cert_path.try_exists().map_err(io_err(&cert_path))?;
+        if !complete {
             let ck = rcgen::generate_simple_self_signed(vec!["yahui-hub".to_owned()])
                 .map_err(|e| StoreError::Other(format!("certificate generation: {e}")))?;
             write_private(&key_path, ck.key_pair.serialize_pem().as_bytes())?;
@@ -706,6 +736,37 @@ mod tests {
         let f = s2.load_devices().unwrap();
         assert_eq!(f.authenticate_key(&d.key_sha256).unwrap().id, new.id);
         assert!(f.get(&d.id).unwrap().is_revoked());
+    }
+
+    #[test]
+    fn concurrent_first_opens_agree_on_one_identity_and_pair() {
+        const THREADS: usize = 16;
+        for round in 0..20 {
+            let t = tempfile::tempdir().unwrap();
+            let dir = t.path().join("hub");
+            let start = std::sync::Barrier::new(THREADS);
+            let opened: Vec<HubStore> = std::thread::scope(|s| {
+                let hs: Vec<_> = (0..THREADS)
+                    .map(|_| {
+                        s.spawn(|| {
+                            start.wait();
+                            HubStore::open(&dir)
+                        })
+                    })
+                    .collect();
+                hs.into_iter().map(|h| h.join().unwrap().unwrap()).collect()
+            });
+            // The pair on disk is one the hub can serve...
+            let s = HubStore::open(&dir).unwrap();
+            if let Err(e) = crate::tls::acceptor(&s, Default::default()) {
+                panic!("round {round}: {e}");
+            }
+            // ...and every caller got that certificate and one gateway id.
+            for o in &opened {
+                assert_eq!(o.cert_sha256(), s.cert_sha256(), "round {round}");
+                assert_eq!(o.gateway_id(), s.gateway_id(), "round {round}");
+            }
+        }
     }
 
     #[test]

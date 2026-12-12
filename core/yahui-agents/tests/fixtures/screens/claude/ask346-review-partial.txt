@@ -1,0 +1,43 @@
+
+ ▐▛███▛█   xxxxxx xxxx xx.x.xxx
+▝▜██████▀  xxx-x-xxxx · xxxxx xxxx xxx xxxxxx
+ ▝▝   ▝▝   ~/xxxxxxxx/xxxxxxxx/xxxxx
+
+
+❯ xxxx xxx xxxxxxxxxxxxxxx xxxx xxxx xxx xxxxx
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Day   Food ✔   Mode   Submit
+
+  Day:   Not answered
+  Food:  Rice
+  Mode:  Not answered
+
+  ❯ 1. Submit answers
+    2. Cancel
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

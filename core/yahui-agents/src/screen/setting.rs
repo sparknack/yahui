@@ -197,14 +197,15 @@ fn claude_effort_row(t: &str) -> Option<String> {
     (!word.is_empty()).then(|| effort_word(word))
 }
 
-/// The footer row a Claude Code picker ends with (`… Esc to cancel`): the
-/// lowest on the screen, whatever is drawn under it; none while the input
-/// box is drawn (a picker replaces it).
+/// The footer row a Claude Code picker ends with (`… Esc to cancel`; from
+/// 2.1.341 in lower case, `… enter to save · esc to cancel`: compared
+/// without case): the lowest on the screen, whatever is drawn under it;
+/// none while the input box is drawn (a picker replaces it).
 fn claude_footer(s: &Screen) -> Option<usize> {
     if super::claude::box_drawn(s) {
         return None;
     }
-    s.lowest_from(0, |i| s.text(i).contains("Esc to cancel"))
+    s.lowest_from(0, |i| s.text(i).to_lowercase().contains("esc to cancel"))
 }
 
 /// Claude Code's `/model` picker (2.1.332): a `Select model` title, rows
@@ -214,7 +215,10 @@ fn claude_footer(s: &Screen) -> Option<usize> {
 /// the pane (2.1.337) adds a `⌕ Search models…` field over the rows, which
 /// scroll (`↑ 22 more`), and opens with the field focused: its footer is
 /// `↓ to navigate · Enter to save · Esc to cancel` until ↓ gives the list
-/// the focus.
+/// the focus. 2.1.346 draws the same picker with its footer in lower case
+/// (`↓ to navigate · enter to save · esc to cancel`, then `↑/↓ to navigate
+/// · s to use this session only · / to search · enter to save · esc to
+/// cancel`).
 pub fn claude_model_picker(s: &Screen) -> Option<ModelPicker> {
     let last = claude_footer(s)?;
     let foot = s.text(last);
@@ -285,8 +289,9 @@ pub fn claude_model_picker(s: &Screen) -> Option<ModelPicker> {
 /// Claude Code's `/effort` slider (2.1.332): an `Effort` title, a rule
 /// with `▲` under the selected level, the levels' row under it, and the
 /// footer `←/→ to adjust · s to use this session only · Enter to save · Esc
-/// to cancel`. The selected level is the one whose word is centred nearest
-/// the `▲`; words beyond the rule's ends (`Tab to toggle`) are not levels.
+/// to cancel` (2.1.346: `… enter to save · esc to cancel`). The selected
+/// level is the one whose word is centred nearest the `▲`; words beyond the
+/// rule's ends (`Tab to toggle`) are not levels.
 pub fn claude_effort_picker(s: &Screen) -> Option<Slider> {
     let last = claude_footer(s)?;
     let foot = s.text(last);

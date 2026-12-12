@@ -1,0 +1,43 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ⎿  Set effort level to low (this session only)
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Select model
+  Your pick is the default for new sessions. For other models, use --model.
+
+  ⌕ Search models…
+
+    1.  Default (recommended)                Use the default model (currently router/gpt-6-luna[1m])
+  ❯ 2.  router/gpt-6-luna ✔                  Custom Opus model
+    3.  Fable                                Fable 5.2 · Most capable model · $8/$40 per Mtok
+    4.  router/gpt-6-luna                    Custom Sonnet model
+    5.  router/gpt-6-luna                    Custom Haiku model
+    6.  Router model 6                       via provider
+    7.  Router model 7                       via provider
+    8.  Router model 8                       via provider
+    9.  Router model 9                       via provider
+    10. Router model 10                      via provider
+    ↓ 22 more
+
+
+  ○ Low effort ←/→ to adjust
+
+  ↓ to navigate · enter to save · esc to cancel

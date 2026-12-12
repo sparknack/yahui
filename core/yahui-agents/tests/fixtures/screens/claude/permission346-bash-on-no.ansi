@@ -1,0 +1,43 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[0m[38;2;153;153;153m[48;2;55;55;55m❯ [0m[38;2;255;255;255m[48;2;55;55;55mAppend a second line to notes.txt with a shell command.[0m[48;2;55;55;55m                                                               [0m
+
+[0m[38;2;153;153;153m⏺ [0mI'll append the line with a single echo.
+
+[0m[38;2;153;153;153m⏺ [0m[1mBash[0m(echo second line >> notes.txt)
+
+
+
+
+[0m[38;2;177;185;249m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [0m[1m[38;2;177;185;249mBash command[0m
+ [0m[38;2;153;153;153mAdd one line to the notes file[0m
+
+[0m[38;2;80;80;80m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[0m
+ echo second line >> notes.txt
+[0m[38;2;80;80;80m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[0m
+
+ Do you want to proceed?
+   [0m[38;2;153;153;153m1. [0mYes
+   [0m[38;2;153;153;153m2. [0mYes, and always allow access to
+      [0m[1m/Users/example/projects/sample-workspace/checks/agents/claude/permission-demo-folder [0mfrom this project
+   [0m[38;2;153;153;153m3. [0mYes, and switch to auto mode[0m[38;2;153;153;153m · auto mode handles these prompts for you[0m
+ [0m[38;2;177;185;249m❯ [0m[38;2;153;153;153m4. [0m[38;2;177;185;249mNo[0m
+
+ [0m[38;2;153;153;153mtab to amend · esc to cancel[0m

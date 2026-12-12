@@ -1,0 +1,43 @@
+
+ ▐▛███▛█   xxxxxx xxxx xx.x.xxx
+▝▜██████▀  xxx-x-xxxx · xxxxx xxxx xxx xxxxxx
+ ▝▝   ▝▝   ~/xxxxxxxx/xxxxxxxx/xxxxx
+
+
+❯ xxxx xxx xxxxxxxxxxxxxxx xxxx xxxx xxx xxxxx
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Fruit
+
+  Which fruit?
+  ❯ 1. Apple
+       Crisp
+    2. Pear
+       Soft
+    3. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel

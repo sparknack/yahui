@@ -1,0 +1,43 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[0m[38;2;153;153;153m[48;2;55;55;55m❯ [0m[38;2;255;255;255m[48;2;55;55;55m/model[0m[48;2;55;55;55m                                                                                                                [0m
+[0m[38;2;153;153;153m  ⎿  [0mSet model to [0m[38;2;177;185;249mrouter/gpt-6-luna [0mfor this session only
+[0m[38;2;255;193;7m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔[0m
+  [0m[1m[38;2;255;193;7mSwitch model?[0m
+  [0m[38;2;153;153;153mYour next response will be slower and use more tokens[0m
+    
+  This conversation is cached for the current model. Switching to [0m[1mRouter model 6 [0mmeans the full history gets re-read.
+
+  [0m[38;2;177;185;249m❯ [0m[38;2;153;153;153m1. [0m[38;2;177;185;249mYes, switch to Router model 6[0m
+    [0m[38;2;153;153;153m2. [0mNo, go back
+
+  [0m[38;2;153;153;153menter to confirm · esc to cancel[0m

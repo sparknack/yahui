@@ -10,14 +10,21 @@
 //! on the screen (what is drawn under it, such as the list of background
 //! agents, is not read; with the input box drawn there is no dialog):
 //!
-//! | Dialog | Key hint row |
-//! | --- | --- |
-//! | tool permission (Bash, Edit, …) | `Esc to cancel · Tab to amend` |
-//! | AskUserQuestion | `Enter to select · ↑/↓ to navigate · Esc to cancel` (several questions: `Tab/Arrow keys`; a narrow pane wraps it over two rows) |
-//! | plan approval (ExitPlanMode) | `ctrl+g to edit in … · <plan file>` under "Would you like to proceed?" |
-//! | folder trust | `Enter to confirm · Esc to cancel` |
-//! | usage-limit menu ("What do you want to do?") | `Enter to confirm · Esc to cancel` |
-//! | pickers (`/model`, `/effort`) | `… Enter to save · Esc to cancel` |
+//! | Dialog | Key hint row (2.1.332) | From 2.1.341 (observed on 2.1.346) |
+//! | --- | --- | --- |
+//! | tool permission (Bash, Edit, …) | `Esc to cancel · Tab to amend` | `tab to amend · esc to cancel` |
+//! | tool permission (WebFetch) | not observed | `enter to confirm · esc to cancel`, under "Do you want to allow Claude to fetch this content?" ([`asks_permission`]) |
+//! | AskUserQuestion | `Enter to select · ↑/↓ to navigate · Esc to cancel` (several questions: `Tab/Arrow keys`; a narrow pane wraps it over two rows) | `↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel` ([`key_hints`], [`ask_form`]) |
+//! | plan approval (ExitPlanMode) | `ctrl+g to edit in … · <plan file>` under "Would you like to proceed?" | the same, then ` · esc to cancel` |
+//! | folder trust | `Enter to confirm · Esc to cancel` | `enter to confirm · esc to cancel` |
+//! | usage-limit menu ("What do you want to do?") | `Enter to confirm · Esc to cancel` | not observed |
+//! | cached-context confirmation ("Switch model?") | `Enter to confirm · Esc to cancel` | `enter to confirm · esc to cancel` |
+//! | pickers (`/model`, `/effort`) | `… Enter to save · Esc to cancel` | `… enter to save · esc to cancel` |
+//! | panels (`/status`, `/config`, `/resume`, …) | `… Esc to close`, `… Esc to go back` | `… esc to close`, `… esc to go back` |
+//!
+//! 2.1.341 wrote every hint row in lower case with `esc to …` last; the
+//! words are compared without case ([`hint_of`]), so one set of rules
+//! reads both versions.
 //!
 //! Options are numbered (`❯ 1. Yes`), the cursor is `❯`; the folder trust
 //! dialog's options have no numbers. Nothing above the dialog's block is
@@ -46,6 +53,19 @@
 //! something." faint while empty, else the text typed), "Chat about this"
 //! after the rule ends the form. Such a form is answered with every
 //! question at once ([`super::pages::FormWalk`]).
+//!
+//! From 2.1.341 (observed on 2.1.346; `tests/fixtures/screens/claude/
+//! ask346-*`) the form is drawn differently and read into the same
+//! [`Pages`]: the header is "Ask · Fruit" for one question, one that takes
+//! several choices included (no tabs: Enter on its choice or on its
+//! "Submit" row sends it), or tabs "Ask  Day ✔   Food   Submit" for
+//! several ([`ask_header`]); everything is indented by two columns; the
+//! write-in row reads "Type something else" and is the last option;
+//! there is no "Chat about this"; the review ("Submit" tab) lists
+//! "<tab>: <answer>" per question, "Not answered" for none
+//! ([`ask_review`]), and has a hint row. The hint row
+//! names the keys for the row under the cursor and loses its first parts
+//! in a narrow pane ([`key_hints`]); the form is told by its "Ask" header.
 
 use super::*;
 use super::composer;
@@ -105,8 +125,8 @@ enum Hint {
     Question,
     Questions,
     Plan,
-    /// "Enter to confirm · Esc to cancel": the folder trust, or the
-    /// usage-limit menu.
+    /// "Enter to confirm · Esc to cancel": the folder trust, the
+    /// usage-limit menu, or a cached-context confirmation.
     Confirm,
     Picker,
 }
@@ -150,39 +170,93 @@ fn hint(s: &Screen) -> Option<(usize, Hint)> {
     if input_box(s).is_some() {
         return None;
     }
-    // A pane narrower than the hint row wraps it at a word onto the next
-    // row (2.1.332: "… · Esc" / "to cancel" at 50 columns): the two rows
-    // read together; the first is where the dialog ends.
+    // A pane narrower than the hint row wraps it at a word onto the rows
+    // under it (2.1.332: "… · Esc" / "to cancel" at 50 columns; 2.1.346: a
+    // question's write-in row over three rows at 28 columns): the row and
+    // up to two non-blank rows under it read together; the first is where
+    // the dialog ends.
     let at = |i: usize| {
-        if s.rows[i].is_blank() {
-            return None;
+        let mut t = String::new();
+        for n in (i..s.rows.len()).take(3) {
+            if s.rows[n].is_blank() {
+                return None;
+            }
+            if n > i {
+                t.push(' ');
+            }
+            t.push_str(s.text(n).trim());
+            if let Some(h) = hint_of(s, i, &t) {
+                return Some(h);
+            }
         }
-        hint_of(s, i, s.text(i).trim()).or_else(|| {
-            let next = Some(i + 1).filter(|n| *n < s.rows.len() && !s.rows[*n].is_blank())?;
-            hint_of(s, i, &format!("{} {}", s.text(i).trim(), s.text(next).trim()))
-        })
+        None
     };
     let i = s.lowest_from(0, |i| at(i).is_some())?;
     Some((i, at(i)?))
 }
 
-/// What the hint row `t` (at row `last`) is.
+/// What the hint row `t` (at row `last`) is. Its words are compared
+/// without case: 2.1.341 wrote the same hints in lower case ("tab to amend
+/// · esc to cancel", "enter to confirm · esc to cancel", "esc to close").
+/// Two rows only 2.1.332 draws are matched as it wrote them: the question
+/// form's ("Enter to select · …"; 2.1.341's form is told by its "Ask"
+/// header, [`ask_form`]) and a permission's "Esc to cancel" first (2.1.341
+/// puts `esc to …` last).
 fn hint_of(s: &Screen, last: usize, t: &str) -> Option<Hint> {
-    Some(if t.contains("Enter to save") || t.contains("to adjust") || t.contains("Esc to close") || t.contains("Esc to go back") {
+    let l = t.to_lowercase();
+    Some(if l.contains("enter to save") || l.contains("to adjust") || l.contains("esc to close") || l.contains("esc to go back") {
         Hint::Picker
-    } else if t.contains("Tab to amend") || (t.starts_with("Esc to cancel") && t.len() < 40) {
+    } else if l.contains("tab to amend") || (t.starts_with("Esc to cancel") && t.len() < 40) {
         Hint::Permission
     } else if t.contains("Enter to select") && t.contains("Tab/Arrow keys") {
         Hint::Questions
     } else if t.contains("Enter to select") && t.contains("to navigate") {
         Hint::Question
-    } else if t.starts_with("Enter to confirm") && t.contains("Esc to cancel") {
-        Hint::Confirm
-    } else if t.starts_with("ctrl+g to edit") && (last.saturating_sub(8)..last).any(|i| s.text(i).contains("Would you like to proceed?")) {
+    } else if key_hints(t) && ask_form(s, last) {
+        Hint::Question
+    } else if l.starts_with("enter to confirm") && l.contains("esc to cancel") {
+        if asks_permission(s, last) {
+            Hint::Permission
+        } else {
+            Hint::Confirm
+        }
+    } else if l.starts_with("ctrl+g to edit") && (last.saturating_sub(8)..last).any(|i| s.text(i).contains("Would you like to proceed?")) {
         Hint::Plan
     } else {
         return None;
     })
+}
+
+/// Whether the dialog that ends at row `last` asks for a tool's
+/// permission: a row under its top rule (the nearest full-width `─` or `▔`
+/// rule above) starts with "Do you want" (2.1.346's WebFetch: "Do you want
+/// to allow Claude to fetch this content?" over "enter to confirm · esc to
+/// cancel"). The folder trust, the cached-context confirmations and the
+/// usage-limit menu share that hint row and ask nothing of the kind.
+fn asks_permission(s: &Screen, last: usize) -> bool {
+    let Some(top) = (last.saturating_sub(40)..last).rev().find(|i| rule(s.text(*i), '─') || rule(s.text(*i), '▔')) else { return false };
+    (top + 1..last).any(|i| s.text(i).trim_start().starts_with("Do you want"))
+}
+
+/// A hint row of Claude Code 2.1.341 on: keys and what they do, `·`
+/// between them, the last "esc to cancel" ("↑/↓ to navigate · ←/→ to
+/// switch · enter to select · esc to cancel"). Its parts change with the
+/// row under the cursor ("space to toggle", "enter to submit · ctrl+g to
+/// edit in Vim", "enter to confirm"), and a narrower pane leaves the first
+/// ones out, down to "esc to cancel" alone, or wraps the row at a word.
+fn key_hints(t: &str) -> bool {
+    let parts: Vec<&str> = t.split(" · ").collect();
+    parts.last().is_some_and(|l| l.eq_ignore_ascii_case("esc to cancel"))
+        && parts.iter().all(|p| p.split_once(" to ").is_some_and(|(key, what)| !key.is_empty() && !key.contains(' ') && !what.is_empty()))
+}
+
+/// Whether the dialog that ends at row `last` is a question form of Claude
+/// Code 2.1.341 on: the nearest full-width `─` rule above it has "Ask" right
+/// under it ([`ask_header`]).
+fn ask_form(s: &Screen, last: usize) -> bool {
+    let Some(top) = (last.saturating_sub(40)..last).rev().find(|i| rule(s.text(*i), '─')) else { return false };
+    let t = s.text(top + 1).trim();
+    t == "Ask" || t.starts_with("Ask · ") || t.starts_with("Ask  ")
 }
 
 /// Claude Code's screen reader.
@@ -340,20 +414,28 @@ fn dialog(s: &Screen, h: usize, kind: Hint) -> ScreenState {
             (DialogKind::Permission, title, question, subject, EscMeaning::AbortTurn, false, false)
         }
         Hint::Question | Hint::Questions => {
-            // The header row names the question(s): "☐ Favourite colour",
-            // "←  ☐ Fruit  ✔ Submit  →"; the question follows it (wrapped
-            // over rows: joined). The review tab ("Review your answers")
-            // lists each question with its answer.
-            let header = head.first().cloned().unwrap_or_default();
+            // The header names the question(s): "☐ Favourite colour",
+            // "←  ☐ Fruit  ✔ Submit  →" (2.1.332), "Ask · Fruit", "Ask  Fruit
+            // ✔   Size   Submit" (2.1.341 on; a narrow pane wraps its tabs:
+            // the rows down to the first blank one, joined); the question
+            // follows it (wrapped over rows: joined). The review tab lists
+            // each question with its answer.
+            let first = (top + 1..o0).find(|r| !s.rows[*r].is_blank()).unwrap_or(o0);
+            let hdr_end = (first..o0).find(|r| s.rows[*r].is_blank()).unwrap_or(o0);
+            let header = (first..hdr_end).map(|r| s.text(r).trim()).collect::<Vec<_>>().join("   ");
+            let body: Vec<usize> = (hdr_end..o0).filter(|r| !s.rows[*r].is_blank()).collect();
             let marks = header.matches(['☐', '☒', '☑']).count();
-            pages = tabs(&header).or_else(|| one_question(&header));
-            let review = pages.as_ref().is_some_and(|p| p.tabs) && head.get(1).is_some_and(|t| t == "Review your answers");
+            let old = tabs(&header).or_else(|| one_question(&header));
+            let ask = old.is_none();
+            pages = old.or_else(|| ask_header(&header));
+            // 2.1.332's review is titled "Review your answers"; 2.1.341's
+            // has a row "<tab>: <answer>" per question.
+            let ask_review = pages.as_ref().filter(|p| ask && p.tabs).and_then(|p| ask_review(s, &body, &p.names));
+            let review = pages.as_ref().is_some_and(|p| p.tabs) && (ask_review.is_some() || body.first().is_some_and(|r| s.text(*r).trim() == "Review your answers"));
             let question = match &pages {
-                Some(_) if !review && head.len() > 1 => {
-                    let rows: Vec<&str> = (top + 1..o0).map(|r| s.text(r)).filter(|t| !t.trim().is_empty()).skip(1).collect();
-                    Some(question_text(&rows))
-                }
-                _ => head.get(1).cloned(),
+                Some(_) if review => (!ask).then(|| "Review your answers".to_owned()),
+                Some(_) if !body.is_empty() => Some(question_text(&body.iter().map(|r| s.text(*r)).collect::<Vec<_>>())),
+                _ => body.first().map(|r| s.text(*r).trim().to_owned()),
             };
             // Ticks ("[ ] Apple", "[✔] Apple") and a single choice made
             // earlier ("Friday ✔") are marks, not part of the label.
@@ -374,16 +456,22 @@ fn dialog(s: &Screen, h: usize, kind: Hint) -> ScreenState {
             if let Some(p) = pages.as_mut() {
                 if review {
                     p.on_review = true;
-                    p.review = review_rows(s, top + 1, o0);
-                    p.unanswered = head.iter().any(|t| t.starts_with('⚠') && t.contains("unanswered"));
+                    if let Some((rows, unanswered)) = ask_review {
+                        p.review = rows;
+                        p.unanswered = unanswered;
+                    } else {
+                        p.review = review_rows(s, top + 1, o0);
+                        p.unanswered = head.iter().any(|t| t.starts_with('⚠') && t.contains("unanswered"));
+                    }
                 } else {
-                    // "Chat about this" after the rule; the write-in row
-                    // right before it.
+                    // "Chat about this" after the rule (2.1.332; 2.1.341
+                    // has none); the write-in row is the question's last
+                    // option before it.
                     p.declines = opts.iter().position(|o| o.after_rule && o.label.to_ascii_lowercase().starts_with("chat about this"));
-                    p.write_in = p.declines.filter(|d| *d > 0).map(|d| d - 1);
+                    p.write_in = p.declines.unwrap_or(opts.len()).checked_sub(1);
                     if let Some(w) = p.write_in {
                         let o = &opts[w];
-                        let placeholder = matches!(squash(&o.label).as_str(), "Type something." | "Type something") && o.desc.is_empty();
+                        let placeholder = matches!(squash(&o.label).as_str(), "Type something." | "Type something" | "Type something else") && o.desc.is_empty();
                         // Styled: the placeholder is dim (gray; faint with
                         // its first cell drawn reversed while the cursor is
                         // on it), typed text is not.
@@ -587,6 +675,73 @@ fn one_question(header: &str) -> Option<Pages> {
         return None;
     }
     Some(Pages { names: vec![name.to_owned()], answered: vec![mark != '☐'], ..Pages::default() })
+}
+
+/// The header of a question form of Claude Code 2.1.341 on, "Ask" (bold)
+/// then:
+///
+/// - one question (one choice or several): " · " and its name, "Ask ·
+///   Fruit"; no tabs, no review: Enter on a choice, or on the "Submit" row
+///   under several choices, sends it;
+/// - several questions: tabs, "Ask  Day ✔   Food   Submit": each name
+///   (" ✔" once answered) between single spaces of its own, one space
+///   between tabs, the tab shown drawn reversed (not read), "Submit" last
+///   (the review). A narrow pane wraps the tabs onto more rows; they come
+///   joined, a name never holds two spaces in a row.
+fn ask_header(header: &str) -> Option<Pages> {
+    let t = header.trim();
+    if let Some(name) = t.strip_prefix("Ask · ").map(str::trim) {
+        return (!name.is_empty()).then(|| Pages { names: vec![name.to_owned()], answered: vec![false], ..Pages::default() });
+    }
+    let mut cells: Vec<&str> = t.strip_prefix("Ask  ")?.split("  ").map(str::trim).filter(|c| !c.is_empty()).collect();
+    if cells.pop()? != "Submit" || cells.is_empty() {
+        return None;
+    }
+    let (names, answered) = cells
+        .iter()
+        .map(|c| match c.strip_suffix('✔') {
+            Some(n) => (n.trim_end().to_owned(), true),
+            None => ((*c).to_owned(), false),
+        })
+        .unzip();
+    Some(Pages { names, answered, tabs: true, ..Pages::default() })
+}
+
+/// The review of a 2.1.341 form (its "Submit" tab), from its rows above the
+/// options ("Submit answers", "Cancel"): one row per question in tab
+/// order, the tab's name and ":" (bold), then the answer at one column
+/// (choices joined with ", "), a long answer continued on rows indented to
+/// that column; "Not answered" (gray) for a question without one. The rows
+/// with an answer, and whether one has none; `None` for rows of another
+/// shape.
+fn ask_review(s: &Screen, rows: &[usize], names: &[String]) -> Option<(Vec<ReviewRow>, bool)> {
+    let mut out: Vec<ReviewRow> = Vec::new();
+    let mut unanswered = false;
+    // The next name; whether a continuation row goes on the last answer.
+    let mut k = 0;
+    let mut open = false;
+    for &r in rows {
+        let raw = s.text(r);
+        let t = raw.trim();
+        if let Some(a) = names.get(k).and_then(|n| t.strip_prefix(n.as_str())).and_then(|x| x.strip_prefix(':')) {
+            let a = a.trim();
+            let row = &s.rows[r];
+            k += 1;
+            open = !(a == "Not answered" && (!row.styled() || dim_from(row, raw.chars().count() - a.chars().count())));
+            if open {
+                out.push(ReviewRow { question: names[k - 1].clone(), answer: a.to_owned() });
+            } else {
+                unanswered = true;
+            }
+        } else if open && raw.starts_with("   ") {
+            let last = out.last_mut().expect("open");
+            last.answer.push(' ');
+            last.answer.push_str(t);
+        } else {
+            return None;
+        }
+    }
+    (k == names.len()).then_some((out, unanswered))
 }
 
 /// The review tab's rows between "Review your answers" and "Ready to
@@ -835,9 +990,10 @@ fn limit_menu(s: &Screen, h: usize) -> Option<Dialog> {
 }
 
 /// The row "Enter to confirm · Esc to …" a startup confirmation ends with
-/// ([`live_row`]; what is drawn under it is not read).
+/// ([`live_row`]; what is drawn under it is not read), "enter to confirm ·
+/// esc to cancel" from 2.1.341: compared without case.
 fn confirm_hint(s: &Screen) -> Option<usize> {
-    live_row(s, |t| t.starts_with("Enter to confirm")).map(|(i, _)| i)
+    live_row(s, |t| t.to_lowercase().starts_with("enter to confirm")).map(|(i, _)| i)
 }
 
 /// Claude Code's screens while it starts (2.1.332, observed in test

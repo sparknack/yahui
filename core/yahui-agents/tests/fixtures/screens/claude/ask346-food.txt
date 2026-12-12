@@ -1,0 +1,43 @@
+
+ ▐▛███▛█   xxxxxx xxxx xx.x.xxx
+▝▜██████▀  xxx-x-xxxx · xxxxx xxxx xxx xxxxxx
+ ▝▝   ▝▝   ~/xxxxxxxx/xxxxxxxx/xxxxx
+
+
+❯ xxxx xxx xxxxxxxxxxxxxxx xxxx xxxx xxx xxxxx
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Day ✔   Food ✔   Mode   Submit
+
+  Which foods?
+  ❯ 1. [✔] Rice
+           Grain
+    2. [ ] Beans
+           Legume
+    3. [ ] Corn
+           Maize
+    4. [ ] Type something else
+       Next
+
+  ↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel

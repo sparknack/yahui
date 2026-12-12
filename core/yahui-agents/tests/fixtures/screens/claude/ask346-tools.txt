@@ -1,0 +1,43 @@
+
+ ▐▛███▛█   xxxxxx xxxx xx.x.xxx
+▝▜██████▀  xxx-x-xxxx · xxxxx xxxx xxx xxxxxx
+ ▝▝   ▝▝   ~/xxxxxxxx/xxxxxxxx/xxxxx
+
+
+❯ xxxx xxx xxxxxxxxxxxxxxx xxxx xxxx xxx xxxxx
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Tools
+
+  Which tools do you use?
+  ❯ 1. [ ] Hammer
+           Heavy
+    2. [ ] Saw
+           Sharp
+    3. [ ] Glue
+           Sticky
+    4. [ ] Type something else
+       Submit
+
+  ↑/↓ to navigate · space to toggle · esc to cancel

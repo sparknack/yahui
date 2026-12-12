@@ -32,6 +32,24 @@
 //! - "Chat about this", after a rule, ends the form without the answers:
 //!   the agent is told the user wants to clarify, and asks.
 //!
+//! From 2.1.341 (observed on 2.1.346; captures in
+//! `tests/fixtures/screens/claude/ask346-*`) the same keys do the same
+//! things, with these differences:
+//!
+//! - one question has no tabs and no review even when it takes several
+//!   choices: Enter on its "Submit" row sends it; several questions have
+//!   tabs ("Ask  Day ✔   Food   Submit"), ←/→ go between them as Tab /
+//!   Shift+Tab do;
+//! - the review (the "Submit" tab) lists every question by its tab name,
+//!   "Not answered" for one without an answer, above "Submit answers" and
+//!   "Cancel", with a key hint row;
+//! - the write-in row reads "Type something else" and is the last option;
+//!   Enter on it empty does nothing; text left in it goes with a single
+//!   choice chosen by Enter on another option, as a note
+//!   (`toolUseResult.annotations`), so the walk never chooses an option
+//!   while it holds text the answer does not have;
+//! - there is no "Chat about this": [`Pages::declines`] is `None`.
+//!
 //! The record (`toolUseResult.answers`) keys each answer by its question:
 //! the label, the text, or a several-choices question's labels and text
 //! joined with ", ".
@@ -103,6 +121,8 @@ pub struct Pages {
 /// One question and its answer as a review tab lists them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ReviewRow {
+    /// The question as the review names it: its text (Claude Code 2.1.332)
+    /// or its name (Claude Code 2.1.341 on, opencode).
     pub question: String,
     pub answer: String,
 }
@@ -231,7 +251,7 @@ fn locate(d: &Dialog, pages: &[Page]) -> Result<(Where, bool), &'static str> {
         let mut exact = true;
         let mut qs = pages.iter();
         let listed = p.review.iter().all(|r| {
-            qs.any(|pg| match text_fits(&r.question, &pg.text) {
+            qs.any(|pg| match review_fits(r, pg) {
                 Fit::Same => true,
                 Fit::Near => {
                     exact = false;
@@ -304,6 +324,15 @@ fn text_fits(shown: &str, record: &str) -> Fit {
         return Fit::Near;
     }
     Fit::Conflict
+}
+
+/// How a review row's question fits a page: by the question's text
+/// (2.1.332 lists the questions), or by its name (2.1.341 lists the tabs).
+fn review_fits(r: &ReviewRow, pg: &Page) -> Fit {
+    match text_fits(&r.question, &pg.text) {
+        Fit::Conflict if !pg.name.is_empty() => text_fits(&r.question, &pg.name),
+        f => f,
+    }
 }
 
 /// White space taken out: a typed text and the rows that show it compare
@@ -582,6 +611,20 @@ impl FormWalk {
         let w = p.write_in.expect("where_is checked the write-in row");
         let pg = self.pages[k].clone();
         let shown = write_in_text(d);
+        // Text in the write-in row the answer does not have stops the walk
+        // before any key on the page: typed in the terminal where the
+        // answer has none, it would be sent too (a several-choices
+        // question's text is one more choice; 2.1.346 sends a single choice
+        // with it as a note).
+        match (&pg.typed, &shown) {
+            (Some(t), Some(s)) if bare(s) != bare(t) => {
+                return Move::Stop(NotSentReason::AnswerInTerminal, "the question's write-in row already holds other text; finish in the terminal")
+            }
+            (None, Some(_)) => {
+                return Move::Stop(NotSentReason::AnswerInTerminal, "the question's write-in row holds text typed in the terminal; finish in the terminal")
+            }
+            _ => {}
+        }
         if pg.multi {
             // Tick what is chosen, untick what is not (the write-in row is
             // ticked by its text, never by a key).
@@ -595,24 +638,14 @@ impl FormWalk {
                 }
             }
         }
-        match (&pg.typed, &shown) {
-            (Some(t), Some(s)) if bare(s) == bare(t) => {}
-            (Some(t), None) => {
-                if !self.at(d, Pos::Opt(w)) {
-                    return self.move_to(d, Where::Page(k), Pos::Opt(w));
-                }
-                self.before = Some(d.clone());
-                self.expect = Some(Expect::Typed { page: k });
-                self.last = Last::Typed;
-                return Move::Type(t.clone());
+        if let (Some(t), None) = (&pg.typed, &shown) {
+            if !self.at(d, Pos::Opt(w)) {
+                return self.move_to(d, Where::Page(k), Pos::Opt(w));
             }
-            (Some(_), Some(_)) => return Move::Stop(NotSentReason::AnswerInTerminal, "the question's write-in row already holds other text; finish in the terminal"),
-            // Text typed in the terminal where the answer has none: a
-            // several-choices question would send it too.
-            (None, Some(_)) if pg.multi => {
-                return Move::Stop(NotSentReason::AnswerInTerminal, "the question's write-in row holds text typed in the terminal; finish in the terminal")
-            }
-            (None, _) => {}
+            self.before = Some(d.clone());
+            self.expect = Some(Expect::Typed { page: k });
+            self.last = Last::Typed;
+            return Move::Type(t.clone());
         }
         // Everything set: Enter on the choice (single), on "Next" /
         // "Submit" (several).
@@ -638,7 +671,7 @@ impl FormWalk {
             && p.review.iter().zip(&self.pages).all(|(r, pg)| {
                 let mut got: Vec<String> = r.answer.split(',').map(bare).collect();
                 got.sort();
-                text_fits(&r.question, &pg.text) != Fit::Conflict && got == pg.pieces()
+                review_fits(r, pg) != Fit::Conflict && got == pg.pieces()
             });
         if !listed {
             return Move::Stop(NotSentReason::AnswerInTerminal, "the review does not list the answers chosen; nothing was sent, finish in the terminal");

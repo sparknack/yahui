@@ -1,0 +1,43 @@
+
+ ▐▛███▛█   xxxxxx xxxx xx.x.xxx
+▝▜██████▀  xxx-x-xxxx · xxxxx xxxx xxx xxxxxx
+ ▝▝   ▝▝   ~/xxxxxxxx/xxxxxxxx/xxxxx
+
+
+❯ xxxx xxx xxxxxxxxxxxxxxx xxxx xxxx xxx xxxxx
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────
+  Ask  Day ✔   Food ✔   Mode ✔   Submit
+
+  Which mode?
+  ❯ 1. Fast
+       Quick
+    2. Safe
+       Careful
+    3. Turbo ✔
+
+  ←/→ to switch · enter to select · esc to cancel

@@ -1,0 +1,43 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+⏺ I'll append the line with
+  a single echo.
+
+────────────────────────────
+ Bash command
+ Add one line to the notes
+ file
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ echo second line >>
+  notes.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and always allow
+      access to /srv/proje
+      cts/sample-workspace/
+      demo from this
+      project
+   3. Yes, and switch to
+      auto mode · auto mode
+      handles these
+      prompts for you
+   4. No
+
+ tab to amend · esc to
+ cancel
+─────────────── notes-line ─

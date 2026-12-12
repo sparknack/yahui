@@ -1,0 +1,43 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[0m[38;2;153;153;153m  ⎿  [0mSet effort level to low (this session only)
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [0m[1mSelect model[0m
+  [0m[38;2;153;153;153mYour pick is the default for new sessions. For other models, use --model.[0m
+
+  [0m[38;2;177;185;249m⌕ [0m[7mS[0m[38;2;153;153;153mearch models…[0m
+     
+    [0m[38;2;153;153;153m1.  [0mDefault (recommended)                [0m[38;2;153;153;153mUse the default model (currently router/gpt-6-luna[1m])[0m
+  [0m[38;2;153;153;153m❯[0m [0m[38;2;153;153;153m2.  [0m[38;2;78;186;101mrouter/gpt-6-luna[0m [0m[38;2;78;186;101m✔[0m                  [0m[38;2;153;153;153mCustom Opus model[0m
+    [0m[38;2;153;153;153m3.  [0mFable                                [0m[38;2;153;153;153mFable 5.2 · Most capable model · $8/$40 per Mtok[0m
+    [0m[38;2;153;153;153m4.  [0mrouter/gpt-6-luna                    [0m[38;2;153;153;153mCustom Sonnet model[0m
+    [0m[38;2;153;153;153m5.  [0mrouter/gpt-6-luna                    [0m[38;2;153;153;153mCustom Haiku model[0m
+    [0m[38;2;153;153;153m6.  [0mRouter model 6                       [0m[38;2;153;153;153mvia provider[0m
+    [0m[38;2;153;153;153m7.  [0mRouter model 7                       [0m[38;2;153;153;153mvia provider[0m
+    [0m[38;2;153;153;153m8.  [0mRouter model 8                       [0m[38;2;153;153;153mvia provider[0m
+    [0m[38;2;153;153;153m9.  [0mRouter model 9                       [0m[38;2;153;153;153mvia provider[0m
+    [0m[38;2;153;153;153m10. [0mRouter model 10                      [0m[38;2;153;153;153mvia provider[0m
+    [0m[38;2;153;153;153m↓ 22 more[0m
+
+
+  [0m[38;2;215;119;87m○[0m[38;2;153;153;153m Low effort ←/→ to adjust[0m
+
+  [0m[38;2;153;153;153m↓ to navigate · enter to save · esc to cancel[0m

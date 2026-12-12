@@ -219,6 +219,15 @@
       return { id: o.id, label: o.label, description: o.description || null, scope: o.scope || null, rule: o.rule || null, kind: o.kind, tone: tone(o, i, all, r.kind), terminal, entry, disabled, why,
                choice: inQuestion.has(o.id), busy: !!(mine && mine.optionId === o.id && busy), deflt: !!r.deadline && r.default_option === o.id };
     });
+    // A question card not answered here (view only, or in the terminal): every question it asks, in its order,
+    // to read: its header, its text, its options with their descriptions; an option the request takes as text
+    // is typed in the terminal, and none is listed where the question takes no text.
+    const asText = new Set((r.options || []).filter(o => o.takes_text).map(o => o.id));
+    const read = a.flat && (all || r.kind === 'question') && (r.questions || []).length ? r.questions.map(q => ({
+      header: q.header || null, text: q.text || '',
+      options: (q.options || []).filter(o => !(q.allows_text === false && asText.has(o.id)))
+        .map(o => ({ label: o.label, description: o.description || null, terminal: asText.has(o.id) })),
+    })) : null;
     // A choice counts only on a card answered from here.
     const chosen = question && a.ok ? options.find(o => o.id === env.selected && o.choice) : null;
     // A choice typed on the card: answered with its text, once the text is not blank.
@@ -236,7 +245,7 @@
       flat: !!a.flat, why: a.ok ? null : a.why, terminal: !a.ok && a.terminal !== false,
       // The reason's code when it has no words of its own (shown small, so it can be reported).
       code: a.ok ? null : a.code || null,
-      options, question, questions: all ? all.questions : null,
+      options, question, questions: all ? all.questions : null, read,
       // Question: radio rows for its choices, the rest (Cancel) in the foot, Submit once a choice is made
       // (a choice typed on the card: once its text is not blank; `text` is then the answer's, as typed).
       submit: all ? all.submit : question ? { disabled: !a.ok || busy || held || !chosen || needsText, why: !chosen ? 'Choose an answer' : needsText ? 'Type your answer' : '',

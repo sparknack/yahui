@@ -240,6 +240,32 @@ test('not answerable: view only, answer in the terminal, a capability reason, no
   assert.ok(c.options.every(o => o.disabled) && /can't be answered from Yahui/.test(c.why));
 });
 
+// Not answered here: every question to read (`read`), one or several, answered together or not; on a card
+// answered here, none.
+test('not answerable: every question to read, in its order, with its header, text and choices', () => {
+  const terminal = r => Object.assign({}, r, {unavailable: 'answer_in_terminal', unavailable_detail: 'unknown_dialog'});
+  const ro = q => [q.header, q.text, q.options.map(o => [o.label, o.description, o.terminal])];
+  // One question: a choice the request takes as text is typed in the terminal; none where the question takes no text.
+  let c = Q.card(terminal(ask), env());
+  assert.deepEqual(c.read.map(ro), [[null, 'Which color do you prefer?', [['Red', null, false], ['Green', null, false], ['Blue', null, false], ['Other: type your own', null, true]]]]);
+  const noText = Object.assign({}, ask, {questions: [Object.assign({}, ask.questions[0], {allows_text: false})]});
+  assert.deepEqual(Q.card(terminal(noText), env()).read[0].options.map(o => o.label), ['Red', 'Green', 'Blue']);
+  // Several, as the record gives them (no options of the request's own, no answer_by).
+  const several = terminal({id: 'rq_rec', kind: 'question', options: [], questions: together.questions});
+  c = Q.card(several, env());
+  assert.deepEqual(c.read.map(ro), [
+    ['Output', 'Where should verbose output go?', [['stderr', 'Keeps stdout clean for pipes', false], ['stdout', null, false]]],
+    ['Levels', 'Should -v repeat for more detail?', [['No, one level', null, false], ['Yes, -vv adds debug output', null, false]]],
+  ]);
+  assert.equal(c.questions, null, 'not the form of questions answered together');
+  // Answered together, view only: the same list.
+  assert.deepEqual(Q.card(together, env({readOnly: true})).read.map(ro), c.read.map(ro));
+  // Answered here: none.
+  assert.equal(Q.card(ask, env()).read, null);
+  assert.equal(Q.card(together, env()).read, null);
+  assert.equal(Q.card(terminal(shell), env()).read, null, 'a permission asks no question');
+});
+
 test('an answer in flight disables the card until the request leaves; then the card is gone (nothing remembered)', () => {
   let s = Q.reduce({}, {type: 'send', requestId: 'rq_shell', optionId: 'o1', label: 'Yes, proceed (y)', now: 0});
   let c = Q.card(shell, env({answer: s, now: 10}));

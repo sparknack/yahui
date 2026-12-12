@@ -1623,7 +1623,7 @@
     const status = c.status ? `<div class="ronote${c.status.kind === 'sending' ? '' : ' bad'}" role="status">${c.status.kind === 'sending' ? '<span class="yx-spin" style="width:11px;height:11px"></span>' : '<span class="ki g-warn"></span>'}<span>${e(c.status.text)}</span><span class="sp"></span>${c.status.terminal ? termBtn : ''}</div>` : '';
     if (c.flat) {
       // Dashed, without answer buttons: view only, or a dialog Yahui answers only in the terminal. Its choices stay readable.
-      const opts = c.question || c.questions ? '' : (c.options.length ? `<div class="why">${c.options.map(o => e(o.label) + (o.scope ? ` (${e(o.scope)})` : '')).join(' · ')}</div>` : '');
+      const opts = c.read ? '' : (c.options.length ? `<div class="why">${c.options.map(o => e(o.label) + (o.scope ? ` (${e(o.scope)})` : '')).join(' · ')}</div>` : '');
       const code = c.code ? `<small class="code" title="Reason code: ${e(c.code)}">${e(c.code)}</small>` : '';
       return `<div class="yx-card ro req${ln ? ' lc-ask' : ''}" data-req="${e(r.id)}" role="group" aria-label="${e(label)}">${kicker}${body}${opts}<div class="ronote"><span class="ki g-term"></span><span class="tx">${e(c.why)}${code}</span><span class="sp"></span>${c.terminal ? termBtn : ''}</div></div>`;
     }
@@ -1699,7 +1699,13 @@
           `<div class="bd assistant-markdown">${R.mdBlocks(text, mdCache).map(b => b.html).join('')}</div></div>`;
       } else if (body) h += `<div class="plan"><div class="hd"><span class="ki k-plan"></span><b>Plan</b><span class="sp"></span><span class="yx-spin" style="width:10px;height:10px"></span></div></div>`;
     }
-    if (c.questions) {
+    if (c.read) {
+      // Not answerable here: every question to read, its header over its text and its choices as a plain list,
+      // nothing that looks like a control. Past half the pane's height they scroll inside the card.
+      h += '<div class="yq-all">' + c.read.map(q => `<div class="yx-q ro"><p class="legend">${q.header ? `<span class="yq-h">${e(q.header)}</span>` : ''}${e(q.text)}</p>` +
+        `<ul class="yx-ro-opts" aria-label="Choices, answered in the terminal">` + q.options.map(o =>
+          `<li>${e(o.label)}${o.terminal ? ' <span class="term-note">· typed in the terminal</span>' : ''}${o.description ? `<small>${e(o.description)}</small>` : ''}</li>`).join('') + `</ul></div>`).join('') + '</div>';
+    } else if (c.questions) {
       // Every question together: one block each, its header over its text, its options as radio rows, or
       // as checkbox rows on a question of several choices (`multi`). Where the source types text, a question
       // that takes a typed answer ends with a text entry (the design's "Other…" row): on a question of one
@@ -1713,10 +1719,6 @@
       const id = e(r.id);
       h += '<div class="yq-all">' + c.questions.map(q => {
         const legend = `${q.header ? `<span class="yq-h">${e(q.header)}</span>` : ''}${e(q.text)}`;
-        if (c.flat) {
-          return `<div class="yx-q ro"><p class="legend">${legend}</p><ul class="yx-ro-opts" aria-label="Choices, answered in the terminal">` +
-            q.options.map(o => `<li>${e(o.label)}${o.description ? `<small>${e(o.description)}</small>` : ''}</li>`).join('') + `</ul></div>`;
-        }
         const en = q.entry, multi = q.multi ? ' multi' : '';
         // The stop: an option's id, or null for the text entry.
         const firstOn = q.options.find(o => o.on);
@@ -1728,11 +1730,6 @@
           : q.typed ? `<p class="term-note yq-typed">Or type your own answer in the terminal</p>` : '';
         return `<div class="yx-q" data-q="${e(q.id)}"><fieldset role="${q.multi ? 'group' : 'radiogroup'}" aria-label="${e(q.header || q.text)}"><legend>${legend}</legend>${rows}${typed}</fieldset></div>`;
       }).join('') + '</div>';
-    } else if (c.question && c.flat) {
-      // Not answerable here: the choices as a plain list to read, nothing that looks like a control.
-      const q = c.question;
-      h += `<div class="yx-q ro"><p class="legend">${e(q.text || '')}</p><ul class="yx-ro-opts" aria-label="Choices, answered in the terminal">` + c.options.filter(o => o.choice).map(o =>
-        `<li>${e(o.label)}${o.terminal ? ' <span class="term-note">· typed in the terminal</span>' : ''}${o.description ? `<small>${e(o.description)}</small>` : ''}</li>`).join('') + `</ul></div>`;
     } else if (c.question) {
       const q = c.question;
       const sel = picks.get(r.id);

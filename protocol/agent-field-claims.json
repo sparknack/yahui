@@ -209,7 +209,7 @@
     "Request.tool_call": {"use": "control", "note": "Needs approval on the tool's row."},
     "Request.subject": {"use": "shown", "note": "Command, paths, diff, URL, plan, code on the card."},
     "Request.options": {"use": "shown", "note": "Card buttons, in the source's order."},
-    "Request.questions": {"use": "shown", "note": "Question card."},
+    "Request.questions": {"use": "shown", "note": "Question card. Not answered here (view only, answered in the terminal): every question in its order, one or several, its header over its text and its options with their descriptions as a list to read (requests.js read; recordquestion.test.mjs, questioncard.test.mjs)."},
     "Request.requester": {"use": "shown", "note": "from … on the card."},
     "Request.created_at": {"use": "unused", "note": "Requests arrive oldest first."},
     "Request.deadline": {"use": "shown", "note": "Countdown, only when the source gives one (03.03 §6): on the default option, else in the kicker; the time in the tooltip."},

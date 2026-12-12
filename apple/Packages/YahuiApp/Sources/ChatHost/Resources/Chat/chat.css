@@ -241,7 +241,7 @@ body:not(.sa-beside) #child .sa-panel:not([data-input="touch"] .kf-pane *) { bac
 .yx-card.req .term-note { color: var(--secondary); font-size: 12px; }
 /* A choice's words wrap inside the card, a long path too (a fieldset is as wide as its widest word unless told). */
 .yx-card.req .yx-q fieldset { min-width: 0; }
-.yx-card.req .yx-q legend, .yx-card.req .yx-q .legend, .yx-card.req .yx-choice > span, .yx-card.req .yx-choice > small { min-width: 0; overflow-wrap: anywhere; }
+.yx-card.req .yx-q legend, .yx-card.req .yx-q .legend, .yx-card.req .yx-choice > span, .yx-card.req .yx-choice > small, .yx-card.req .yx-ro-opts li { min-width: 0; overflow-wrap: anywhere; }
 /* Questions answered together: one block each, its header over its text; the line between blocks has room. */
 .yx-card.req[data-by="questions"] .yx-q + .yx-q { margin-top: 8px; }
 /* Past half the pane's height they scroll inside the card: the kicker and the button stay on the screen. The
@@ -266,6 +266,8 @@ body:not(.sa-beside) #child .sa-panel:not([data-input="touch"] .kf-pane *) { bac
 .yx-card.req .yx-ro-opts { margin: 0; padding: 0 0 0 18px; list-style: disc; color: var(--secondary); cursor: default; }
 .yx-card.req .yx-ro-opts li { padding: 2px 0; }
 .yx-card.req .yx-ro-opts li small { display: block; font-size: 12px; }
+/* Their scrolling box needs no room on the left for a row's hover or focus ring: they line up with the kicker's words and the reason. */
+.yx-card.req.ro .yq-all { margin-left: 0; padding-left: 0; }
 .yx-card.req .ronote .tx small.code { display: block; color: var(--secondary); font-size: 11px; font-family: ui-monospace, monospace; }
 .yx-card.req .ronote.bad { color: var(--text); }
 .yx-card.req .ronote.bad .ki { color: var(--attention); }

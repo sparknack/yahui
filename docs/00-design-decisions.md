@@ -133,7 +133,7 @@ flowchart LR
 ## 数据与写入
 
 - **真相源有三个**：结构以 Herdr 为准，对话内容以 agent 的会话记录为准，用户写的数据（Workspace Group、账户用量设置）以保存它的 source 为准（见下面两节）。Yahui 的一切缓存都可以删除重建，不做归档。
-- **不侵入现有运行。** 不替换 agent 的进程和启动方式，不修改或重启 Herdr。由 Yahui 启动的 agent 用的也是 agent 自己的命令，和用户在 shell 里输入的一样。
+- **不侵入现有运行。** 不替换 agent 的进程和启动方式，不修改或重启 Herdr。不往 agent 里安装 hook、插件或包装脚本，不改 agent 的设置：权限请求和提问靠读 agent 的会话记录和屏幕发现，靠按键回答，agent 改了界面就改读取器，不换成 hook。由 Yahui 启动的 agent 用的也是 agent 自己的命令，和用户在 shell 里输入的一样。
 - **Source 在每种后端面前都扮演一个官方客户端。** 它沿用官方的协议、约定和冲突规则，不发明第二套机制，也不修改后端：在 Herdr 面前是一个官方 client，在 herdr-core 面前是另一个 herdr-app 实例。Yahui 的各个客户端在后端眼里只是这一个实例。
 - **结果未知就查询，绝不自动重发。** 命令的幂等记录在执行它的 source 上，经任何 hub 都能查。
 - **写门只管经 Yahui 提交的命令**，不声称独占 pane；TUI 输入等同于用户直接键入。

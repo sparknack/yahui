@@ -23,6 +23,7 @@
 ## Features
 
 - **Native apps** for macOS, iPhone and iPad (SwiftUI, macOS 26 / iOS 26 or later), sharing one Rust client library.
+- **Your agents stay as they are**: 雅灰 Yahui installs nothing into an agent: no hooks, no plugins, no wrapper scripts, and no change to any agent's settings. It reads what the agent itself writes and shows, and presses the keys you would press. A session you started in a terminal works in the app as it is, and removing 雅灰 Yahui leaves nothing behind in your agents.
 - **All your machines in one sidebar**: machines, Herdr workspaces, tabs and panes. The Mac app adds Linux machines and other Macs over ssh and installs, upgrades and removes its gateway there; Herdr's saved machines can be imported.
 - **Chat view for coding agents**: Claude Code, Codex, pi, oh-my-pi (omp), opencode and the Google Antigravity CLI (agy). Messages, tool calls and live status; send messages, steer or queue while the agent works, interrupt, answer permission requests and question forms, switch model or effort, and use the agent's command menu, as far as each agent allows. What each agent supports: [docs/03-agents/03.04-agent-capabilities.md](docs/03-agents/03.04-agent-capabilities.md).
 - **Full terminal** for every pane, rendered with Ghostty's terminal library: shells and any other program get the terminal, and agent panes switch between chat and terminal.

@@ -1,0 +1,43 @@
+   them without a word.
+ - Added a way for extensions to draw a row of their own under the editor that stays while the agent works and is
+   cleared when it stops, so that a long job can show how far it has come.
+ - Added the time each tool call took to the folded row of the call, and the time of the whole turn to its last row.
+ - Added a short summary of an edit to its folded row: the file, and how many rows the edit added and how many it
+   removed from it.
+
+ ### Changed
+
+ - Scripts no longer wait at their start for servers they never call: a server that is still connecting holds up only
+   the scripts that name it, and the servers section lists it as connecting until its tools are registered.
+ - The welcome animation plays only once, on the first start after installing.
+ - Long transcripts redraw faster: rows above the screen whose text did not change are taken from the previous frame,
+   so a frame of a very long transcript takes a fraction of the time it took and holds less memory.
+ - Wrapping and cutting of text outside ASCII is faster for characters that always stand alone, such as most letters of
+   Greek and Cyrillic.
+
+ ### Fixed
+
+ - Fixed the system prompt naming the model used before a switch until the next reload, for extensions that read it
+   with prompt.read() before a turn starts.
+ - Fixed thinking levels of local models whose chat template lists levels of its own: exactly those levels are offered
+   and sent as effort, and a level turns thinking on also where the server's preset turns it off.
+ - Fixed the notice about a missed cache blaming a model switch when a provider reports the model under another
+   spelling than the configured one.
+ - Fixed the same instructions file being added to the system prompt twice when two folders reach it through a link or,
+   on file systems that ignore case, under two spellings; an extension file reached through a link is loaded once.
+ - Fixed models with a thinking switch turning the level off into low, and capped the thinking of models that only have
+   the switch.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+ Answer with one word: ready. Use no tools.
+
+
+ ready
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+run the unit tests again
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/project (master)
+↑12k ↓6 $0.001 4.4%/272k (auto)                                                                     provider/model • low

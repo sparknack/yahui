@@ -1,10 +1,13 @@
-//! pi's and omp's screens (written against pi 1.6.1 and omp 18.22.2;
-//! captures in `tests/fixtures/screens/{pi,omp}/`).
+//! pi's and omp's screens (written against pi 1.6.1 and 1.10.0 and omp
+//! 18.22.2; captures in `tests/fixtures/screens/{pi,omp}/`).
 //!
 //! pi: the input box is the rows between the last two horizontal rules
 //! (`────`, the upper one may carry a label such as `── ⠙ Working ──`),
-//! with the footer (working directory, usage, extension statuses: any
-//! number of rows) below. A selector (`/model`,
+//! the editor's cursor (a reverse-video cell) in one of its rows, with the
+//! footer (working directory, usage, extension statuses: any number of
+//! rows) below. A rule in the transcript right above the box (1.10.0's
+//! changelog ends with one) or a widget's rule right under it is told from
+//! the box's by the cursor (`pi_box`). A selector (`/model`,
 //! `/thinking`) replaces the box between the rules and ends with its hint
 //! ("… Escape/Ctrl+C to cancel"); the slash menu is drawn below the lower
 //! rule (`→ name`, `(1/96)`). pi core has no dialogs of its own.
@@ -43,12 +46,20 @@ fn box_inner(t: &str) -> &str {
 /// lowest match on the screen. Two rules with no rule between them, both as
 /// wide as the pane (the same width; the upper one may carry a label
 /// instead) and, in a styled read, drawn in the same colour (the editor's
-/// border colour; observed 1.6.1). What pi and its extensions draw under
-/// the lower rule (the footer's rows, status rows, widgets, the slash menu)
-/// has no fixed height and is not part of it. An extension's widget can
-/// draw a rule of its own under the box (observed): in a text read the box
-/// and the rows between the widget's rule and the box's lower one are both
-/// such pairs, and which one is the box is not `certain`.
+/// border colour), the editor's rows between them, one of them holding the
+/// editor's cursor: a cell in reverse video, after the text or on it
+/// (observed 1.6.1 and 1.10.0; the only reverse-video cell on every screen
+/// observed). What pi and its extensions draw under the lower rule (the
+/// footer's rows, status rows, widgets, the slash menu) has no fixed height
+/// and is not part of it.
+///
+/// A rule of the same look can sit right above the box or right under it:
+/// the transcript's (1.10.0 ends the changelog it shows after an update
+/// with one, drawn in the editor's colour in the session observed) or an
+/// extension widget's under the editor (observed, in another colour). Two such pairs then
+/// share a rule, and the box is the one holding the cursor. When neither
+/// or both do (a text read has no styles), the lower pair is taken and is
+/// not `certain`.
 fn pi_box(s: &Screen) -> Option<(usize, usize, bool)> {
     let last = s.last_nonblank()?;
     let rules: Vec<usize> = (0..=last).filter(|&i| is_rule(s.text(i))).collect();
@@ -56,8 +67,15 @@ fn pi_box(s: &Screen) -> Option<(usize, usize, bool)> {
     let labelled = |i: usize| s.text(i).chars().any(|c| c != '─');
     let pair = |a: usize, b: usize| (labelled(a) || width(a) == width(b)) && s.rows[a].fg(0) == s.rows[b].fg(0);
     let k = (0..rules.len().saturating_sub(1)).rev().find(|&k| pair(rules[k], rules[k + 1]))?;
-    let chained = k > 0 && pair(rules[k - 1], rules[k]);
-    Some((rules[k], rules[k + 1], !chained))
+    if k == 0 || !pair(rules[k - 1], rules[k]) {
+        return Some((rules[k], rules[k + 1], true));
+    }
+    let cursor = |a: usize, b: usize| (a + 1..b).any(|i| s.rows[i].has_reverse());
+    Some(match (cursor(rules[k - 1], rules[k]), cursor(rules[k], rules[k + 1])) {
+        (true, false) => (rules[k - 1], rules[k], true),
+        (false, true) => (rules[k], rules[k + 1], true),
+        _ => (rules[k], rules[k + 1], false),
+    })
 }
 
 /// pi's screen reader.
@@ -84,7 +102,7 @@ pub fn read_pi(s: &Screen) -> ScreenState {
         return ScreenState::Unknown { why: "no_input_box" };
     }
     match input_rows(s, &inner, 0) {
-        // The box above may hold a draft: never read as empty.
+        // The pair above may be the box and hold a draft: never read as empty.
         ScreenState::Input { input: InputBox::Empty } if !certain => ScreenState::Input { input: InputBox::Unreadable },
         other => other,
     }

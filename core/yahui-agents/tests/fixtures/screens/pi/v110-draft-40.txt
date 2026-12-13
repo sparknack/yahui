@@ -1,0 +1,43 @@
+ - Fixed the system prompt naming the
+   model used before a switch until the
+   next reload, for extensions that
+   read it with prompt.read() before a
+   turn starts.
+ - Fixed thinking levels of local
+   models whose chat template lists
+   levels of its own: exactly those
+   levels are offered and sent as
+   effort, and a level turns thinking
+   on also where the server's preset
+   turns it off.
+ - Fixed the notice about a missed
+   cache blaming a model switch when a
+   provider reports the model under
+   another spelling than the configured
+   one.
+ - Fixed the same instructions file
+   being added to the system prompt
+   twice when two folders reach it
+   through a link or, on file systems
+   that ignore case, under two
+   spellings; an extension file reached
+   through a link is loaded once.
+ - Fixed models with a thinking switch
+   turning the level off into low, and
+   capped the thinking of models that
+   only have the switch.
+
+────────────────────────────────────────
+
+
+ Answer with one word: ready. Use no
+ tools.
+
+
+ ready
+
+────────────────────────────────────────
+run the unit tests again
+────────────────────────────────────────
+~/work/a-project-with-a-longer-name (...
+↑12k ↓6 $0.001 4.4%/272k (auto)  provide

@@ -58,6 +58,9 @@ pub struct Row {
     pub text: String,
     /// One entry per `char` of `text`; empty when the read had no styles.
     faint: Vec<bool>,
+    /// As `faint`, and on to the last reverse-video cell when that is in
+    /// the blanks trimmed after the text (a TUI's cursor after the last
+    /// character of a row, or on an empty row).
     reverse: Vec<bool>,
     fg: Vec<Color>,
     bg: Vec<Color>,
@@ -106,6 +109,12 @@ impl Row {
     /// styles were read).
     pub fn reverse_at(&self, i: usize) -> bool {
         self.reverse.get(i).copied().unwrap_or(false)
+    }
+
+    /// Whether any cell of the row is drawn in reverse video, the blanks
+    /// after its text included (false when no styles were read).
+    pub fn has_reverse(&self) -> bool {
+        self.reverse.contains(&true)
     }
 
     /// Whether every character from char index `from` on that is not white
@@ -240,7 +249,8 @@ fn finish_row(text: String, mut faint: Vec<bool>, mut reverse: Vec<bool>, mut fg
     let t = text.trim_end().to_owned();
     let n = t.chars().count();
     faint.truncate(n);
-    reverse.truncate(n);
+    let cursor = reverse.iter().rposition(|&r| r).map_or(0, |i| i + 1);
+    reverse.truncate(n.max(cursor));
     fg.truncate(n);
     bg.truncate(n);
     Row { text: t, faint, reverse, fg, bg }
@@ -830,6 +840,19 @@ mod tests {
         let s = Screen::from_ansi("❯ \x1b[7mx\x1b[27my\x1b[7mz\x1b[0mw");
         assert_eq!((0..6).map(|i| s.rows[0].reverse_at(i)).collect::<Vec<_>>(), [false, false, true, false, true, false]);
         assert!(!Screen::from_text("x").rows[0].reverse_at(0));
+    }
+
+    /// A cursor cell in the blanks after a row's text (or on an empty row)
+    /// is kept, though the text is trimmed.
+    #[test]
+    fn ansi_reverse_after_the_text() {
+        let s = Screen::from_ansi("\x1b[0m\x1b[7m \x1b[0m   \ndraft\x1b[0m\x1b[7m \x1b[0m  \nplain   \n\x1b[7mx\x1b[0m  ");
+        assert_eq!((s.text(0), s.text(1)), ("", "draft"));
+        assert!(s.rows[0].has_reverse() && s.rows[0].reverse_at(0));
+        assert!(s.rows[1].has_reverse() && s.rows[1].reverse_at(5) && !s.rows[1].reverse_at(4));
+        assert!(!s.rows[2].has_reverse());
+        assert!(s.rows[3].has_reverse());
+        assert!(!Screen::from_text("x").rows[0].has_reverse());
     }
 
     #[test]

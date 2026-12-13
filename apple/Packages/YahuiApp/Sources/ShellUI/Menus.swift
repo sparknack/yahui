@@ -35,8 +35,10 @@ struct TabMenu: View {
 
 /// The menu bar (the Mac's, and the iPad's with a hardware keyboard: holding ⌘ lists it): the same
 /// registry, titles, shortcuts and availability as the context menus and Settings › Shortcuts. ⌘W is
-/// Close Tab; on the Mac the window closes with ⌃⌥⌘W. Every registry item runs `Shell.perform`, the
-/// dispatch the Mac's key monitor's ⌥ shortcuts run too. The key monitors are the Mac's only.
+/// Close Tab; on the Mac the window closes with ⌃⌥⌘W, and ⌘W in another window of the app (Settings)
+/// closes that window before any menu item sees the key (`ShortcutAliases.handle`). Every registry item
+/// runs `Shell.perform`, the dispatch the Mac's key monitor's ⌥ shortcuts run too. The key monitors are
+/// the Mac's only.
 public struct ShellCommands: Commands {
     let shell: Shell
     /// iPad: opens Settings (a sheet of the window); the Mac's Settings is its own scene.
@@ -202,13 +204,6 @@ extension Shell {
         #if os(macOS)
         case .closeWindow:
             return CommandEntry(.enabled) { [weak self] in self?.window?.performClose(nil) }
-        case .closeTab:
-            // ⌘W in another window of the app (Settings) closes that window, as everywhere on
-            // macOS; it closed a terminal tab of the main window, which was not even in front, and
-            // left Settings open. Never the main window itself: closing it quits the app.
-            if let key = NSApp.keyWindow, ShellCommands.closesWindow(key, self) {
-                return CommandEntry(.enabled) { key.performClose(nil) }
-            }
         #endif
         case .goBack, .goForward:
             // The keyboard goes with the pane shown.
@@ -272,7 +267,8 @@ extension Shell {
 
 #if os(macOS)
 /// The shell's key and click monitors: the ⌃⇥ / ⌃⇧⇥ tab aliases (the menu bar cannot carry
-/// them), Return on a sidebar row, a user's ⌥ shortcuts, and where a click puts the keyboard focus.
+/// them), Return on a sidebar row, a user's ⌥ shortcuts, ⌘W in another window of the app, and where
+/// a click puts the keyboard focus.
 /// Installed once per shell; each shell's act on its own window. The menu bar is the main shell's.
 ///
 /// A shell's window is the window object it holds (`Shell.window`), never told by its identifier:
@@ -366,6 +362,14 @@ extension Shell {
         // A Settings › Shortcuts field records: the key is its own.
         guard let shell, !ShortcutRecording.shared.isRecording else { return false }
         let model = shell.model
+        // Close Tab's key (⌘W) in another window of the app (Settings) closes that window, as everywhere
+        // on macOS, and goes no further. The menu bar holds Close Tab in File and in Tab, AppKit gives the
+        // key to either, and the Tab menu's closed a terminal tab of the main window behind Settings.
+        // Never the main window itself: closing it quits the app.
+        if shell.ownsAppState, let key, chord == model.shortcuts.chord(.closeTab), ShellCommands.closesWindow(key, shell) {
+            key.performClose(nil)
+            return true
+        }
         let responderName = responder.map { String(describing: type(of: $0)) } ?? "nil"
         // Return on a selected sidebar row renames it inline. The sidebar has the focus: the
         // shell's window is key, its first responder is neither a text field nor a terminal.

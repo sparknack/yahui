@@ -231,6 +231,32 @@ struct ShortcutKeysTests {
         #expect(splits(stub).isEmpty)
     }
 
+    /// Records a close instead of closing (a test shows no window).
+    final class ClosingWindow: NSWindow {
+        var closes = 0
+        override func performClose(_ sender: Any?) { closes += 1 }
+    }
+
+    /// ⌘W (Close Tab's key) with another window of the app key (Settings) closes that window and is
+    /// taken, so no menu item gets it: the menu bar holds Close Tab in File and in Tab, and AppKit gave
+    /// the key to the Tab menu's, which closed a terminal tab of the main window behind Settings. In the
+    /// main window ⌘W goes on to the menu bar (Close Tab).
+    @Test func closeTabsKeyInAnotherWindowClosesThatWindow() async throws {
+        let (shell, window, stub) = try await shell(windowIdentifier: "main-AppWindow-1")
+        defer { shell.aliases.uninstall() }
+        let w = KeyChord("w", [.command])
+        try #require(shell.model.shortcuts.chord(.closeTab) == w)
+        let settings = ClosingWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled, .closable],
+                                     backing: .buffered, defer: true)
+        settings.isReleasedWhenClosed = false
+        settings.identifier = NSUserInterfaceItemIdentifier("com_apple_SwiftUI_Settings_window")
+        #expect(shell.aliases.handle(w, keyWindow: settings, responder: nil), "⌘W went on to the menu bar")
+        #expect(settings.closes == 1, "Settings was not closed")
+        #expect(!shell.aliases.handle(w, keyWindow: window, responder: nil), "⌘W in the main window is the menu bar's Close Tab")
+        await pump(0.2)
+        #expect(stub.submits.isEmpty)
+    }
+
     /// Another window is key (Settings, a sheet): its focused field keeps the ⌥ key. An unbound ⌥
     /// chord is never taken.
     @Test func otherWindowsAndUnboundChordsKeepTheKey() async throws {

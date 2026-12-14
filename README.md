@@ -4,7 +4,7 @@
 
 <h1 align="center">雅灰 Yahui</h1>
 
-<p align="center">Native Mac, iPhone and iPad apps for coding agents that run in Herdr, on all of your machines.</p>
+<p align="center">Native <a href="#mac">Mac</a>, <a href="#iphone">iPhone</a> and <a href="#ipad">iPad</a> apps for coding agents that run in Herdr, on all of your machines.</p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
@@ -18,7 +18,25 @@
 
 雅灰 Yahui is an independent project. It is not affiliated with or endorsed by the Herdr project.
 
-<!-- Screenshots: add them here once they can be published. -->
+## Demos
+
+### Mac
+
+Start a supported agent in the terminal and Yahui opens the chat automatically. Switch between chat and terminal in each pane, or drag a pane to another tab.
+
+https://github.com/user-attachments/assets/e1344f79-4ba2-4619-b0e5-95ed0ea90dad
+
+### iPhone
+
+Swipe left or right on the current tab to switch tabs. Drag from the pane button and release on a pane to switch to it.
+
+https://github.com/user-attachments/assets/e1aad911-3e14-4056-86ab-c84882c8fa15
+
+### iPad
+
+Drag a pane by its header to swap places or move it to another tab. Double-tap the header to maximize the pane or restore the split.
+
+https://github.com/user-attachments/assets/b847d313-1cde-48c3-a206-6acaa98989e7
 
 ## Features
 

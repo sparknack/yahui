@@ -4,7 +4,7 @@
 
 <h1 align="center">雅灰 Yahui</h1>
 
-<p align="center">面向 Herdr 中运行的 coding agent 的 Mac、iPhone 与 iPad 原生应用，覆盖你所有的机器。</p>
+<p align="center">面向 Herdr 中运行的 coding agent 的 <a href="#mac">Mac</a>、<a href="#iphone">iPhone</a> 与 <a href="#ipad">iPad</a> 原生应用，覆盖你所有的机器。</p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
@@ -18,7 +18,25 @@
 
 雅灰 Yahui 是独立项目，与 Herdr 项目没有隶属关系，也未获其背书。
 
-<!-- 截图：可以公开时放在这里。 -->
+## 操作演示
+
+### Mac
+
+在终端启动支持的 Agent 后，Yahui 会自动打开对话。每个窗格都能独立切换对话和终端，也可以拖到另一个标签页。
+
+https://github.com/user-attachments/assets/d22c212d-f930-4dd8-be62-fe8a893ee278
+
+### iPhone
+
+在顶部标签上左右滑动，切换标签页。从窗格按钮滑到想看的窗格，松手即可切换。
+
+https://github.com/user-attachments/assets/d88a8f35-d284-4a5e-8ab0-e8e1ef6ce600
+
+### iPad
+
+按住窗格标题拖动，可以交换位置或移到另一个标签页。双击标题放大窗格，再双击恢复分屏。
+
+https://github.com/user-attachments/assets/1c9e33aa-8eb4-4a64-a526-2a283421767b
 
 ## 功能
 

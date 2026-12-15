@@ -163,6 +163,24 @@ test('a row keeps its key: an earlier page before its first notice, a late notic
   assert.deepEqual([...html.matchAll(/(n\d) report/g)].map(m => m[1]), ['n4', 'n0', 'n2']);
 });
 
+test('the keys keep only the notices held: notices taken out of the held window leave them; the rows left keep their keys', () => {
+  const keys = new Map();
+  const proj = its => P.project({items: its, turns: TURNS, live, noticeKeys: keys}).rows;
+  const held = () => [...keys.keys()].sort();
+  const a = [N('n1', 100), N('n2', 200), N('n3', 300), N('n4', 400)], b = [N('m1', 500, {task_id: 'b1'}), N('m2', 600, {task_id: 'b1'})];
+  assert.deepEqual(notices(proj([...a, ...b])), [['n1', ['n1', 'n2', 'n3', 'n4']], ['m1', ['m1', 'm2']]]);
+  assert.deepEqual(held(), ['m1', 'm2', 'n1', 'n2', 'n3', 'n4']);
+  // The held window moves on: the first two notices leave it; the row keeps its key through the others.
+  assert.deepEqual(notices(proj([...a.slice(2), ...b])), [['n1', ['n3', 'n4']], ['m1', ['m1', 'm2']]]);
+  assert.deepEqual(held(), ['m1', 'm2', 'n3', 'n4']);
+  // A whole row leaves; the other keeps its key.
+  assert.deepEqual(notices(proj(a.slice(2))), [['n1', ['n3', 'n4']]]);
+  assert.deepEqual(held(), ['n3', 'n4']);
+  // No notice held: nothing kept.
+  proj([]);
+  assert.deepEqual(held(), []);
+});
+
 test('two rows become one when the turn ends and its tools fold: the earlier row\'s key and its open state; one row becomes two: the first keeps it, every key once', () => {
   const keys = new Map();
   const its = turn([tool('c1'), note('n1', 'a'), note('n2', 'b'), tool('c2'), note('n3', 'c'), note('n4', 'd')]);

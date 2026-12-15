@@ -308,18 +308,22 @@
    * (the caller's, kept across calls) maps each notice to the key of the row it was last drawn in, and a run takes
    * the first of its notices' keys no earlier run took (two rows become one: the earlier's; one becomes two: the
    * first keeps it), else its first notice's id, else a key of its own that no notice has; a notice arriving at
-   * either end adds to the row in place (open stays open, the reading position holds). Returns `rows` itself when
+   * either end adds to the row in place (open stays open, the reading position holds). `keys` keeps only the
+   * notices drawn now: one no longer held (taken out of the held window) leaves it. Returns `rows` itself when
    * nothing changes.
    */
   function noticeRows(rows, keys) {
     const runs = [];
+    const drawn = new Set();
     for (let i = 0; i < rows.length; i++) {
       if (rows[i].type !== 'task_notice') continue;
       let j = i + 1;
       while (j < rows.length && rows[j].type === 'task_notice' && sameTaskNotice(rows[j - 1].item, rows[j].item)) j++;
       runs.push({ from: i, to: j, notes: rows.slice(i, j).map(r => r.item), key: null });
+      for (const n of runs[runs.length - 1].notes) drawn.add(n.id);
       i = j - 1;
     }
+    for (const id of keys.keys()) if (!drawn.has(id)) keys.delete(id);
     if (!runs.length) return rows;
     // Every key a notice of these runs had: a run that has none of its own left takes none of them.
     const had = new Set();
@@ -391,6 +395,8 @@
     else if (shown) rows.push({ key: 'top', type: 'top', ver: 'start' + (first.created_at || ''), start: first.created_at || null });
 
     if (!shown) {
+      // No notice drawn: none keeps a row key.
+      if (state.noticeKeys) state.noticeKeys.clear();
       // Not loaded yet (no snapshot since the page was reset: a pane shown for the first time, a slow
       // machine, a reconnect): loading, never "No messages yet". Failed to load: said.
       if (state.loaded === false) {

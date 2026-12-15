@@ -910,7 +910,8 @@
   // The projection's rows per turn group, kept across frames (projection.js `memo`); a new conversation starts it again.
   const projMemo = {};
   // The key of the row each task notice was last drawn in (projection.js `noticeKeys`): a row of notices keeps its
-  // key, and so its open state and the reading position on it, while any of its notices is held. Per conversation.
+  // key, and so its open state and the reading position on it, while any of its notices is held; a notice that is no
+  // longer held leaves it. Per conversation.
   const noticeKeys = new Map();
   function schedule(project) {
     if (project) needProject = true;

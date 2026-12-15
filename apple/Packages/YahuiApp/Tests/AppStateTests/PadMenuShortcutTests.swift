@@ -92,6 +92,31 @@ struct PadMenuShortcutTests {
         #expect(pressed(KeyChord("d", [.command])) == nil, "a removed shortcut runs nothing")
     }
 
+    /// View › Increase, Decrease and Reset Text Size on the iPad, with the Mac's keys: ⌘=, ⌘−, ⌘0, and for Increase
+    /// also ⇧⌘= and ⌘+ while it keeps ⌘= (the Mac's key monitor takes them too). A key as the iPad reports it: its
+    /// HID usage, what it types without modifiers (unshifted in the simulator), the modifiers held.
+    @Test func textSizeHasTheMacsKeys() throws {
+        let s = Dictionary(uniqueKeysWithValues: ShortcutCommand.padShortcuts { $0.defaultChord }.map { ($0.command, $0.chord) })
+        #expect(s[.increasePaneTextSize] == KeyChord("=", [.command]))
+        #expect(s[.decreasePaneTextSize] == KeyChord("-", [.command]))
+        #expect(s[.resetPaneTextSize] == KeyChord("0", [.command]))
+        let pressed = { (usage: Int, typed: String, modifiers: KeyChord.Modifiers) throws -> ShortcutCommand? in
+            let chord = try #require(KeyChord(hidUsage: usage, characters: typed, modifiers: modifiers))
+            return ShortcutCommand.padShortcut(chord) { $0.defaultChord }
+        }
+        #expect(try pressed(0x2E, "=", [.command]) == .increasePaneTextSize, "⌘=")
+        #expect(try pressed(0x2E, "=", [.shift, .command]) == .increasePaneTextSize, "⇧⌘=: ⌘+ where + is ⇧=")
+        #expect(try pressed(0x57, "+", [.command]) == .increasePaneTextSize, "⌘+ on a key of its own")
+        #expect(try pressed(0x2D, "-", [.command]) == .decreasePaneTextSize, "⌘−")
+        #expect(try pressed(0x27, "0", [.command]) == .resetPaneTextSize, "⌘0")
+        // Increase on a shortcut of the user's: only that one runs it.
+        let custom = { (c: ShortcutCommand) in c == .increasePaneTextSize ? KeyChord("i", [.option, .command]) : c.defaultChord }
+        #expect(ShortcutCommand.padShortcut(KeyChord("i", [.option, .command]), custom) == .increasePaneTextSize)
+        #expect(ShortcutCommand.padShortcut(KeyChord("=", [.shift, .command]), custom) == nil)
+        #expect(ShortcutCommand.padShortcut(KeyChord("+", [.command]), custom) == nil)
+        #expect(ShortcutCommand.padShortcut(KeyChord("=", [.command]), custom) == nil)
+    }
+
     /// USB HID usages of the named keys (iPadOS `UIKeyboardHIDUsage`).
     static let usages: [KeyChord.Special: Int] = [
         .upArrow: 0x52, .downArrow: 0x51, .leftArrow: 0x50, .rightArrow: 0x4F, .escape: 0x29, .delete: 0x2A,

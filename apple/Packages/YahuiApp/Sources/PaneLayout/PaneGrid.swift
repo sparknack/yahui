@@ -905,13 +905,9 @@ struct PanePlate: View {
                                        metaJSON: ChatMeta.json(model: model, machineId: machineId, paneId: paneId),
                                        themeId: theme.id, focused: focused && model.focusArea == .panes,
                                        terminalId: pane?.terminalId, contextMenu: paneMenuItems, stillWants: stillWants)
-            #if os(macOS)
             chat.chatZoom(model.preferences.chatZoomPercent)
                 .debugFrame("chat:\(paneId)")
                 .accessibilityLabel(L10n.t("plate.chat"))
-            #else
-            chat.debugFrame("chat:\(paneId)").accessibilityLabel(L10n.t("plate.chat"))
-            #endif
         case .terminal(let tid):
             // The focused pane's terminal takes the keyboard only while the panes
             // have the focus: a click on a sidebar row keeps it there (Return renames

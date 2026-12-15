@@ -287,9 +287,17 @@ public enum ShortcutCommand: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    /// The iPad shortcut `pressed` is, on the user's chords (`chord`).
+    /// The iPad shortcut `pressed` is, on the user's chords (`chord`), matched as the Mac's key monitor does
+    /// (`isRun(by:shortcut:)`).
     public static func padShortcut(_ pressed: KeyChord, _ chord: (ShortcutCommand) -> KeyChord?) -> ShortcutCommand? {
-        padShortcuts(chord).first { $0.chord == pressed }?.command
+        padShortcuts(chord).first { $0.command.isRun(by: pressed, shortcut: $0.chord) }?.command
+    }
+
+    /// Whether a key pressed as `pressed` runs this command, whose shortcut is `shortcut` (the user's): the
+    /// shortcut itself, or, while Increase Text Size keeps its default, one of its other keys (`aliases`: ⇧⌘= and
+    /// ⌘+, what ⌘+ is on keyboard layouts with + on a shifted key and with + on a key of its own).
+    public func isRun(by pressed: KeyChord, shortcut: KeyChord?) -> Bool {
+        shortcut == pressed || (self == .increasePaneTextSize && shortcut == defaultChord && aliases.contains(pressed))
     }
 
     /// Extra fixed shortcuts handled outside the menu (⌃⇥ / ⌃⇧⇥ for tabs).

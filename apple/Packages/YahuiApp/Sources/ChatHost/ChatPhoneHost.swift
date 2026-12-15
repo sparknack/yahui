@@ -53,7 +53,8 @@ import ObjectiveC
 }
 
 /// Dynamic Type: the page's sizes are in CSS pixels; the page's CSS `zoom`
-/// follows the user's text size (clamped so the composer still fits).
+/// follows the user's text size (clamped so the composer still fits), times
+/// the host's text scale (an iPad plate's chat text size, `ChatPaneContent.chatZoom`).
 ///
 /// Not `WKWebView.pageZoom`: on iOS the page zoom scales the
 /// drawing but not the page's initial containing block, which stays the web
@@ -76,9 +77,9 @@ import ObjectiveC
     }
 
     /// On every update of the hosting view (cheap; a text size change applies at once).
-    static func apply(_ webView: WKWebView) {
+    static func apply(_ webView: WKWebView, scale: CGFloat = 1) {
         if webView.pageZoom != 1 { webView.pageZoom = 1 }
-        webView.evaluateJavaScript(script(current()), completionHandler: nil)
+        webView.evaluateJavaScript(script(current() * scale), completionHandler: nil)
     }
 }
 
@@ -100,14 +101,18 @@ public struct ChatPhoneView: UIViewRepresentable {
     let failure: String?
     /// The page draws under the safe areas: the iPhone's full-screen pane and its sheets, not an iPad plate.
     let coversSafeArea: Bool
+    /// The page's text size on top of Dynamic Type (`PageZoom`): an iPad plate's chat text size, else 1.
+    let textScale: CGFloat
 
     public init(controller: ChatWebController, session: ChatSession?, launchJSON: String? = nil, metaJSON: String, themeId: String,
-                interactive: Bool = true, terminalId: String? = nil, failure: String? = nil, coversSafeArea: Bool = true) {
+                interactive: Bool = true, terminalId: String? = nil, failure: String? = nil, coversSafeArea: Bool = true,
+                textScale: CGFloat = 1) {
         self.controller = controller; self.session = session; self.launchJSON = launchJSON; self.metaJSON = metaJSON; self.themeId = themeId
         self.interactive = interactive
         self.terminalId = terminalId
         self.failure = failure
         self.coversSafeArea = coversSafeArea
+        self.textScale = textScale
     }
 
     public func makeUIView(context: Context) -> ChatPhoneHostView { ChatPhoneHostView() }
@@ -127,7 +132,7 @@ public struct ChatPhoneView: UIViewRepresentable {
         controller.setMeta(metaJSON)
         controller.attach(session, launch: launchJSON)
         if session == nil, let failure { controller.showFailure(failure) }
-        PageZoom.apply(controller.webView)
+        controller.setTextScale(textScale)
     }
 
     public static func dismantleUIView(_ view: ChatPhoneHostView, coordinator: ()) { view.host(nil) }
@@ -231,6 +236,9 @@ public struct ChatPaneContent: View {
     let themeId: String
     let focused: Bool
     let terminalId: String?
+    /// The window's chat text size (View › Increase, Decrease and Reset Text Size: `AppPreferences.chatZoomPercent`),
+    /// on top of Dynamic Type.
+    private var zoomPercent = 100
     /// The page's zoom follows the text size (`PageZoom`): the box's width with it.
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -244,15 +252,23 @@ public struct ChatPaneContent: View {
         self.terminalId = terminalId
     }
 
+    /// The plate's chat text size in percent (the Mac's `ChatPaneContent.chatZoom`).
+    public func chatZoom(_ percent: Int) -> Self {
+        var view = self
+        view.zoomPercent = percent
+        return view
+    }
+
     public var body: some View {
+        let scale = CGFloat(zoomPercent) / 100
         VStack(spacing: 0) {
             ChatPhoneView(controller: controller, session: session, launchJSON: launchJSON, metaJSON: Self.native(metaJSON),
-                          themeId: themeId, terminalId: terminalId, coversSafeArea: false)
+                          themeId: themeId, terminalId: terminalId, coversSafeArea: false, textScale: scale)
             if let app = controller.model {
                 // A wide plate: the box under the page's text column, as wide as the tray above it.
                 let _ = typeSize
                 ComposerBoxView(app: app, link: controller.composerLink, focusedPane: focused,
-                                maxWidth: ChatColumn.boxMaxWidth(app.preferences.messageWidth, zoom: PageZoom.current()))
+                                maxWidth: ChatColumn.boxMaxWidth(app.preferences.messageWidth, zoom: PageZoom.current() * scale))
             }
         }
     }

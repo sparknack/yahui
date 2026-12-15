@@ -177,9 +177,13 @@ public struct TerminalPreferences: Equatable, Codable, Sendable {
     }
     private var stored: TerminalPreferences
     @ObservationIgnored private let storage: PreferenceStorage
+    /// This device's font size before any change (the iPhone's own, else `TerminalPreferences`'s): where
+    /// Reset Text Size goes back to.
+    public let defaultFontSize: Double
 
     public init(storage: PreferenceStorage, defaultFontSize: Double? = nil) {
         self.storage = storage
+        self.defaultFontSize = defaultFontSize ?? TerminalPreferences().fontSize
         var v = storage.load(TerminalPreferences.self, forKey: PreferenceKey.terminalAppearance) ?? TerminalPreferences()
         if storage.load(TerminalPreferences.self, forKey: PreferenceKey.terminalAppearance) == nil, let d = defaultFontSize { v.fontSize = d }
         stored = v

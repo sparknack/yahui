@@ -348,6 +348,16 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
         coversSafeArea = on
         call(TouchChatPage.viewport(cover: on))
     }
+
+    /// The page's text size on top of Dynamic Type (`PageZoom`): set by each host on every update (an iPad
+    /// plate's chat text size, 1 elsewhere), so a kept page moved to another host follows it. `ready` sets it again
+    /// over the zoom the page loaded with.
+    private(set) var textScale: CGFloat = 1
+
+    func setTextScale(_ scale: CGFloat) {
+        textScale = scale
+        PageZoom.apply(webView, scale: scale)
+    }
     #endif
 
     func call(_ js: String) {
@@ -374,6 +384,7 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
             composerLink.pageLoaded()
             #if os(iOS)
             call(TouchChatPage.viewport(cover: coversSafeArea))
+            if textScale != 1 { call(PageZoom.script(PageZoom.current() * textScale)) }
             #endif
             if let theme { call("yahuiChat.setTheme(\(Self.js(theme)))") }
             if let metaJSON { call("yahuiChat.setMeta(\(metaJSON))") }

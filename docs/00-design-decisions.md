@@ -84,7 +84,7 @@ flowchart LR
 - **Terminal 是一等实体。** Agent、状态、聊天绑定、写门和 TUI 属于 terminal；pane 只是布局里引用它的一个位置。命令和终端视图以 terminal 为目标。
 - **模型对两种后端通用**：workspace → tab → 布局树 → pane，外加 terminal。Herdr 直接提供这些对象；herdr-core 只有 terminal，排布来自 herdr-app 保存在 core 里的文档，source 是它的对等客户端。
 - **Pane 可以不含终端，terminal 可以不在 pane 里。** 不认识的面板显示占位；子 agent 归在父终端下，其余进“未放置”。
-- **目录只含共享状态。** 焦点、选择、缩放属于每个客户端。
+- **目录只含共享状态。** 焦点、选择、缩放属于每个客户端。用户对 tab 和 terminal 的静音也是共享状态，由 source 加进目录，不来自后端（见下面的“静音”）。
 - **Worktree 不是实体**，分组由客户端从仓库信息计算。
 - **按能力开放管理操作**，不按后端名称分支。两种后端共用一套[管理命令](02-gateway/02.06-management-commands.md)。
 - **命令是意图，结果看目录。** 客户端不根据命令响应自行修改本地目录。
@@ -132,7 +132,7 @@ flowchart LR
 
 ## 数据与写入
 
-- **真相源有三个**：结构以 Herdr 为准，对话内容以 agent 的会话记录为准，用户写的数据（Workspace Group、账户用量设置）以保存它的 source 为准（见下面两节）。Yahui 的一切缓存都可以删除重建，不做归档。
+- **真相源有三个**：结构以 Herdr 为准，对话内容以 agent 的会话记录为准，用户写的数据（Workspace Group、账户用量设置、静音）以保存它的 source 为准（见下面三节）。Yahui 的一切缓存都可以删除重建，不做归档。
 - **不侵入现有运行。** 不替换 agent 的进程和启动方式，不修改或重启 Herdr。不往 agent 里安装 hook、插件或包装脚本，不改 agent 的设置：权限请求和提问靠读 agent 的会话记录和屏幕发现，靠按键回答，agent 改了界面就改读取器，不换成 hook。由 Yahui 启动的 agent 用的也是 agent 自己的命令，和用户在 shell 里输入的一样。
 - **Source 在每种后端面前都扮演一个官方客户端。** 它沿用官方的协议、约定和冲突规则，不发明第二套机制，也不修改后端：在 Herdr 面前是一个官方 client，在 herdr-core 面前是另一个 herdr-app 实例。Yahui 的各个客户端在后端眼里只是这一个实例。
 - **结果未知就查询，绝不自动重发。** 命令的幂等记录在执行它的 source 上，经任何 hub 都能查。
@@ -140,7 +140,7 @@ flowchart LR
 
 ### Workspace Group
 
-用户自己建的 workspace 分组（侧边栏的分组按钮），跨机器、跨设备共享。它和账户用量设置（下一节）是 Yahui 仅有的两份由用户写、不从 Herdr 或会话记录派生的数据。
+用户自己建的 workspace 分组（侧边栏的分组按钮），跨机器、跨设备共享。它和账户用量设置、静音（下面两节）是 Yahui 仅有的三份由用户写、不从 Herdr 或会话记录派生的数据。
 
 ```mermaid
 flowchart LR
@@ -179,6 +179,18 @@ Claude Code、Codex、Antigravity CLI、Grok Build 的订阅额度（账户用�
 - **一种显示。** 侧边栏底部的用量条：有指派的 agent 只画这里的读数（每个账户一条），不再画从会话记录读到的限额；没有指派的 agent 照旧画会话记录里的读数。
 
 详见 [protocol/account-usage.md](../protocol/account-usage.md)。
+
+### 静音
+
+用户可以把一个 pane 或整个 tab 静音：里面 agent 的状态不再出现在叫用户处理的地方（Needs You、计数、Dock 角标、汇总多个 pane 的标记）。
+
+- **存在 tab 或 terminal 所在机器的 source 里。** 保存在那台机器 source 的 state store（`mutes.json`，不随清缓存删除），不存在客户端或 hub 里，也不写进 Herdr 或 herdr-app 的文档。理由：一个 pane 或 tab 只在一台机器上，所以它的静音跟着那台机器的目录走，每台设备经每个 hub 都看到同一份，不需要另一份订阅；以后由 source 发的推送读的也是它。
+- **随目录发布，用命令设置。** 目录的 `Tab.muted` 和 `Terminal.muted` 由 source 加上；`tab.mute`、`terminal.mute` 由 source 自己执行，不经后端。只有 control 设备能提交命令，所以 read 设备不能改静音。
+- **Pane 的静音是它的 terminal 的静音。** Agent 和状态属于 terminal，所以 pane 换 tab、换 workspace（Herdr 会换 pane 的 ID）时静音跟着走。Tab 的静音覆盖它的 pane 显示的每个 terminal，包括之后加进来的。
+- **清理只会让提醒回来。** Tab 或 terminal 从它的 runtime 的有效快照里消失、terminal 所在的 runtime 换了运行期（`epoch`）时，source 删掉记录；runtime 暂时 stale 时保留。清错了只多出提醒，用户看得到、能再静音；反过来把静音留给一个新的、不相干的 terminal 会悄悄藏住它的提醒。
+- **只影响 Yahui 的提醒。** Agent、Herdr 报告的状态和 Herdr 自己的标记与声音、pane 里的聊天和终端都不变；pane 自己的标题栏照常显示状态词。
+
+详见 [目录协议](02-gateway/02.05-catalog.md#tab-与-terminal-的静音)。
 
 ## 网络
 

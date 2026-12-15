@@ -733,6 +733,10 @@ pub struct Tab {
     /// The pane the runtime shows alone (Herdr's zoom, shared by every
     /// client); `None` when not zoomed or the runtime has no zoom.
     pub zoomed_pane_id: Option<String>,
+    /// The user muted the tab's status alerts: every terminal its panes
+    /// show is muted, also panes added later (`Terminal.alerts_muted`).
+    /// The tab's muted glyph; the tab menu's Mute Tab / Unmute Tab.
+    pub muted: bool,
     pub revision: String,
     /// `workspace:tab` in Herdr's own IDs (`w1:t2`), the part of the tab's
     /// Herdr address after the machine (see [`herdr_tab_address`]). `None`
@@ -881,6 +885,15 @@ pub struct Terminal {
     /// An agent being started in the terminal's shell, from the accepted
     /// `agent.launch` until its session is bound; `None` otherwise.
     pub launch: Option<TerminalLaunch>,
+    /// The terminal's own mute, what a pane's Mute Pane sets (it follows
+    /// the terminal from pane to pane): the pane menu's Mute Pane / Unmute
+    /// Pane. Not whether its alerts are muted: see `alerts_muted`.
+    pub muted: bool,
+    /// Its status alerts are muted: its own `muted`, or a pane showing it
+    /// is in a muted tab (`CatalogState::alerts_muted`). Left out of Needs
+    /// You, counts, badges and marks summed over several panes; the pane's
+    /// own surfaces draw the muted glyph.
+    pub alerts_muted: bool,
     pub revision: String,
 }
 
@@ -1076,6 +1089,7 @@ impl Catalog {
                     pane_ids: t.pane_ids.iter().map(|p| p.to_string()).collect(),
                     layout: t.layout.as_ref().map(LayoutNode::from),
                     zoomed_pane_id: t.zoomed_pane_id.as_ref().map(|p| p.to_string()),
+                    muted: t.muted,
                     revision: t.revision.to_string(),
                     herdr_address: herdr_tab_address(
                         workspaces
@@ -1164,6 +1178,8 @@ impl Catalog {
                     busy: t.busy,
                     chat_binding: (&t.chat_binding).into(),
                     launch: t.launch.as_ref().map(TerminalLaunch::from),
+                    muted: t.muted,
+                    alerts_muted: s.alerts_muted(t.id.as_str()),
                     revision: t.revision.to_string(),
                 })
                 .collect(),
@@ -2354,5 +2370,57 @@ mod conflict_tests {
         let plain = taken(None).error.unwrap();
         assert_eq!(submitted(None, Some(plain)).error_conflict, None);
         assert_eq!(submitted(None, None).error_conflict, None);
+    }
+}
+
+#[cfg(test)]
+mod mute_tests {
+    //! `Tab.muted`, a terminal's own `muted` and its effective
+    //! `alerts_muted` (docs/02-gateway/02.05-catalog.md, "Tab 与 Terminal
+    //! 的静音").
+    use super::*;
+    use serde_json::json;
+
+    /// A terminal shown in a muted tab has muted alerts without its own
+    /// mute; its own mute mutes it in an unmuted tab and unplaced; with
+    /// neither it is not muted.
+    #[test]
+    fn terminals_carry_their_own_mute_and_the_effective_one() {
+        let term = |id: &str, muted: bool| {
+            json!({"id": id, "runtime_id": "rt", "lifecycle": "live", "parent_terminal_id": null,
+                "cwd": null, "title": null, "status": null, "agent": null, "active_conversation_id": null,
+                "chat_binding": {"state": "unavailable", "revision": "0", "reason": "x"},
+                "write_gate": "free", "transcript_state": "unsupported", "capabilities": [],
+                "muted": muted, "revision": "1"})
+        };
+        let tab = |id: &str, pane: &str, muted: bool| {
+            json!({"id": id, "workspace_id": "ws", "label": id, "order": 0, "pane_ids": [pane],
+                "layout": {"kind": "pane", "pane_id": pane}, "muted": muted, "revision": "1"})
+        };
+        let pane = |id: &str, tab: &str, t: &str| {
+            json!({"id": id, "runtime_id": "rt", "workspace_id": "ws", "tab_id": tab, "title": null,
+                "content": {"kind": "terminal", "terminal_id": t}, "revision": "1"})
+        };
+        let snap = json!({"machine_id": "machine-a", "revision": "1",
+            "runtimes": [{"id": "rt", "machine_id": "machine-a", "backend": "herdr", "session_name": "default",
+                "epoch": "e", "revision": "1", "freshness": "live", "observed_at": "x", "capabilities": []}],
+            "workspaces": [{"id": "ws", "runtime_id": "rt", "label": "ws", "order": 0, "revision": "1"}],
+            "tabs": [tab("tab-muted", "p1", true), tab("tab-plain", "p2", false)],
+            "panes": [pane("p1", "tab-muted", "t-by-tab"), pane("p2", "tab-plain", "t-own")],
+            "terminals": [term("t-by-tab", false), term("t-own", true), term("t-loose", false),
+                term("t-loose-own", true)]});
+        let st = pc::CatalogState::from_snapshot(serde_json::from_value(snap).unwrap()).unwrap();
+        let c = Catalog::of(&st, 0, false);
+        let tab_muted = |id: &str| c.tabs.iter().find(|t| t.id == id).unwrap().muted;
+        assert!(tab_muted("tab-muted"));
+        assert!(!tab_muted("tab-plain"));
+        let mutes = |id: &str| {
+            let t = c.terminals.iter().find(|t| t.id == id).unwrap();
+            (t.muted, t.alerts_muted)
+        };
+        assert_eq!(mutes("t-by-tab"), (false, true), "muted by its tab only");
+        assert_eq!(mutes("t-own"), (true, true), "its own mute in an unmuted tab");
+        assert_eq!(mutes("t-loose"), (false, false));
+        assert_eq!(mutes("t-loose-own"), (true, true), "unplaced: its own mute");
     }
 }

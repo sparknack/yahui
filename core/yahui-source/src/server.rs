@@ -163,6 +163,9 @@ pub struct SourceConfig {
     /// The Workspace Groups store file (`<state-dir>/groups.json`); `None`
     /// keeps the groups in memory only (tests).
     pub groups_file: Option<std::path::PathBuf>,
+    /// The mutes store file (`<state-dir>/mutes.json`); `None` keeps the
+    /// mutes in memory only (tests).
+    pub mutes_file: Option<std::path::PathBuf>,
     /// The account usage settings file (`<state-dir>/account-usage.json`);
     /// `None` keeps them in memory only (tests).
     pub account_usage_file: Option<std::path::PathBuf>,
@@ -184,6 +187,7 @@ impl Default for SourceConfig {
             max_views: MAX_VIEWS_PER_CONNECTION,
             agent: crate::agent::AgentConfig::default(),
             groups_file: None,
+            mutes_file: None,
             account_usage_file: None,
             tools_dir: None,
             gateway_version: None,
@@ -248,6 +252,9 @@ pub struct Source {
     pub traces: Arc<Traces>,
     /// The machine's Workspace Groups (`groups.*`).
     pub groups: Arc<crate::groups::GroupStore>,
+    /// The machine's tab and terminal mutes (`tab.mute`, `terminal.mute`),
+    /// published with the catalog.
+    pub mutes: Arc<crate::mutes::MuteStore>,
     /// Account usage on this machine (`account_usage.*`).
     pub account_usage: Arc<crate::account_usage::AccountUsage>,
     next_conn: AtomicU64,
@@ -639,6 +646,8 @@ impl Source {
             cfg.groups_file.clone(),
             engine.config().watch_queue_bytes,
         ));
+        let mutes = Arc::new(crate::mutes::MuteStore::open(cfg.mutes_file.clone()));
+        engine.set_mutes(mutes.clone());
         let tool: Arc<dyn crate::account_usage::Tool> = match &cfg.tools_dir {
             Some(d) => Arc::new(crate::tokscale::Tokscale::new(d.clone())),
             None => Arc::new(crate::account_usage::NoTool),
@@ -653,6 +662,7 @@ impl Source {
         Arc::new(Source {
             files,
             groups,
+            mutes,
             account_usage,
             engine,
             journal,
@@ -2249,6 +2259,9 @@ impl Source {
         // backend command; `launch.answer` and `launch.send` hold the
         // terminal's write gate as an agent intent does.
         let launch = is_launch_kind(p.kind.as_str()).then(|| record_target.terminal_id.clone()).flatten();
+        // Mutes are the source's own too: kept in its state store and
+        // published with the catalog; no backend call, no write gate.
+        let mute = mgmt.as_ref().and_then(|s| crate::mutes::Change::of(&s.command, &rt.runtime_id, &rt.epoch));
         if received.elapsed() > self.cfg.dispatch_deadline {
             return self
                 .fail(
@@ -2278,9 +2291,10 @@ impl Source {
         let deadline = received + self.cfg.dispatch_deadline;
         tokio::spawn(crate::trace::scope(crate::trace::current(), async move {
             let _guard = guard;
-            let res = match &launch {
-                Some(terminal) => this.agent.launch_command(&id2, &rt, terminal, &native, deadline).await,
-                None => this.engine.backend().execute(&rt.session, &rt.epoch, native).await,
+            let res = match (&launch, mute) {
+                (Some(terminal), _) => this.agent.launch_command(&id2, &rt, terminal, &native, deadline).await,
+                (None, Some(change)) => this.set_mute(change).await,
+                (None, None) => this.engine.backend().execute(&rt.session, &rt.epoch, native).await,
             };
             // A launch's typing may have happened: its outcome is unknown,
             // not a failure (never retried).
@@ -2522,6 +2536,20 @@ impl Source {
                 Ok(to_value(rec.to_command()))
             }
         }
+    }
+
+    /// `tab.mute`, `terminal.mute`: the change written to the mutes store
+    /// (off the async workers), then the catalog published with it. Setting
+    /// a flag to the value it has succeeds and publishes nothing.
+    async fn set_mute(&self, change: crate::mutes::Change) -> Result<yahui_protocol::command::ManagementResult, ApiError> {
+        let store = self.mutes.clone();
+        let changed = tokio::task::spawn_blocking(move || store.set(&change)).await.map_err(|e| {
+            ApiError::new(ApiErrorCode::Unknown("io_error".into()), format!("the mutes store write did not finish: {e}"), Retry::Safe)
+        })??;
+        if changed {
+            self.engine.republish();
+        }
+        Ok(yahui_protocol::command::ManagementResult::Empty)
     }
 
     async fn fail(&self, id: &yahui_protocol::CommandId, e: ApiError) -> Result<Value, RpcError> {

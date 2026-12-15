@@ -19,7 +19,8 @@ fn live(st: &CatalogState) -> bool {
 }
 
 /// Every command kind, plus terminal views, agent input, the draft guard of
-/// herdr-core's input and starting agents.
+/// herdr-core's input and starting agents, and the mute commands the source
+/// runs itself.
 fn full_capabilities() -> Vec<String> {
     use yahui_source::backend as b;
     let mut c = hc_backend::capabilities(&hc_backend::document::DocKind::Missing);
@@ -27,7 +28,7 @@ fn full_capabilities() -> Vec<String> {
     c.push(b::AGENT_INPUT_CAPABILITY.into());
     c.push(b::AGENT_DRAFT_GUARD_CAPABILITY.into());
     c.extend(b::LAUNCH_CAPABILITIES.iter().map(|k| (*k).to_owned()));
-    c
+    yahui_source::mutes::with_mute_capabilities(&c)
 }
 
 /// The core address of a public terminal ID.

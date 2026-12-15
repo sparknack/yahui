@@ -224,6 +224,7 @@ fn terminal_of(t: &TerminalInfo, statuses: &Statuses) -> Terminal {
         capabilities: Vec::new(),
         busy: t.busy,
         launch: None,
+        muted: false,
         revision: 0.into(),
         extra,
     }
@@ -414,6 +415,7 @@ pub fn map_arrangement(a: &Arrangement, doc: &DocKind, statuses: &Statuses) -> N
                 layout,
                 // herdr-core has no zoom (clients maximize locally).
                 zoomed_pane_id: None,
+                muted: false,
                 revision: 0.into(),
                 extra: textra,
             });

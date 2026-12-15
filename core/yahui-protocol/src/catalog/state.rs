@@ -399,6 +399,20 @@ impl CatalogState {
             .collect()
     }
 
+    /// The terminal's status alerts are muted: its own `muted`, or a muted
+    /// tab shows it (any of its panes). An unplaced terminal is muted only by
+    /// its own flag; a terminal this catalog does not have is not muted.
+    pub fn alerts_muted(&self, terminal_id: &str) -> bool {
+        let Some(t) = self.terminal(terminal_id) else {
+            return false;
+        };
+        t.muted
+            || self
+                .panes_of_terminal(terminal_id)
+                .iter()
+                .any(|p| self.tab(p.tab_id.as_str()).is_some_and(|tab| tab.muted))
+    }
+
     /// Terminals referenced by no pane and without a parent ("未放置"),
     /// optionally restricted to one runtime. Sorted by ID.
     pub fn unplaced_terminals(&self, runtime_id: Option<&str>) -> Vec<&Terminal> {

@@ -1209,6 +1209,12 @@ impl SessionWorld {
                 "agent launches are run by the source, not executed as commands",
                 Retry::Never,
             )),
+            // The source keeps mutes in its own state store.
+            M::TabMute(_) | M::TerminalMute(_) => Err(ApiError::new(
+                ApiErrorCode::CommandNotSupported,
+                "mutes are kept by the source, not executed as commands",
+                Retry::Never,
+            )),
         }
     }
 
@@ -1454,6 +1460,7 @@ impl SessionWorld {
                         .as_ref()
                         .filter(|z| ls.len() > 1 && ls.iter().any(|p| &&p.id == z))
                         .map(|z| z.clone().into()),
+                    muted: false,
                     revision: 0.into(),
                     extra: Default::default(),
                 });
@@ -1510,6 +1517,7 @@ impl SessionWorld {
                 capabilities: Vec::new(),
                 busy: t.busy,
                 launch: None,
+                muted: false,
                 revision: 0.into(),
                 extra: Default::default(),
             });

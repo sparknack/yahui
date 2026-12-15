@@ -19,6 +19,8 @@
 //! - [`git`]: read-only Git changes of workspace roots (status, patches, versions).
 //! - [`forward`]: TCP connections to this machine's loopback ports (`forward.*`).
 //! - [`groups`]: the machine's Workspace Groups store (`groups.*`).
+//! - [`mutes`]: the machine's tab and terminal mutes (`tab.mute`,
+//!   `terminal.mute`), published with the catalog.
 //! - [`account_usage`]: the agents' subscription quota read by tokscale
 //!   (`account_usage.*`): settings copy, schedule, readings.
 //! - [`tokscale`]: downloading, installing and running tokscale; its output.
@@ -56,6 +58,7 @@ pub mod ids;
 pub mod journal;
 pub mod launch;
 pub mod metered;
+pub mod mutes;
 pub mod proxy;
 pub mod remotes;
 pub mod server;

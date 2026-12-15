@@ -57,6 +57,11 @@
 //! vocabulary) with an attention flag, and the management actions the
 //! runtime's capabilities allow on that row. Collapsed state is an input and
 //! is only reflected (`collapsed`), never stored.
+//!
+//! A terminal whose status alerts are muted ([`CatalogState::alerts_muted`]:
+//! its own mute, or a muted tab shows it) gives no row a status or an
+//! attention count; it still counts as a terminal and an agent. Its Agents
+//! row is [`SidebarNode::muted`], without status.
 
 use crate::client::{CatalogView, Client, MachineView};
 use crate::groups::{GroupStore, StoreState};
@@ -196,6 +201,11 @@ pub struct SidebarNode {
     pub own_status: Option<StatusMark>,
     /// Of the node's own terminals, the ones whose status asks for attention.
     pub own_attention: u32,
+    /// Agents rows: the agent's status alerts are muted
+    /// ([`CatalogState::alerts_muted`]), so the row has no status and no
+    /// attention and draws the muted glyph. False on every other row, whose
+    /// status and attention leave muted agents out.
+    pub muted: bool,
     pub actions: Vec<SidebarAction>,
     /// From [`SidebarPrefs::collapsed`].
     pub collapsed: bool,
@@ -314,6 +324,7 @@ pub fn changes(old: &Sidebar, new: &Sidebar) -> SidebarChanges {
             status,
             own_status,
             own_attention,
+            muted,
             actions,
             collapsed,
             children: _,
@@ -322,7 +333,7 @@ pub fn changes(old: &Sidebar, new: &Sidebar) -> SidebarChanges {
             == (&b.id, &b.kind, &b.title, &b.subtitle, &b.machine_id, &b.runtime_id, &b.workspace_id, &b.terminal_id)
             && (backend, reachable, stale, upgrade_required, linked_worktree, counts, status, actions, collapsed)
                 == (&b.backend, &b.reachable, &b.stale, &b.upgrade_required, &b.linked_worktree, &b.counts, &b.status, &b.actions, &b.collapsed)
-            && (own_status, own_attention) == (&b.own_status, &b.own_attention)
+            && (own_status, own_attention, muted) == (&b.own_status, &b.own_attention, &b.muted)
     }
     let a: Vec<&SidebarNode> = old.walk();
     let b: Vec<&SidebarNode> = new.walk();
@@ -402,7 +413,13 @@ fn needs_attention(state: &str) -> bool {
     matches!(state, "blocked" | "error" | "done")
 }
 
-fn mark_of(t: &Terminal) -> Option<StatusMark> {
+/// The terminal's status as a mark; none without a status, and none when its
+/// status alerts are muted ([`CatalogState::alerts_muted`]), so that no row
+/// shows or counts a muted terminal's status.
+fn mark_of(st: &CatalogState, t: &Terminal) -> Option<StatusMark> {
+    if st.alerts_muted(t.id.as_str()) {
+        return None;
+    }
     let s = t.status.as_ref()?;
     Some(StatusMark {
         state: s.state.clone(),
@@ -579,7 +596,7 @@ impl<'a> Prepared<'a> {
                 if term.agent.is_some() || term.launch.is_some() {
                     counts.agents += 1;
                 }
-                let m = mark_of(term);
+                let m = mark_of(st, term);
                 if m.as_ref().is_some_and(|m| m.attention) {
                     counts.attention += 1;
                 }
@@ -613,6 +630,7 @@ impl<'a> Prepared<'a> {
             linked_worktree: is_linked(w),
             own_attention: counts.attention,
             own_status: status.clone(),
+            muted: false,
             counts,
             status,
             actions: acts,
@@ -728,6 +746,7 @@ impl<'a> Prepared<'a> {
             status,
             own_status: None,
             own_attention: 0,
+            muted: false,
             actions: acts,
             children,
         }
@@ -756,7 +775,7 @@ impl<'a> Prepared<'a> {
             };
             let stale = self.stale || rt.is_none_or(|r| r.freshness != Freshness::Live);
             let id = format!("agent:{}", t.id);
-            let m = mark_of(t);
+            let m = mark_of(st, t);
             out.push(SidebarNode {
                 collapsed: prefs.collapsed.contains(&id),
                 id,
@@ -781,6 +800,7 @@ impl<'a> Prepared<'a> {
                 own_attention: u32::from(m.as_ref().is_some_and(|m| m.attention)),
                 own_status: m.clone(),
                 status: m,
+                muted: st.alerts_muted(t.id.as_str()),
                 actions: actions(st, &t.runtime_id, AGENT_ACTIONS, !stale),
                 children: Vec::new(),
             });
@@ -1023,6 +1043,7 @@ pub fn project_with_groups(
             status,
             own_status: None,
             own_attention: 0,
+            muted: false,
             actions: Vec::new(),
             children,
         });
@@ -1710,6 +1731,180 @@ mod tests {
         assert_eq!(normal_path("/private/var/home/example", h), "/var/home/example");
         assert_eq!(normal_path("/private/varnish", h), "/private/varnish");
         assert_eq!(normal_path("/", h), "/");
+    }
+
+    // -- Muted status alerts -------------------------------------------------
+
+    /// An agent: (terminal id, status, its own mute).
+    type Muting<'a> = (&'a str, Option<&'a str>, bool);
+
+    /// Machine `m` with one workspace `{m}-w` ("proj") whose tabs are (tab
+    /// id, the tab's mute, the agents its panes show, one pane each), and
+    /// agents no pane shows.
+    fn with_mutes(m: &str, tabs: Vec<(&str, bool, Vec<Muting>)>, unplaced: Vec<Muting>) -> CatalogState {
+        let rt = format!("rt-{m}");
+        let w = format!("{m}-w");
+        let agent = |(id, status, muted): Muting| {
+            let status = status.map(|s| {
+                json!({"state": s, "reason": null, "source": "backend_detected",
+                       "observed_at": "2026-01-01T00:00:00Z"})
+            });
+            json!({"id": id, "runtime_id": rt, "lifecycle": "live", "parent_terminal_id": null,
+                "cwd": null, "title": null, "status": status,
+                "agent": {"kind": "claude", "name": null, "identified_by": "backend"},
+                "active_conversation_id": null,
+                "chat_binding": {"state": "unavailable", "revision": "0", "reason": "x"},
+                "write_gate": "free", "transcript_state": "unsupported", "capabilities": [],
+                "muted": muted, "revision": "1"})
+        };
+        let (mut tab_rows, mut panes, mut terminals) = (Vec::new(), Vec::new(), Vec::new());
+        for (order, (tab, muted, agents)) in tabs.into_iter().enumerate() {
+            let pids: Vec<String> = agents.iter().map(|(t, _, _)| format!("{t}-pane")).collect();
+            // Depth-first leaves in `pids` order.
+            let layout = pids.iter().rev().fold(Value::Null, |rest, p| {
+                let leaf = json!({"kind": "pane", "pane_id": p});
+                if rest.is_null() {
+                    leaf
+                } else {
+                    json!({"kind": "split", "axis": "horizontal", "ratio": 0.5, "first": leaf, "second": rest})
+                }
+            });
+            tab_rows.push(json!({"id": tab, "workspace_id": w, "label": tab, "order": order,
+                "pane_ids": pids, "layout": layout, "muted": muted, "revision": "1"}));
+            for (p, a) in pids.iter().zip(agents) {
+                panes.push(json!({"id": p, "runtime_id": rt, "workspace_id": w, "tab_id": tab,
+                    "title": null, "content": {"kind": "terminal", "terminal_id": a.0}, "revision": "1"}));
+                terminals.push(agent(a));
+            }
+        }
+        terminals.extend(unplaced.into_iter().map(agent));
+        let mut snap = catalog(m, &[], vec![]).to_snapshot();
+        snap.workspaces = serde_json::from_value(json!([{"id": w, "runtime_id": rt, "label": "proj",
+            "order": 0, "active_tab_id": null, "worktree": null, "branch": null, "revision": "1"}]))
+        .unwrap();
+        snap.tabs = serde_json::from_value(Value::Array(tab_rows)).unwrap();
+        snap.panes = serde_json::from_value(Value::Array(panes)).unwrap();
+        snap.terminals = serde_json::from_value(Value::Array(terminals)).unwrap();
+        CatalogState::from_snapshot(snap).unwrap()
+    }
+
+    fn state(n: &SidebarNode) -> Option<(&str, &str)> {
+        n.status.as_ref().map(|m| (m.state.as_str(), m.terminal_id.as_str()))
+    }
+
+    /// A muted agent gives no status and no attention to its workspace,
+    /// project and machine rows, while its unmuted sibling in the same tab
+    /// still does; it still counts as a terminal and an agent.
+    #[test]
+    fn a_muted_agent_is_left_out_of_the_rows_above_it() {
+        let (a, b) = (MachineId::from("A"), MachineId::from("B"));
+        let ca = with_mutes(
+            "A",
+            vec![("tab-1", false, vec![("t1", Some("blocked"), true), ("t2", Some("done"), false)])],
+            vec![],
+        );
+        let cb = with_mutes("B", vec![("tab-b", false, vec![("t3", Some("idle"), false)])], vec![]);
+        let srcs = [src(&a, "A", Some(&ca)), src(&b, "B", Some(&cb))];
+        // "proj" is on both machines: project → machine → workspace.
+        let s = project(&srcs, &SidebarPrefs::default());
+        assert_eq!(ids(&s.shared_projects), ["project:proj"]);
+        let p = &s.shared_projects[0];
+        let w = s.find("workspace:A-w").unwrap();
+        // Not shared: machine → workspace.
+        let off = project(&srcs, &SidebarPrefs { group_projects: false, ..SidebarPrefs::default() });
+        let machine = &off.machines[0];
+        assert_eq!(ids(&machine.children), ["workspace:A-w"]);
+        for (row, n) in [("project", p), ("project's machine", &p.children[0]), ("workspace", w), ("machine", machine)] {
+            assert_eq!(state(n), Some(("done", "t2")), "{row}");
+            assert_eq!(n.counts.attention, 1, "{row}");
+            assert!(!n.muted, "{row}: only Agents rows are marked");
+        }
+        assert_eq!((w.counts.terminals, w.counts.agents), (2, 2), "a muted agent still counts");
+        assert_eq!((w.own_status.as_ref().map(|m| m.state.as_str()), w.own_attention), (Some("done"), 1));
+    }
+
+    /// A muted tab mutes every agent its panes show: both are out of the
+    /// workspace's and the machine's status, the other tab's agent is in.
+    /// Agents rows of muted agents (an unplaced one muted by its own flag
+    /// too) are `muted`, without status or attention.
+    #[test]
+    fn a_muted_tab_leaves_out_all_its_agents() {
+        let a = MachineId::from("A");
+        let c = with_mutes(
+            "A",
+            vec![
+                ("tab-1", true, vec![("t1", Some("blocked"), false), ("t2", Some("error"), false)]),
+                ("tab-2", false, vec![("t3", Some("working"), false)]),
+            ],
+            vec![("t4", Some("done"), true), ("t5", Some("blocked"), false)],
+        );
+        let s = project(&[src(&a, "A", Some(&c))], &SidebarPrefs::default());
+        let w = s.find("workspace:A-w").unwrap();
+        assert_eq!(state(w), Some(("working", "t3")));
+        assert_eq!((w.counts.tabs, w.counts.terminals, w.counts.agents, w.counts.attention), (2, 3, 3, 0));
+        assert_eq!(state(&s.machines[0]), Some(("working", "t3")));
+        assert_eq!(s.machines[0].counts.attention, 0);
+        let rows: Vec<_> = s
+            .agents
+            .iter()
+            .map(|n| (n.id.as_str(), n.muted, state(n), n.own_status.is_some(), n.counts.attention, n.own_attention))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("agent:t1", true, None, false, 0, 0),
+                ("agent:t2", true, None, false, 0, 0),
+                ("agent:t3", false, Some(("working", "t3")), true, 0, 0),
+                ("agent:t4", true, None, false, 0, 0),
+                ("agent:t5", false, Some(("blocked", "t5")), true, 1, 1),
+            ]
+        );
+    }
+
+    /// A Workspace Group's member row is the workspace's row: a muted agent
+    /// is out of its status and attention too.
+    #[test]
+    fn a_group_member_leaves_out_muted_agents() {
+        let a = MachineId::from("A");
+        let c = with_mutes(
+            "A",
+            vec![("tab-1", false, vec![("t1", Some("blocked"), true), ("t2", Some("idle"), false)])],
+            vec![],
+        );
+        let stores = [store("A", StoreState::Live, &[("grp_1", "R", &[("A", "A-w")])])];
+        let s = project_with_groups(&[src(&a, "A", Some(&c))], &stores, &SidebarPrefs::default());
+        let m = &s.groups[0].members[0];
+        assert_eq!(m.id, "workspace:A-w");
+        assert_eq!(state(m), Some(("idle", "t2")));
+        assert_eq!((m.counts.attention, m.own_attention, m.counts.agents), (0, 0, 2));
+    }
+
+    /// Muting and unmuting change the agent's row (also one without a
+    /// status, whose only difference is `muted`) and the rows whose status
+    /// leaves it out.
+    #[test]
+    fn changes_report_a_mute_flip() {
+        let a = MachineId::from("A");
+        let at = |tab_muted: bool, t1_muted: bool, t2_muted: bool| {
+            let c = with_mutes(
+                "A",
+                vec![("tab-1", tab_muted, vec![("t1", Some("blocked"), t1_muted), ("t2", None, t2_muted)])],
+                vec![],
+            );
+            project(&[src(&a, "A", Some(&c))], &SidebarPrefs::default())
+        };
+        let plain = at(false, false, false);
+        let c = changes(&plain, &at(false, true, false));
+        assert_eq!(c.changed, ["machine:A", "workspace:A-w", "agent:t1"]);
+        assert!(c.added.is_empty() && c.removed.is_empty() && !c.reordered);
+        assert_eq!(changes(&at(false, true, false), &plain).changed, ["machine:A", "workspace:A-w", "agent:t1"]);
+        assert_eq!(changes(&plain, &at(false, false, true)).changed, ["agent:t2"], "only `muted` differs");
+        assert_eq!(
+            changes(&plain, &at(true, false, false)).changed,
+            ["machine:A", "workspace:A-w", "agent:t1", "agent:t2"]
+        );
+        // Unmuting the pane in a muted tab changes nothing: the tab still mutes it.
+        assert!(changes(&at(true, true, false), &at(true, false, false)).is_empty());
     }
 
     // -- Workspace Groups (rule 7) ------------------------------------------

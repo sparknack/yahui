@@ -149,6 +149,11 @@ pub struct Tab {
     /// two. Absent when the tab is not zoomed or the backend has no zoom.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zoomed_pane_id: Option<PaneId>,
+    /// The user muted this tab's status alerts: every terminal shown in the
+    /// tab's panes is muted, also panes added later. Kept by the source, not
+    /// the backend. Absent when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub muted: bool,
     pub revision: Revision,
     #[serde(flatten)]
     pub extra: Extra,
@@ -449,6 +454,12 @@ pub struct Terminal {
     /// bound (03.03 §2.2). Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launch: Option<crate::agent::TerminalLaunch>,
+    /// The user muted this terminal's status alerts (the pane control). It
+    /// follows the terminal from pane to pane. Kept by the source, not the
+    /// backend. Absent when false. Whether alerts are muted is
+    /// [`CatalogState::alerts_muted`](super::CatalogState::alerts_muted).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub muted: bool,
     pub revision: Revision,
     #[serde(flatten)]
     pub extra: Extra,

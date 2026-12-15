@@ -8,6 +8,7 @@
 //! machine_id    the machine's global identity (written second)
 //! journal/      one file per command (see `journal`)
 //! groups.json   the Workspace Groups store (see `groups`), written on its first change
+//! mutes.json    the tab and terminal mutes (see `mutes`), written on the first mute
 //! source.log    stderr of a daemon started detached by `bridge`
 //! ```
 //!
@@ -287,6 +288,10 @@ impl StateStore {
     /// The Workspace Groups store file ([`crate::groups`]).
     pub fn groups_file(&self) -> PathBuf {
         self.dir.join(crate::groups::FILE_NAME)
+    }
+    /// The tab and terminal mutes file ([`crate::mutes`]).
+    pub fn mutes_file(&self) -> PathBuf {
+        self.dir.join(crate::mutes::FILE_NAME)
     }
     /// The account usage settings file ([`crate::account_usage`]).
     pub fn account_usage_file(&self) -> PathBuf {

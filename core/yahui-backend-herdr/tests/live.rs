@@ -16,6 +16,13 @@ fn live(st: &CatalogState) -> bool {
     st.runtimes().any(|r| r.freshness == Freshness::Live)
 }
 
+/// The backend's capabilities as the catalog lists them: with the mute
+/// commands the source runs itself.
+fn catalog_capabilities() -> Vec<String> {
+    let c: Vec<String> = CAPABILITIES.iter().map(|k| (*k).to_owned()).collect();
+    yahui_source::mutes::with_mute_capabilities(&c)
+}
+
 fn root_ratio(st: &CatalogState, tab: &str) -> Option<f64> {
     match st.tab(tab)?.layout.as_ref()? {
         PaneLayout::Split { ratio, .. } => Some(*ratio),
@@ -72,7 +79,7 @@ fn empty_server_shows_runtime_and_nothing_is_created() {
     let rt = m.runtime();
     assert_eq!(rt.backend.as_str(), "herdr");
     assert_eq!(rt.session_name, "default");
-    assert_eq!(rt.capabilities, CAPABILITIES);
+    assert_eq!(rt.capabilities, catalog_capabilities());
     assert_ne!(rt.epoch, "none");
     assert_eq!(m.state.workspaces().count(), 0);
     // The machine's home: the HOME the source (and its backend) runs with.
@@ -1017,7 +1024,7 @@ fn server_down_at_source_start() {
     let (mut c, mut m) = connect(&gw);
     let rt = m.runtime();
     assert_eq!(rt.freshness, Freshness::Stale);
-    assert_eq!(rt.capabilities, CAPABILITIES);
+    assert_eq!(rt.capabilities, catalog_capabilities());
     fails(
         &mut c,
         &m,

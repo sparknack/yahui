@@ -249,6 +249,10 @@ impl Backend {
             M::AgentLaunch(_) | M::LaunchAnswer(_) | M::LaunchSend(_) => {
                 return Err(error::not_supported("agent launches are run by the source, not executed as commands"))
             }
+            // The Yahui source keeps mutes in its own state store.
+            M::TabMute(_) | M::TerminalMute(_) => {
+                return Err(error::not_supported("mutes are kept by the source, not executed as commands"))
+            }
             M::LayoutSetRatio(c) => {
                 self.require_writable()?;
                 let mut path = Vec::new();

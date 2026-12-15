@@ -52,6 +52,8 @@ open_enum! {
         AgentLaunch => "agent.launch",
         LaunchAnswer => "launch.answer",
         LaunchSend => "launch.send",
+        TabMute => "tab.mute",
+        TerminalMute => "terminal.mute",
     }
 }
 
@@ -430,6 +432,25 @@ pub struct LaunchSend {
     pub force: bool,
 }
 
+/// `tab.mute`: set the tab's `muted` (catalog `Tab.muted`): the status alerts
+/// of every terminal its panes show. The source keeps it; no backend is
+/// involved. Already in that state is a success.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TabMute {
+    pub tab_id: TabId,
+    pub muted: bool,
+}
+
+/// `terminal.mute`: set the terminal's own `muted` (catalog
+/// `Terminal.muted`), what a pane's control mutes. The source keeps it; no
+/// backend is involved and the terminal's write gate is not taken. Already in
+/// that state is a success.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TerminalMute {
+    pub terminal_id: TerminalId,
+    pub muted: bool,
+}
+
 /// Every management command of 02.06, with its typed input.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "input")]
@@ -484,6 +505,10 @@ pub enum ManagementCommand {
     LaunchAnswer(LaunchAnswer),
     #[serde(rename = "launch.send")]
     LaunchSend(LaunchSend),
+    #[serde(rename = "tab.mute")]
+    TabMute(TabMute),
+    #[serde(rename = "terminal.mute")]
+    TerminalMute(TerminalMute),
 }
 
 impl ManagementCommand {
@@ -515,6 +540,8 @@ impl ManagementCommand {
             M::AgentLaunch(_) => CommandKind::AgentLaunch,
             M::LaunchAnswer(_) => CommandKind::LaunchAnswer,
             M::LaunchSend(_) => CommandKind::LaunchSend,
+            M::TabMute(_) => CommandKind::TabMute,
+            M::TerminalMute(_) => CommandKind::TerminalMute,
         }
     }
 
@@ -618,6 +645,8 @@ impl ManagementCommand {
             M::AgentLaunch(c) => t.terminal_id = Some(c.terminal_id.clone()),
             M::LaunchAnswer(c) => t.terminal_id = Some(c.terminal_id.clone()),
             M::LaunchSend(c) => t.terminal_id = Some(c.terminal_id.clone()),
+            M::TabMute(c) => t.tab_id = Some(c.tab_id.clone()),
+            M::TerminalMute(c) => t.terminal_id = Some(c.terminal_id.clone()),
         }
         t
     }

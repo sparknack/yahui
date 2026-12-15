@@ -166,6 +166,10 @@ pub async fn run(cfg: DaemonConfig) -> Result<(), DaemonError> {
     if source_cfg.groups_file.is_none() {
         source_cfg.groups_file = Some(store.groups_file());
     }
+    // So do the tab and terminal mutes.
+    if source_cfg.mutes_file.is_none() {
+        source_cfg.mutes_file = Some(store.mutes_file());
+    }
     // Account usage: its settings in the state store, tokscale beside them.
     if source_cfg.account_usage_file.is_none() {
         source_cfg.account_usage_file = Some(store.account_usage_file());
@@ -195,6 +199,8 @@ pub async fn run(cfg: DaemonConfig) -> Result<(), DaemonError> {
     // Account usage reads on its own schedule, whether or not a client is
     // connected (tokscale is downloaded once an agent is assigned here).
     let usage_task = tokio::spawn(source.account_usage.clone().run());
+    // What publishing prunes from the mutes is written by their own task.
+    let mutes_task = tokio::spawn(source.mutes.clone().run());
 
     // Stale socket from a crashed daemon: we hold the lock, so it is ours to replace.
     match std::fs::remove_file(&cfg.socket) {
@@ -234,6 +240,13 @@ pub async fn run(cfg: DaemonConfig) -> Result<(), DaemonError> {
     engine_task.abort();
     agent_task.abort();
     usage_task.abort();
+    mutes_task.abort();
+    let mutes = source.mutes.clone();
+    match tokio::task::spawn_blocking(move || mutes.flush()).await {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => warn!(error = %e, "could not write the mutes store on the way out"),
+        Err(e) => warn!(error = %e, "could not write the mutes store on the way out"),
+    }
     if let Some(c) = &control {
         c.shutdown();
     }

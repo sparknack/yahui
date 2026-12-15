@@ -3680,6 +3680,7 @@ mod prompt_capability_tests {
             capabilities: Vec::new(),
             busy: None,
             launch: None,
+            muted: false,
             revision: 0.into(),
             extra: Default::default(),
         }
@@ -4554,6 +4555,7 @@ mod gate_command_tests {
             capabilities: Vec::new(),
             busy: None,
             launch: None,
+            muted: false,
             revision: 0.into(),
             extra: Default::default(),
         };
@@ -6269,6 +6271,7 @@ mod sub_agent_tests {
             capabilities: Vec::new(),
             busy: None,
             launch: None,
+            muted: false,
             revision: 0.into(),
             extra: Default::default(),
         }

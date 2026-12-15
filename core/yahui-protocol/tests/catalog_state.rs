@@ -627,3 +627,83 @@ fn empty_tab_with_pane_ids_is_rejected() {
         CatalogError::Integrity(IntegrityError::PaneNotInTab { .. })
     ));
 }
+
+#[test]
+fn alerts_muted_is_the_terminals_own_flag_or_a_muted_tab_showing_it() {
+    let muted = |mut tab: Value| {
+        tab["muted"] = json!(true);
+        tab
+    };
+    let tab1 = |pane_ids: &[&str], layout: Value| muted(tab("tab-1", "ws-1", pane_ids, layout));
+    let mut s = state();
+
+    // Own flag: term-3 is unplaced and muted itself.
+    assert!(s.terminal("term-3").unwrap().muted);
+    assert!(s.alerts_muted("term-3"));
+    // A muted tab mutes every terminal its panes show, without their own flag.
+    assert!(s.tab("tab-1").unwrap().muted);
+    assert!(!s.terminal("term-1").unwrap().muted);
+    assert!(s.alerts_muted("term-1"));
+    assert!(s.alerts_muted("term-2"));
+    // Neither: not muted. A terminal the catalog does not have: not muted.
+    assert!(!s.tab("tab-2").unwrap().muted);
+    assert!(!s.alerts_muted("term-5"));
+    assert!(!s.alerts_muted("term-unknown"));
+
+    // term-1 also shown by a pane of an unmuted tab: still muted by tab-1.
+    s.apply_patch(&patch(
+        "41",
+        "42",
+        json!({
+            "tabs": [tab("tab-3", "ws-1", &["pane-5"], leaf("pane-5"))],
+            "panes": [pane("pane-5", "rt-herdr", "ws-1", "tab-3", "term-1")]
+        }),
+        json!([]),
+    ))
+    .unwrap();
+    assert!(s.alerts_muted("term-1"));
+
+    // term-2 taken out of the muted tab (unplaced): only its own flag counts.
+    s.apply_patch(&patch(
+        "42",
+        "43",
+        json!({"tabs": [tab1(&["pane-1"], leaf("pane-1"))]}),
+        json!([{"entity": "pane", "id": "pane-2"}]),
+    ))
+    .unwrap();
+    assert_eq!(
+        ids(s.unplaced_terminals(Some("rt-herdr")), |t| t.id.as_str()),
+        ["term-2"]
+    );
+    assert!(!s.alerts_muted("term-2"));
+    assert!(s.alerts_muted("term-1"));
+
+    // tab-1 unmuted: term-1 is in two panes of unmuted tabs.
+    s.apply_patch(&patch(
+        "43",
+        "44",
+        json!({"tabs": [tab("tab-1", "ws-1", &["pane-1"], leaf("pane-1"))]}),
+        json!([]),
+    ))
+    .unwrap();
+    assert!(!s.alerts_muted("term-1"));
+
+    // A muted terminal placed in an unmuted tab keeps its own mute.
+    let layout = split(
+        "vertical",
+        0.25,
+        leaf("pane-3"),
+        split("horizontal", 0.5, leaf("pane-4"), leaf("pane-8")),
+    );
+    s.apply_patch(&patch(
+        "44",
+        "45",
+        json!({
+            "tabs": [tab("tab-2", "ws-2", &["pane-3", "pane-4", "pane-8"], layout)],
+            "panes": [pane("pane-8", "rt-core", "ws-2", "tab-2", "term-3")]
+        }),
+        json!([]),
+    ))
+    .unwrap();
+    assert!(s.alerts_muted("term-3"));
+}

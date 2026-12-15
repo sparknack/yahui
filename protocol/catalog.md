@@ -87,6 +87,7 @@ WorktreeGroup: `parent_workspace_id` (the main checkout's workspace), `member_wo
 | `pane_ids` | ID[] | the layout's leaves, depth-first (`first` before `second`) |
 | `layout` | Layout \| null | `null`: an empty tab, and `pane_ids` is empty |
 | `zoomed_pane_id?` | ID | the pane the backend shows alone (Herdr's zoom, shared by all clients); one of `pane_ids` of a tab with at least two; left out when not zoomed or the backend has no zoom |
+| `muted?` | bool | the user muted the status alerts of every terminal this tab's panes show, also of panes added later (`tab.mute`); kept by the source, not the backend; left out when false. GUI: display (the tab's `bell.slash`) and control (02.05 "Tab 与 Terminal 的静音") |
 | `revision` | decimal | |
 
 Layout: `{kind: "pane", pane_id}` or `{kind: "split", axis, ratio, first, second}`. `axis`: `horizontal` (left and right) or `vertical` (top and bottom); `ratio`: the share of `first`, in (0, 1).
@@ -120,6 +121,7 @@ Layout: `{kind: "pane", pane_id}` or `{kind: "split", axis, ratio, first, second
 | `capabilities` | string[] | capability words of this terminal |
 | `busy?` | bool | a process other than the terminal's own is in the foreground; left out when the backend cannot tell |
 | `launch?` | Launch | an agent Yahui is starting in it, until its session is bound ([agent-launch.md](agent-launch.md)) |
+| `muted?` | bool | the user muted this terminal's status alerts (`terminal.mute`, what a pane's mute sets); follows the terminal from pane to pane; kept by the source, not the backend; left out when false. Its alerts are muted when this is true or a pane showing it is in a muted tab (`CatalogState::alerts_muted`). GUI: control (02.05 "Tab 与 Terminal 的静音") |
 | `revision` | decimal | |
 
 Status (keeps unknown fields): `state` (known words `idle`, `working`, `blocked`, `done`, `error`, `unknown`; any other word is shown as `unknown` and kept), `reason` (string \| null; for `blocked`: `permission`, `question`, `auth` or another word), `source` (`backend_detected` · `program_reported` · `derived`), `observed_at`.
@@ -181,7 +183,9 @@ A snapshot of a machine with one Herdr runtime, one workspace and a tab of two p
 {"machine_id": "machine-a", "revision": "41", "home": "/Users/example",
  "runtimes": [{"id": "rt-1", "machine_id": "machine-a", "backend": "herdr", "session_name": "default",
    "epoch": "run-4", "revision": "40", "freshness": "live", "observed_at": "2026-12-01T09:00:00Z",
-   "capabilities": ["workspace.create", "tab.create", "pane.split", "pane.close", "pane.zoom", "terminal.view"]}],
+   "capabilities": ["workspace.create", "tab.create", "tab.mute", "pane.split", "pane.close", "pane.zoom",
+     "terminal.mute", "terminal.view"],
+   "backend_version": "0.9.5"}],
  "workspaces": [{"id": "ws-1", "runtime_id": "rt-1", "label": "app", "order": 0, "active_tab_id": "tab-1",
    "worktree": {"repo_key": "/Users/example/src/app/.git", "repo_name": "app",
      "checkout_path": "/Users/example/src/app", "is_linked_worktree": false, "repo_root": "/Users/example/src/app"},
@@ -225,3 +229,17 @@ Closing `pane-2` (its terminal ends with it):
          "layout": {"kind": "pane", "pane_id": "pane-1"}, "revision": "42", "native_id": "w1:t1"}]},
      "deletes": [{"entity": "pane", "id": "pane-2"}, {"entity": "terminal", "id": "term-2"}]}}}
 ```
+
+Muting the tab (`tab.mute {tab_id: "tab-1", muted: true}`); the source keeps the flag and publishes the tab again:
+
+```json
+{"jsonrpc": "2.0", "method": "watch.event",
+ "params": {"watch_id": "watch-1", "cache_epoch": "cache-1", "seq": "4", "type": "catalog.patch",
+   "data": {"machine_id": "machine-a", "base_revision": "42", "revision": "43",
+     "upserts": {"runtimes": [], "workspaces": [], "panes": [], "terminals": [],
+       "tabs": [{"id": "tab-1", "workspace_id": "ws-1", "label": "main", "order": 0, "pane_ids": ["pane-1"],
+         "layout": {"kind": "pane", "pane_id": "pane-1"}, "muted": true, "revision": "43", "native_id": "w1:t1"}]},
+     "deletes": []}}}
+```
+
+Muting a pane (`terminal.mute {terminal_id: "term-1", muted: true}`) upserts `term-1` with `"muted": true` the same way. Unmuting writes the object again without `muted`.

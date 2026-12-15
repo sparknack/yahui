@@ -96,6 +96,9 @@ struct Inner {
     rev: u64,
     slots: BTreeMap<RuntimeId, Slot>,
     watchers: Vec<Arc<WatchQueue>>,
+    /// The backend has listed its runtimes at least once: a runtime
+    /// without a slot is one it no longer lists.
+    listed: bool,
 }
 
 /// The catalog engine of one machine.
@@ -118,6 +121,9 @@ pub struct Engine {
     /// Repositories and their remotes (`Workspace.worktree`, `remote_url`),
     /// read off the async threads and outside the lock.
     repos: crate::remotes::Repos,
+    /// The user's mutes ([`crate::mutes`]): set on the published tabs and
+    /// terminals, and pruned when publishing.
+    mutes: Mutex<Option<Arc<crate::mutes::MuteStore>>>,
 }
 
 /// Adds the source's own facts to a terminal before publishing (the chat
@@ -197,6 +203,33 @@ fn diff<'a, E: Entity + 'a>(
     }));
 }
 
+/// What pruning the mutes needs of the slots ([`crate::mutes::Mutes::prune`]):
+/// every runtime with its epoch, and the tab and terminal IDs of each live
+/// one; `None` before the backend listed its runtimes once.
+fn mute_listing(inner: &Inner) -> Option<HashMap<&str, crate::mutes::Listed<'_>>> {
+    inner.listed.then(|| {
+        inner
+            .slots
+            .iter()
+            .map(|(id, slot)| {
+                let live = slot.mapped.as_ref().filter(|_| slot.live()).map(|m| {
+                    (
+                        m.tabs.iter().map(|t| t.id.as_str()).collect(),
+                        m.terminals.iter().map(|t| t.id.as_str()).collect(),
+                    )
+                });
+                (
+                    id.as_str(),
+                    crate::mutes::Listed {
+                        epoch: &slot.info.epoch,
+                        live,
+                    },
+                )
+            })
+            .collect()
+    })
+}
+
 impl Engine {
     pub fn new(
         deriver: Arc<IdDeriver>,
@@ -229,11 +262,13 @@ impl Engine {
             decorator: Mutex::new(None),
             launchers: Mutex::new(Vec::new()),
             repos: Default::default(),
+            mutes: Mutex::new(None),
             inner: Mutex::new(Inner {
                 state,
                 rev: 0,
                 slots: BTreeMap::new(),
                 watchers: Vec::new(),
+                listed: false,
             }),
         })
     }
@@ -279,7 +314,14 @@ impl Engine {
         self.launchers.lock().unwrap().clone()
     }
 
-    /// Publishes again from the last snapshots (the decoration changed).
+    /// Installs the mutes store (once, at startup) and publishes with it.
+    pub fn set_mutes(&self, m: Arc<crate::mutes::MuteStore>) {
+        *self.mutes.lock().unwrap() = Some(m);
+        self.publish();
+    }
+
+    /// Publishes again from the last snapshots (the decoration or a mute
+    /// changed).
     pub fn republish(&self) {
         self.publish();
     }
@@ -363,7 +405,7 @@ impl Engine {
             session: slot.key.clone(),
             epoch: slot.info.epoch.clone(),
             live: slot.live(),
-            capabilities: slot.info.capabilities.clone(),
+            capabilities: crate::mutes::with_mute_capabilities(&slot.info.capabilities),
             reverse: slot.reverse.clone(),
         }
     }
@@ -452,6 +494,7 @@ impl Engine {
                         }
                     }
                     inner.slots.retain(|id, _| seen.contains(id));
+                    inner.listed = true;
                 }
                 Err(e) => {
                     warn!(error = %e, "backend did not list its runtimes; marking them stale");
@@ -527,7 +570,8 @@ impl Engine {
             revision: Revision::from(0),
             freshness: Freshness::Live,
             observed_at: String::new(),
-            capabilities: info.capabilities.clone(),
+            // The source runs the mute commands itself, for every backend.
+            capabilities: crate::mutes::with_mute_capabilities(&info.capabilities),
             launchers: if info.capabilities.iter().any(|c| c == crate::backend::LAUNCH_CAPABILITIES[0]) {
                 self.launchers.lock().unwrap().clone()
             } else {
@@ -560,6 +604,12 @@ impl Engine {
         let next = Revision::from(inner.rev + 1);
         let now = crate::time::now_rfc3339();
 
+        // The mutes, pruned against what the slots hold now (in memory; the
+        // store writes its file from its own task).
+        let mutes = match self.mutes.lock().unwrap().as_ref() {
+            Some(m) => m.prune(|| mute_listing(inner)),
+            None => crate::mutes::Mutes::default(),
+        };
         let mut cand = CatalogUpserts::default();
         for (id, slot) in &inner.slots {
             let mut rt = self.runtime_entity(id, &slot.info);
@@ -586,9 +636,15 @@ impl Engine {
             cand.runtimes.push(rt);
             if let Some(m) = &slot.mapped {
                 cand.workspaces.extend(m.workspaces.iter().cloned());
-                cand.tabs.extend(m.tabs.iter().cloned());
+                cand.tabs.extend(m.tabs.iter().cloned().map(|mut t| {
+                    t.muted = mutes.tab(id.as_str(), t.id.as_str());
+                    t
+                }));
                 cand.panes.extend(m.panes.iter().cloned());
-                cand.terminals.extend(m.terminals.iter().cloned());
+                cand.terminals.extend(m.terminals.iter().cloned().map(|mut t| {
+                    t.muted = mutes.terminal(id.as_str(), t.id.as_str(), &slot.info.epoch);
+                    t
+                }));
             }
         }
         if let Some(d) = self.decorator.lock().unwrap().as_ref() {

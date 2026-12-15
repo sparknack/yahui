@@ -229,6 +229,8 @@ fn rewrite_command(
         M::AgentLaunch(c) => tr(Te, &mut c.terminal_id.0)?,
         M::LaunchAnswer(c) => tr(Te, &mut c.terminal_id.0)?,
         M::LaunchSend(c) => tr(Te, &mut c.terminal_id.0)?,
+        M::TabMute(c) => tr(T, &mut c.tab_id.0)?,
+        M::TerminalMute(c) => tr(Te, &mut c.terminal_id.0)?,
     }
     Ok(())
 }
@@ -346,6 +348,26 @@ mod tests {
             let mut expected = input.clone();
             expected["terminal_id"] = json!(d.entity_id(IdKind::Terminal, &rt, "w1-t1"));
             assert_eq!(public.input(), expected, "{kind}: only the terminal id is public");
+            assert_eq!(command_to_native(public, &rev).unwrap(), native, "{kind}");
+        }
+    }
+
+    #[test]
+    fn mute_commands_translate_their_object() {
+        let d = IdDeriver::new(&[7; 32], MachineId::from("m_x"));
+        let rt = d.runtime_id("fake", "main");
+        let mut rev = Reverse::default();
+        for (kind, field, k, native_id) in [
+            ("tab.mute", "tab_id", IdKind::Tab, "w1-t2"),
+            ("terminal.mute", "terminal_id", IdKind::Terminal, "w1-t1"),
+        ] {
+            rev.add(k, &d.entity_id(k, &rt, native_id), native_id);
+            let input = json!({field: native_id, "muted": true});
+            let native = M::parse(kind, &input).unwrap().unwrap();
+            let public = command_to_public(native.clone(), &d, &rt);
+            let mut expected = input.clone();
+            expected[field] = json!(d.entity_id(k, &rt, native_id));
+            assert_eq!(public.input(), expected, "{kind}");
             assert_eq!(command_to_native(public, &rev).unwrap(), native, "{kind}");
         }
     }

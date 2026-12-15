@@ -138,6 +138,10 @@ pub struct SidebarNode {
     pub own_status: Option<SidebarStatus>,
     /// Of the row's own terminals, the ones asking for attention.
     pub own_attention: u32,
+    /// Agents rows: the agent's status alerts are muted (its own mute or
+    /// its tab's): no status and no attention; draw the muted glyph. False
+    /// on other rows, whose status and counts leave muted agents out.
+    pub muted: bool,
     pub actions: Vec<SidebarAction>,
     pub collapsed: bool,
     pub children: Vec<SidebarNode>,
@@ -169,6 +173,7 @@ impl From<sb::SidebarNode> for SidebarNode {
             status: n.status.map(SidebarStatus::from),
             own_status: n.own_status.map(SidebarStatus::from),
             own_attention: n.own_attention,
+            muted: n.muted,
             actions: n
                 .actions
                 .into_iter()
@@ -345,10 +350,22 @@ mod tests {
             status: None,
             own_status: None,
             own_attention: 0,
+            muted: false,
             actions: Vec::new(),
             collapsed: false,
             children: Vec::new(),
         }
+    }
+
+    /// An Agents row's mute crosses the boundary (the row's muted glyph).
+    #[test]
+    fn a_muted_agents_row_crosses_the_boundary() {
+        let mut row = ws("mach_a", "w");
+        row.kind = sb::NodeKind::Agent;
+        row.muted = true;
+        assert!(SidebarNode::from(row.clone()).muted);
+        row.muted = false;
+        assert!(!SidebarNode::from(row).muted);
     }
 
     /// Every field of a group and the effective group home cross the

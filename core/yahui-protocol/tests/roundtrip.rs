@@ -283,6 +283,28 @@ fn catalog_snapshot_roundtrip_preserves_unknowns() {
 }
 
 #[test]
+fn catalog_mute_flags_roundtrip() {
+    let snap: CatalogSnapshot = exact(&fixture("catalog_snapshot.json"));
+    let tab = |id: &str| snap.tabs.iter().find(|t| t.id.as_str() == id).unwrap();
+    let term = |id: &str| snap.terminals.iter().find(|t| t.id.as_str() == id).unwrap();
+    assert!(tab("tab-1").muted);
+    assert!(!tab("tab-1").extra.contains_key("muted"));
+    assert!(term("term-3").muted);
+    assert!(!term("term-3").extra.contains_key("muted"));
+    // Not muted: absent on the wire, and written back without the key.
+    assert!(!tab("tab-2").muted);
+    assert!(serde_json::to_value(tab("tab-2"))
+        .unwrap()
+        .get("muted")
+        .is_none());
+    assert!(!term("term-1").muted);
+    assert!(serde_json::to_value(term("term-1"))
+        .unwrap()
+        .get("muted")
+        .is_none());
+}
+
+#[test]
 fn catalog_get() {
     let req: Request<CatalogParams> = exact(&fixture("messages/catalog_get_request.json"));
     assert_eq!(req.method, "catalog.get");

@@ -488,6 +488,10 @@ pub async fn run(api: &ApiClient, s: &SessionSnapshot, cmd: M) -> Result<R, ApiE
         M::AgentLaunch(_) | M::LaunchAnswer(_) | M::LaunchSend(_) => Err(not_supported(
             "agent launches are run by the source, not executed as commands",
         )),
+        // The source keeps mutes in its own state store.
+        M::TabMute(_) | M::TerminalMute(_) => Err(not_supported(
+            "mutes are kept by the source, not executed as commands",
+        )),
         M::WorktreeCreate(c) => {
             ws(s, c.workspace_id.as_str())?;
             if c.branch.trim().is_empty() {

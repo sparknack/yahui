@@ -1131,6 +1131,7 @@ mod tests {
             capabilities: Vec::new(),
             busy: None,
             launch: None,
+            muted: false,
             revision: 0.into(),
             extra: Map::new(),
         }
@@ -1186,6 +1187,7 @@ mod tests {
             pane_ids: panes.iter().map(|p| (*p).into()).collect(),
             layout,
             zoomed_pane_id: None,
+            muted: false,
             revision: 0.into(),
             extra: Map::new(),
         };

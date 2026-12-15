@@ -12316,6 +12316,12 @@ public struct SidebarNode: Equatable, Hashable {
      * Of the row's own terminals, the ones asking for attention.
      */
     public var ownAttention: UInt32
+    /**
+     * Agents rows: the agent's status alerts are muted (its own mute or
+     * its tab's): no status and no attention; draw the muted glyph. False
+     * on other rows, whose status and counts leave muted agents out.
+     */
+    public var muted: Bool
     public var actions: [SidebarAction]
     public var collapsed: Bool
     public var children: [SidebarNode]
@@ -12338,7 +12344,12 @@ public struct SidebarNode: Equatable, Hashable {
          */ownStatus: SidebarStatus?, 
         /**
          * Of the row's own terminals, the ones asking for attention.
-         */ownAttention: UInt32, actions: [SidebarAction], collapsed: Bool, children: [SidebarNode]) {
+         */ownAttention: UInt32, 
+        /**
+         * Agents rows: the agent's status alerts are muted (its own mute or
+         * its tab's): no status and no attention; draw the muted glyph. False
+         * on other rows, whose status and counts leave muted agents out.
+         */muted: Bool, actions: [SidebarAction], collapsed: Bool, children: [SidebarNode]) {
         self.id = id
         self.kind = kind
         self.title = title
@@ -12356,6 +12367,7 @@ public struct SidebarNode: Equatable, Hashable {
         self.status = status
         self.ownStatus = ownStatus
         self.ownAttention = ownAttention
+        self.muted = muted
         self.actions = actions
         self.collapsed = collapsed
         self.children = children
@@ -12394,6 +12406,7 @@ public struct FfiConverterTypeSidebarNode: FfiConverterRustBuffer {
                 status: FfiConverterOptionTypeSidebarStatus.read(from: &buf), 
                 ownStatus: FfiConverterOptionTypeSidebarStatus.read(from: &buf), 
                 ownAttention: FfiConverterUInt32.read(from: &buf), 
+                muted: FfiConverterBool.read(from: &buf), 
                 actions: FfiConverterSequenceTypeSidebarAction.read(from: &buf), 
                 collapsed: FfiConverterBool.read(from: &buf), 
                 children: FfiConverterSequenceTypeSidebarNode.read(from: &buf)
@@ -12418,6 +12431,7 @@ public struct FfiConverterTypeSidebarNode: FfiConverterRustBuffer {
         FfiConverterOptionTypeSidebarStatus.write(value.status, into: &buf)
         FfiConverterOptionTypeSidebarStatus.write(value.ownStatus, into: &buf)
         FfiConverterUInt32.write(value.ownAttention, into: &buf)
+        FfiConverterBool.write(value.muted, into: &buf)
         FfiConverterSequenceTypeSidebarAction.write(value.actions, into: &buf)
         FfiConverterBool.write(value.collapsed, into: &buf)
         FfiConverterSequenceTypeSidebarNode.write(value.children, into: &buf)
@@ -12849,6 +12863,12 @@ public struct Tab: Equatable, Hashable {
      * client); `None` when not zoomed or the runtime has no zoom.
      */
     public var zoomedPaneId: String?
+    /**
+     * The user muted the tab's status alerts: every terminal its panes
+     * show is muted, also panes added later (`Terminal.alerts_muted`).
+     * The tab's muted glyph; the tab menu's Mute Tab / Unmute Tab.
+     */
+    public var muted: Bool
     public var revision: String
     /**
      * `workspace:tab` in Herdr's own IDs (`w1:t2`), the part of the tab's
@@ -12869,7 +12889,12 @@ public struct Tab: Equatable, Hashable {
         /**
          * The pane the runtime shows alone (Herdr's zoom, shared by every
          * client); `None` when not zoomed or the runtime has no zoom.
-         */zoomedPaneId: String?, revision: String, 
+         */zoomedPaneId: String?, 
+        /**
+         * The user muted the tab's status alerts: every terminal its panes
+         * show is muted, also panes added later (`Terminal.alerts_muted`).
+         * The tab's muted glyph; the tab menu's Mute Tab / Unmute Tab.
+         */muted: Bool, revision: String, 
         /**
          * `workspace:tab` in Herdr's own IDs (`w1:t2`), the part of the tab's
          * Herdr address after the machine (see [`herdr_tab_address`]). `None`
@@ -12883,6 +12908,7 @@ public struct Tab: Equatable, Hashable {
         self.paneIds = paneIds
         self.layout = layout
         self.zoomedPaneId = zoomedPaneId
+        self.muted = muted
         self.revision = revision
         self.herdrAddress = herdrAddress
     }
@@ -12911,6 +12937,7 @@ public struct FfiConverterTypeTab: FfiConverterRustBuffer {
                 paneIds: FfiConverterSequenceString.read(from: &buf), 
                 layout: FfiConverterOptionTypeLayoutNode.read(from: &buf), 
                 zoomedPaneId: FfiConverterOptionString.read(from: &buf), 
+                muted: FfiConverterBool.read(from: &buf), 
                 revision: FfiConverterString.read(from: &buf), 
                 herdrAddress: FfiConverterOptionString.read(from: &buf)
         )
@@ -12925,6 +12952,7 @@ public struct FfiConverterTypeTab: FfiConverterRustBuffer {
         FfiConverterSequenceString.write(value.paneIds, into: &buf)
         FfiConverterOptionTypeLayoutNode.write(value.layout, into: &buf)
         FfiConverterOptionString.write(value.zoomedPaneId, into: &buf)
+        FfiConverterBool.write(value.muted, into: &buf)
         FfiConverterString.write(value.revision, into: &buf)
         FfiConverterOptionString.write(value.herdrAddress, into: &buf)
     }
@@ -13176,6 +13204,19 @@ public struct Terminal: Equatable, Hashable {
      * `agent.launch` until its session is bound; `None` otherwise.
      */
     public var launch: TerminalLaunch?
+    /**
+     * The terminal's own mute, what a pane's Mute Pane sets (it follows
+     * the terminal from pane to pane): the pane menu's Mute Pane / Unmute
+     * Pane. Not whether its alerts are muted: see `alerts_muted`.
+     */
+    public var muted: Bool
+    /**
+     * Its status alerts are muted: its own `muted`, or a pane showing it
+     * is in a muted tab (`CatalogState::alerts_muted`). Left out of Needs
+     * You, counts, badges and marks summed over several panes; the pane's
+     * own surfaces draw the muted glyph.
+     */
+    public var alertsMuted: Bool
     public var revision: String
 
     // Default memberwise initializers are never public by default, so we
@@ -13201,7 +13242,18 @@ public struct Terminal: Equatable, Hashable {
         /**
          * An agent being started in the terminal's shell, from the accepted
          * `agent.launch` until its session is bound; `None` otherwise.
-         */launch: TerminalLaunch?, revision: String) {
+         */launch: TerminalLaunch?, 
+        /**
+         * The terminal's own mute, what a pane's Mute Pane sets (it follows
+         * the terminal from pane to pane): the pane menu's Mute Pane / Unmute
+         * Pane. Not whether its alerts are muted: see `alerts_muted`.
+         */muted: Bool, 
+        /**
+         * Its status alerts are muted: its own `muted`, or a pane showing it
+         * is in a muted tab (`CatalogState::alerts_muted`). Left out of Needs
+         * You, counts, badges and marks summed over several panes; the pane's
+         * own surfaces draw the muted glyph.
+         */alertsMuted: Bool, revision: String) {
         self.id = id
         self.runtimeId = runtimeId
         self.label = label
@@ -13216,6 +13268,8 @@ public struct Terminal: Equatable, Hashable {
         self.busy = busy
         self.chatBinding = chatBinding
         self.launch = launch
+        self.muted = muted
+        self.alertsMuted = alertsMuted
         self.revision = revision
     }
 
@@ -13249,6 +13303,8 @@ public struct FfiConverterTypeTerminal: FfiConverterRustBuffer {
                 busy: FfiConverterOptionBool.read(from: &buf), 
                 chatBinding: FfiConverterTypeChatBindingRecord.read(from: &buf), 
                 launch: FfiConverterOptionTypeTerminalLaunch.read(from: &buf), 
+                muted: FfiConverterBool.read(from: &buf), 
+                alertsMuted: FfiConverterBool.read(from: &buf), 
                 revision: FfiConverterString.read(from: &buf)
         )
     }
@@ -13268,6 +13324,8 @@ public struct FfiConverterTypeTerminal: FfiConverterRustBuffer {
         FfiConverterOptionBool.write(value.busy, into: &buf)
         FfiConverterTypeChatBindingRecord.write(value.chatBinding, into: &buf)
         FfiConverterOptionTypeTerminalLaunch.write(value.launch, into: &buf)
+        FfiConverterBool.write(value.muted, into: &buf)
+        FfiConverterBool.write(value.alertsMuted, into: &buf)
         FfiConverterString.write(value.revision, into: &buf)
     }
 }

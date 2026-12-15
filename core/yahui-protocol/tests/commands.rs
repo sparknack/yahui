@@ -248,6 +248,63 @@ fn split_with_existing_terminal_needs_option() {
 }
 
 #[test]
+fn mute_commands_name_their_object_and_need_their_own_capability() {
+    let p = |k: &str, v| ManagementCommand::parse(k, &v).unwrap().unwrap();
+
+    let tab = p("tab.mute", json!({"tab_id": "tab-2", "muted": true}));
+    assert_eq!(
+        tab,
+        ManagementCommand::TabMute(TabMute {
+            tab_id: "tab-2".into(),
+            muted: true
+        })
+    );
+    assert_eq!(tab.kind(), CommandKind::TabMute);
+    assert_eq!(
+        tab.target(),
+        CommandTarget {
+            tab_id: Some("tab-2".into()),
+            ..Default::default()
+        }
+    );
+    assert_eq!(tab.required_capabilities(), ["tab.mute"]);
+    assert!(!tab.supported_by(&["tab.rename", "terminal.mute"]));
+
+    let term = p(
+        "terminal.mute",
+        json!({"terminal_id": "term-3", "muted": false}),
+    );
+    assert_eq!(
+        term,
+        ManagementCommand::TerminalMute(TerminalMute {
+            terminal_id: "term-3".into(),
+            muted: false
+        })
+    );
+    assert_eq!(term.kind(), CommandKind::TerminalMute);
+    assert_eq!(
+        term.target(),
+        CommandTarget {
+            terminal_id: Some("term-3".into()),
+            ..Default::default()
+        }
+    );
+    assert_eq!(term.required_capabilities(), ["terminal.mute"]);
+    assert!(term.supported_by(&["terminal.mute"]));
+
+    // `muted` says which way: it has no default.
+    assert!(ManagementCommand::parse("tab.mute", &json!({"tab_id": "tab-2"})).is_err());
+    assert!(ManagementCommand::parse("terminal.mute", &json!({"terminal_id": "term-3"})).is_err());
+    // Both answer with no fields.
+    for kind in [CommandKind::TabMute, CommandKind::TerminalMute] {
+        assert_eq!(
+            ManagementResult::parse(&kind, &json!({})).unwrap(),
+            ManagementResult::Empty
+        );
+    }
+}
+
+#[test]
 fn result_of_empty_kinds_accepts_null_or_object() {
     for v in [json!(null), json!({}), json!({"future": 1})] {
         assert_eq!(

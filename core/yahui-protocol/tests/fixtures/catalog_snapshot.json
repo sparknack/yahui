@@ -71,6 +71,7 @@
         "first": {"kind": "pane", "pane_id": "pane-1"},
         "second": {"kind": "pane", "pane_id": "pane-2"}
       },
+      "muted": true,
       "revision": "5"
     },
     {
@@ -174,6 +175,7 @@
       "write_gate": "cleaning",
       "transcript_state": "missing",
       "capabilities": [],
+      "muted": true,
       "revision": "1"
     },
     {

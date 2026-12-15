@@ -361,6 +361,7 @@ pub fn map_snapshot(
             pane_ids,
             layout,
             zoomed_pane_id,
+            muted: false,
             revision: 0.into(),
             extra: native_id(&t.tab_id),
         });
@@ -437,6 +438,7 @@ pub fn map_snapshot(
             capabilities: Vec::new(),
             busy: None,
             launch: None,
+            muted: false,
             revision: 0.into(),
             extra,
         });

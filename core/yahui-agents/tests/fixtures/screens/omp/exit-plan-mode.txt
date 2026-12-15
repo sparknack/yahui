@@ -1,0 +1,43 @@
+
+▲ Ask
+Ask input was cancelled
+
+ 45.5s · 389 tok · <$0.01 this turn
+
+ Plan mode enabled. Plan file: local://PLAN.md
+
+
+ Plan how to create the file sample-plan.txt with the single line plan ok. Keep the plan to two short steps and
+ present it for review right away, without exploring.
+
+
+ I’ll record the two-step execution plan and submit it for review.
+
+╭─── ✎ Write: 📝 local://sample-plan.md · 5 lines ────────────────────────────────────────────────────────────────────╮
+│   1 # Create `sample-plan.txt`                                                                                      │
+│   2                                                                                                                 │
+│   3 1. Create `sample-plan.txt` in the workspace with exactly one line: `plan ok`.                                  │
+│   4 2. Verify the file contains only that line.                                                                     │
+│   5                                                                                                                 │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+╭─── Submitting plan for review ──────────────────────────────────────────────────────────────────────────────────────╮
+│   propose sample                                                                                                    │
+│ ✓                                                                                                                   │
+│ Propose sample                                                                                                      │
+│ Plan ready for review.                                                                                              │
+╰─── read · ⏱ 51ms/5m ────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+ 4.0s · 1.9K tok · <$0.01 this turn
+
+                                                                                          🎨 COLOR: Ask preferred color
+╭─ Exit plan mode? ───────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                     │
+│ This exits plan mode without approving a plan.                                                                      │
+│                                                                                                                     │
+│  ❯ Yes                                                                                                              │
+│    No                                                                                                               │
+│                                                                                                                     │
+│ ↑/↓ navigate  ⏎ select  ⎋ cancel                                                                                    │
+│                                                                                                                     │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

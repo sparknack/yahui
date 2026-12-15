@@ -1,5 +1,5 @@
 //! pi's and omp's screens (written against pi 1.6.1 and 1.10.0 and omp
-//! 18.22.2; captures in `tests/fixtures/screens/{pi,omp}/`).
+//! 18.22.2 to 19.6.1; captures in `tests/fixtures/screens/{pi,omp}/`).
 //!
 //! pi: the input box is the rows between the last two horizontal rules
 //! (`────`, the upper one may carry a label such as `── ⠙ Working ──`),
@@ -16,11 +16,14 @@
 //! lowest on the screen; menus are drawn below it (their selected row
 //! `❯`), and anything else drawn below it is not read. omp's dialogs are
 //! boxes drawn in the box's place (`╭─ Title ──…╮` … `╰──…╯`) with a key
-//! hint row (`⏎ confirm · … · ⎋ cancel`) above the bottom border: `Ask`
-//! (one or more questions with radio options and a Submit row) and `Plan
-//! Review`; the lowest such box on the screen with no input box under it,
-//! whatever is drawn under the box. Boxes in the transcript (tool rows)
-//! have no key hint row and no `❯` cursor, and are above the input box.
+//! hint row (`⏎ confirm · … · ⎋ cancel`), the box's lowest row that is not
+//! blank (19.6.1 pads some boxes with a blank row under it): `Ask` (one or
+//! more questions with radio options and a Submit row), `Plan Review` and
+//! `Exit plan mode?` (19.6.1); the lowest such box on the screen with no
+//! input box under it, whatever is drawn under the box. A box whose Esc
+//! closes it (`⎋ close`: the `/model` selector, 19.6.1) is a selector the
+//! user opened, not a dialog. Boxes in the transcript (tool rows) have no
+//! key hint row and no `❯` cursor, and are above the input box.
 //! omp 19.4.9 draws its `Ask` form above the status line and the input box
 //! instead, without the key hint row: a box with a dialog's title (`Ask`,
 //! `Ask · 1 of 2 answered`), ending right above the status line (blank rows
@@ -35,7 +38,7 @@ fn is_rule(t: &str) -> bool {
     t.starts_with('─') && t.chars().filter(|&c| c == '─').count() >= 20
 }
 
-/// Whether a box row's content is blank.
+/// A box row's content: the text between its side borders `│`.
 fn box_inner(t: &str) -> &str {
     let t = t.strip_prefix('│').unwrap_or(t);
     let t = t.trim_end();
@@ -152,7 +155,8 @@ fn omp_box_row(s: &Screen) -> Result<usize, &'static str> {
 
 /// The bottom border `end` of a box omp asks or offers a choice in (its
 /// dialogs and selectors): framed by `│` rows (`├` for a separator), its
-/// last row a key hint (`⏎`, `↑/↓`) or a row with omp's `❯` cursor in it.
+/// key hint row ([`box_hint`]) naming `⏎` or `↑/↓`, or a row with omp's
+/// `❯` cursor in it.
 fn interactive_box(s: &Screen, end: usize) -> bool {
     let t = s.text(end);
     if !(end > 0 && t.starts_with('╰') && t.ends_with('╯')) {
@@ -160,9 +164,22 @@ fn interactive_box(s: &Screen, end: usize) -> bool {
     }
     let Some(top) = (0..end).rev().find(|&i| s.text(i).starts_with('╭')) else { return false };
     let framed = (top + 1..end).all(|i| s.text(i).starts_with('│') || s.text(i).starts_with('├'));
-    let hint = box_inner(s.text(end - 1));
+    let hint = box_hint(s, top, end);
     let cursor = (top + 1..end).any(|i| box_inner(s.text(i)).trim_start().starts_with("❯ "));
     framed && (hint.contains('⏎') || hint.contains("↑/↓") || cursor)
+}
+
+/// The row of the box from `top` to `end` (its borders) where omp puts its
+/// key hint: the lowest one that is not blank. Right above the bottom
+/// border (18.22.2 to 19.4.9), or above a blank row ("Exit plan mode?",
+/// 19.6.1).
+fn hint_row(s: &Screen, top: usize, end: usize) -> Option<usize> {
+    (top + 1..end).rev().find(|&i| !box_inner(s.text(i)).trim().is_empty())
+}
+
+/// The key hint of the box from `top` to `end` ([`hint_row`]), trimmed.
+fn box_hint(s: &Screen, top: usize, end: usize) -> &str {
+    hint_row(s, top, end).map_or("", |i| box_inner(s.text(i)).trim())
 }
 
 /// omp's screen reader.
@@ -411,26 +428,31 @@ fn omp_box(s: &Screen, end: usize) -> ScreenState {
         return ScreenState::Unknown { why: "box_broken" };
     }
     let title = box_title(s.text(top));
-    // The key hint row: the last content row (above the bottom border).
-    let hint = box_inner(s.text(end - 1)).trim().to_owned();
-    if !hint.contains('⏎') && !hint.contains("↑/↓") {
-        // A selector omp opens for a command (`/effort` "Thinking Level",
-        // observed 18.22.2): a list with the `❯` cursor and no
-        // radio marks or hint row. It is a picker, never a dialog.
-        let picker = (top + 1..end).any(|i| {
+    let hint = box_hint(s, top, end).to_owned();
+    let keys = hint.contains('⏎') || hint.contains("↑/↓");
+    // A selector the user opened for a command is a picker, never a
+    // dialog: a box whose Esc closes it (a dialog's Esc cancels it; `/model`
+    // "Models", observed 19.6.1: "… · ⎋ close"), or a list without a hint
+    // row with the `❯` cursor on a row that is no radio option (`/effort`
+    // "Thinking Level", observed 18.22.2).
+    let list = || {
+        (top + 1..end).any(|i| {
             let r = box_inner(s.text(i)).trim_start();
             r.strip_prefix("❯ ").is_some_and(|x| !x.starts_with(['◉', '○', '●']))
-        });
-        if picker {
-            return ScreenState::Menu { menu: MenuKind::Picker, dismiss: None };
-        }
+        })
+    };
+    if hint.contains("⎋ close") || (!keys && list()) {
+        return ScreenState::Menu { menu: MenuKind::Picker, dismiss: None };
+    }
+    if !keys {
         return ScreenState::Unknown { why: "box_without_hint" };
     }
     let esc = if hint.contains("⎋ cancel") { EscMeaning::Cancel } else { EscMeaning::Unknown };
-    match title.as_str() {
-        "Ask" => omp_ask(s, top, end, esc, Some(&hint)),
-        "Plan Review" => omp_choice(s, top, end, DialogKind::PlanApproval, title, esc),
-        t if t.to_ascii_lowercase().contains("plan mode") => omp_choice(s, top, end, DialogKind::ModeExit, title, esc),
+    if title == "Ask" {
+        return omp_ask(s, top, end, esc, Some(&hint));
+    }
+    match omp_dialog_kind(&title) {
+        Some(kind @ (DialogKind::PlanApproval | DialogKind::ModeExit)) => omp_choice(s, top, end, kind, title, esc),
         _ => {
             // A box Yahui does not know: a dialog it cannot answer.
             let mut d = blank_dialog(DialogKind::Other, title, esc);
@@ -469,52 +491,41 @@ fn box_title(t: &str) -> String {
     squash(&t)
 }
 
-/// A cursor row inside a box: `│ ❯ label` (selected) or `│   label`.
-fn cursor_row(t: &str) -> Option<(bool, String)> {
-    let inner = box_inner(t);
-    let r = inner.strip_prefix(' ')?;
-    if let Some(rest) = r.strip_prefix('❯') {
-        return Some((true, rest.trim().to_owned()));
-    }
-    let rest = r.strip_prefix("  ")?;
-    if rest.starts_with(' ') || rest.trim().is_empty() {
-        return None;
-    }
-    Some((false, rest.trim().to_owned()))
-}
-
-/// A box with one list of choices under a heading row ("Plan mode - next
-/// step"): the last section before the hint.
+/// A box with one list of choices, one per row, above its key hint row:
+/// Plan Review's "Plan mode - next step" (18.22.2, the cursor `❯` in the
+/// box's second column) and "Exit plan mode?" (19.6.1, in its third). The
+/// choices are found from omp's cursor, the lowest row above the hint that
+/// starts with `❯ ` after its indent: it and the rows next to it whose
+/// labels start where the cursor's does (two columns after the `❯`). The
+/// question is the paragraph above them: its rows up to a blank row, a
+/// separator `├` or the top border, joined.
 fn omp_choice(s: &Screen, top: usize, end: usize, kind: DialogKind, title: String, esc: EscMeaning) -> ScreenState {
-    // Sections are separated by `├…┤`; the choices are in the section
-    // right above the hint's section.
-    let seps: Vec<usize> = (top + 1..end).filter(|&i| s.text(i).starts_with('├')).collect();
-    let [.., a, b] = seps[..] else { return ScreenState::Unknown { why: "box_without_sections" } };
     let mut d = blank_dialog(kind, title, esc);
-    let mut heading = None;
-    for i in a + 1..b {
-        let t = s.text(i);
-        match cursor_row(t) {
-            Some((sel, label)) => {
-                if sel {
-                    d.selected = Some(d.options.len());
-                }
-                d.options.push(ShownOption { label, digit: None, key: None, description: None, takes_text: false, ends_agent: false });
-            }
-            None => {
-                let h = box_inner(t).trim();
-                if !h.is_empty() && d.options.is_empty() {
-                    heading = Some(h.to_owned());
-                }
-            }
-        }
-    }
-    d.question = heading;
-    if d.options.is_empty() {
-        d.answer_in_terminal = Some("no_options");
-    } else if d.selected.is_none() {
+    let inner = |i: usize| box_inner(s.text(i));
+    let indent = |t: &str| t.chars().take_while(|&c| c == ' ').count();
+    let hint = hint_row(s, top, end).unwrap_or(end);
+    let Some(cursor) = (top + 1..hint).rev().find(|&i| inner(i).trim_start().starts_with("❯ ")) else {
         d.answer_in_terminal = Some("selection_unreadable");
+        return ScreenState::Dialog { dialog: d };
+    };
+    let column = indent(inner(cursor)) + 2;
+    let choice = |i: usize| i == cursor || (!inner(i).trim().is_empty() && indent(inner(i)) == column);
+    let first = (top + 1..cursor).rev().take_while(|&i| choice(i)).last().unwrap_or(cursor);
+    let last = (cursor + 1..hint).take_while(|&i| choice(i)).last().unwrap_or(cursor);
+    for i in first..=last {
+        let label = inner(i).trim_start();
+        let label = label.strip_prefix("❯ ").unwrap_or(label).trim().to_owned();
+        d.options.push(ShownOption { label, digit: None, key: None, description: None, takes_text: false, ends_agent: false });
     }
+    d.selected = Some(cursor - first);
+    let mut question: Vec<&str> = (top + 1..first)
+        .rev()
+        .skip_while(|&i| inner(i).trim().is_empty())
+        .take_while(|&i| !inner(i).trim().is_empty() && !s.text(i).starts_with('├'))
+        .map(|i| inner(i).trim())
+        .collect();
+    question.reverse();
+    d.question = (!question.is_empty()).then(|| question.join(" "));
     ScreenState::Dialog { dialog: d }
 }
 

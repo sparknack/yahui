@@ -1,0 +1,43 @@
+╭─ Models ───────────────────┬─────────────────────────────────────────────────────────────────────────────────────────╮
+│   ✦ Roles             1/16 │  All available models                                                                   │
+│ ❯ ⬢ All models          79 │  Kind: ◀ all ▶  chat ┆ tiny ┆ image ┆ tts ┆ stt ┆ search ┆ judge ┆ embedding ┆ rerank … │
+│ ────────────────────────── │  🔍 >                                                                                   │
+│   ● apple                0 │                                                                                         │
+│   ● local               16 │   provider/codex/gpt-6-luna                         🧠 28    26t/s  272k ◫    $0.1/0.5█ │
+│   ● provider            29 │   custom/deepseek-v4.1-flash                        🧠 32    75t/s    1m ◫    $0.3/1.2█ │
+│   ● web                 25 │   ──────────────────────────────────────────────────────────────────────────────────  █ │
+│   ● custom               9 │   local/lfm2.5-350m                                                               free█ │
+│ ────────────────────────── │   local/lfm2.5-230m                                                               free█ │
+│   ○ anthropic              │   local/falcon-h1-90m                                                             free█ │
+│   ○ azure                  │   local/phonon-31m                                                                free█ │
+│   ○ baseten                │   local/gemma-3-1b                                                                free█ │
+│   ○ bedrock                │   local/qwen3-1.7b                                                                free█ │
+│   ○ cerebras               │   local/qwen2.5-1.5b                                                              free█ │
+│   ○ cloudflare             │   local/lfm2-1.2b                                                                 free█ │
+│   ○ cohere                 │   local/nemotron-streaming-en-0.6b                                                free█ │
+│   ○ deepinfra              │   local/parakeet-tdt-0.6b-v2                                                      free│ │
+│   ○ deepseek               │   local/fluid-speech-pro                                                          free│ │
+│   ○ fireworks              │   local/gigaam-multilingual-v2                                                    free│ │
+│   ○ google                 │   local/llama3.2:3b                                                               free│ │
+│   ○ groq                   │   local/whisper-base                                                              free│ │
+│   ○ huggingface            │   local/whisper-large-v3-turbo                                                    free│ │
+│   ○ hyperbolic             │   local/whisper-small                                                             free│ │
+│   ○ lambda                 │   provider/codex/gpt-6.3-astra                      🧠 64   ~62t/s  272k ◫       $8/40│ │
+│   ○ lmstudio               │   provider/codex/gpt-6.2-astra                      🧠 62   ~38t/s  272k ◫       $8/40│ │
+│   ○ mistral                │   provider/codex/gpt-6.2-sol                        🧠 57   ~53t/s  500k ◫       $2/10│ │
+│   ○ moonshot               │   provider/codex/gpt-6.1-sol                        🧠 55   ~45t/s  500k ◫       $2/10│ │
+│   ○ nebius                 │   provider/codex/gpt-6.1-terra                      🧠 51   ~59t/s  500k ◫        $1/5│ │
+│   ○ novita                 │   provider/codex/gpt-6-astra                        🧠 57   ~46t/s  272k ◫      $10/50│ │
+│   ○ nvidia                 │   provider/codex/gpt-6-sol                          🧠 44  ~118t/s  272k ◫       $2/10│ │
+│   ○ ollama                 │   provider/codex/gpt-5.6-luna                       🧠 24  ~106t/s  272k ◫    $0.2/1.2│ │
+│   ○ openai                 │   provider/gemini/gemini-3.8-flash                  🧠 31  ~111t/s    1m ◫  $0.75/3.75│ │
+│   ○ openrouter             │   provider/gemini/gemini-3.5-flash                         ~186t/s    1m ◫      $1.5/9│ │
+│   ○ perplexity             │   provider/gemini/gemini-3.5-flash-lite             🧠 12  ~327t/s    1m ◫    $0.3/2.5│ │
+│   ○ replicate              │   provider/gemini/gemini-3.1-flash-lite                               1m ◫   $0.25/1.5│ │
+│   ○ sambanova              │   provider/gemini/gemini-3.1-pro-preview                   ~126t/s    1m ◫       $2/12│ │
+│   ○ scaleway               │                                                                                         │
+│   ○ together               │   GPT-6-Luna · Codex · 272k ctx · 128k out · $0.1/0.5 per M · reasoning · vision · 🧠 … │
+│   ○ vertex                 │   ● default ◔ · ○ smol ◔ · ○ slow ◔ · ○ tiny ◔ · ○ memory ◔ · ○ widget ◔ · ○ judge ◔    │
+├────────────────────────────┴─────────────────────────────────────────────────────────────────────────────────────────┤
+│ ⏎/→ models · ↑/↓ providers · type to search · ⌥←/⌥→ kind · ⎋ close                                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

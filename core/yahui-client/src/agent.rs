@@ -294,15 +294,55 @@ impl Drop for AgentWatch {
         self.shared.client.agent_order().remove(self.shared.order);
         if let Some(c) = self.shared.current.lock().unwrap().take() {
             self.shared.client.agent_routes().lock().unwrap().unregister(conn_key(&c.conn), &c.watch_id);
-            let conn = c.conn.clone();
-            let wid = c.watch_id.clone();
-            if let Ok(h) = tokio::runtime::Handle::try_current() {
-                h.spawn(async move {
-                    let _ = conn.request("watch.close", json!({"watch_id": wid})).await;
-                });
-            }
+            close_on_hub(c.conn, c.watch_id);
         }
     }
+}
+
+/// Closes the hub's watch `watch_id` on `conn`, in the background (from a
+/// `Drop` too; without a runtime, nothing).
+fn close_on_hub(conn: Arc<Connection>, watch_id: String) {
+    if let Ok(h) = tokio::runtime::Handle::try_current() {
+        h.spawn(async move {
+            let _ = conn.request("watch.close", json!({"watch_id": watch_id})).await;
+        });
+    }
+}
+
+/// An `agent.watch` written on `conn` whose answer is not taken yet.
+/// Dropped before [`Asked::answer`] returned (the watch was dropped while
+/// it waited), it closes the hub's watch the answer opens once that comes:
+/// nobody else learns its id.
+struct Asked {
+    conn: Arc<Connection>,
+    answer: Option<crate::conn::PendingResponse>,
+}
+
+impl Asked {
+    async fn answer(&mut self) -> Result<Value, CallError> {
+        let r = self.answer.as_mut().expect("taken once").await;
+        self.answer = None;
+        r
+    }
+}
+
+impl Drop for Asked {
+    fn drop(&mut self) {
+        let Some(answer) = self.answer.take() else { return };
+        let conn = self.conn.clone();
+        if let Ok(h) = tokio::runtime::Handle::try_current() {
+            h.spawn(async move {
+                if let Some(wid) = answer.await.ok().as_ref().and_then(opened_watch) {
+                    let _ = conn.request("watch.close", json!({"watch_id": wid})).await;
+                }
+            });
+        }
+    }
+}
+
+/// The hub's watch an `agent.watch` answer opened.
+fn opened_watch(answer: &Value) -> Option<String> {
+    answer.get("watch_id").and_then(Value::as_str).map(str::to_owned)
 }
 
 impl AgentWatch {
@@ -709,11 +749,7 @@ async fn once(sh: &Arc<Shared>) -> (Outcome, bool) {
     // Unregister a previous watch.
     if let Some(c) = sh.current.lock().unwrap().take() {
         sh.client.agent_routes().lock().unwrap().unregister(conn_key(&c.conn), &c.watch_id);
-        let conn = c.conn.clone();
-        let wid = c.watch_id.clone();
-        tokio::spawn(async move {
-            let _ = conn.request("watch.close", json!({"watch_id": wid})).await;
-        });
+        close_on_hub(c.conn, c.watch_id);
     }
     let order = sh.client.agent_order();
     let params = watch_params(sh);
@@ -728,19 +764,30 @@ async fn once(sh: &Arc<Shared>) -> (Outcome, bool) {
         }
         conn
     };
-    let write = |conn: Arc<Connection>| {
-        let answer = conn.start_request_within(AGENT_WATCH, params, crate::conn::REQUEST_TIMEOUT);
-        (conn, answer)
+    let write = |conn: Arc<Connection>| Asked {
+        answer: Some(Box::pin(conn.start_request_within(AGENT_WATCH, params, crate::conn::REQUEST_TIMEOUT))),
+        conn,
     };
-    let Some((conn, answer)) = order.ask(sh.order, route, write).await else {
+    let Some(mut asked) = order.ask(sh.order, route, write).await else {
         return (Outcome::Gone, false);
     };
+    let answer = asked.answer().await;
+    let conn = asked.conn.clone();
     let (tx, rx) = mpsc::unbounded_channel();
-    let first = first_state(sh, &conn, answer.await, tx);
+    let first = first_state(sh, &conn, answer, tx);
     // Answered (its snapshot, or a failure): the watches after it go on.
     order.settle(sh.order);
     if let Err(o) = first {
         return (o, false);
+    }
+    // Dropped on another thread while the answer was taken: the drop found
+    // no hub watch to close (it marks the watch first, then looks).
+    if sh.stopped.load(std::sync::atomic::Ordering::SeqCst) {
+        if let Some(c) = sh.current.lock().unwrap().take() {
+            sh.client.agent_routes().lock().unwrap().unregister(conn_key(&c.conn), &c.watch_id);
+            close_on_hub(c.conn, c.watch_id);
+        }
+        return (Outcome::Gone, false);
     }
     let snapshot = tokio::time::Instant::now();
     let o = follow(sh, &conn, rx).await;
@@ -748,12 +795,27 @@ async fn once(sh: &Arc<Shared>) -> (Outcome, bool) {
 }
 
 /// The answer to `agent.watch`: its snapshot replaces the state and the
-/// watch's events go to `tx`; or what to do instead.
+/// watch's events go to `tx`; or what to do instead. The hub's watch an
+/// answer opened and the watch does not take (an undecodable result, a
+/// rejected snapshot) is closed.
 fn first_state(sh: &Shared, conn: &Arc<Connection>, answer: Result<Value, CallError>, tx: mpsc::UnboundedSender<Value>) -> Result<(), Outcome> {
     let v = answer.map_err(|e| after_refusal(e.code().as_deref(), sh.opts.preload, e.to_string()))?;
+    let opened = opened_watch(&v);
+    let taken = take_snapshot(sh, conn, v, tx);
+    if let (Err(_), Some(wid)) = (&taken, opened) {
+        close_on_hub(conn.clone(), wid);
+    }
+    taken
+}
+
+/// Takes an `agent.watch` result: [`first_state`].
+fn take_snapshot(sh: &Shared, conn: &Arc<Connection>, v: Value, tx: mpsc::UnboundedSender<Value>) -> Result<(), Outcome> {
     let r: AgentWatchResult = serde_json::from_value(v).map_err(|e| Outcome::Stop(format!("undecodable watch result: {e}")))?;
     sh.client.agent_routes().lock().unwrap().register(conn_key(conn), r.watch_id.as_str(), tx);
-    let state = ConversationState::from_snapshot(r.snapshot).map_err(|e| Outcome::Again(format!("snapshot rejected: {e}")))?;
+    let state = ConversationState::from_snapshot(r.snapshot).map_err(|e| {
+        sh.client.agent_routes().lock().unwrap().unregister(conn_key(conn), r.watch_id.as_str());
+        Outcome::Again(format!("snapshot rejected: {e}"))
+    })?;
     let revision = state.revision().to_string();
     let (agent, account, limits) = crate::usage::reading(&state);
     {
@@ -1662,9 +1724,11 @@ mod order_tests {
     /// request `{}`, except `agent.watch`: each goes to `asked` as
     /// (conversation, request id) in the order read, and is answered with
     /// the conversation's snapshot at once when `at_once`, otherwise when
-    /// the test says. Dropping it ends the connection.
+    /// the test says; and `watch.close`: its watch id goes to `closed`.
+    /// Dropping it ends the connection.
     struct PlayedHub {
         asked: mpsc::UnboundedReceiver<(String, Value)>,
+        closed: mpsc::UnboundedReceiver<String>,
         out: mpsc::UnboundedSender<Value>,
         task: tokio::task::JoinHandle<()>,
     }
@@ -1685,6 +1749,7 @@ mod order_tests {
         async fn connect_listing(client: &Client, at_once: bool, online: bool) -> PlayedHub {
             let (near, far) = tokio::io::duplex(1 << 20);
             let (asked_tx, asked) = mpsc::unbounded_channel();
+            let (closed_tx, closed) = mpsc::unbounded_channel();
             let (out, mut out_rx) = mpsc::unbounded_channel::<Value>();
             let task = tokio::spawn(async move {
                 use tokio::io::AsyncWriteExt;
@@ -1713,6 +1778,10 @@ mod order_tests {
                                     }
                                     watched(&v["id"], &conversation)
                                 }
+                                "watch.close" => {
+                                    let _ = closed_tx.send(v["params"]["watch_id"].as_str().unwrap_or("").to_owned());
+                                    json!({"closed": true})
+                                }
                                 _ => json!({}),
                             };
                             json!({"jsonrpc": "2.0", "id": v["id"], "result": result})
@@ -1734,7 +1803,12 @@ mod order_tests {
                 .await
                 .unwrap();
             client.serve_played(c);
-            PlayedHub { asked, out, task }
+            PlayedHub { asked, closed, out, task }
+        }
+
+        /// The watch id of the next `watch.close` read within `within`.
+        async fn next_close(&mut self, within: Duration) -> Option<String> {
+            tokio::time::timeout(within, self.closed.recv()).await.ok().flatten()
         }
 
         /// The next `agent.watch` read within `within`: (conversation,
@@ -1750,7 +1824,12 @@ mod order_tests {
 
         /// Answers request `id` with the conversation's snapshot.
         fn answer(&self, id: &Value, conversation: &str) {
-            let _ = self.out.send(json!({"jsonrpc": "2.0", "id": id, "result": watched(id, conversation)}));
+            self.answer_with(id, watched(id, conversation));
+        }
+
+        /// Answers request `id` with `result`.
+        fn answer_with(&self, id: &Value, result: Value) {
+            let _ = self.out.send(json!({"jsonrpc": "2.0", "id": id, "result": result}));
         }
 
         /// Refuses request `id` (`runtime_offline`: watched again after a
@@ -2150,6 +2229,63 @@ mod order_tests {
         hub.answer(&f, "conv-f");
         assert_eq!(hub.next(WAIT).await.map(|r| r.0), None);
         drop(b);
+        c.shutdown();
+    }
+
+    /// A watch dropped after its request was written and before its answer
+    /// came: the hub's watch that answer opens is closed when it comes
+    /// (nobody else knows its id). On the test clock.
+    #[tokio::test(start_paused = true)]
+    async fn a_watch_dropped_before_its_answer_closes_the_watch_the_answer_opens() {
+        let (c, mut hub) = routed(false).await;
+        let w = c.watch_agent(&machine(), &ConversationId::from("conv-1"), None);
+        let (_, id) = hub.next_conversation().await;
+        drop(w);
+        hub.answer(&id, "conv-1");
+        assert_eq!(hub.next_close(WAIT).await, Some(watch_id(&id)));
+        c.shutdown();
+    }
+
+    /// A watch dropped on another thread while its answer is being taken:
+    /// the drop finds no hub watch to close yet, so the task closes the one
+    /// it took. Here the drop's mark is set the same way with the task left
+    /// running. On the test clock.
+    #[tokio::test(start_paused = true)]
+    async fn a_watch_dropped_while_its_answer_is_taken_closes_the_watch_it_took() {
+        let (c, mut hub) = routed(false).await;
+        let w = c.watch_agent(&machine(), &ConversationId::from("conv-1"), None);
+        let (_, id) = hub.next_conversation().await;
+        w.shared.stopped.store(true, std::sync::atomic::Ordering::SeqCst);
+        hub.answer(&id, "conv-1");
+        assert_eq!(hub.next_close(WAIT).await, Some(watch_id(&id)));
+        drop(w);
+        c.shutdown();
+    }
+
+    /// An answer the watch does not take closes the hub's watch it opened:
+    /// a snapshot the client rejects (here two items with one id), after
+    /// which the watch asks again, and a result it cannot read, after which
+    /// it ends. On the test clock.
+    #[tokio::test(start_paused = true)]
+    async fn an_answer_the_watch_does_not_take_closes_the_watch_it_opened() {
+        let (c, mut hub) = routed(false).await;
+        let w = c.watch_agent(&machine(), &ConversationId::from("conv-1"), None);
+        let mut ev = w.subscribe();
+        let (_, id) = hub.next_conversation().await;
+        let mut twice = watched(&id, "conv-1");
+        let item = twice["snapshot"]["items"][0].clone();
+        twice["snapshot"]["items"].as_array_mut().unwrap().push(item);
+        hub.answer_with(&id, twice);
+        assert_eq!(hub.next_close(WAIT).await, Some(watch_id(&id)));
+        let (again, id) = hub.next_conversation().await;
+        assert_eq!(again, "conv-1");
+        hub.answer_with(&id, json!({"watch_id": watch_id(&id), "cache_epoch": "e1"}));
+        assert_eq!(hub.next_close(WAIT).await, Some(watch_id(&id)));
+        tokio::time::timeout(WAIT, async {
+            while !matches!(ev.recv().await, Ok(AgentWatchEvent::Closed { .. })) {}
+        })
+        .await
+        .expect("it ends");
         c.shutdown();
     }
 }

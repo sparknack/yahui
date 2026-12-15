@@ -974,6 +974,11 @@ public enum ChatPush: Equatable, Sendable {
     /// is on screen first if that changed since it was told, so the watch's first request is already
     /// in its class (03.03 §8.2; `AppModel.tellOnScreenBeforeWatch`).
     @ObservationIgnored var beforeWatch: (() -> Void)?
+    /// A pane's mode was set or cleared: what preloading reads changed (`AppModel.planPreloads`).
+    @ObservationIgnored var onModeChange: (() -> Void)?
+    /// The sub-agent conversation each pane's chat shows with it (machine/pane): the chat page's side
+    /// view, or on touch the level on top of the sheet opened from it (`AppModel.showSubagent`).
+    public private(set) var subagents: [String: String] = [:]
 
     public init(storage: PreferenceStorage) {
         self.storage = storage
@@ -990,11 +995,30 @@ public enum ChatPush: Equatable, Sendable {
 
     public func setMode(_ mode: PaneMode, machineId: String, paneId: String) {
         modes[Self.key(machineId, paneId)] = mode
+        onModeChange?()
     }
 
     /// Back to the default from the binding and the launch (an agent started in the pane).
     public func clearMode(machineId: String, paneId: String) {
         modes.removeValue(forKey: Self.key(machineId, paneId))
+        onModeChange?()
+    }
+
+    /// The sub-agent conversation pane `paneId`'s chat shows with it.
+    public func subagent(machineId: String, paneId: String) -> String? { subagents[Self.key(machineId, paneId)] }
+
+    /// The sub-agent conversations shown with the panes of `machineId`, by pane.
+    func subagents(machineId: String) -> [String: String] {
+        let prefix = machineId + "/"
+        var out: [String: String] = [:]
+        for (k, c) in subagents where k.hasPrefix(prefix) { out[String(k.dropFirst(prefix.count))] = c }
+        return out
+    }
+
+    func setSubagent(_ conversationId: String?, machineId: String, paneId: String) {
+        let k = Self.key(machineId, paneId)
+        guard subagents[k] != conversationId else { return }
+        subagents[k] = conversationId
     }
 
     /// The session of a conversation, watched on first use.

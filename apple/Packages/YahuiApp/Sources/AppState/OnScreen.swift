@@ -23,7 +23,8 @@ import Observation
 public struct OnScreen: Equatable, Sendable {
     /// The conversation of the chat pane that has the focus; nil: no chat pane has it.
     public var focused: PreloadTarget?
-    /// The other conversations drawn as chat, in the tab's pane order, each once.
+    /// The other conversations drawn as chat, in the tab's pane order (a pane's sub-agent right after
+    /// it), each once.
     public var visible: [PreloadTarget]
 
     public init(focused: PreloadTarget?, visible: [PreloadTarget]) { self.focused = focused; self.visible = visible }
@@ -34,17 +35,20 @@ public struct OnScreen: Equatable, Sendable {
     /// The Mac's and the iPad's window: every plate of the displayed tab (only
     /// `alone` when a pane is shown alone: maximized, or a tab zoomed in Herdr)
     /// whose pane shows its chat; the focused plate's conversation is focused.
-    /// A pane showing its terminal counts for nothing.
-    public static func window(machineId: String, tab: PreloadScene.Tab, alone: String?) -> OnScreen {
+    /// A pane showing its terminal counts for nothing. The sub-agent a drawn
+    /// chat pane shows with it (`subagents`, by pane) is visible.
+    public static func window(machineId: String, tab: PreloadScene.Tab, alone: String?, subagents: [String: String]) -> OnScreen {
         let drawn = tab.panes.filter { alone == nil || $0.id == alone }
-        func target(_ p: PreloadScene.Pane?) -> PreloadTarget? {
-            p?.conversationId.map { PreloadTarget(machineId: machineId, conversationId: $0) }
-        }
-        let focused = target(drawn.first { $0.id == tab.current })
+        func target(_ c: String?) -> PreloadTarget? { c.map { PreloadTarget(machineId: machineId, conversationId: $0) } }
+        let focused = target(drawn.first { $0.id == tab.current }?.conversationId)
         var visible: [PreloadTarget] = []
-        for p in drawn {
-            guard let t = target(p), t != focused, !visible.contains(t) else { continue }
+        func add(_ t: PreloadTarget?) {
+            guard let t, t != focused, !visible.contains(t) else { return }
             visible.append(t)
+        }
+        for p in drawn where p.conversationId != nil {
+            add(target(p.conversationId))
+            add(target(subagents[p.id]))
         }
         return OnScreen(focused: focused, visible: visible)
     }
@@ -59,13 +63,24 @@ extension AppModel {
     /// What this window draws as chat (`OnScreen.window`). It reads only what
     /// decides that: whether the window is shown (and nothing else while it is
     /// not), the selected workspace's displayed tab (`displayedTab(of:)`), the
-    /// conversation each of its panes draws as chat, its focused pane and the
-    /// pane it shows alone. Not the connection: while its machine is
-    /// unreachable a chat pane still counts, it is what shows once the machine
-    /// is back. No other tab is read.
+    /// conversation each of its panes draws as chat, its focused pane, the
+    /// pane it shows alone and the sub-agents its panes show (`showSubagent`).
+    /// Not the connection: while its machine is unreachable a chat pane still
+    /// counts, it is what shows once the machine is back. No other tab is read.
     public func windowOnScreen() -> OnScreen {
         guard window.windowVisible, let ref = window.selectedWorkspace, let tab = displayedTab(of: ref) else { return .nothing }
-        return OnScreen.window(machineId: ref.machineId, tab: sceneTab(ref.machineId, tab), alone: shownAlone(in: tab))
+        return OnScreen.window(machineId: ref.machineId, tab: sceneTab(ref.machineId, tab), alone: shownAlone(in: tab),
+                               subagents: chats.subagents(machineId: ref.machineId))
+    }
+
+    /// Pane `paneId`'s chat shows sub-agent `conversationId` with it (nil:
+    /// none): the chat page's side view, or on touch the top level of the
+    /// sheet opened from it. It is visible while its pane draws its chat.
+    /// Called before the sub-agent's watch opens: the client is told now, so
+    /// that watch's first request is already in its class.
+    public func showSubagent(_ conversationId: String?, machineId: String, paneId: String) {
+        chats.setSubagent(conversationId, machineId: machineId, paneId: paneId)
+        tellOnScreenBeforeWatch()
     }
 
     /// What is on screen now: the platform's reader (`onScreenReader`), else this window.

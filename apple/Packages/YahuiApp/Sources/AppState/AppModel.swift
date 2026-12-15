@@ -108,7 +108,7 @@ import Observation
     }
     /// What the client was told is on screen (OnScreen.swift); nil: this client was not told yet.
     /// Kept because a follow runs again on every change of the selected machine's catalog.
-    @ObservationIgnored var onScreenTold: OnScreen?
+    @ObservationIgnored public internal(set) var onScreenTold: OnScreen?
     /// The current `followOnScreen`; an earlier one's change notice is ignored.
     @ObservationIgnored var onScreenFollow = 0
     /// Something the current follow read changed, and it has not read it again yet.
@@ -159,6 +159,8 @@ import Observation
         }
         chats.adoptPreload = { [weak self] m, conv, ordinary in self?.preloads.handOver(machineId: m, conversationId: conv, ordinary: ordinary) }
         chats.beforeWatch = { [weak self] in self?.tellOnScreenBeforeWatch() }
+        // A pane switched between its chat and its terminal: what preloading plans changed.
+        chats.onModeChange = { [weak self] in self?.preloads.schedule() }
         preloads.plan = { [weak self] in self?.planPreloads() }
         preferences.onReducedPreload = { [weak self] in self?.preloads.schedule() }
     }

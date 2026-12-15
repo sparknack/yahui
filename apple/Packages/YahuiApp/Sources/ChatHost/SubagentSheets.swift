@@ -31,6 +31,13 @@ import Observation
     @ObservationIgnored private var sessions: [String: ChatSession] = [:]
     /// Why a sheet's conversation could not be watched (its page says so instead of loading forever).
     @ObservationIgnored private var failures: [String: String] = [:]
+    /// The pane the model was last told shows a sub-agent of this sheet (`AppModel.showSubagent`).
+    @ObservationIgnored private var told: Told?
+    private struct Told {
+        weak var model: AppModel?
+        var machineId: String
+        var paneId: String
+    }
 
     public var isShown: Bool { !stack.isEmpty }
     /// The tasks sheet of the message box is up: the sub-agents opened from it are pushed inside it (its own
@@ -50,9 +57,24 @@ import Observation
         if let i = stack.firstIndex(where: { $0.conversationId == e.conversationId }) {
             stack.removeSubrange((i + 1)...)
             stack[i].state = e.state ?? stack[i].state
-            return
+        } else {
+            stack.append(e)
         }
-        stack.append(e)
+        tellShown()
+    }
+
+    /// Tells the model which sub-agent the sheet shows (its top level) with the pane it was opened
+    /// from, before the level's watch opens (the order of watches after a reconnect); none once
+    /// the sheet closed.
+    private func tellShown() {
+        let top = stack.last
+        if let t = told, top.map({ $0.machineId != t.machineId || $0.parentPaneId != t.paneId }) ?? true {
+            t.model?.showSubagent(nil, machineId: t.machineId, paneId: t.paneId)
+            told = nil
+        }
+        guard let top, let model = opener?.model else { return }
+        model.showSubagent(top.conversationId, machineId: top.machineId, paneId: top.parentPaneId)
+        told = Told(model: model, machineId: top.machineId, paneId: top.parentPaneId)
     }
 
     func setState(_ conversationId: String, _ state: String?) {
@@ -83,6 +105,7 @@ import Observation
         stack.removeAll { !keep.contains($0.conversationId) }
         for (k, s) in sessions where !keep.contains(k) { s.close(); sessions.removeValue(forKey: k) }
         failures = failures.filter { keep.contains($0.key) }
+        tellShown()
     }
 
     /// The sheet closed (Done, a swipe down): every watch ends; the pages stay, so reopening a
@@ -93,6 +116,7 @@ import Observation
         for s in sessions.values { s.close() }
         sessions = [:]
         failures = [:]
+        tellShown()
         if let first { opener?.call("yahuiChat.sheetClosed(\(ChatWebController.js(first)))") }
         opener = nil
     }

@@ -16,7 +16,9 @@ struct OnScreenWindowTests {
     static let tab = PreloadScene.Tab(id: "t1", panes: [Pane(id: "p1", conversationId: "a"), Pane(id: "p2", conversationId: "b"),
                                                         Pane(id: "p3", conversationId: "c")], current: "p1")
 
-    func window(_ tab: PreloadScene.Tab, alone: String? = nil) -> OnScreen { OnScreen.window(machineId: "m", tab: tab, alone: alone) }
+    func window(_ tab: PreloadScene.Tab, alone: String? = nil, subagents: [String: String] = [:]) -> OnScreen {
+        OnScreen.window(machineId: "m", tab: tab, alone: alone, subagents: subagents)
+    }
 
     @Test func theFocusedChatPaneAndTheOtherPlates() {
         #expect(window(Self.tab) == OnScreen(focused: t("a"), visible: [t("b"), t("c")]))
@@ -51,6 +53,17 @@ struct OnScreenWindowTests {
         tab.panes[2].conversationId = "a"
         tab.panes.append(Pane(id: "p6", conversationId: "b"))
         #expect(window(tab) == OnScreen(focused: t("a"), visible: [t("b")]))
+    }
+
+    /// A sub-agent shown with a drawn chat (its page's side view, the sheet opened from it) is visible, after
+    /// its pane; with a pane showing its terminal, or a pane not drawn, it is not.
+    @Test func aSubagentShownWithADrawnChatIsVisible() {
+        #expect(window(Self.tab, subagents: ["p1": "s1", "p2": "s2"]) == OnScreen(focused: t("a"), visible: [t("s1"), t("b"), t("s2"), t("c")]))
+        var tab = Self.tab
+        tab.panes[1].conversationId = nil
+        #expect(window(tab, subagents: ["p2": "s2"]) == OnScreen(focused: t("a"), visible: [t("c")]), "its pane shows its terminal")
+        #expect(window(Self.tab, alone: "p1", subagents: ["p2": "s2"]) == OnScreen(focused: t("a"), visible: []), "its pane is not drawn")
+        #expect(window(Self.tab, subagents: ["p2": "a"]) == OnScreen(focused: t("a"), visible: [t("b"), t("c")]), "listed once")
     }
 }
 
@@ -153,6 +166,30 @@ struct OnScreenModelTests {
         m.window.focusPane("p2", in: "t1")
         await settle { c.visibleCalls.count == n + 1 }
         #expect(c.visibleCalls.last == "visible m1/conv-2 [m1/conv-1]")
+    }
+
+    /// A sub-agent shown with a chat pane (`showSubagent`, as the chat page's side view and the sheet do
+    /// before they watch it) is told before its watch opens, and counts while its pane draws its chat.
+    @Test func aSubagentShownWithAChatIsToldBeforeItsWatchOpens() async {
+        let (c, m) = await model()
+        m.select(rowId: "n-w1")
+        m.window.selectTab("t1", in: "w1")
+        await settle { c.visibleCalls.last == "visible m1/conv-1 [m1/conv-2]" }
+        await turns()
+        m.showSubagent("conv-9", machineId: "m1", paneId: "p2")
+        _ = try? c.watchConversation(machineId: "m1", conversationId: "conv-9")
+        #expect(Array(c.onScreenLog.suffix(2)) == ["visible m1/conv-1 [m1/conv-2,m1/conv-9]", "watch conv-9"])
+        // Its pane shows its terminal: the sub-agent leaves the screen with it, and comes back with its chat.
+        m.chats.setMode(.terminal, machineId: "m1", paneId: "p2")
+        await settle { c.visibleCalls.last == "visible m1/conv-1 []" }
+        #expect(c.visibleCalls.last == "visible m1/conv-1 []")
+        m.chats.setMode(.chat, machineId: "m1", paneId: "p2")
+        await settle { c.visibleCalls.last == "visible m1/conv-1 [m1/conv-2,m1/conv-9]" }
+        #expect(c.visibleCalls.last == "visible m1/conv-1 [m1/conv-2,m1/conv-9]")
+        // Closed.
+        m.showSubagent(nil, machineId: "m1", paneId: "p2")
+        await settle { c.visibleCalls.last == "visible m1/conv-1 [m1/conv-2]" }
+        #expect(c.visibleCalls.last == "visible m1/conv-1 [m1/conv-2]")
     }
 
     /// A view's body opens a watch while the client has what is on screen: nothing is read for it,

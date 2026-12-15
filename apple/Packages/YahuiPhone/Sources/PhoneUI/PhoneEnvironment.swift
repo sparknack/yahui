@@ -231,7 +231,7 @@ public final class KeychainVault: InviteVault {
 
     /// The chat on screen (`AppModel.onScreenReader`).
     private func onScreen() -> OnScreen {
-        showsWindow ? model.windowOnScreen() : PhoneOnScreen.of(model, workspace: nav.workspace)
+        PhoneOnScreen.of(model, lock: lock, window: showsWindow, workspace: nav.workspace)
     }
 
     public var paired: Bool { !invites.isEmpty }

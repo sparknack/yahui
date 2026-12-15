@@ -485,8 +485,8 @@ extension AppModel {
     }
 
     /// Reads the window into the policy and lets the store open and close
-    /// preloads. Runs after each flush, window change, session refresh and
-    /// network change (`preloads.schedule()`).
+    /// preloads. Runs after each flush, window change, session refresh, pane
+    /// mode change and network change (`preloads.schedule()`).
     public func planPreloads() {
         let scene = preloadScene()
         let watched = Set(chats.sessionKeys)

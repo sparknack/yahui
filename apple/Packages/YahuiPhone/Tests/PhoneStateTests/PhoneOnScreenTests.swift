@@ -77,6 +77,43 @@ import Testing
         #expect(PhoneOnScreen.of(m, workspace: w1) == .nothing, "in the background")
     }
 
+    /// A sub-agent's sheet opened from the pane screen's chat (`AppModel.showSubagent`) is visible
+    /// with it; one opened from another pane is not on screen.
+    @Test func aSubagentsSheetIsVisibleWithItsPane() {
+        let m = model()
+        m.window.focusPane("p1", in: "t1")
+        m.showSubagent("s1", machineId: "m1", paneId: "p1")
+        m.showSubagent("s2", machineId: "m1", paneId: "p2")
+        #expect(PhoneOnScreen.of(m, workspace: w1) == OnScreen(focused: t("a"), visible: [t("s1")]))
+        m.chats.setMode(.terminal, machineId: "m1", paneId: "p1")
+        #expect(PhoneOnScreen.of(m, workspace: w1) == .nothing, "its pane shows its terminal")
+        m.chats.setMode(.chat, machineId: "m1", paneId: "p1")
+        m.showSubagent(nil, machineId: "m1", paneId: "p1")
+        #expect(PhoneOnScreen.of(m, workspace: w1) == OnScreen(focused: t("a"), visible: []), "its sheet closed")
+    }
+
+    /// While the lock covers the app (locked, or its cover while the app is not active) nothing is on
+    /// screen: not the pane screen's pane, not the iPad's window.
+    @Test func nothingWhileTheLockCoversTheApp() async {
+        let m = model()
+        m.select(workspace: w1)
+        m.window.focusPane("p1", in: "t1")
+        let storage = MemoryStorage()
+        storage.save(true, forKey: AppLock.key)
+        let lock = AppLock(storage: storage)
+        func now(window: Bool) -> OnScreen { PhoneOnScreen.of(m, lock: lock, window: window, workspace: w1) }
+        #expect(lock.locked)
+        #expect(now(window: false) == .nothing, "locked")
+        #expect(now(window: true) == .nothing, "locked: the iPad's window")
+        await lock.unlock(reason: "r") { _ in nil }
+        #expect(now(window: false) == OnScreen(focused: t("a"), visible: []))
+        #expect(now(window: true) == m.windowOnScreen() && m.windowOnScreen() != .nothing)
+        lock.resignActive(background: false)
+        #expect(lock.covered)
+        #expect(now(window: false) == .nothing, "covered while not active")
+        #expect(now(window: true) == .nothing, "covered: the iPad's window")
+    }
+
     @Test func anUnreachableMachinesPaneStillCounts() {
         let m = model(reachable: false)
         #expect(PhoneOnScreen.of(m, workspace: w1) == OnScreen(focused: t("a"), visible: []))

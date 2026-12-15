@@ -285,8 +285,11 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
         session?.sink = nil
         session = nil
         failure = nil
-        child?.close()
-        child = nil
+        if let c = child {
+            c.close()
+            child = nil
+            model?.showSubagent(nil, machineId: machineId, paneId: paneId)
+        }
     }
 
     /// The page's reset for the shown session: with the pane's last reading
@@ -703,9 +706,12 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
         case "childState":
             if let conv = m["conversationId"] as? String { SubagentSheets.shared.setState(conv, m["state"] as? String) }
         case "openChild":
-            guard let conv = m["conversationId"] as? String, let client = model?.client else { return }
+            guard let conv = m["conversationId"] as? String, let model, let client = model.client else { return }
+            // On screen with this pane before its watch opens (the order of watches after a reconnect).
+            model.showSubagent(conv, machineId: machineId, paneId: paneId)
             let h: any ConversationHandle
             do { h = try client.watchConversation(machineId: machineId, conversationId: conv) } catch {
+                model.showSubagent(nil, machineId: machineId, paneId: paneId)
                 call("yahuiChat.child.failed(\(Self.js("\(error)")))")
                 return
             }
@@ -723,6 +729,7 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
         case "closeChild":
             child?.close()
             child = nil
+            model?.showSubagent(nil, machineId: machineId, paneId: paneId)
         case "firstContent": firstContentMs = (m["ms"] as? NSNumber)?.doubleValue
         case "painted":
             // Latency traces (the contract at the top of chat.js): a frame drew what a traced action waits for.

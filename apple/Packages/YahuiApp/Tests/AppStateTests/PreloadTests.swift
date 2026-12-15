@@ -433,4 +433,26 @@ struct PreloadWindowTests {
         await settle { opened["conv-2"] != nil }
         #expect(m.preloads.feeds["m1/conv-1"] != nil, "conv-1 stays planned")
     }
+
+    /// A pane switched between its chat and its terminal is planned again: while it shows its
+    /// terminal its conversation's preload closes, once it shows its chat again it is preloaded.
+    @Test func aPaneSwitchedBetweenChatAndTerminalIsPlannedAgain() async {
+        let (c, m) = await model()
+        var opened: [String: PreloadFake] = [:]
+        m.preloads.open = { t in let x = PreloadFake(t.conversationId); opened[t.conversationId] = x; return x }
+        let shown = PreloadFake("conv-3")
+        c.conversation = shown
+        let s = m.chatSession("m1", "p3")
+        shown.emit(.snapshot)
+        await settle { opened["conv-1"] != nil }
+        let first = opened.removeValue(forKey: "conv-1")
+        m.chats.setMode(.terminal, machineId: "m1", paneId: "p1")
+        await settle { first?.closed == true }
+        #expect(first?.closed == true, "t1's current pane shows its terminal")
+        #expect(m.preloads.feeds["m1/conv-1"] == nil)
+        m.chats.setMode(.chat, machineId: "m1", paneId: "p1")
+        await settle { opened["conv-1"] != nil }
+        #expect(opened["conv-1"] != nil && m.preloads.feeds["m1/conv-1"] != nil, "its chat again")
+        _ = s
+    }
 }

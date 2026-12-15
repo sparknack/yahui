@@ -17,6 +17,8 @@ final class FaultClient: ClientAPI, @unchecked Sendable {
     private var faults: [String: (mode: String, count: Int)] = [:]
     private var background: [String: SubmitOutcome?] = [:]
     private var next = 1
+    /// The media streams opened through it (`viewer_media`).
+    let streams = StreamTally()
 
     init(_ base: any ClientAPI) { self.base = base }
 

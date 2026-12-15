@@ -236,6 +236,15 @@ import TerminalSession
             guard let v = shell.viewerStorage else { return fail("no viewer") }
             v.webView.window?.makeFirstResponder(v.webView)
             return ok(["has_keyboard": (v.webView as? ViewerWKWebView)?.hasKeyboard ?? false])
+        case "viewer_media":
+            // The player over the viewer's page (ChatHost `mediaDebug`) and its place on the screen; with "controls",
+            // AVKit's controls as accessibility has them; the media streams the client opened (FaultClient).
+            guard let v = shell.viewerStorage else { return fail("no viewer") }
+            var out = v.mediaDebug
+            out["rect"] = v.mediaPlayerView.flatMap { StateDump.viewRect($0) } ?? []
+            if req["controls"] as? Bool == true { out["controls"] = v.mediaControls }
+            out["streams"] = env.fault?.streams.snapshot ?? [:]
+            return ok(out)
         case "chat_result":
             guard let tag = req["tag"] as? String else { return fail("no tag") }
             if let v = ChatEvalResults.shared.values[tag] { return ok(["done": true, "value": v]) }

@@ -10,7 +10,11 @@
  *                openDiff · diffMeta · diffChunk · diffPatch
  *   page → host (webkit.messageHandlers.yahui): ready · requestRead · cancelRead · tabsChanged ·
  *                closeRequested · toggleMaximize · intent · openLink · copy · contextTarget ·
- *                nextFile · openFileAt · copyPatch · prefs
+ *                nextFile · openFileAt · copyPatch · prefs · mediaFrame
+ * An audio or video file (`fileMeta` kind `media`, with `mime` and `size`; no chunks) is played by
+ * the host's own player over the page: the page reserves `#media` and posts `mediaFrame` {tabId, x, y,
+ * width, height} (that area in the web view's points), or {tabId: null} when no media area is shown.
+ * The host says when the player can't play it: `fileState` `mediaFailed` (`detail`).
  * A diff tab (the Changes tab's files) reads both sides of one changed file with
  * one `requestRead` (`diff: true`): `diffMeta` (the sides' kinds, the counts), then each text
  * side's chunks (`diffChunk`, side `old`/`new`), drawn with @codemirror/merge.
@@ -334,6 +338,8 @@
     if (s.readId != null && s.readId !== t.readId && !(t.reload && s.readId === t.reload.readId)) return;
     if (t.reload && (s.readId == null || s.readId === t.reload.readId) && s.state !== 'changed') t.reload = null;
     const st = s.state;
+    // The host's player failed: only for the media it is playing (a late one after Try Again is not).
+    if (st === 'mediaFailed' && t.kind !== 'media') return;
     t.detail = s.detail || null;
     if (st === 'changed') { t.banner = 'changed'; }
     else if (st === 'deleted') { if (t.cm) { t.banner = 'deleted'; t.done = true; } else { t.state = 'notFound'; } }
@@ -567,7 +573,7 @@
     const canPreview = md && (t.size == null || t.size <= opts.previewMaxBytes);
     const mode = canPreview && t.view.mode === 'preview' ? 'preview' : 'source';
     const dk = t && t.diff ? diffShown(t) : null;
-    app.dataset.kind = !t ? 'none' : dk ? 'diff' : text ? (mode === 'preview' ? 'markdown' : 'text') : t.kind === 'image' && t.image && t.state !== 'error' ? 'image' : 'screen';
+    app.dataset.kind = !t ? 'none' : dk ? 'diff' : text ? (mode === 'preview' ? 'markdown' : 'text') : t.kind === 'image' && t.image && t.state !== 'error' ? 'image' : mediaShown(t) ? 'media' : 'screen';
     renderDiffTools(t, dk);
     app.classList.toggle('dim', !!(t && t.banner === 'deleted'));
     $('#mdseg').hidden = !md;
@@ -641,6 +647,7 @@
     forbidden: t => ({ title: `This device can't open ${t.displayName}`, text: t.detail || 'Read-only devices open only files inside the workspace folders.', acts: ['copyPath'] }),
     rootGone: t => ({ title: 'The folder is no longer available', text: t.detail || `${t.rootLabel || 'The folder'} was removed or is no longer shared.`, acts: ['close'] }),
     error: t => ({ title: `Couldn't read ${t.displayName}`, text: t.detail || 'Something went wrong while reading it.', acts: ['retry', 'copyPath'] }),
+    mediaFailed: t => ({ title: `Couldn't play ${t.displayName}`, text: t.detail || "This device can't play this file.", acts: ['retry', 'openExternal', 'copyPath'] }),
     // Diff tabs: what has no text to compare.
     clean: t => ({ title: `No changes in ${t.displayName}`, text: t.diff && t.diff.section === 'branch' ? 'The branch no longer changes this file.' : 'This file has no uncommitted changes now.', acts: ['close', 'copyPath'] }),
     dBinary: t => { const m = t.dread.meta; return { title: 'Binary file changed', text: [m.old.state === 'absent' ? 'Added' : fmtBytes(m.old.size), m.new.state === 'absent' ? 'Deleted' : fmtBytes(m.new.size)].filter(Boolean).join(' → '), acts: m.new.state !== 'absent' ? ['openFile', 'copyPath'] : ['copyPath'] }; },
@@ -676,8 +683,10 @@
     $('#img').hidden = !showImg;
     const dk = t && t.diff ? diffShown(t) : null;
     $('#diff').hidden = !dk;
-    $('#screen').hidden = text || showImg || !!dk;
-    if (!text && !showImg && !dk) $('#screen').innerHTML = screenHtml(t);
+    const showMedia = mediaShown(t);
+    $('#media').hidden = !showMedia;
+    $('#screen').hidden = text || showImg || !!dk || showMedia;
+    if (!text && !showImg && !dk && !showMedia) $('#screen').innerHTML = screenHtml(t);
     if (dk) renderDiff(t);
     if (showImg) {
       const img = $('#img img');
@@ -691,7 +700,51 @@
     }
     if (text && mode === 'preview') renderPreview(t);
     renderStatus();
+    syncMedia();
   }
+
+  // ----------------------------------------------------------------
+  // Audio and video: the host plays them with its own player over `#media` (the page draws no
+  // player). The host hears where that area is (`mediaFrame`) whenever it changes: the tab shown,
+  // a resize, maximize and restore, a screen or another tab in its place (`tabId: null`).
+
+  const mediaShown = t => !!(t && t.kind === 'media' && t.state === 'ready');
+  /** The page's CSS zoom (the phone's text size): one CSS px draws as this many of the web view's points. */
+  function pageZoom() {
+    const z = document.documentElement.style.zoom || '';
+    const v = parseFloat(z) / (z.trim().endsWith('%') ? 100 : 1);
+    return v > 0 ? v : 1;
+  }
+  /** What getBoundingClientRect's px are in CSS px of the zoomed page: WebKit on the Mac and Chromium
+   *  scale boxes by the zoom, the iPhone's WebKit does not. Measured once per zoom. */
+  let zKey = null, zBox = 1;
+  function boxScale() {
+    const z = document.documentElement.style.zoom || '';
+    if (z === zKey) return zBox;
+    const p = document.createElement('div');
+    p.style.cssText = 'position:absolute;visibility:hidden;left:0;top:0;width:100px;height:100px;';
+    document.body.appendChild(p);
+    const h = p.getBoundingClientRect().height;
+    p.remove();
+    zKey = z; zBox = h > 0 ? h / 100 : 1;
+    return zBox;
+  }
+  let mediaKey = JSON.stringify({ type: 'mediaFrame', tabId: null });
+  /** Posts `mediaFrame` when it differs from the last one (`force`: a shown area again anyway). */
+  function syncMedia(force) {
+    const t = active(), el = $('#media');
+    let m = { type: 'mediaFrame', tabId: null };
+    if (mediaShown(t) && !el.hidden) {
+      const r = el.getBoundingClientRect(), k = pageZoom() / boxScale(), pt = v => Math.round(v * k * 100) / 100;
+      m = { type: 'mediaFrame', tabId: t.id, x: pt(r.left), y: pt(r.top), width: pt(r.width), height: pt(r.height) };
+    }
+    const key = JSON.stringify(m);
+    if (key === mediaKey && !(force && m.tabId != null)) return;
+    mediaKey = key;
+    post(m);
+  }
+  new ResizeObserver(() => syncMedia()).observe($('#media'));
+  window.addEventListener('resize', () => syncMedia());
 
   // ----------------------------------------------------------------
   // Markdown: Source | Preview. The preview is the chat's renderer (../Chat/render.js mdBlocks:
@@ -1402,7 +1455,8 @@
       if (t.state === 'idle') return;
       // A diff: read again in place while it has not been read (scrolled, clicked); else a banner.
       if (t.diff) { if (t.touched && t.dread && t.dread.meta) { t.banner = 'changed'; render(); } else reloadDiff(t); return; }
-      if (!t.cm && t.kind !== 'image') { requestRead(t); render(); return; }
+      // Shown content (text, an image, the media being played) stays, with a banner; else read it again.
+      if (!t.cm && t.kind !== 'image' && !mediaShown(t)) { requestRead(t); render(); return; }
       t.banner = 'changed'; render();
     },
     closeTab(id) { closeTab(id && id.tabId != null ? id.tabId : id); },
@@ -1416,7 +1470,7 @@
       const a = s && s.active != null && tabById(s.active) ? String(s.active) : tabs[0] && tabs[0].id;
       if (a) activate(a); else { render(true); queueTabs(true); }
     },
-    setMaximized(on) { const was = layoutOf(); maximized = !!on; const t = active(); if (t && t.diff && layoutOf() !== was) render(); else renderChrome(); },
+    setMaximized(on) { const was = layoutOf(); maximized = !!on; const t = active(); if (t && t.diff && layoutOf() !== was) render(); else renderChrome(); syncMedia(true); },
     /** A native menu item or shortcut: find, findNext, findPrevious, gotoLine, toggleWrap, togglePreview, copyPath,
      *  copyAbsolutePath, copyFile, copySelection, copyLineReference, selectAll, closeTab, closeOtherTabs, pinTab,
      *  reload, nextTab, previousTab. `tabId` for the tab's own menu (else the active tab). */
@@ -1436,7 +1490,7 @@
         renderedLines: view.contentDOM.querySelectorAll('.cm-line').length,
         flash: view.contentDOM.querySelectorAll('.cm-flash').length,
         search: !!view.dom.querySelector('.cm-search'),
-        diff: diffDebug(t), diffLayout: opts.diffLayout,
+        diff: diffDebug(t), diffLayout: opts.diffLayout, mediaFrame: JSON.parse(mediaKey),
         theme: document.documentElement.dataset.theme || null,
         stats,
       });

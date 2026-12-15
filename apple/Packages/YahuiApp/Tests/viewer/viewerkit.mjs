@@ -59,6 +59,8 @@ function fakeHost() {
       const V = window.yahuiViewer;
       if (!f) { V.fileState({tabId: m.tabId, readId: m.readId, state: 'notFound'}); return; }
       if (f.state) { V.fileState({tabId: m.tabId, readId: m.readId, state: f.state, detail: f.detail}); return; }
+      // Audio or video: the facts only, no chunks (the host's player gets the bytes on its own).
+      if (f.kind === 'media') { V.fileMeta({tabId: m.tabId, readId: m.readId, kind: 'media', mime: f.mime, size: f.size}); return; }
       const text = f.text || '';
       const size = f.size != null ? f.size : new TextEncoder().encode(text).length;
       V.fileMeta({tabId: m.tabId, readId: m.readId, size, mtime: 1, kind: f.kind || 'text', language: f.language, mime: f.mime});
@@ -93,7 +95,7 @@ export function launch(engine) {
     : playwright.chromium.launch({executablePath: chrome, args: ['--allow-file-access-from-files']});
 }
 
-/** Opens the page with `files` ({path: {text} | {state} | {kind:'image', url} | {kind:'binary', size}}). */
+/** Opens the page with `files` ({path: {text} | {state} | {kind:'image', url} | {kind:'binary', size} | {kind:'media', mime, size}}). */
 export async function openViewer({engine = 'chromium', width = 900, height = 600, files = {}, diffs = {}, init = {theme: 'light', platform: 'mac', fontSize: 12, intents: ['openInTerminal', 'openExternal']}, touch = false, browser = null, page: pageFile = pagePath} = {}) {
   browser = browser || await launch(engine);
   const context = await browser.newContext({viewport: {width, height}, hasTouch: touch, isMobile: touch && engine === 'chromium'});
@@ -114,7 +116,9 @@ export async function openViewer({engine = 'chromium', width = 900, height = 600
   const openDiff = (o) => page.evaluate(o => yahuiViewer.openDiff(o), o);
   /** Waits until the active diff tab is drawn (or shows its screen). */
   const diffReady = async () => { await page.waitForFunction(() => { const d = JSON.parse(yahuiViewer.debug()); const t = d.tabs.find(x => x.id === d.active); return t && t.state === 'ready' && d.diff && (d.diff.layout || !d.diff.shown); }, null, {timeout: 20000}); return dbg(); };
-  return {browser, context, page, errors, remote, frame, dbg, posted, open, loaded, openDiff, diffReady};
+  /** The `mediaFrame`s posted so far (without `type`). */
+  const mediaFrames = async () => (await posted('mediaFrame')).map(({type, ...m}) => m);
+  return {browser, context, page, errors, remote, frame, dbg, posted, open, loaded, openDiff, diffReady, mediaFrames};
 }
 
 /** n lines of numbered text. */

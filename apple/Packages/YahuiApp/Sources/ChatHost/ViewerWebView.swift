@@ -44,6 +44,8 @@ import WebKit
     /// An open asked for before the page was ready.
     private var queued: FilePanelStore.PendingOpen?
     private let images = ViewerImages()
+    /// Audio and video: the system player over the page's media area (MediaPlayback.swift).
+    public private(set) lazy var media = ViewerMedia(model: model) { [weak self] fn, v in self?.send(fn, v) }
     /// The panel's owner changed: the row shown next (set by `show(snapshot:)`).
     private var shownKey: String?
     /// Time to first file paint (ms from the open), for the checks.
@@ -154,6 +156,7 @@ import WebKit
     private func restore() {
         // The phone's sheet shows one file at a time: nothing to restore.
         guard ready, let panel, platform != "phone" else { return }
+        media.restored()
         for (id, w) in watches where panel.file(id) == nil { w.task?.cancel(); w.handle?.close(); watches[id] = nil }
         let (tabs, active) = panel.current.pageTabs()
         var o: [String: Any] = ["tabs": tabs]
@@ -179,6 +182,7 @@ import WebKit
             if let op = d.oldPath { o["oldPath"] = op }
             send("openDiff", o)
         } else {
+            media.opened(p.tabId)
             send("openFile", o)
         }
         panel?.pendingOpen = nil
@@ -239,7 +243,8 @@ import WebKit
             for (id, w) in watches where !ids.contains(id) { w.task?.cancel(); w.handle?.close(); watches[id] = nil; reads[id]?.cancel() }
             for id in diffSent.keys where !ids.contains(id) { diffSent[id] = nil }
             for id in diffWaiting.keys where !ids.contains(id) { diffWaiting[id] = nil; reads[id]?.cancel() }
-            for id in fileWaiting.keys where !ids.contains(id) { fileWaiting[id] = nil; reads[id]?.cancel() }
+            for id in fileReads.keys where !ids.contains(id) { fileReads[id] = nil; reads[id]?.cancel() }
+            media.closed(keeping: ids)
         case "closeRequested":
             onCloseRequested?(m["how"] as? String ?? "")
         case "toggleMaximize":
@@ -253,6 +258,8 @@ import WebKit
         case "contextTarget":
             contextTarget = m
             contextTargetAt = Date()
+        case "mediaFrame":
+            media.frame(m)
         default:
             break
         }
@@ -358,6 +365,15 @@ import WebKit
 
     /// The page asks for a file tab's content (`readId`): a new read of the tab.
     private func read(tab: String, readId: String) {
+        media.reading(tab)
+        fileReads[tab] = FileRead(readId: readId)
+        runRead(tab)
+    }
+
+    /// Runs the tab's read (`fileReads`) from where it got to, with the client attached; with none it waits
+    /// (`followClient` runs it once one is). Each chunk is sent as it comes; the read ends with its last
+    /// chunk or its own failure.
+    private func runRead(_ tab: String) {
         reads[tab]?.cancel()
         reads[tab] = nil
         guard let readId = fileReads[tab]?.readId else { return }
@@ -371,17 +387,21 @@ import WebKit
         watch(tab: tab, f)
         reads[tab] = Task { [weak self] in
             do {
-                while !Task.isCancelled {
-                    let c = try await api.filesRead(machineId: f.machineId, scope: f.scope, path: f.path, offset: offset,
-                                                    maxBytes: 256 * 1024, revision: revision)
-                    guard let self, !Task.isCancelled else { return }
-                    if first {
-                        // The first answer: shown only from the client the read ran with (after a replaced
-                        // one's, the read runs again with the new one).
-                        guard self.model?.filesAPI === api else { return }
-                        first = false
-                        self.fileWaiting[tab] = nil
-                        revision = c.revision
+                while let asked = self?.fileReads[tab], asked.readId == readId {
+                    let c = try await api.filesRead(machineId: f.machineId, scope: f.scope, path: f.path, offset: asked.offset,
+                                                    maxBytes: 256 * 1024, revision: asked.revision)
+                    // Not an answer once the client it came from is replaced: the read stays where it got to.
+                    guard let self, !Task.isCancelled, self.model?.filesAPI === api,
+                          var r = self.fileReads[tab], r.readId == readId else { return }
+                    if r.revision == nil, c.kind == "media" {
+                        // Audio or video: its facts only; the player streams the bytes (`mediaFrame`).
+                        self.fileReads[tab] = nil
+                        self.reads[tab] = nil
+                        self.media.meta(tab: tab, readId: readId, file: f, chunk: c)
+                        return
+                    }
+                    if r.revision == nil {
+                        r.revision = c.revision
                         var meta: [String: Any] = ["tabId": tab, "readId": readId, "size": c.size,
                                                    "kind": c.kind == "image" ? "image" : "text"]
                         if let t = c.mtimeMs { meta["mtime"] = t }
@@ -667,6 +687,7 @@ import WebKit
         fileReads = [:]
         for (_, w) in watches { w.task?.cancel(); w.handle?.close() }
         watches = [:]
+        media.end()
     }
 
     /// Follows the client (`Shell.syncFiles` runs this on its attach and replacement, the phone's file
@@ -678,6 +699,7 @@ import WebKit
         let files = model?.filesAPI, git = model?.gitAPI
         guard files !== apis.files || git !== apis.git else { return }
         apis = (files, git)
+        media.follow(files)
         for (_, r) in reads { r.cancel() }
         reads = [:]
         for (tab, w) in watches {

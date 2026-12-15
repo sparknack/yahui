@@ -21,11 +21,20 @@ import UIKit
         // With `YAHUI_UITEST_FRAMES` (PadWindowTests): every `debugFrame` (the window's columns and plates), for `geometry`.
         if ProcessInfo.processInfo.environment["YAHUI_UITEST_FRAMES"] != nil { DebugFrames.recordsAll = true }
         Task { @MainActor in
+            var mediaAsked = ""
             while true {
                 try? await Task.sleep(for: .milliseconds(250))
                 if FileManager.default.fileExists(atPath: dir + "/geometry") {
                     try? FileManager.default.removeItem(atPath: dir + "/geometry")
                     write(geometry(env), dir, name: "geometry.out")
+                }
+                // The viewers' players (`media.req` holds a new word each time): `media.out` with that word.
+                if let w = try? String(contentsOfFile: dir + "/media.req", encoding: .utf8), w != mediaAsked {
+                    mediaAsked = w
+                    var m = ViewerController.mediaDebugAll
+                    m["asked"] = w
+                    let data = (try? JSONSerialization.data(withJSONObject: m, options: [.sortedKeys])) ?? Data()
+                    write(String(decoding: data, as: UTF8.self), dir, name: "media.out")
                 }
                 let req = dir + "/eval.js"
                 guard let js = try? String(contentsOfFile: req, encoding: .utf8) else { continue }

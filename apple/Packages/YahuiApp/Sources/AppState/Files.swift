@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 // Read-only file browsing (docs/01-overview/01.04-files.md): the values the
 // stores and the views use, and the seam to the client library (`ClientAPI`

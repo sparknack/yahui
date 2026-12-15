@@ -14,6 +14,8 @@ import SwiftUI
 @main
 struct YahuiPhoneApp: App {
     @State private var env: PhoneEnvironment
+    // The orientations (landscape on the iPhone only while the full-screen player is up).
+    @UIApplicationDelegateAdaptor(PhoneAppDelegate.self) private var appDelegate
 
     init() {
         // The pairings with their owner (PhoneState's OwnedVault): deleting the app forgets them.

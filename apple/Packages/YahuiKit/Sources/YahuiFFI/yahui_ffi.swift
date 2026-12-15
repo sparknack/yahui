@@ -4575,7 +4575,8 @@ public protocol YahuiClientProtocol: AnyObject, Sendable {
     func renameThisDevice(hub: UInt32, name: String) async throws 
     
     /**
-     * A machine id by id or unique label.
+     * A machine id by id, else by a name shown, a Herdr name or a label
+     * that only one machine has.
      */
     func resolveMachine(idOrLabel: String)  -> String?
     
@@ -5335,7 +5336,8 @@ open func renameThisDevice(hub: UInt32, name: String)async throws   {
 }
     
     /**
-     * A machine id by id or unique label.
+     * A machine id by id, else by a name shown, a Herdr name or a label
+     * that only one machine has.
      */
 open func resolveMachine(idOrLabel: String) -> String?  {
     return try!  FfiConverterOptionString.lift(try! rustCall() {
@@ -10004,7 +10006,23 @@ public func FfiConverterTypeLinkPlanRecord_lower(_ value: LinkPlanRecord) -> Rus
  */
 public struct Machine: Equatable, Hashable {
     public var id: String
+    /**
+     * Yahui's name of the link: shown only through `name`; the starting
+     * text of Rename.
+     */
     public var label: String
+    /**
+     * The name Herdr gives it (a Herdr that saved it, else its own hub's
+     * host name): the prefix of its Herdr addresses. Kept while no hub
+     * lists it.
+     */
+    public var herdrName: String?
+    /**
+     * The name to show wherever the machine is named: `herdr_name`, else
+     * `label`; "name (2)" for the second of two machines with one name
+     * (by id). Empty when it has none.
+     */
+    public var name: String
     /**
      * A hub currently reaches it (a route is selected).
      */
@@ -10050,7 +10068,21 @@ public struct Machine: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, label: String, 
+    public init(id: String, 
+        /**
+         * Yahui's name of the link: shown only through `name`; the starting
+         * text of Rename.
+         */label: String, 
+        /**
+         * The name Herdr gives it (a Herdr that saved it, else its own hub's
+         * host name): the prefix of its Herdr addresses. Kept while no hub
+         * lists it.
+         */herdrName: String?, 
+        /**
+         * The name to show wherever the machine is named: `herdr_name`, else
+         * `label`; "name (2)" for the second of two machines with one name
+         * (by id). Empty when it has none.
+         */name: String, 
         /**
          * A hub currently reaches it (a route is selected).
          */reachable: Bool, 
@@ -10083,6 +10115,8 @@ public struct Machine: Equatable, Hashable {
          */route: String?, routeAddress: String?) {
         self.id = id
         self.label = label
+        self.herdrName = herdrName
+        self.name = name
         self.reachable = reachable
         self.selectedHub = selectedHub
         self.link = link
@@ -10115,6 +10149,8 @@ public struct FfiConverterTypeMachine: FfiConverterRustBuffer {
             try Machine(
                 id: FfiConverterString.read(from: &buf), 
                 label: FfiConverterString.read(from: &buf), 
+                herdrName: FfiConverterOptionString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
                 reachable: FfiConverterBool.read(from: &buf), 
                 selectedHub: FfiConverterOptionUInt32.read(from: &buf), 
                 link: FfiConverterOptionTypeLinkState.read(from: &buf), 
@@ -10133,6 +10169,8 @@ public struct FfiConverterTypeMachine: FfiConverterRustBuffer {
     public static func write(_ value: Machine, into buf: inout [UInt8]) {
         FfiConverterString.write(value.id, into: &buf)
         FfiConverterString.write(value.label, into: &buf)
+        FfiConverterOptionString.write(value.herdrName, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
         FfiConverterBool.write(value.reachable, into: &buf)
         FfiConverterOptionUInt32.write(value.selectedHub, into: &buf)
         FfiConverterOptionTypeLinkState.write(value.link, into: &buf)
@@ -13650,6 +13688,11 @@ public struct UnresolvedMachine: Equatable, Hashable {
      */
     public var hubKey: String?
     public var label: String
+    /**
+     * The name the Herdr on the hub's machine gives it; shown before
+     * `label`.
+     */
+    public var herdrName: String?
     public var link: LinkState
     /**
      * Why the link is not online.
@@ -13665,7 +13708,11 @@ public struct UnresolvedMachine: Equatable, Hashable {
     public init(hub: UInt32, 
         /**
          * The hub's own key of the link (the Mac app's added machines).
-         */hubKey: String?, label: String, link: LinkState, 
+         */hubKey: String?, label: String, 
+        /**
+         * The name the Herdr on the hub's machine gives it; shown before
+         * `label`.
+         */herdrName: String?, link: LinkState, 
         /**
          * Why the link is not online.
          */lastError: String?, 
@@ -13675,6 +13722,7 @@ public struct UnresolvedMachine: Equatable, Hashable {
         self.hub = hub
         self.hubKey = hubKey
         self.label = label
+        self.herdrName = herdrName
         self.link = link
         self.lastError = lastError
         self.activity = activity
@@ -13699,6 +13747,7 @@ public struct FfiConverterTypeUnresolvedMachine: FfiConverterRustBuffer {
                 hub: FfiConverterUInt32.read(from: &buf), 
                 hubKey: FfiConverterOptionString.read(from: &buf), 
                 label: FfiConverterString.read(from: &buf), 
+                herdrName: FfiConverterOptionString.read(from: &buf), 
                 link: FfiConverterTypeLinkState.read(from: &buf), 
                 lastError: FfiConverterOptionString.read(from: &buf), 
                 activity: FfiConverterOptionString.read(from: &buf)
@@ -13709,6 +13758,7 @@ public struct FfiConverterTypeUnresolvedMachine: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.hub, into: &buf)
         FfiConverterOptionString.write(value.hubKey, into: &buf)
         FfiConverterString.write(value.label, into: &buf)
+        FfiConverterOptionString.write(value.herdrName, into: &buf)
         FfiConverterTypeLinkState.write(value.link, into: &buf)
         FfiConverterOptionString.write(value.lastError, into: &buf)
         FfiConverterOptionString.write(value.activity, into: &buf)
@@ -22008,7 +22058,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_yahui_ffi_checksum_method_yahuiclient_rename_this_device() != 39396) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_yahui_ffi_checksum_method_yahuiclient_resolve_machine() != 23598) {
+    if (uniffi_yahui_ffi_checksum_method_yahuiclient_resolve_machine() != 49064) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_yahui_ffi_checksum_method_yahuiclient_shutdown() != 24101) {

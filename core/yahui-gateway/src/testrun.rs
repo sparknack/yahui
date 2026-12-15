@@ -282,7 +282,7 @@ pub fn hub(home: &Path, log_level: Option<&str>) -> ExitCode {
     cfg.version = crate::version();
     cfg.hub_name = "Test Run".into();
     cfg.poll_interval = Duration::from_millis(1000);
-    cfg.providers = vec![Arc::new(yahui_hub::discovery::StaticFileProvider { path: d.machines() })];
+    cfg.providers = vec![Arc::new(yahui_hub::discovery::StaticFileProvider::new(d.machines(), None))];
 
     // `ready` once the hub's socket answers; `error` if the hub ends first.
     let said = Arc::new(AtomicBool::new(false));

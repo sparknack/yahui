@@ -1209,6 +1209,7 @@ impl Hub {
             let Some(mid) = &l.machine_id else {
                 unresolved.push(UnresolvedMachine {
                     label: l.spec.label.clone(),
+                    herdr_name: l.spec.herdr_name.clone(),
                     connection: l.state.clone(),
                     last_error: link_error(l),
                     extra: link_extra(l),
@@ -1226,7 +1227,12 @@ impl Hub {
                 (ProtocolVersions::new(), Vec::new())
             };
             if let Some(m) = out.iter_mut().find(|m| &m.id == mid) {
-                // Two entries that are one machine: online wins.
+                // Two entries that are one machine: the first with a Herdr
+                // name gives it.
+                if m.herdr_name.is_none() {
+                    m.herdr_name = l.spec.herdr_name.clone();
+                }
+                // Online wins.
                 if l.conn.is_some() && m.connection != ConnectionState::Online {
                     m.connection = ConnectionState::Online;
                     m.last_error = None;
@@ -1238,6 +1244,7 @@ impl Hub {
             out.push(Machine {
                 id: mid.clone(),
                 label: l.spec.label.clone(),
+                herdr_name: l.spec.herdr_name.clone(),
                 transport: l.spec.transport.clone(),
                 enabled: true,
                 order: order as i64,
@@ -1486,6 +1493,7 @@ mod tests {
             spec: MachineSpec {
                 key: key.into(),
                 label: label.into(),
+                herdr_name: None,
                 bridge: Vec::new(),
                 transport: Transport::Ssh,
                 direct: None,

@@ -102,7 +102,8 @@ impl Default for SidebarPrefs {
 #[derive(Debug, Clone, Copy)]
 pub struct SidebarSource<'a> {
     pub id: &'a MachineId,
-    pub label: &'a str,
+    /// The machine's name ([`MachineView::name`]): its rows' title.
+    pub name: &'a str,
     /// Some hub reaches it now.
     pub reachable: bool,
     pub upgrade_required: bool,
@@ -986,7 +987,7 @@ pub fn project_with_groups(
             children.push(p.container(
                 format!("{pid}/machine:{}", p.src.id),
                 NodeKind::Machine,
-                p.src.label.to_owned(),
+                p.src.name.to_owned(),
                 nodes,
                 prefs,
             ));
@@ -1065,7 +1066,7 @@ pub fn project_with_groups(
         machine_nodes.push(p.container(
             format!("machine:{}", p.src.id),
             NodeKind::Machine,
-            p.src.label.to_owned(),
+            p.src.name.to_owned(),
             children,
             prefs,
         ));
@@ -1100,7 +1101,7 @@ fn source<'a>(m: &'a MachineView, catalog: Option<(&'a CatalogState, bool)>) -> 
         .and_then(|h| m.routes.iter().find(|r| r.hub == h));
     SidebarSource {
         id: &m.id,
-        label: &m.label,
+        name: &m.name,
         reachable: m.reachable,
         upgrade_required: !m.upgrade_required().is_empty(),
         catalog: catalog.map(|(c, _)| c),
@@ -1212,12 +1213,12 @@ mod tests {
 
     fn src<'a>(
         id: &'a MachineId,
-        label: &'a str,
+        name: &'a str,
         c: Option<&'a CatalogState>,
     ) -> SidebarSource<'a> {
         SidebarSource {
             id,
-            label,
+            name,
             reachable: true,
             upgrade_required: false,
             catalog: c,
@@ -1396,6 +1397,36 @@ mod tests {
         assert_eq!(s.agents[0].title, "t");
         assert_eq!(s.agents[0].subtitle.as_deref(), Some("feat-x / t"));
         assert_eq!(s.agents[0].actions[0].kind, "terminal.end");
+    }
+
+    /// A machine section and a shared project's machine row are titled by
+    /// the machine's name, not by the hub's label of the link.
+    #[test]
+    fn the_sidebar_titles_machines_by_name() {
+        let view = |id: &str, label: &str, herdr: &str, name: &str| MachineView {
+            id: id.into(),
+            label: label.into(),
+            herdr_name: Some(herdr.into()),
+            name: name.into(),
+            reachable: true,
+            selected_hub: None,
+            route: None,
+            routes: Vec::new(),
+        };
+        let machines = [
+            view("A", "me@build", "devbox", "devbox"),
+            view("B", "me@lab", "devbox", "devbox (2)"),
+        ];
+        let kept = |c: CatalogState| Some(CatalogView { state: c, hub: 0, stale: false });
+        let catalogs = [
+            kept(catalog("A", &[], vec![("a1", "alpha", 0, None, term("ta1"))])),
+            kept(catalog("B", &[], vec![("b1", "alpha", 0, None, term("tb1"))])),
+        ];
+        let s = project(&sources_of(&machines, &catalogs), &SidebarPrefs::default());
+        let titles = |nodes: &[SidebarNode]| nodes.iter().map(|n| n.title.clone()).collect::<Vec<_>>();
+        assert_eq!(titles(&s.machines), ["devbox", "devbox (2)"]);
+        assert_eq!(ids(&s.shared_projects), ["project:alpha"]);
+        assert_eq!(titles(&s.shared_projects[0].children), ["devbox", "devbox (2)"]);
     }
 
     /// A terminal an agent is being started in is an Agents row from the

@@ -172,6 +172,7 @@ pub fn run(home: &MachineHome, daemon: DaemonArgs) -> ExitCode {
     cfg.poll_interval = Duration::from_millis(1000);
     cfg.providers = vec![std::sync::Arc::new(yahui_hub::discovery::LocalProvider {
         label: cfg.hub_name.clone(),
+        herdr_name: Some(yahui_hub::discovery::local_herdr_name()),
         bridge,
     })];
     let gateway_id = match yahui_hub::store::HubStore::open(&home.hub_state()) {

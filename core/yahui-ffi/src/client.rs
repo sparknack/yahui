@@ -228,7 +228,8 @@ impl YahuiClient {
             .map(Machine::from)
     }
 
-    /// A machine id by id or unique label.
+    /// A machine id by id, else by a name shown, a Herdr name or a label
+    /// that only one machine has.
     pub fn resolve_machine(&self, id_or_label: String) -> Option<String> {
         self.client
             .resolve_machine(&id_or_label)

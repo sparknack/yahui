@@ -1,8 +1,8 @@
 //! `yahui-gateway hub …`: run the hub and manage its devices.
 
 use crate::discovery::{
-    default_hc_socket, default_herdr_endpoints, BridgeTemplate, HcProvider, HerdrEndpointsProvider,
-    LocalProvider, Provider, StaticFileProvider,
+    default_hc_socket, default_herdr_endpoints, local_herdr_name, BridgeTemplate, HcProvider,
+    HerdrEndpointsProvider, LocalProvider, Provider, StaticFileProvider,
 };
 use crate::hub::{Hub, HubConfig};
 use crate::link::LinkConfig;
@@ -363,17 +363,18 @@ fn build_config(a: RunArgs) -> Result<HubConfig, String> {
         };
         providers.push(Arc::new(LocalProvider {
             label: a.local_label.unwrap_or_else(hostname),
+            herdr_name: Some(local_herdr_name()),
             bridge,
         }));
-    }
-    if let Some(p) = a.machines_config {
-        providers.push(Arc::new(StaticFileProvider { path: p }));
     }
     let herdr = match a.herdr_endpoints.as_str() {
         "off" => None,
         "auto" => default_herdr_endpoints(),
         p => Some(PathBuf::from(p)),
     };
+    if let Some(p) = a.machines_config {
+        providers.push(Arc::new(StaticFileProvider::new(p, herdr.clone())));
+    }
     if let Some(path) = herdr {
         providers.push(Arc::new(HerdrEndpointsProvider {
             path,

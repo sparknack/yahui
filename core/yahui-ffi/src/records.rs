@@ -307,7 +307,17 @@ pub struct MachineRoute {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Machine {
     pub id: String,
+    /// Yahui's name of the link: shown only through `name`; the starting
+    /// text of Rename.
     pub label: String,
+    /// The name Herdr gives it (a Herdr that saved it, else its own hub's
+    /// host name): the prefix of its Herdr addresses. Kept while no hub
+    /// lists it.
+    pub herdr_name: Option<String>,
+    /// The name to show wherever the machine is named: `herdr_name`, else
+    /// `label`; "name (2)" for the second of two machines with one name
+    /// (by id). Empty when it has none.
+    pub name: String,
     /// A hub currently reaches it (a route is selected).
     pub reachable: bool,
     /// The hub its requests and views go through.
@@ -379,6 +389,8 @@ impl From<&yahui_client::MachineView> for Machine {
         Machine {
             id: m.id.to_string(),
             label: m.label.clone(),
+            herdr_name: m.herdr_name.clone(),
+            name: m.name.clone(),
             reachable: m.reachable,
             selected_hub: m.selected_hub.map(|h| h as u32),
             link: main.map(|r| (&r.connection).into()),
@@ -412,6 +424,9 @@ pub struct UnresolvedMachine {
     /// The hub's own key of the link (the Mac app's added machines).
     pub hub_key: Option<String>,
     pub label: String,
+    /// The name the Herdr on the hub's machine gives it; shown before
+    /// `label`.
+    pub herdr_name: Option<String>,
     pub link: LinkState,
     /// Why the link is not online.
     pub last_error: Option<String>,
@@ -425,6 +440,7 @@ impl From<&yahui_client::UnresolvedView> for UnresolvedMachine {
             hub: u.hub as u32,
             hub_key: u.hub_key.clone(),
             label: u.label.clone(),
+            herdr_name: u.herdr_name.clone(),
             link: (&u.connection).into(),
             last_error: u.last_error.clone(),
             activity: u.activity.clone(),

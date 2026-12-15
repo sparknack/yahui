@@ -196,6 +196,7 @@ async fn stalled_streams_hold_bounded_bytes_and_lose_none() {
     let h = testhub::TestHub::start_with(move |cfg| {
         cfg.providers = vec![Arc::new(yahui_hub::discovery::LocalProvider {
             label: "A".into(),
+            herdr_name: None,
             bridge,
         })];
         cfg.poll_interval = Duration::from_millis(200);

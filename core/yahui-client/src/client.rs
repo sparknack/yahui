@@ -262,6 +262,9 @@ pub struct UnresolvedView {
     /// machines it added.
     pub hub_key: Option<String>,
     pub label: String,
+    /// The name the Herdr on the hub's machine gives it
+    /// ([`UnresolvedMachine::herdr_name`]).
+    pub herdr_name: Option<String>,
     pub connection: ConnectionState,
     /// Why the link is not online, as the hub says.
     pub last_error: Option<String>,
@@ -272,7 +275,18 @@ pub struct UnresolvedView {
 #[derive(Debug, Clone, Serialize)]
 pub struct MachineView {
     pub id: MachineId,
+    /// Yahui's name of the link, from the first hub (in hub order) that
+    /// lists it.
     pub label: String,
+    /// The name Herdr gives it ([`Machine::herdr_name`]): of the hubs that
+    /// list it, the first whose entry is `ssh` and named (a Herdr that saved
+    /// the machine), else the first `local` one (its own hub's host name).
+    /// Kept while no hub lists it.
+    pub herdr_name: Option<String>,
+    /// The name to show: `herdr_name`, else `label`, trimmed. Of several
+    /// machines with one name, ordered by id, the k-th (k ≥ 2) is
+    /// "name (k)"; an empty name stays empty.
+    pub name: String,
     /// Some hub currently reaches it (a route is selected).
     pub reachable: bool,
     pub selected_hub: Option<usize>,
@@ -376,6 +390,8 @@ impl Side {
 struct MEntry {
     id: MachineId,
     label: String,
+    /// [`MachineView::herdr_name`] ([`State::relabel`]).
+    herdr_name: Option<String>,
     route: Option<(usize, u64)>,
     track: Option<Track>,
     groups: SideTrack,
@@ -464,6 +480,7 @@ fn unresolved_view(hub: usize, u: &UnresolvedMachine) -> UnresolvedView {
         hub,
         hub_key: extra("hub_key"),
         label: u.label.clone(),
+        herdr_name: u.herdr_name.clone(),
         connection: u.connection.clone(),
         last_error: u.last_error.as_ref().map(|e| e.message.clone()),
         activity: extra("activity"),
@@ -1165,18 +1182,54 @@ impl State {
         false
     }
 
+    /// Each machine's label and Herdr name from the hubs' current lists
+    /// ([`MachineView::label`], [`MachineView::herdr_name`]); a machine no
+    /// hub lists keeps both.
     fn relabel(&mut self) {
+        use yahui_protocol::hub::Transport;
         for m in &mut self.machines {
-            if let Some(x) = self
+            let listed: Vec<&Machine> = self
                 .hubs
                 .iter()
                 .flat_map(|h| h.machines.iter())
-                .find(|x| x.id == m.id)
-            {
-                m.label = x.label.clone();
-            }
+                .filter(|x| x.id == m.id)
+                .collect();
+            let Some(first) = listed.first() else {
+                continue;
+            };
+            m.label = first.label.clone();
+            let named = |t: Transport| {
+                listed
+                    .iter()
+                    .filter(|x| x.transport == t)
+                    .find_map(|x| x.herdr_name.clone().filter(|n| !n.trim().is_empty()))
+            };
+            m.herdr_name = named(Transport::Ssh).or_else(|| named(Transport::Local));
         }
     }
+}
+
+/// The name of each machine, in the order given ([`MachineView::name`]).
+fn machine_names(machines: &[MEntry]) -> Vec<String> {
+    let own: Vec<&str> = machines
+        .iter()
+        .map(|m| m.herdr_name.as_deref().unwrap_or(&m.label).trim())
+        .collect();
+    let mut by_id: Vec<usize> = (0..machines.len()).collect();
+    by_id.sort_by(|&a, &b| machines[a].id.cmp(&machines[b].id));
+    let mut seen: std::collections::HashMap<&str, usize> = Default::default();
+    let mut names: Vec<String> = own.iter().map(|n| (*n).to_owned()).collect();
+    for i in by_id {
+        if own[i].is_empty() {
+            continue;
+        }
+        let k = seen.entry(own[i]).or_insert(0);
+        *k += 1;
+        if *k > 1 {
+            names[i] = format!("{} ({k})", own[i]);
+        }
+    }
+    names
 }
 
 impl Client {
@@ -1382,13 +1435,14 @@ impl Client {
         let machines = st
             .machines
             .iter()
-            .map(|m| {
+            .zip(machine_names(&st.machines))
+            .map(|(m, name)| {
                 let route = m
                     .route
                     .and_then(|(h, g)| st.conn(h, g).map(|_| st.net_route(h, &m.id)));
                 crate::probe::NetMachine {
                     machine_id: m.id.to_string(),
-                    label: m.label.clone(),
+                    label: name,
                     reachable: route.is_some(),
                     via_hub: route
                         .as_ref()
@@ -1575,7 +1629,8 @@ impl Client {
         let st = self.inner.st.lock().unwrap();
         st.machines
             .iter()
-            .map(|m| {
+            .zip(machine_names(&st.machines))
+            .map(|(m, name)| {
                 let routes = st
                     .hubs
                     .iter()
@@ -1614,6 +1669,8 @@ impl Client {
                 MachineView {
                     id: m.id.clone(),
                     label: m.label.clone(),
+                    herdr_name: m.herdr_name.clone(),
+                    name,
                     reachable: m.route.is_some(),
                     selected_hub: m.route.map(|r| r.0),
                     route: m.route.map(|r| st.route_kind(r.0, &m.id)),
@@ -1638,15 +1695,24 @@ impl Client {
             .collect()
     }
 
-    /// A machine by id or (unique) label.
+    /// A machine by id, else by its name, Herdr name or label, in that
+    /// order: the first of these that some machine has decides, and only
+    /// one machine may have it.
     pub fn resolve_machine(&self, s: &str) -> Option<MachineId> {
         let ms = self.machines();
         if let Some(m) = ms.iter().find(|m| m.id.as_str() == s) {
             return Some(m.id.clone());
         }
-        let mut by_label = ms.iter().filter(|m| m.label == s);
-        let first = by_label.next()?;
-        by_label.next().is_none().then(|| first.id.clone())
+        // None: no machine has it; Some(None): several do.
+        let only = |has: fn(&MachineView, &str) -> bool| {
+            let mut hits = ms.iter().filter(|m| has(m, s));
+            let first = hits.next()?;
+            Some(hits.next().is_none().then(|| first.id.clone()))
+        };
+        only(|m, s| m.name == s)
+            .or_else(|| only(|m, s| m.herdr_name.as_deref() == Some(s)))
+            .or_else(|| only(|m, s| m.label == s))
+            .flatten()
     }
 
     /// The user removed `machine` from its hub (the Mac app's Remove…): it
@@ -1677,6 +1743,7 @@ impl Client {
             st.machines.push(MEntry {
                 id: machine.clone(),
                 label: machine.to_string(),
+                herdr_name: None,
                 route: None,
                 track: None,
                 groups: SideTrack::default(),
@@ -3475,6 +3542,7 @@ impl Inner {
                     st.machines.push(MEntry {
                         id: m.id.clone(),
                         label: m.label.clone(),
+                        herdr_name: None,
                         route: None,
                         track: None,
                         groups: SideTrack::default(),
@@ -4208,7 +4276,7 @@ mod tests {
     #[test]
     fn an_unresolved_link_reads_the_hubs_key_and_activity() {
         let u: UnresolvedMachine = serde_json::from_value(json!({
-            "label": "build box", "connection": "attention",
+            "label": "me@build", "herdr_name": "build box", "connection": "attention",
             "last_error": {"code": "runtime_offline", "message": "ssh: no route to host", "retry": "safe"},
             "hub_key": "static:m-1", "activity": "installing"
         }))
@@ -4218,7 +4286,8 @@ mod tests {
             UnresolvedView {
                 hub: 0,
                 hub_key: Some("static:m-1".into()),
-                label: "build box".into(),
+                label: "me@build".into(),
+                herdr_name: Some("build box".into()),
                 connection: ConnectionState::Attention,
                 last_error: Some("ssh: no route to host".into()),
                 activity: Some("installing".into()),

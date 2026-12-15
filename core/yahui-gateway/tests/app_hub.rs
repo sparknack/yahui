@@ -6,12 +6,13 @@
 //! automatic update of an outdated remote gateway, removal with and without
 //! the remote files, adding this Mac, and a restart that keeps everything.
 
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+use yahui_client::{ConnectOptions, Connection, Invite};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -158,6 +159,12 @@ impl World {
 
 impl Drop for World {
     fn drop(&mut self) {
+        // What the app started on the remote outlives the app's hub: its
+        // machine hub and its source.
+        let _ = Command::new(gateway())
+            .args(["machine-hub", "stop", "--home"])
+            .arg(self.remote_dir())
+            .output();
         self.stop_remote_source();
         if std::thread::panicking() {
             for l in [
@@ -436,4 +443,89 @@ fn this_mac_needs_its_herdr_running_and_stops_with_the_hub() {
     let (ok, r) = w.last(&["remove", "--id", "this-mac"]);
     assert!(ok, "{r}");
     let _ = std::io::stdout().flush();
+}
+
+/// The system's host name (`gethostname`).
+fn host_name() -> String {
+    let mut buf = [0u8; 256];
+    // SAFETY: buf is writable for its length.
+    assert_eq!(
+        unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len()) },
+        0
+    );
+    let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+    String::from_utf8_lossy(&buf[..end]).into_owned()
+}
+
+/// The names the Mac's Herdr gives the machines, in the list a device
+/// watches (`herdr_name`): This Mac's is its host name as herdr-core names
+/// a machine; an ssh machine's is the label Herdr saved for its target in
+/// the default session (Herdr's saved machines in the test HOME), and a
+/// rename there is followed.
+#[test]
+fn machines_are_named_as_the_macs_herdr_names_them() {
+    let w = World::new();
+    let saved = w
+        .root()
+        .join("mac-home/.local/state/herdr/client/endpoints.json");
+    std::fs::create_dir_all(saved.parent().unwrap()).unwrap();
+    let save = |label: &str| {
+        let file = json!({"version": 1, "ssh": [
+            {"id": "p1", "label": label, "target": "me@box", "session": "default", "enabled": true},
+            {"id": "p2", "label": "box/agents", "target": "me@box", "session": "agents", "enabled": true}
+        ]});
+        std::fs::write(&saved, file.to_string()).unwrap();
+    };
+    save("Box in Herdr");
+    // This Mac's Herdr and the remote's answer on their default sockets.
+    let mac_herdr = w.root().join("mac-home/.config/herdr");
+    let remote_herdr = w.remote_home().join(".config/herdr");
+    std::fs::create_dir_all(&mac_herdr).unwrap();
+    std::fs::create_dir_all(&remote_herdr).unwrap();
+    let _mac = std::os::unix::net::UnixListener::bind(mac_herdr.join("herdr.sock")).unwrap();
+    let _remote = std::os::unix::net::UnixListener::bind(remote_herdr.join("herdr.sock")).unwrap();
+    let (ok, done) = w.last(&["add-local"]);
+    assert!(ok, "{done}");
+    let hub = AppHub::start(&w);
+    let (ok, done) = w.last(&["add", "--target", "me@box"]);
+    assert!(ok, "{done}");
+    let box_key = done["hub_key"].as_str().unwrap().to_owned();
+
+    // The list a device watches, on the hub's own socket.
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let invite = Invite::local(
+        hub.ready["gateway_id"].as_str().unwrap(),
+        Path::new(hub.ready["socket"].as_str().unwrap()),
+    );
+    let (conn, _) = rt
+        .block_on(Connection::connect(&invite, &ConnectOptions::default()))
+        .unwrap();
+    // A link's `herdr_name`, listed or not reached yet.
+    let herdr_name = |key: &str| -> Option<Value> {
+        let r = rt
+            .block_on(conn.request("machines.watch", json!({})))
+            .ok()?;
+        let s = &r["snapshot"];
+        let listed = s["machines"].as_array().into_iter().flatten();
+        let pending = s["unresolved"].as_array().into_iter().flatten();
+        listed
+            .chain(pending)
+            .find(|m| m["hub_key"] == key)
+            .map(|m| m["herdr_name"].clone())
+    };
+    let this_mac = yahui_hub::discovery::herdr_machine_name(&host_name());
+    wait("This Mac named by its host name", || {
+        (herdr_name("static:this-mac")? == this_mac.as_str()).then_some(())
+    });
+    wait("the ssh machine named by its Herdr profile", || {
+        (herdr_name(&box_key)? == "Box in Herdr").then_some(())
+    });
+
+    // Renamed in Herdr: the list follows.
+    save("Box renamed");
+    wait("the Herdr rename", || {
+        (herdr_name(&box_key)? == "Box renamed").then_some(())
+    });
+    drop(conn);
+    hub.stop();
 }

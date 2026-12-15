@@ -70,7 +70,7 @@ use yahui_protocol::{MachineId, TabId, TerminalId};
 
 #[derive(Args, Clone)]
 pub struct ViewArgs {
-    /// Machine id or label.
+    /// Machine id, name, Herdr name or label.
     machine: String,
     /// Tab to view: id, or label (with --session when labels repeat).
     #[arg(long, conflicts_with = "terminal")]

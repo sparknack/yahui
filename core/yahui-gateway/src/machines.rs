@@ -932,10 +932,12 @@ pub fn app_hub(home: &Home, log_level: Option<&str>) -> ExitCode {
         crate::test_loopback_only(&mut cfg);
     }
     cfg.poll_interval = Duration::from_millis(1000);
+    // Herdr's saved machines on this Mac name the machines (read only).
     cfg.providers = vec![std::sync::Arc::new(
-        yahui_hub::discovery::StaticFileProvider {
-            path: home.machines_file(),
-        },
+        yahui_hub::discovery::StaticFileProvider::new(
+            home.machines_file(),
+            yahui_hub::discovery::default_herdr_endpoints(),
+        ),
     )];
     let gateway_id = match yahui_hub::store::HubStore::open(&home.hub_state()) {
         Ok(s) => s.gateway_id().to_owned(),

@@ -633,6 +633,7 @@ async fn an_upload_through_the_relay() {
     let h = testhub::TestHub::start_with(move |cfg| {
         cfg.providers = vec![std::sync::Arc::new(yahui_hub::discovery::LocalProvider {
             label: "R".into(),
+            herdr_name: None,
             bridge,
         })];
         cfg.poll_interval = Duration::from_millis(200);

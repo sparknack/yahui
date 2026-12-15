@@ -4,8 +4,8 @@
 //!
 //! Read only, through Herdr's documented CLI: `herdr machine list --json`
 //! (rows `id`, `label`, `target`, `session`, `enabled`, `selected`; see
-//! Herdr's docs, "Connecting machines"). Herdr's catalog file is never
-//! read or written by Yahui. A one-time import list: the app reads it when
+//! Herdr's docs, "Connecting machines"). Yahui never writes Herdr's
+//! catalog file. A one-time import list: the app reads it when
 //! the sheet opens (and on Refresh); nothing is synced either way. When
 //! Herdr is not installed, the command fails or prints something else, the
 //! list is empty (the app then shows no such section).

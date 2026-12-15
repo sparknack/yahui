@@ -127,6 +127,7 @@ pub struct NetSlot {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NetMachine {
     pub machine_id: String,
+    /// The machine's name ([`crate::client::MachineView::name`]).
     pub label: String,
     pub reachable: bool,
     #[serde(default)]

@@ -432,6 +432,8 @@ fn machine_view(m: usize) -> yahui_client::MachineView {
     yahui_client::MachineView {
         id: format!("m{m}").into(),
         label: format!("machine {m}"),
+        herdr_name: None,
+        name: format!("machine {m}"),
         reachable: true,
         selected_hub: None,
         route: None,

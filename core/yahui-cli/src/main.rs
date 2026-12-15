@@ -53,7 +53,9 @@
 //! runtime owning the entities its input names, else to the only runtime
 //! that supports the kind (several → an error asking for `--runtime`).
 //!
-//! `<machine>` is a machine id or label; `<workspace>` an id or label.
+//! `<machine>` is a machine id, else the name `machines` prints for it
+//! (`name`), its Herdr name (`herdr_name`) or its `label`, one that only
+//! one machine has; `<workspace>` an id or label.
 //! `--wait EXPR` is `revision=N` or `<collection>.<field>=<value>` (true when
 //! some entity of the collection has that field equal to the value, e.g.
 //! `workspaces.label=Docs`). Exit status: 0 success, 1 usage/connection
@@ -724,7 +726,7 @@ async fn resolve(client: &Client, s: &str, timeout: Duration) -> Result<MachineI
     client
         .wait_for(timeout, |c| c.resolve_machine(s))
         .await
-        .ok_or_else(|| format!("no machine {s} (by id or unique label)"))
+        .ok_or_else(|| format!("no machine {s} (by id, or a unique name, Herdr name or label)"))
 }
 
 async fn catalog(

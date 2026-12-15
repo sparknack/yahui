@@ -46,7 +46,14 @@ pub struct UpgradeRequired {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Machine {
     pub id: MachineId,
+    /// Yahui's name of the link (the Mac's added machine, a provider's label).
     pub label: String,
+    /// The name the Herdr on the hub's machine gives this machine: a saved
+    /// machine's label there (what `herdr --machine` takes, what Herdr's
+    /// sidebar shows); for the hub's own machine its host name as
+    /// herdr-core names a machine. Left out when that Herdr has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub herdr_name: Option<String>,
     pub transport: Transport,
     pub enabled: bool,
     /// Order hint only; the client's own ordering preference wins.
@@ -85,6 +92,10 @@ impl Machine {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UnresolvedMachine {
     pub label: String,
+    /// As [`Machine::herdr_name`]: the hub knows it before the link reaches
+    /// the source. Left out when the hub's Herdr has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub herdr_name: Option<String>,
     pub connection: ConnectionState,
     pub last_error: Option<ApiError>,
     #[serde(flatten)]
@@ -143,6 +154,56 @@ mod tests {
         assert_eq!(u.extra["hub_key"], "static:m-1");
         assert_eq!(u.extra["activity"], "installing");
         assert_eq!(serde_json::to_value(&l).unwrap(), data);
+    }
+
+    #[test]
+    fn herdr_names_of_machines_and_unresolved_links_read_and_write_back_unchanged() {
+        let data = json!({
+            "machines": [
+                {"id": "m-1", "label": "This Mac", "herdr_name": "machine-a", "transport": "local",
+                 "enabled": true, "order": 0, "connection": "online", "last_error": null,
+                 "protocols": {"catalog": 1}, "upgrade_required": [], "hub_key": "static:this-mac"},
+                {"id": "m-2", "label": "me@build", "herdr_name": "Build box", "transport": "ssh",
+                 "enabled": true, "order": 1, "connection": "reconnecting", "last_error": null,
+                 "protocols": {"catalog": 1}, "upgrade_required": [], "hub_key": "static:b-1"}
+            ],
+            "unresolved": [{
+                "label": "me@gpu",
+                "herdr_name": "gpu",
+                "connection": "attention",
+                "last_error": {"code": "runtime_offline", "message": "ssh: no route to host", "retry": "safe"},
+                "hub_key": "static:b-3"
+            }]
+        });
+        let l: MachineList = serde_json::from_value(data.clone()).unwrap();
+        assert_eq!(l.machines[0].herdr_name.as_deref(), Some("machine-a"));
+        assert_eq!(l.machines[0].label, "This Mac");
+        assert_eq!(l.machines[1].herdr_name.as_deref(), Some("Build box"));
+        assert_eq!(l.unresolved[0].herdr_name.as_deref(), Some("gpu"));
+        for m in &l.machines {
+            assert!(!m.extra.contains_key("herdr_name"));
+        }
+        assert!(!l.unresolved[0].extra.contains_key("herdr_name"));
+        assert_eq!(serde_json::to_value(&l).unwrap(), data);
+    }
+
+    #[test]
+    fn a_list_without_herdr_names_writes_no_herdr_name_key() {
+        let data = json!({
+            "machines": [
+                {"id": "m-3", "label": "me@lab", "transport": "ssh", "enabled": true, "order": 2,
+                 "connection": "online", "last_error": null, "protocols": {"catalog": 1},
+                 "upgrade_required": []}
+            ],
+            "unresolved": [{"label": "me@gpu", "connection": "connecting", "last_error": null}]
+        });
+        let l: MachineList = serde_json::from_value(data.clone()).unwrap();
+        assert_eq!(l.machines[0].herdr_name, None);
+        assert_eq!(l.unresolved[0].herdr_name, None);
+        let out = serde_json::to_value(&l).unwrap();
+        assert!(out["machines"][0].get("herdr_name").is_none());
+        assert!(out["unresolved"][0].get("herdr_name").is_none());
+        assert_eq!(out, data);
     }
 
     #[test]

@@ -158,7 +158,7 @@ Fields one backend adds to the objects above (kept as unknown fields by readers 
 
 | Backend | Object | Field | Meaning |
 | --- | --- | --- | --- |
-| Herdr | Workspace, Tab, Pane | `native_id` | Herdr's own public ID (`w1`, `w1:t2`, `w1:p3`), the ID Herdr's CLI takes. Clients put the machine's name in Herdr before it to form the address Herdr's Copy Herdr Address writes (`machine-a:w1:t2:p3`, the workspace prefix dropped from the tab and pane IDs); that machine name is not on the wire |
+| Herdr | Workspace, Tab, Pane | `native_id` | Herdr's own public ID (`w1`, `w1:t2`, `w1:p3`), the ID Herdr's CLI takes. Clients put the machine's name in Herdr before it to form the address Herdr's Copy Herdr Address writes (`machine-a:w1:t2:p3`, the workspace prefix dropped from the tab and pane IDs); that name is the machine's `herdr_name` in `machines.watch`, else its `label`, never a suffix a client adds to tell machines with one name apart |
 | Herdr | Worktree | `repo_root` | the repository root Herdr reports |
 | Herdr | Terminal | `foreground_cwd` | directory of the foreground process |
 | herdr-core | Workspace | `folder` | the folder the space was made in |

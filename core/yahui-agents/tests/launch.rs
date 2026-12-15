@@ -413,9 +413,10 @@ fn not_found_in_zsh_bash_and_fish() {
         ("example@machine-a ~/s/app>", "fish: Unknown command: claude"),
         ("example@machine-a:~/app$", "-bash: claude: command not found"),
     ];
+    let command = def("claude").command_line(false);
     for (prompt, line) in cases {
         let before = shell_screen(&["Last login: Mon Dec  7 09:00:00 on ttys001", &format!("{prompt} ")]);
-        let now = shell_screen(&["Last login: Mon Dec  7 09:00:00 on ttys001", &format!("{prompt} claude"), line, &format!("{prompt} ")]);
+        let now = shell_screen(&["Last login: Mon Dec  7 09:00:00 on ttys001", &format!("{prompt} {command}"), line, &format!("{prompt} ")]);
         assert_eq!(launch_read("claude", &before, &now, false), needs(LaunchReason::CommandNotFound, line), "{prompt}");
     }
 }
@@ -424,15 +425,15 @@ fn not_found_in_zsh_bash_and_fish() {
 fn a_command_line_with_nothing_after_it_is_starting() {
     let before = shell_screen(&["", &format!("{PROMPT} ")]);
     assert_eq!(launch_read("claude", &before, &before, false), LaunchScreen::Starting, "not typed yet");
-    let typed = shell_screen(&["", &format!("{PROMPT} claude --dangerously-skip-permissions")]);
     let d = def("claude");
     let command = d.command_line(true);
+    let typed = shell_screen(&["", &format!("{PROMPT} {command}")]);
     assert_eq!(d.read(&typed, &Shell { command: &command, before: Some(&before), returned: false }), LaunchScreen::Starting);
     assert_eq!(launch_read("claude", &before, &Screen::from_text(""), false), LaunchScreen::Starting, "blank");
     // Without the screen from before, the command line as the last row.
     assert_eq!(d.read(&typed, &Shell { command: &command, before: None, returned: false }), LaunchScreen::Starting);
     // Something else nobody knows is not starting.
-    let other = shell_screen(&["", &format!("{PROMPT} claude --dangerously-skip-permissions"), "Fetching the latest release…"]);
+    let other = shell_screen(&["", &format!("{PROMPT} {command}"), "Fetching the latest release…"]);
     assert!(matches!(d.read(&other, &Shell { command: &command, before: Some(&before), returned: false }), LaunchScreen::Unknown { .. }));
 }
 
@@ -440,13 +441,14 @@ fn a_command_line_with_nothing_after_it_is_starting() {
 fn older_lines_on_the_screen_never_end_a_launch() {
     // A failed launch earlier in the same shell, then its prompt: the screen
     // before this launch.
-    let old = [&format!("{PROMPT} claude") as &str, "zsh: command not found: claude"];
+    let command = def("claude").command_line(false);
+    let old = [&format!("{PROMPT} {command}") as &str, "zsh: command not found: claude"];
     let before = shell_screen(&[old[0], old[1], &format!("{PROMPT} ")]);
     // Read before the command line shows (Herdr typed it, the shell has
     // not echoed it yet): nothing changed.
     assert_eq!(launch_read("claude", &before, &before, false), LaunchScreen::Starting);
     // Echoed: still starting, the old line is above the command line.
-    let typed = shell_screen(&[old[0], old[1], &format!("{PROMPT} claude")]);
+    let typed = shell_screen(&[old[0], old[1], &format!("{PROMPT} {command}")]);
     assert_eq!(launch_read("claude", &before, &typed, false), LaunchScreen::Starting);
     // Half echoed.
     let half = shell_screen(&[old[0], old[1], &format!("{PROMPT} cla")]);
@@ -457,10 +459,10 @@ fn older_lines_on_the_screen_never_end_a_launch() {
     let twice = shell_screen(&[old[0], old[1], old[0], old[1], &p]);
     assert_eq!(launch_read("claude", &twice, &twice, false), LaunchScreen::Starting);
     // An earlier exit and its prompt likewise.
-    let before2 = shell_screen(&[&format!("{PROMPT} claude"), "Goodbye!", &format!("{PROMPT} ")]);
+    let before2 = shell_screen(&[&format!("{PROMPT} {command}"), "Goodbye!", &format!("{PROMPT} ")]);
     assert_eq!(launch_read("claude", &before2, &before2, false), LaunchScreen::Starting);
     // A real failure after them is still seen.
-    let now = shell_screen(&[old[0], old[1], old[0], old[1], &format!("{PROMPT} claude"), old[1], &p]);
+    let now = shell_screen(&[old[0], old[1], old[0], old[1], &format!("{PROMPT} {command}"), old[1], &p]);
     assert_eq!(launch_read("claude", &twice, &now, false), needs(LaunchReason::CommandNotFound, old[1]));
 }
 
@@ -489,10 +491,11 @@ fn the_prompt_back_after_the_command_line_is_an_exit() {
 fn a_right_prompt_and_a_scrolled_screen_still_line_up() {
     // zsh's right prompt (a clock) changes; the screen scrolled by two rows
     // while the agent ran inline.
+    let command = def("claude").command_line(false);
     let before = shell_screen(&["row a", "row b", "row c", &format!("{PROMPT}                                   09:00")]);
     let now = shell_screen(&[
         "row c",
-        &format!("{PROMPT} claude                            09:00"),
+        &format!("{PROMPT} {command}                            09:00"),
         "Session ended.",
         "",
         &format!("{PROMPT}                                   09:05"),
@@ -510,6 +513,30 @@ fn a_command_line_wrapped_onto_the_next_row_counts() {
     let before = shell_screen(&["", &format!("{long} ")]);
     let now = shell_screen(&["", a, b, "zsh: command not found: codex", &format!("{long} ")]);
     assert_eq!(d.read(&now, &Shell { command: &command, before: Some(&before), returned: false }), needs(LaunchReason::CommandNotFound, "zsh: command not found: codex"));
+}
+
+#[test]
+fn a_command_line_wrapped_over_several_rows_counts() {
+    // A narrow pane: the terminal breaks the line every 30 cells, inside a
+    // word or on a space (a row's last spaces are not read).
+    let rows = |line: &str| -> Vec<String> { line.chars().collect::<Vec<_>>().chunks(30).map(|c| c.iter().collect::<String>().trim_end().to_owned()).collect() };
+    let p = format!("{PROMPT} ");
+    let before = shell_screen(&["", &p]);
+    for kind in ["claude", "codex", "agy", "opencode", "pi", "omp"] {
+        let d = def(kind);
+        let command = d.command_line(true);
+        let line = rows(&format!("{PROMPT} {command}"));
+        let read = |after: &[&str]| {
+            let mut v: Vec<&str> = vec![""];
+            v.extend(line.iter().map(String::as_str));
+            v.extend_from_slice(after);
+            d.read(&shell_screen(&v), &Shell { command: &command, before: Some(&before), returned: false })
+        };
+        let missing = format!("zsh: command not found: {}", d.executable);
+        assert_eq!(read(&[&missing, &p]), needs(LaunchReason::CommandNotFound, &missing), "{kind}: {} rows", line.len());
+        assert_eq!(read(&[]), LaunchScreen::Starting, "{kind}: the command line is the last thing");
+        assert_eq!(read(&["", "Session ended.", &p]), needs(LaunchReason::AgentExited, "Session ended."), "{kind}");
+    }
 }
 
 #[test]
@@ -535,7 +562,7 @@ fn the_shell_back_in_the_foreground_ends_the_launch_whatever_the_screen() {
 fn without_the_screen_from_before_only_the_foreground_ends_a_launch() {
     let d = def("claude");
     let command = d.command_line(false);
-    let now = shell_screen(&[&format!("{PROMPT} claude"), "zsh: command not found: claude", &format!("{PROMPT} ")]);
+    let now = shell_screen(&[&format!("{PROMPT} {command}"), "zsh: command not found: claude", &format!("{PROMPT} ")]);
     let l = d.read(&now, &Shell { command: &command, before: None, returned: false });
     assert!(!matches!(l, LaunchScreen::NeedsTerminal { .. }), "{l:?}");
 }

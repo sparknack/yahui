@@ -23,6 +23,10 @@ use yahui_protocol::{MachineId, RuntimeId, TerminalId};
 
 const PROMPT: &str = "user@machine-a app %";
 
+/// What a Claude Code launch types: the executable and the settings for
+/// this launch that switch its feedback surveys off.
+const CLAUDE: &str = r#"claude --settings '{"env":{"CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY":"1"}}'"#;
+
 fn claude_trust() -> &'static str {
     include_str!("../../yahui-agents/tests/fixtures/screens/claude/folder-trust.txt")
 }
@@ -154,7 +158,7 @@ async fn a_launch_through_the_hub() {
     assert_eq!(c.state.as_str(), "submitted", "{c:?}");
     let t = typed(&a);
     assert_eq!(t.len(), 1);
-    assert_eq!(t[0]["command"], "claude --dangerously-skip-permissions");
+    assert_eq!(t[0]["command"], format!("{CLAUDE} --dangerously-skip-permissions"));
     let first = l.until(0, "starting", |x| x.is_some_and(|x| x.state == LaunchState::Starting)).await.unwrap();
     assert_eq!(first.agent, "claude");
     assert_eq!(reason(&l.launch(0, "claude", false).await), "launch_active");
@@ -188,7 +192,7 @@ async fn a_launch_through_the_hub() {
     // Declined in term-2: the agent exits; the launch goes when the shell is back.
     screen(&a, "term-2", PROMPT, None);
     assert_eq!(l.launch(1, "claude", false).await.state.as_str(), "submitted");
-    screen(&a, "term-2", claude_trust(), Some(&format!("{PROMPT} claude\n{PROMPT}")));
+    screen(&a, "term-2", claude_trust(), Some(&format!("{PROMPT} {CLAUDE}\n{PROMPT}")));
     let asking = l.until(1, "asking", |x| x.is_some_and(|x| x.state.word() == "asking")).await.unwrap();
     let LaunchState::Asking { ask } = &asking.state else { unreachable!() };
     let no = ask.options.iter().find(|o| o.kind == OptionKind::Decline).unwrap().id.clone();
@@ -199,7 +203,7 @@ async fn a_launch_through_the_hub() {
     // The shell has no such command: final, with the shell's line.
     screen(&a, "term-2", PROMPT, None);
     assert_eq!(l.launch(1, "claude", false).await.state.as_str(), "submitted");
-    screen(&a, "term-2", &format!("{PROMPT} claude\nsh: claude: command not found\n{PROMPT}"), None);
+    screen(&a, "term-2", &format!("{PROMPT} {CLAUDE}\nsh: claude: command not found\n{PROMPT}"), None);
     shell_back(&a, "term-2");
     let nf = l.until(1, "not found", |x| x.is_some_and(|x| x.state.is_final())).await.unwrap();
     assert_eq!(

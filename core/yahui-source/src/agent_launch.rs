@@ -745,6 +745,11 @@ mod tests {
 
     const PROMPT: &str = "user@machine-a app %";
 
+    /// The command line a Claude Code launch types (its launch definition).
+    fn claude_command(yolo: bool) -> String {
+        adapter::definition("claude").unwrap().line(yolo).command
+    }
+
     async fn world() -> World {
         world_with(Duration::from_millis(200)).await
     }
@@ -941,7 +946,7 @@ mod tests {
             w.ctl("fake.set_terminal", json!({"busy": false}));
         });
         r.expect("typed once the shell is back");
-        assert_eq!(w.fake_screen(), format!("{PROMPT} claude"), "typed after the prompt");
+        assert_eq!(w.fake_screen(), format!("{PROMPT} {}", claude_command(false)), "typed after the prompt");
         assert_eq!(w.term().await.launch.unwrap().state, LaunchState::Starting);
     }
 
@@ -952,8 +957,8 @@ mod tests {
         w.launch(1, "claude", true).await.expect("typed");
         let log = w.fb.world().exec_log;
         let e = log.iter().find(|e| e.kind == "agent.launch").unwrap();
-        assert_eq!(e.input["command"], "claude --dangerously-skip-permissions");
-        assert_eq!(w.fake_screen(), format!("{PROMPT} claude --dangerously-skip-permissions"), "typed after the prompt");
+        assert_eq!(e.input["command"], claude_command(true));
+        assert_eq!(w.fake_screen(), format!("{PROMPT} {}", claude_command(true)), "typed after the prompt");
         let l = w.term().await.launch.expect("starting at once");
         assert_eq!((l.agent.as_str(), l.state.word()), ("claude", "starting"));
         assert!(l.id.as_str().starts_with("ln_"));
@@ -1075,7 +1080,7 @@ mod tests {
         let w = world().await;
         w.screen(PROMPT, None);
         w.launch(1, "claude", false).await.expect("typed");
-        w.screen(&format!("{PROMPT} claude\n  Something new 9.9\n\n  >> not a box we know\n"), None);
+        w.screen(&format!("{PROMPT} {}\n  Something new 9.9\n\n  >> not a box we know\n", claude_command(false)), None);
         let t0 = Instant::now();
         let l = loop {
             w.tick().await;
@@ -1118,7 +1123,7 @@ mod tests {
         let w = world().await;
         w.screen(PROMPT, None);
         w.launch(1, "claude", false).await.expect("typed");
-        let shell_back = format!("{PROMPT} claude\n{PROMPT}");
+        let shell_back = format!("{PROMPT} {}\n{PROMPT}", claude_command(false));
         w.screen(&claude_trust(), Some(&shell_back));
         let l = w.watch("asking", |l| l.is_some_and(|l| l.state.word() == "asking")).await.unwrap();
         let LaunchState::Asking { ask } = &l.state else { unreachable!() };

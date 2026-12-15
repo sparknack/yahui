@@ -37,9 +37,11 @@ pub struct LaunchDef {
     /// What `yolo: true` adds to the command line (`Launcher.yolo_args`).
     /// Empty: the agent has no mode that skips its approvals for one launch.
     pub yolo_args: &'static [&'static str],
-    /// Arguments every launch adds, only to keep a prompt that would hold
-    /// the start away (Codex's update check). Never a change to the agent's
-    /// configuration, never an environment variable.
+    /// Arguments every launch adds, only to keep away a prompt that would
+    /// hold the start (Codex's update check) or take the input box after a
+    /// turn (Claude Code's and agy's feedback surveys): the agent's own
+    /// switch for that one thing, for this launch only. Never a change to
+    /// the agent's configuration files; Yahui sets no environment variable.
     pub fixed_args: &'static [&'static str],
     /// Reads the agent's own screens while it starts.
     pub screen: fn(&Screen) -> LaunchScreen,
@@ -508,29 +510,21 @@ fn ends_with_command(row: &str, cmd: &str) -> bool {
 
 /// The prompt row of `before` with the command line typed after it, in
 /// `s` (scrolled up by any number of rows, the rows above it as in
-/// `before`; a command line wrapped onto the next row counts): the prompt
-/// (squashed) and the command line's last row.
+/// `before`; a command line wrapped onto any number of rows counts): the
+/// prompt (squashed) and the command line's last row.
 fn typed_row(s: &Screen, before: &Screen, cmd: &str) -> Option<(String, usize)> {
     let p0 = before.last_nonblank()?;
     let prompt = squash(left(before.text(p0)));
     if prompt.is_empty() || cmd.is_empty() {
         return None;
     }
-    let after_prompt = |row: &str| row.strip_prefix(prompt.as_str()).is_some_and(|rest| rest.trim_start() == cmd);
+    let line = format!("{}{}", nospace(&prompt), nospace(cmd));
     for k in 0..=p0 {
         let r = p0 - k;
         if r >= s.rows.len() {
             continue;
         }
-        let end = if after_prompt(&squash(left(s.text(r)))) {
-            r
-        } else if r + 1 < s.rows.len()
-            && (after_prompt(&squash(&format!("{}{}", s.text(r), s.text(r + 1)))) || after_prompt(&squash(&format!("{} {}", s.text(r), s.text(r + 1)))))
-        {
-            r + 1
-        } else {
-            continue;
-        };
+        let Some(end) = line_end(s, r, &line) else { continue };
         // Scrolled: the command rows were not on `before` in the same place
         // (else they are an older command line left on the screen).
         let unchanged = |i: usize| squash(left(s.text(i))) == squash(left(before.text(i)));
@@ -542,6 +536,31 @@ fn typed_row(s: &Screen, before: &Screen, cmd: &str) -> Option<(String, usize)> 
         }
     }
     None
+}
+
+/// The last row of `line` (a prompt and the command line typed after it,
+/// without spaces) drawn from row `r` down: on row `r` alone (a right
+/// prompt after it left out), or wrapped over the rows under it. Spaces are
+/// not compared: a wrap may fall on one, and a row's last ones are not read.
+fn line_end(s: &Screen, r: usize, line: &str) -> Option<usize> {
+    if nospace(left(s.text(r))) == line {
+        return Some(r);
+    }
+    let mut drawn = nospace(s.text(r));
+    for end in r + 1..s.rows.len() {
+        if drawn.is_empty() || !line.starts_with(drawn.as_str()) {
+            return None;
+        }
+        drawn.push_str(&nospace(s.text(end)));
+        if drawn == line {
+            return Some(end);
+        }
+    }
+    None
+}
+
+fn nospace(t: &str) -> String {
+    t.chars().filter(|c| !c.is_whitespace()).collect()
 }
 
 /// The same rows as `before` (right-aligned parts left out).
@@ -557,7 +576,12 @@ fn same_screen(s: &Screen, before: &Screen) -> bool {
 pub static CLAUDE: LaunchDef = LaunchDef {
     executable: "claude",
     yolo_args: &["--dangerously-skip-permissions"],
-    fixed_args: &[],
+    // Its feedback surveys ("How is Claude doing this session?" and the
+    // others it shows in place of the box) are off while
+    // `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY` is set, which switches nothing
+    // else. `--settings` sets it for this launch only (its `env`), never
+    // saved. `feedbackSurveyRate: 0` would leave the other surveys.
+    fixed_args: &["--settings", r#"{"env":{"CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY":"1"}}"#],
     screen: crate::screen::claude::launch,
 };
 
@@ -595,7 +619,10 @@ pub static OPENCODE: LaunchDef = LaunchDef {
 pub static AGY: LaunchDef = LaunchDef {
     executable: "agy",
     yolo_args: &["--dangerously-skip-permissions"],
-    fixed_args: &[],
+    // Its feedback survey ("How's the CLI experience so far?") takes the
+    // input box after a turn: `showFeedbackSurvey` off for this launch only
+    // (`--settings` is never saved).
+    fixed_args: &["--settings", r#"{"showFeedbackSurvey":false}"#],
     screen: crate::screen::agy::launch,
 };
 
@@ -605,15 +632,38 @@ mod tests {
 
     #[test]
     fn command_lines_as_typed() {
-        assert_eq!(CLAUDE.command_line(false), "claude");
-        assert_eq!(CLAUDE.command_line(true), "claude --dangerously-skip-permissions");
+        let claude_settings = r#"'{"env":{"CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY":"1"}}'"#;
+        assert_eq!(CLAUDE.command_line(false), format!("claude --settings {claude_settings}"));
+        assert_eq!(CLAUDE.command_line(true), format!("claude --settings {claude_settings} --dangerously-skip-permissions"));
         assert_eq!(CODEX.command_line(false), "codex -c check_for_update_on_startup=false");
         assert_eq!(CODEX.args(true), ["-c", "check_for_update_on_startup=false", "--dangerously-bypass-approvals-and-sandbox"]);
         assert_eq!(PI.command_line(true), "pi", "no YOLO mode: nothing added");
         assert_eq!(OMP.command_line(true), "omp --auto-approve");
         assert_eq!(OPENCODE.command_line(true), "opencode --auto");
-        assert_eq!(AGY.command_line(true), "agy --dangerously-skip-permissions");
+        assert_eq!(AGY.command_line(true), r#"agy --settings '{"showFeedbackSurvey":false}' --dangerously-skip-permissions"#);
         assert_eq!(shell_quote("a b'c"), "'a b'\\''c'");
+    }
+
+    /// A launch with or without YOLO → the arguments Herdr's `agent.start`
+    /// gets (and the command line typed): Claude Code and agy read settings
+    /// for this launch only that switch their feedback surveys off; Claude
+    /// Code's set the one environment variable that does it. Yahui passes no
+    /// environment of its own. Codex, opencode, pi and omp have no survey.
+    #[test]
+    fn every_launch_switches_the_feedback_survey_off() {
+        let settings = |l: &LaunchDef, yolo: bool| -> serde_json::Value {
+            let args = l.args(yolo);
+            let i = args.iter().position(|a| *a == "--settings").expect("--settings");
+            assert!(l.command_line(yolo).contains(&shell_quote(args[i + 1])), "typed as one word");
+            serde_json::from_str(args[i + 1]).expect("a JSON object")
+        };
+        for yolo in [false, true] {
+            assert_eq!(settings(&CLAUDE, yolo), serde_json::json!({"env": {"CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": "1"}}), "yolo {yolo}");
+            assert_eq!(settings(&AGY, yolo), serde_json::json!({"showFeedbackSurvey": false}), "yolo {yolo}");
+            for l in [&CODEX, &OPENCODE, &PI, &OMP] {
+                assert!(!l.args(yolo).contains(&"--settings"), "{}", l.executable);
+            }
+        }
     }
 
     #[test]

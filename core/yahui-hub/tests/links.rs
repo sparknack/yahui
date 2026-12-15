@@ -117,6 +117,77 @@ async fn machines_report_per_machine_versions_and_who_must_upgrade() {
     assert_eq!(e.code().as_deref(), Some("protocol_unavailable"));
 }
 
+/// One `machines.watch` snapshot: the entry of machine `id`.
+async fn listed(raw: &Connection, id: &str) -> Value {
+    let r = raw.request("machines.watch", json!({})).await.unwrap();
+    raw.request("watch.close", json!({"watch_id": r["watch_id"]}))
+        .await
+        .unwrap();
+    r["snapshot"]["machines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["id"] == json!(id))
+        .cloned()
+        .unwrap_or_else(|| panic!("{id} is not listed: {r}"))
+}
+
+/// Each machine lists the version line of the gateway its source runs, next
+/// to `upgrade_required` when no catalog version is common, and keeps it
+/// while its link is down.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn machines_list_the_gateway_version_of_their_source() {
+    let w = World::new();
+    let a = w.source("A").start();
+    let mut v = w
+        .source_env(
+            "V",
+            &[
+                ("YAHUI_GATEWAY_TEST_VERSION", "9.9.9 (test)"),
+                ("YAHUI_TEST_SOURCE_PROTOCOLS", r#"{"catalog":[2,2]}"#),
+            ],
+        )
+        .start();
+    let ha = w.hub("HA", &a, &[&v]).start();
+    let inv = ha.device("phone", "read");
+    let cl = client(vec![inv.clone()]);
+    wait_machines(&cl, &[a.machine_id(), v.machine_id()]).await;
+    let (raw, _n) = Connection::connect(&inv, &ConnectOptions::default())
+        .await
+        .unwrap();
+    let flagged = vec![(
+        "catalog".to_owned(),
+        vec!["client".to_owned(), "hub".to_owned()],
+    )];
+
+    let vm = listed(&raw, &v.machine_id()).await;
+    assert_eq!(vm["connection"], "online", "{vm}");
+    assert_eq!(vm["gateway_version"], "9.9.9 (test)", "{vm}");
+    assert_eq!(too_old(&vm), flagged, "{vm}");
+    // A's source names the version line of this build.
+    let am = listed(&raw, &a.machine_id()).await;
+    let own = am["gateway_version"].as_str().unwrap_or_default();
+    assert!(!own.is_empty() && own != "9.9.9 (test)", "{am}");
+
+    // V's source stops: V stays listed with the last connection's version.
+    v.kill();
+    let deadline = std::time::Instant::now() + TIMEOUT;
+    let vm = loop {
+        let vm = listed(&raw, &v.machine_id()).await;
+        if vm["connection"] != "online" {
+            break vm;
+        }
+        assert!(std::time::Instant::now() < deadline, "V stays online: {vm}");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    };
+    assert!(
+        matches!(vm["connection"].as_str(), Some("reconnecting" | "attention")),
+        "{vm}"
+    );
+    assert_eq!(vm["gateway_version"], "9.9.9 (test)", "{vm}");
+    assert_eq!(too_old(&vm), flagged, "{vm}");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn link_loss_closes_watches_and_recovery_resyncs() {
     let w = World::new();

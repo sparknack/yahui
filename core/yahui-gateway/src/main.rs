@@ -56,9 +56,10 @@ pub const VERSION: &str = concat!(
     ")"
 );
 
-/// The version this process reports to the app (`hub.status`, `hub-ctl`).
-/// Debug builds honour `YAHUI_GATEWAY_TEST_VERSION`, so tests can run a
-/// hub that looks like another version; release builds never do.
+/// The version this process reports to the app (`hub.status`, `hub-ctl`)
+/// and, as a source, to its hub (`session.hello`). Debug builds honour
+/// `YAHUI_GATEWAY_TEST_VERSION`, so tests can run a hub or a source that
+/// looks like another version; release builds never do.
 pub fn version() -> String {
     #[cfg(debug_assertions)]
     if let Some(v) = std::env::var("YAHUI_GATEWAY_TEST_VERSION")
@@ -950,6 +951,7 @@ fn run_source(args: DaemonArgs) -> ExitCode {
         },
         source: SourceConfig {
             submit_wait: Duration::from_millis(args.submit_wait_ms),
+            gateway_version: Some(version()),
             ..SourceConfig::default()
         },
     };

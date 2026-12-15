@@ -10060,6 +10060,13 @@ public struct Machine: Equatable, Hashable {
     public var activity: String?
     public var lastError: String?
     /**
+     * Of the same route: the version line of the gateway that runs the
+     * machine's source (`0.0.8 (1a2b3c4d5e6f)`), the last one its hub
+     * knows while the machine or the hub is offline; none when that hub
+     * lists none. Display only.
+     */
+    public var gatewayVersion: String?
+    /**
      * The kind of the selected route (`direct`, `via_hub`, …) and the
      * address its hub connection uses: the route the phone shows.
      */
@@ -10110,6 +10117,12 @@ public struct Machine: Equatable, Hashable {
          * machine, what its bridge reports (`updating`), why it is not online.
          */hubKey: String?, activity: String?, lastError: String?, 
         /**
+         * Of the same route: the version line of the gateway that runs the
+         * machine's source (`0.0.8 (1a2b3c4d5e6f)`), the last one its hub
+         * knows while the machine or the hub is offline; none when that hub
+         * lists none. Display only.
+         */gatewayVersion: String?, 
+        /**
          * The kind of the selected route (`direct`, `via_hub`, …) and the
          * address its hub connection uses: the route the phone shows.
          */route: String?, routeAddress: String?) {
@@ -10127,6 +10140,7 @@ public struct Machine: Equatable, Hashable {
         self.hubKey = hubKey
         self.activity = activity
         self.lastError = lastError
+        self.gatewayVersion = gatewayVersion
         self.route = route
         self.routeAddress = routeAddress
     }
@@ -10161,6 +10175,7 @@ public struct FfiConverterTypeMachine: FfiConverterRustBuffer {
                 hubKey: FfiConverterOptionString.read(from: &buf), 
                 activity: FfiConverterOptionString.read(from: &buf), 
                 lastError: FfiConverterOptionString.read(from: &buf), 
+                gatewayVersion: FfiConverterOptionString.read(from: &buf), 
                 route: FfiConverterOptionString.read(from: &buf), 
                 routeAddress: FfiConverterOptionString.read(from: &buf)
         )
@@ -10181,6 +10196,7 @@ public struct FfiConverterTypeMachine: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.hubKey, into: &buf)
         FfiConverterOptionString.write(value.activity, into: &buf)
         FfiConverterOptionString.write(value.lastError, into: &buf)
+        FfiConverterOptionString.write(value.gatewayVersion, into: &buf)
         FfiConverterOptionString.write(value.route, into: &buf)
         FfiConverterOptionString.write(value.routeAddress, into: &buf)
     }
@@ -11469,6 +11485,12 @@ public struct Runtime: Equatable, Hashable {
      * in the source's order; empty when none or not reported.
      */
     public var launchers: [Launcher]
+    /**
+     * The version the backend reports of itself (`0.9.5`); while the
+     * runtime is stale, the last one it reported; none until it has
+     * reported one. Display only.
+     */
+    public var backendVersion: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -11486,7 +11508,12 @@ public struct Runtime: Equatable, Hashable {
         /**
          * The agents `agent.launch` can start here (installed on the machine),
          * in the source's order; empty when none or not reported.
-         */launchers: [Launcher]) {
+         */launchers: [Launcher], 
+        /**
+         * The version the backend reports of itself (`0.9.5`); while the
+         * runtime is stale, the last one it reported; none until it has
+         * reported one. Display only.
+         */backendVersion: String?) {
         self.id = id
         self.backend = backend
         self.sessionName = sessionName
@@ -11496,6 +11523,7 @@ public struct Runtime: Equatable, Hashable {
         self.capabilities = capabilities
         self.revision = revision
         self.launchers = launchers
+        self.backendVersion = backendVersion
     }
 
     
@@ -11522,7 +11550,8 @@ public struct FfiConverterTypeRuntime: FfiConverterRustBuffer {
                 observedAt: FfiConverterString.read(from: &buf), 
                 capabilities: FfiConverterSequenceString.read(from: &buf), 
                 revision: FfiConverterString.read(from: &buf), 
-                launchers: FfiConverterSequenceTypeLauncher.read(from: &buf)
+                launchers: FfiConverterSequenceTypeLauncher.read(from: &buf), 
+                backendVersion: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -11536,6 +11565,7 @@ public struct FfiConverterTypeRuntime: FfiConverterRustBuffer {
         FfiConverterSequenceString.write(value.capabilities, into: &buf)
         FfiConverterString.write(value.revision, into: &buf)
         FfiConverterSequenceTypeLauncher.write(value.launchers, into: &buf)
+        FfiConverterOptionString.write(value.backendVersion, into: &buf)
     }
 }
 

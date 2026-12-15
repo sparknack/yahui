@@ -17,7 +17,8 @@
           "connection": "reconnecting",
           "last_error": {"code": "runtime_offline", "message": "Source disconnected", "retry": "safe"},
           "protocols": {"catalog": 1, "terminal": 1},
-          "upgrade_required": []
+          "upgrade_required": [],
+          "gateway_version": "0.0.8 (1a2b3c4d5e6f)"
         }
       ]
     }

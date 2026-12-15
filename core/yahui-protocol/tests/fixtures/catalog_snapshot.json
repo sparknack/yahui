@@ -12,7 +12,8 @@
       "revision": "7",
       "freshness": "live",
       "observed_at": "2026-11-16T08:00:00Z",
-      "capabilities": ["workspace.create", "workspace.rename", "tab.create", "pane.split", "pane.close", "terminal.create"]
+      "capabilities": ["workspace.create", "workspace.rename", "tab.create", "pane.split", "pane.close", "terminal.create"],
+      "backend_version": "0.9.5"
     },
     {
       "id": "rt-core",

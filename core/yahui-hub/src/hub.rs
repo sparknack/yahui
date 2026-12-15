@@ -139,6 +139,9 @@ struct LinkEntry {
     conn: Option<Arc<LinkConn>>,
     /// Versions and source ranges of the last connection (shown while offline).
     last_versions: Option<(ProtocolVersions, Option<ProtocolRanges>)>,
+    /// The gateway version the last connection's source named (shown while
+    /// offline; memory only).
+    last_gateway_version: Option<String>,
     /// What the bridge reports it is doing (`updating`), while connecting.
     activity: Option<String>,
     stop: Arc<Notify>,
@@ -529,6 +532,7 @@ impl Hub {
                         machine_id: cached,
                         conn: None,
                         last_versions: None,
+                        last_gateway_version: None,
                         activity: None,
                         stop,
                         meter,
@@ -1226,6 +1230,11 @@ impl Hub {
             } else {
                 (ProtocolVersions::new(), Vec::new())
             };
+            // The live connection's, else the last one's.
+            let gateway_version = match &l.conn {
+                Some(c) => c.gateway_version.clone(),
+                None => l.last_gateway_version.clone(),
+            };
             if let Some(m) = out.iter_mut().find(|m| &m.id == mid) {
                 // Two entries that are one machine: the first with a Herdr
                 // name gives it.
@@ -1238,6 +1247,7 @@ impl Hub {
                     m.last_error = None;
                     m.protocols = protocols;
                     m.upgrade_required = upgrade_required;
+                    m.gateway_version = gateway_version;
                 }
                 continue;
             }
@@ -1252,6 +1262,7 @@ impl Hub {
                 last_error: link_error(l),
                 protocols,
                 upgrade_required,
+                gateway_version,
                 extra: machine_extra(l),
             });
         }
@@ -1376,6 +1387,7 @@ impl LinkSink for Hub {
             l.last_error = None;
             l.activity = None;
             l.last_versions = Some((conn.versions.clone(), conn.source_ranges.clone()));
+            l.last_gateway_version = conn.gateway_version.clone();
             stale = l.conn.replace(conn.clone());
         });
         if let Some(old) = stale {
@@ -1504,6 +1516,7 @@ mod tests {
             machine_id: None,
             conn: None,
             last_versions: None,
+            last_gateway_version: None,
             activity: None,
             stop: Arc::new(Notify::new()),
             meter: Arc::new(Meter::new(LatencyKind::RoundTrip)),
@@ -1584,6 +1597,231 @@ mod tests {
         assert_eq!(data["machines"][0]["hub_key"], "static:m-1");
         assert!(data.get("unresolved").is_none(), "absent when empty");
     }
+
+    /// A link with the machine id its source gave (`None`: not reached yet)
+    /// and the name the hub's Herdr gives the machine.
+    fn link_of(
+        key: &str,
+        label: &str,
+        machine: Option<&str>,
+        herdr_name: Option<&str>,
+    ) -> LinkEntry {
+        let mut l = pending_link(key, label);
+        l.machine_id = machine.map(MachineId::from);
+        l.spec.herdr_name = herdr_name.map(str::to_owned);
+        l
+    }
+
+    #[test]
+    fn the_machine_list_carries_herdr_names_resolved_and_unresolved() {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = Hub::new(HubConfig::new(
+            dir.path().to_owned(),
+            "127.0.0.1:0".parse().unwrap(),
+        ))
+        .unwrap();
+        let mut st = hub.state.lock().unwrap();
+        st.links = vec![
+            link_of("static:m-1", "me@build", Some("m_build"), Some("Build box")),
+            link_of("static:m-2", "me@lab", Some("m_lab"), None),
+            link_of("static:m-3", "me@gpu", None, Some("gpu")),
+            // Three links that are one machine: the first link with a name gives it.
+            link_of("static:x", "me@x", Some("m_x"), None),
+            link_of("herdr:x", "X box", Some("m_x"), Some("X box")),
+            link_of("hc:x", "x", Some("m_x"), Some("x")),
+        ];
+        let list = hub.machine_list(&st, &ProtocolRanges::new());
+        let names: Vec<(&str, Option<&str>)> = list["machines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| {
+                let name = m.get("herdr_name").map(|n| n.as_str().unwrap());
+                (m["id"].as_str().unwrap(), name)
+            })
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("m_build", Some("Build box")),
+                ("m_lab", None),
+                ("m_x", Some("X box"))
+            ]
+        );
+        assert_eq!(
+            list["machines"][2]["label"], "me@x",
+            "the first link's label"
+        );
+        assert_eq!(list["unresolved"][0]["label"], "me@gpu");
+        assert_eq!(list["unresolved"][0]["herdr_name"], "gpu");
+    }
+
+    #[test]
+    fn a_new_herdr_name_changes_the_list_without_restarting_the_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = Hub::new(HubConfig::new(
+            dir.path().to_owned(),
+            "127.0.0.1:0".parse().unwrap(),
+        ))
+        .unwrap();
+        hub.state.lock().unwrap().links.push(link_of(
+            "static:m-1",
+            "me@build",
+            Some("m_build"),
+            None,
+        ));
+        let c = Arc::new(new_shared(
+            true,
+            1,
+            "c_test".into(),
+            crate::local::OWNER_DEVICE_ID.into(),
+            Permission::Control,
+            ProtocolRanges::new(),
+            ProtocolVersions::new(),
+            Arc::new(OutQueue::new(1 << 20)),
+            Arc::new(crate::terminal::ClientViews::default()),
+            Arc::new(Meter::new(LatencyKind::None)),
+            "local_socket",
+            crate::budget::Budget::new(1 << 20, None),
+        ));
+        hub.register_client(&c);
+        hub.dispatch(
+            &c,
+            MACHINES_WATCH,
+            json!({"jsonrpc": "2.0", "id": 1, "method": MACHINES_WATCH, "params": {}}),
+            Purpose::Catalog,
+        )
+        .unwrap();
+        let snapshot = next(&c)["result"]["snapshot"].clone();
+        assert!(snapshot["machines"][0].get("herdr_name").is_none());
+
+        // The provider lists the same link (same bridge) with a Herdr name.
+        let spec = |herdr_name: &str| MachineSpec {
+            key: "static:m-1".into(),
+            label: "me@build".into(),
+            herdr_name: Some(herdr_name.into()),
+            bridge: Vec::new(),
+            transport: Transport::Ssh,
+            direct: None,
+        };
+        hub.reconcile(vec![spec("Build box")]);
+        let n = next(&c);
+        assert_eq!(n["params"]["type"], "machines.changed");
+        assert_eq!(n["params"]["data"]["machines"][0]["herdr_name"], "Build box");
+        {
+            let st = hub.state.lock().unwrap();
+            assert_eq!(st.links[0].incarnation, 1, "the same link");
+            assert!(st.tasks.is_empty(), "no new link started");
+        }
+        // The same name again is no change; a rename in Herdr is.
+        hub.reconcile(vec![spec("Build box")]);
+        assert!(c.out.try_pop().is_none());
+        hub.reconcile(vec![spec("Builder")]);
+        assert_eq!(
+            next(&c)["params"]["data"]["machines"][0]["herdr_name"],
+            "Builder"
+        );
+    }
+
+    /// A live connection of the link `key` to `machine`, whose source's
+    /// hello named `gateway_version`.
+    fn conn_of(key: &str, machine: &str, gateway_version: Option<&str>) -> Arc<LinkConn> {
+        let (tx, _) = tokio::sync::mpsc::channel(1);
+        let (stream_tx, _) = tokio::sync::mpsc::unbounded_channel();
+        let mut c = LinkConn::new(
+            key.into(),
+            MachineId::from(machine),
+            v("catalog", 1),
+            Some(r("catalog", 1, 1)),
+            tx,
+            stream_tx,
+            Arc::new(Meter::new(LatencyKind::RoundTrip)),
+        );
+        c.gateway_version = gateway_version.map(str::to_owned);
+        Arc::new(c)
+    }
+
+    /// A machine's entry in the hub's machine list.
+    fn listed(hub: &Hub, id: &str) -> Value {
+        let st = hub.state.lock().unwrap();
+        let list = hub.machine_list(&st, &r("catalog", 1, 1));
+        list["machines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["id"] == id)
+            .cloned()
+            .unwrap_or_else(|| panic!("{id} is not listed: {list}"))
+    }
+
+    /// A machine lists the gateway version its source's hello named: kept
+    /// while the link is down, replaced by the next connection's (also by
+    /// none), absent when the source named none.
+    #[test]
+    fn the_machine_list_carries_the_gateway_version_of_the_last_connection() {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = Hub::new(HubConfig::new(
+            dir.path().to_owned(),
+            "127.0.0.1:0".parse().unwrap(),
+        ))
+        .unwrap();
+        hub.state.lock().unwrap().links = vec![
+            pending_link("static:m-1", "build box"),
+            pending_link("static:m-2", "lab"),
+        ];
+
+        hub.link_online("static:m-1", 1, conn_of("static:m-1", "m_box", Some("9.9.9 (test)")));
+        let m = listed(&hub, "m_box");
+        assert_eq!(m["connection"], "online");
+        assert_eq!(m["gateway_version"], "9.9.9 (test)", "{m}");
+
+        hub.link_down("static:m-1", 1, Some("the bridge closed".into()));
+        let m = listed(&hub, "m_box");
+        assert_eq!(m["connection"], "reconnecting");
+        assert_eq!(m["gateway_version"], "9.9.9 (test)", "kept while down: {m}");
+
+        hub.link_online("static:m-1", 1, conn_of("static:m-1", "m_box", Some("9.9.10 (test)")));
+        assert_eq!(listed(&hub, "m_box")["gateway_version"], "9.9.10 (test)");
+        hub.link_online("static:m-1", 1, conn_of("static:m-1", "m_box", None));
+        let m = listed(&hub, "m_box");
+        assert!(m.get("gateway_version").is_none(), "{m}");
+
+        // A source that names none.
+        hub.link_online("static:m-2", 1, conn_of("static:m-2", "m_lab", None));
+        let m = listed(&hub, "m_lab");
+        assert_eq!(m["connection"], "online");
+        assert!(m.get("gateway_version").is_none(), "{m}");
+        hub.link_down("static:m-2", 1, None);
+        assert!(listed(&hub, "m_lab").get("gateway_version").is_none());
+    }
+
+    /// Two links that are one machine: the online one's gateway version is
+    /// listed, whichever link comes first.
+    #[test]
+    fn the_online_link_gives_the_gateway_version_of_a_machine_with_two_links() {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = Hub::new(HubConfig::new(
+            dir.path().to_owned(),
+            "127.0.0.1:0".parse().unwrap(),
+        ))
+        .unwrap();
+        hub.state.lock().unwrap().links = vec![
+            pending_link("static:x", "me@x"),
+            pending_link("herdr:x", "X box"),
+        ];
+        hub.link_online("static:x", 1, conn_of("static:x", "m_x", Some("0.0.7 (old)")));
+        hub.link_down("static:x", 1, None);
+        hub.link_online("herdr:x", 1, conn_of("herdr:x", "m_x", Some("0.0.8 (new)")));
+        let m = listed(&hub, "m_x");
+        assert_eq!((m["connection"].as_str(), m["label"].as_str()), (Some("online"), Some("me@x")));
+        assert_eq!(m["gateway_version"], "0.0.8 (new)", "{m}");
+
+        // The first link online again, the second down: the first's.
+        hub.link_online("static:x", 1, conn_of("static:x", "m_x", Some("0.0.9 (newer)")));
+        hub.link_down("herdr:x", 1, None);
+        assert_eq!(listed(&hub, "m_x")["gateway_version"], "0.0.9 (newer)");
+    }
+
     #[test]
     fn groups_methods_are_gated_by_their_protocol_and_writes_need_control() {
         use yahui_protocol::groups::{GROUPS, GROUPS_METHODS, GROUPS_WATCH, GROUPS_WRITE_METHODS};

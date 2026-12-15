@@ -195,6 +195,22 @@ fn machines_watch() {
     assert!(!ms[0].needs_catalog_upgrade());
     assert!(ms[1].needs_catalog_upgrade());
     assert_eq!(ms[1].upgrade_required[0].too_old, vec![Party::Source]);
+    // The gateway version is listed whether or not the catalog protocol is usable.
+    assert_eq!(
+        ms[0].gateway_version.as_deref(),
+        Some("0.0.8 (1a2b3c4d5e6f)")
+    );
+    assert_eq!(
+        ms[1].gateway_version.as_deref(),
+        Some("0.0.5 (0a1b2c3d4e5f)")
+    );
+    assert!(ms.iter().all(|m| !m.extra.contains_key("gateway_version")));
+    // A machine whose source said none: absent, and written back without it.
+    assert_eq!(ms[2].gateway_version, None);
+    assert!(serde_json::to_value(&ms[2])
+        .unwrap()
+        .get("gateway_version")
+        .is_none());
     assert_eq!(ms[2].extra["ssh_profile_hint"], "laptop.local");
     assert_eq!(
         ms[2].last_error.as_ref().unwrap().code,
@@ -212,7 +228,12 @@ fn machines_changed() {
     let n: Notification<WatchEvent> = exact(&fixture("messages/machines_changed_event.json"));
     match n.params.typed().unwrap() {
         WatchEventData::MachinesChanged(list) => {
-            assert_eq!(list.machines[0].connection, ConnectionState::Reconnecting)
+            assert_eq!(list.machines[0].connection, ConnectionState::Reconnecting);
+            // A reconnecting machine keeps its last connection's version.
+            assert_eq!(
+                list.machines[0].gateway_version.as_deref(),
+                Some("0.0.8 (1a2b3c4d5e6f)")
+            );
         }
         other => panic!("{other:?}"),
     }
@@ -230,6 +251,19 @@ fn catalog_snapshot_roundtrip_preserves_unknowns() {
         .unwrap();
     assert_eq!(core.backend, Backend::HerdrCore);
     assert_eq!(core.extra["future_field"]["nested"][2], 3);
+    let herdr = snap
+        .runtimes
+        .iter()
+        .find(|r| r.id.as_str() == "rt-herdr")
+        .unwrap();
+    assert_eq!(herdr.backend_version.as_deref(), Some("0.9.5"));
+    assert!(!herdr.extra.contains_key("backend_version"));
+    // A runtime that has not reported a version: absent, and written back without it.
+    assert_eq!(core.backend_version, None);
+    assert!(serde_json::to_value(core)
+        .unwrap()
+        .get("backend_version")
+        .is_none());
     let pane4 = snap
         .panes
         .iter()

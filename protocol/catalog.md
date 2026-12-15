@@ -52,6 +52,7 @@ A snapshot replaces everything the receiver held for that machine.
 | `observed_at` | string | RFC 3339 time the runtime's own fields last changed |
 | `capabilities` | string[] | command kinds this runtime supports, some with an `:option` suffix (02.06) |
 | `launchers?` | Launcher[] | agents `agent.launch` can start here; left out when none ([agent-launch.md](agent-launch.md)) |
+| `backend_version?` | string | the version the backend reports of itself: Herdr's `ping`, herdr-core's `hello` (`0.9.5`); the last one while the runtime is stale; left out until reported; display only |
 
 Launcher (keeps unknown fields): `agent` (the agent kind), `name` (display name), `yolo_args?` (what `yolo: true` adds to the command line; left out when the agent has no such mode).
 

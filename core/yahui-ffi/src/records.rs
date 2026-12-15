@@ -338,6 +338,11 @@ pub struct Machine {
     pub hub_key: Option<String>,
     pub activity: Option<String>,
     pub last_error: Option<String>,
+    /// Of the same route: the version line of the gateway that runs the
+    /// machine's source (`0.0.8 (1a2b3c4d5e6f)`), the last one its hub
+    /// knows while the machine or the hub is offline; none when that hub
+    /// lists none. Display only.
+    pub gateway_version: Option<String>,
     /// The kind of the selected route (`direct`, `via_hub`, …) and the
     /// address its hub connection uses: the route the phone shows.
     pub route: Option<String>,
@@ -405,6 +410,7 @@ impl From<&yahui_client::MachineView> for Machine {
             hub_key: main.and_then(|r| r.hub_key.clone()),
             activity: main.and_then(|r| r.activity.clone()),
             last_error: main.and_then(|r| r.last_error.clone()),
+            gateway_version: main.and_then(|r| r.gateway_version.clone()),
             route: m.route.map(|k| k.as_str().to_owned()),
             route_address: m
                 .selected_hub
@@ -445,6 +451,119 @@ impl From<&yahui_client::UnresolvedView> for UnresolvedMachine {
             last_error: u.last_error.clone(),
             activity: u.activity.clone(),
         }
+    }
+}
+
+#[cfg(test)]
+mod machine_name_tests {
+    use super::*;
+
+    /// The records carry the names the client library gives a machine and
+    /// an unresolved link.
+    #[test]
+    fn machine_records_carry_the_herdr_name_and_the_name_shown() {
+        let v = yahui_client::MachineView {
+            id: "m-2".into(),
+            label: "me@build".into(),
+            herdr_name: Some("devbox".into()),
+            name: "devbox (2)".into(),
+            reachable: false,
+            selected_hub: None,
+            route: None,
+            routes: Vec::new(),
+        };
+        let m = Machine::from(&v);
+        assert_eq!(
+            (m.label.as_str(), m.herdr_name.as_deref(), m.name.as_str()),
+            ("me@build", Some("devbox"), "devbox (2)")
+        );
+        let u = yahui_client::UnresolvedView {
+            hub: 0,
+            hub_key: None,
+            label: "me@gpu".into(),
+            herdr_name: Some("gpu".into()),
+            connection: yahui_protocol::hub::ConnectionState::Connecting,
+            last_error: None,
+            activity: None,
+        };
+        let r = UnresolvedMachine::from(&u);
+        assert_eq!((r.label.as_str(), r.herdr_name.as_deref()), ("me@gpu", Some("gpu")));
+    }
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn route(hub: usize, gateway_version: Option<&str>) -> yahui_client::RouteView {
+        yahui_client::RouteView {
+            hub,
+            gateway_id: format!("gw-{hub}"),
+            hub_online: true,
+            connection: yahui_protocol::hub::ConnectionState::Online,
+            protocols: Default::default(),
+            upgrade_required: Vec::new(),
+            gateway_version: gateway_version.map(str::to_owned),
+            hub_key: None,
+            activity: None,
+            last_error: None,
+            kind: yahui_client::route::RouteKind::Direct,
+            address: None,
+            group_writes: false,
+        }
+    }
+
+    /// A machine's gateway version is the selected route's, else the first
+    /// route's, as its hub lists it; none when that hub lists none.
+    #[test]
+    fn a_machine_carries_the_gateway_version_of_its_main_route() {
+        let machine = |selected_hub: Option<usize>| {
+            let v = yahui_client::MachineView {
+                id: "m-1".into(),
+                label: "studio".into(),
+                herdr_name: None,
+                name: "studio".into(),
+                reachable: selected_hub.is_some(),
+                selected_hub,
+                route: None,
+                routes: vec![
+                    route(0, Some("0.0.7 (9f8e7d6c5b4a)")),
+                    route(1, Some("0.0.8 (1a2b3c4d5e6f)")),
+                    route(2, None),
+                ],
+            };
+            Machine::from(&v).gateway_version
+        };
+        assert_eq!(machine(Some(1)).as_deref(), Some("0.0.8 (1a2b3c4d5e6f)"));
+        assert_eq!(machine(None).as_deref(), Some("0.0.7 (9f8e7d6c5b4a)"));
+        assert_eq!(machine(Some(2)), None);
+    }
+
+    /// Each runtime carries the version its backend reports, none before it
+    /// has reported one.
+    #[test]
+    fn a_runtime_carries_its_backend_version() {
+        let rt = |id: &str, backend: &str, version: Option<&str>| {
+            let mut v = json!({"id": id, "machine_id": "machine-a", "backend": backend,
+                "session_name": "default", "epoch": "e", "revision": "1", "freshness": "live",
+                "observed_at": "x", "capabilities": []});
+            if let Some(s) = version {
+                v["backend_version"] = json!(s);
+            }
+            v
+        };
+        let snap = json!({"machine_id": "machine-a", "revision": "1",
+            "runtimes": [rt("rt-1", "herdr", Some("0.9.5")), rt("rt-2", "herdr-core", None)],
+            "workspaces": [], "tabs": [], "panes": [], "terminals": []});
+        let st = pc::CatalogState::from_snapshot(serde_json::from_value(snap).unwrap()).unwrap();
+        let mut got: Vec<(String, Option<String>)> = Catalog::of(&st, 0, false)
+            .runtimes
+            .into_iter()
+            .map(|r| (r.id, r.backend_version))
+            .collect();
+        got.sort();
+        assert_eq!(got, [("rt-1".to_owned(), Some("0.9.5".to_owned())), ("rt-2".to_owned(), None)]);
     }
 }
 
@@ -498,6 +617,10 @@ pub struct Runtime {
     /// The agents `agent.launch` can start here (installed on the machine),
     /// in the source's order; empty when none or not reported.
     pub launchers: Vec<Launcher>,
+    /// The version the backend reports of itself (`0.9.5`); while the
+    /// runtime is stale, the last one it reported; none until it has
+    /// reported one. Display only.
+    pub backend_version: Option<String>,
 }
 
 /// An agent a runtime can start (`Runtime.launchers`,
@@ -905,6 +1028,7 @@ impl Catalog {
                             yolo_args: l.yolo_args.clone(),
                         })
                         .collect(),
+                    backend_version: r.backend_version.clone(),
                 })
                 .collect(),
             workspaces: workspaces

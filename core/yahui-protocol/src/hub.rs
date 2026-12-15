@@ -66,6 +66,12 @@ pub struct Machine {
     /// Protocols without a common version; nonempty means "needs upgrade".
     #[serde(default)]
     pub upgrade_required: Vec<UpgradeRequired>,
+    /// The version line of the gateway that runs this machine's source
+    /// (`0.0.8 (1a2b3c4d5e6f)`), from the source's hello; while the link is
+    /// down, the last connection's. Left out when no connection of this hub
+    /// process said one. Display only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gateway_version: Option<String>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }

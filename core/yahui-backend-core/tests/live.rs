@@ -110,6 +110,12 @@ fn empty_core_shows_the_runtime_and_writes_nothing() {
     assert_eq!(rt.capabilities, full_capabilities());
     assert!(rt.capabilities.iter().any(|k| k == "worktree.list"));
     assert_ne!(rt.epoch, "none");
+    // The version the core said in its hello.
+    assert!(
+        rt.backend_version.as_deref().is_some_and(|v| !v.is_empty()),
+        "{:?}",
+        rt.backend_version
+    );
     assert_eq!(m.state.workspaces().count(), 0);
     assert_eq!(m.state.terminals().count(), 0);
     // The machine's home: the HOME the source (and its backend) runs with.

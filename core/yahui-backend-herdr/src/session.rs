@@ -5,8 +5,9 @@
 //!
 //! 1. **Probe**: connect to the JSON API socket, take the peer's process
 //!    identity, `ping`. Success → online with the epoch of that server
-//!    instance ([`crate::epoch`]); failure → stale (the engine keeps the last
-//!    entities) and the probe is retried with a short backoff, so recovery
+//!    instance ([`crate::epoch`]) and the version its pong names; failure →
+//!    stale (the engine keeps the last entities, the runtime its last
+//!    version) and the probe is retried with a short backoff, so recovery
 //!    is automatic.
 //! 2. **Subscribe** to Herdr's directory events plus
 //!    `pane.agent_status_changed` for every current pane (status is the only
@@ -72,6 +73,9 @@ struct State {
     liveness: Liveness,
     /// Process evidence of the current server instance (from the probe).
     instance: Option<Instance>,
+    /// The version the server said in the last `ping` that succeeded; kept
+    /// while it does not answer.
+    version: Option<String>,
     /// What the epoch is derived from (the instance key, possibly extended
     /// by a contradicting boot ID).
     epoch_key: Option<String>,
@@ -122,6 +126,15 @@ fn offline(msg: impl Into<String>) -> ApiError {
     ApiError::new(ApiErrorCode::RuntimeOffline, msg, Retry::Safe)
 }
 
+/// The version a `ping` reply names (`result.version` of the pong, e.g.
+/// `0.9.5` or `0.9.5-preview.12`); `None` when it names none.
+fn pong_version(reply: &serde_json::Value) -> Option<String> {
+    reply["result"]["version"]
+        .as_str()
+        .filter(|v| !v.is_empty())
+        .map(str::to_owned)
+}
+
 /// Herdr API calls made for a latency trace are its steps
 /// `herdr.<method>` (`yahui_source::trace`).
 struct TraceSteps;
@@ -147,6 +160,7 @@ impl Session {
             st: Mutex::new(State {
                 liveness: Liveness::Stale,
                 instance: None,
+                version: None,
                 epoch_key: None,
                 epoch: NO_EPOCH.to_owned(),
                 boot: None,
@@ -222,6 +236,7 @@ impl Session {
             epoch: st.epoch.clone(),
             capabilities: mapping::capabilities(),
             liveness: st.liveness,
+            backend_version: st.version.clone(),
         }
     }
 
@@ -229,7 +244,8 @@ impl Session {
     // Probe and supervisor
 
     /// Connects to the API socket, identifies the peer process and pings.
-    async fn probe(&self) -> std::io::Result<Instance> {
+    /// Returns the instance and the version the server said in its pong.
+    async fn probe(&self) -> std::io::Result<(Instance, Option<String>)> {
         let path = self.cfg.sockets.api.clone();
         let work = async {
             let stream = UnixStream::connect(&path).await?;
@@ -247,18 +263,19 @@ impl Session {
                     format!("ping failed: {line}"),
                 ));
             }
-            epoch::identify(&path, pid).ok_or_else(|| {
+            let inst = epoch::identify(&path, pid).ok_or_else(|| {
                 std::io::Error::new(std::io::ErrorKind::NotFound, "server identity unavailable")
-            })
+            })?;
+            Ok((inst, pong_version(&v)))
         };
         tokio::time::timeout(PROBE_TIMEOUT, work)
             .await
             .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "probe timed out"))?
     }
 
-    /// Records a successful probe. Returns true when it is a different
-    /// server instance than before.
-    fn on_probe_ok(&self, inst: Instance) -> bool {
+    /// Records a successful probe and the version the server said. Returns
+    /// true when it is a different server instance than before.
+    fn on_probe_ok(&self, inst: Instance, version: Option<String>) -> bool {
         let (new_instance, changed) = {
             let mut st = self.st.lock().unwrap();
             let new_instance = st.instance.as_ref().map(|i| &i.key) != Some(&inst.key);
@@ -267,11 +284,13 @@ impl Session {
                 st.epoch = epoch::epoch_of(&inst.key);
                 st.boot = None;
                 st.instance = Some(inst);
-                info!(session = %self.cfg.name, epoch = %st.epoch, "herdr server instance");
+                info!(session = %self.cfg.name, epoch = %st.epoch, version = ?version, "herdr server instance");
             }
+            let new_version = st.version != version;
+            st.version = version;
             let was = st.liveness;
             st.liveness = Liveness::Online;
-            (new_instance, new_instance || was != Liveness::Online)
+            (new_instance, new_instance || new_version || was != Liveness::Online)
         };
         if changed {
             self.runtimes_changed();
@@ -299,8 +318,8 @@ impl Session {
         let mut boot: Option<BootConn> = None;
         let mut boot_retry_at = Instant::now();
         loop {
-            let inst = match self.probe().await {
-                Ok(i) => i,
+            let (inst, version) = match self.probe().await {
+                Ok(p) => p,
                 Err(e) => {
                     boot = None;
                     self.on_probe_failed(&e);
@@ -310,7 +329,7 @@ impl Session {
                 }
             };
             backoff = BACKOFF_MIN;
-            if self.on_probe_ok(inst.clone()) {
+            if self.on_probe_ok(inst.clone(), version) {
                 boot = None;
                 boot_retry_at = Instant::now();
                 let mut rc = self.read.lock().await;
@@ -372,7 +391,7 @@ impl Session {
                     },
                     _ = tick.tick() => {
                         match self.probe().await {
-                            Ok(i) if i.key == inst.key => self.invalidate(),
+                            Ok((i, _)) if i.key == inst.key => self.invalidate(),
                             _ => break,
                         }
                     }
@@ -816,7 +835,7 @@ impl Session {
             st.instance.clone()
         };
         match self.probe().await {
-            Ok(i) if Some(&i) == instance.as_ref() => Ok(()),
+            Ok((i, _)) if Some(&i) == instance.as_ref() => Ok(()),
             Ok(_) => {
                 self.kick.notify_one();
                 Err(mapping::target_stale("the herdr server was restarted"))

@@ -236,6 +236,10 @@ pub struct RouteView {
     pub connection: ConnectionState,
     pub protocols: ProtocolVersions,
     pub upgrade_required: Vec<UpgradeRequired>,
+    /// The version line of the gateway that runs the machine's source, as
+    /// this hub lists it ([`Machine::gateway_version`]); kept with the hub's
+    /// last list while the connection to the hub is down.
+    pub gateway_version: Option<String>,
     /// The hub's own key of the machine (`machines.watch` `hub_key`): the
     /// Mac app matches it with the machines it added.
     pub hub_key: Option<String>,
@@ -1645,6 +1649,7 @@ impl Client {
                             connection: x.connection.clone(),
                             protocols: x.protocols.clone(),
                             upgrade_required: x.upgrade_required.clone(),
+                            gateway_version: x.gateway_version.clone(),
                             hub_key: x
                                 .extra
                                 .get("hub_key")
@@ -4293,6 +4298,183 @@ mod tests {
                 activity: Some("installing".into()),
             }
         );
+    }
+
+    /// A client with `n` hubs that are never dialled: each list is given to
+    /// it as a hub's `machines.watch` gives it ([`list`]).
+    fn hubs(n: usize) -> Client {
+        let c = Client::start(Vec::new(), ClientOptions::default());
+        for i in 0..n {
+            let invite = Invite::local(&format!("gw-{i}"), std::path::Path::new("/nonexistent/hub.sock"));
+            c.inner.st.lock().unwrap().hubs.push(HubSlot::new(invite));
+        }
+        c
+    }
+
+    /// Hub `hub`'s machine list is now `machines`.
+    fn list(c: &Client, hub: usize, machines: Vec<Value>) {
+        let l: MachineList = serde_json::from_value(json!({"machines": machines})).unwrap();
+        c.inner.hub_machines(hub, 0, l);
+    }
+
+    /// A machine as a hub lists it.
+    fn listed(id: &str, label: &str, transport: &str, herdr_name: Option<&str>) -> Value {
+        let mut m = json!({"id": id, "label": label, "transport": transport, "enabled": true,
+            "order": 0, "connection": "online", "last_error": null,
+            "protocols": {"catalog": 1}, "upgrade_required": []});
+        if let Some(n) = herdr_name {
+            m["herdr_name"] = json!(n);
+        }
+        m
+    }
+
+    /// The machine's own hub names it by its host name (`local`), the Mac's
+    /// hub by the label the Mac's Herdr saved it under (`ssh`): the saved
+    /// label is its name whichever hub comes first. Its label stays the
+    /// first hub's.
+    #[tokio::test]
+    async fn a_saved_machines_herdr_name_wins_over_its_own_hubs_name_in_any_hub_order() {
+        let own = listed("m-1", "machine-b", "local", Some("machine-b"));
+        let mac = listed("m-1", "me@build", "ssh", Some("Build box"));
+        for (first, second, label) in [(&own, &mac, "machine-b"), (&mac, &own, "me@build")] {
+            let c = hubs(2);
+            list(&c, 0, vec![first.clone()]);
+            list(&c, 1, vec![second.clone()]);
+            let m = c.machine(&MachineId::from("m-1")).unwrap();
+            assert_eq!(
+                (m.name.as_str(), m.herdr_name.as_deref(), m.label.as_str()),
+                ("Build box", Some("Build box"), label)
+            );
+            c.shutdown();
+        }
+        // A hub whose Herdr has no name for it does not hide its own hub's.
+        let c = hubs(2);
+        list(&c, 0, vec![listed("m-1", "me@build", "ssh", None)]);
+        list(&c, 1, vec![own.clone()]);
+        let m = c.machine(&MachineId::from("m-1")).unwrap();
+        assert_eq!((m.name.as_str(), m.herdr_name.as_deref()), ("machine-b", Some("machine-b")));
+        c.shutdown();
+    }
+
+    #[tokio::test]
+    async fn without_a_herdr_name_the_hubs_label_is_the_name() {
+        let c = hubs(1);
+        list(
+            &c,
+            0,
+            vec![listed("m-1", " me@lab ", "ssh", None), listed("m-2", "This Mac", "local", None)],
+        );
+        let got: Vec<(String, Option<String>)> =
+            c.machines().into_iter().map(|m| (m.name, m.herdr_name)).collect();
+        assert_eq!(got, [("me@lab".to_owned(), None), ("This Mac".to_owned(), None)]);
+        c.shutdown();
+    }
+
+    /// A machine no hub lists any more keeps its last name; listed again
+    /// without a Herdr name (the profile is gone), it is named by its label.
+    #[tokio::test]
+    async fn a_machine_no_hub_lists_keeps_its_last_name() {
+        let c = hubs(1);
+        let id = MachineId::from("m-1");
+        list(&c, 0, vec![listed("m-1", "me@build", "ssh", Some("Build box"))]);
+        list(&c, 0, vec![]);
+        let m = c.machine(&id).expect("a machine once seen stays");
+        assert_eq!(
+            (m.name.as_str(), m.herdr_name.as_deref(), m.label.as_str()),
+            ("Build box", Some("Build box"), "me@build")
+        );
+        list(&c, 0, vec![listed("m-1", "me@build", "ssh", None)]);
+        let m = c.machine(&id).unwrap();
+        assert_eq!((m.name.as_str(), m.herdr_name), ("me@build", None));
+        c.shutdown();
+    }
+
+    /// Machines with one name: by machine id the first keeps it, the k-th
+    /// is "name (k)", whatever order the hubs list them in; the network
+    /// capsule names them alike. Empty names stay empty.
+    #[tokio::test]
+    async fn machines_with_one_name_are_told_apart_by_id_order() {
+        let ms = vec![
+            listed("m-2", "me@b", "ssh", Some("devbox")),
+            listed("m-3", "me@c", "ssh", Some("devbox")),
+            listed("m-1", "devbox ", "ssh", None),
+            listed("m-4", "me@d", "local", Some("machine-a")),
+            listed("m-5", "", "ssh", None),
+            listed("m-6", " ", "ssh", None),
+        ];
+        let want: Vec<(String, String)> = [
+            ("m-1", "devbox"),
+            ("m-2", "devbox (2)"),
+            ("m-3", "devbox (3)"),
+            ("m-4", "machine-a"),
+            ("m-5", ""),
+            ("m-6", ""),
+        ]
+        .map(|(id, name)| (id.to_owned(), name.to_owned()))
+        .into();
+        let mut reversed = ms.clone();
+        reversed.reverse();
+        for l in [ms, reversed] {
+            let c = hubs(1);
+            list(&c, 0, l);
+            let mut got: Vec<(String, String)> =
+                c.machines().into_iter().map(|m| (m.id.to_string(), m.name)).collect();
+            got.sort();
+            assert_eq!(got, want);
+            let mut net: Vec<(String, String)> =
+                c.net_links().machines.into_iter().map(|m| (m.machine_id, m.label)).collect();
+            net.sort();
+            assert_eq!(net, want);
+            c.shutdown();
+        }
+    }
+
+    /// `<machine>` of the reference client: an id, else the name shown, a
+    /// Herdr name or a label that only one machine has, in that order.
+    #[tokio::test]
+    async fn resolve_machine_takes_a_name_a_herdr_name_or_a_label() {
+        let c = hubs(1);
+        list(
+            &c,
+            0,
+            vec![
+                listed("m-1", "me@a", "ssh", Some("devbox")),
+                listed("m-2", "me@b", "ssh", Some("devbox")),
+                listed("m-3", "me@shared", "ssh", Some(" gpu ")),
+                listed("m-4", "me@shared", "ssh", Some("tpu")),
+            ],
+        );
+        let r = |s: &str| c.resolve_machine(s).map(|m| m.to_string());
+        assert_eq!(r("m-2").as_deref(), Some("m-2"), "an id");
+        assert_eq!(r("devbox").as_deref(), Some("m-1"), "the name shown wins over another's Herdr name");
+        assert_eq!(r("devbox (2)").as_deref(), Some("m-2"));
+        assert_eq!(r(" gpu ").as_deref(), Some("m-3"), "a Herdr name");
+        assert_eq!(r("me@a").as_deref(), Some("m-1"), "a label");
+        assert_eq!(r("me@shared"), None, "a label two machines have");
+        assert_eq!(r("nothing"), None);
+        c.shutdown();
+    }
+
+    /// Each route carries the gateway version its hub lists for the machine
+    /// (none when that hub lists none), and keeps it with the hub's last
+    /// list once the connection to that hub is down.
+    #[tokio::test]
+    async fn a_route_keeps_its_hubs_gateway_version_after_the_hub_connection_closes() {
+        let c = hubs(2);
+        let mut own = listed("m-1", "machine-b", "local", None);
+        own["gateway_version"] = json!("0.0.8 (1a2b3c4d5e6f)");
+        list(&c, 0, vec![own]);
+        list(&c, 1, vec![listed("m-1", "me@build", "ssh", None)]);
+        let versions = |c: &Client| -> Vec<(usize, Option<String>)> {
+            let m = c.machine(&MachineId::from("m-1")).unwrap();
+            m.routes.iter().map(|r| (r.hub, r.gateway_version.clone())).collect()
+        };
+        let want = [(0, Some("0.0.8 (1a2b3c4d5e6f)".to_owned())), (1, None)];
+        assert_eq!(versions(&c), want);
+        c.inner.hub_down(0, 0, Some("connection closed".into()));
+        assert!(c.inner.st.lock().unwrap().hubs[0].down_since.is_some());
+        assert_eq!(versions(&c), want);
+        c.shutdown();
     }
 
     /// A hub is dialled with its machine list asked for in the hello's

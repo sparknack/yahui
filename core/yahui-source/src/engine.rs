@@ -533,6 +533,7 @@ impl Engine {
             } else {
                 Vec::new()
             },
+            backend_version: info.backend_version.clone(),
             extra: Default::default(),
         }
     }
@@ -1025,5 +1026,119 @@ mod tests {
             .iter()
             .all(|e| matches!(e, WatchEventData::CatalogPatch(_))));
         assert!(q.is_closed());
+    }
+
+    /// The fake's runtimes with `version` as their backend's version; with
+    /// `fail`, the listing fails.
+    struct Versioned {
+        inner: Arc<FakeBackend>,
+        version: Mutex<Option<String>>,
+        fail: std::sync::atomic::AtomicBool,
+    }
+
+    impl Backend for Versioned {
+        fn start(&self, sink: EventSink) {
+            self.inner.start(sink)
+        }
+        fn runtimes(
+            &self,
+        ) -> crate::backend::BoxFuture<'_, Result<Vec<RuntimeInfo>, crate::backend::BackendError>>
+        {
+            Box::pin(async move {
+                if self.fail.load(std::sync::atomic::Ordering::SeqCst) {
+                    return Err(crate::backend::BackendError("down".into()));
+                }
+                let version = self.version.lock().unwrap().clone();
+                let mut rts = self.inner.runtimes().await?;
+                for r in &mut rts {
+                    r.backend_version = version.clone();
+                }
+                Ok(rts)
+            })
+        }
+        fn snapshot<'a>(
+            &'a self,
+            s: &'a str,
+        ) -> crate::backend::BoxFuture<
+            'a,
+            Result<crate::backend::NativeSnapshot, crate::backend::BackendError>,
+        > {
+            self.inner.snapshot(s)
+        }
+        fn execute<'a>(
+            &'a self,
+            s: &'a str,
+            e: &'a str,
+            c: ManagementCommand,
+        ) -> crate::backend::BoxFuture<
+            'a,
+            Result<yahui_protocol::command::ManagementResult, yahui_protocol::ApiError>,
+        > {
+            self.inner.execute(s, e, c)
+        }
+        fn worktree_list<'a>(
+            &'a self,
+            s: &'a str,
+            w: &'a str,
+        ) -> crate::backend::BoxFuture<
+            'a,
+            Result<Vec<yahui_protocol::command::WorktreeEntry>, yahui_protocol::ApiError>,
+        > {
+            self.inner.worktree_list(s, w)
+        }
+    }
+
+    /// The version a backend reports of itself is published on its
+    /// runtimes. A new version is a patch of the runtimes alone, and a
+    /// runtime that turns stale keeps the last version.
+    #[tokio::test]
+    async fn the_backends_version_is_published_on_its_runtimes() {
+        let b = Arc::new(Versioned {
+            inner: Arc::new(FakeBackend::open(None).unwrap()),
+            version: Mutex::new(Some("0.9.5".into())),
+            fail: Default::default(),
+        });
+        let e = Engine::new(
+            Arc::new(IdDeriver::new(&[3; 32], MachineId::from("m_t"))),
+            b.clone(),
+            "c_test".into(),
+            EngineConfig {
+                min_refresh_interval: Duration::ZERO,
+                watch_queue_bytes: 1 << 20,
+                home: None,
+            },
+        );
+        let versions = |rts: &[Runtime]| {
+            rts.iter()
+                .map(|r| (r.backend_version.clone(), r.freshness.clone()))
+                .collect::<Vec<_>>()
+        };
+        e.refresh_all().await;
+        let (snap, q) = e.watch("w1".into(), Arc::new(Notify::new()));
+        let live = |v: &str| (Some(v.to_owned()), Freshness::Live);
+        assert_eq!(versions(&snap.runtimes), [live("0.9.5"), live("0.9.5")]);
+        q.activate();
+
+        *b.version.lock().unwrap() = Some("0.9.6".into());
+        e.refresh_all().await;
+        let evs = events(&q);
+        assert_eq!(evs.len(), 1);
+        let WatchEventData::CatalogPatch(p) = &evs[0] else {
+            panic!()
+        };
+        assert_eq!(versions(&p.upserts.runtimes), [live("0.9.6"), live("0.9.6")]);
+        assert!(p.deletes.is_empty());
+        assert!(
+            p.upserts.workspaces.is_empty()
+                && p.upserts.tabs.is_empty()
+                && p.upserts.panes.is_empty()
+                && p.upserts.terminals.is_empty(),
+            "only the runtimes"
+        );
+
+        b.fail.store(true, std::sync::atomic::Ordering::SeqCst);
+        e.refresh_all().await;
+        let stale = (Some("0.9.6".to_owned()), Freshness::Stale);
+        assert_eq!(versions(&e.snapshot().runtimes), [stale.clone(), stale]);
     }
 }

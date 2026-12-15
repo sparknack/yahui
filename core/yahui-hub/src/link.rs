@@ -2,8 +2,9 @@
 //!
 //! The hub spawns the machine's bridge command and speaks `yahui-protocol`
 //! framing on its stdio. It says `session.hello` as a hub, learns the
-//! source's `machine_id` (the global identity) and the negotiated versions,
-//! and then multiplexes every client over this one connection:
+//! source's `machine_id` (the global identity), the negotiated versions and
+//! the source's gateway version, and then multiplexes every client over this
+//! one connection:
 //!
 //! - **Request ids.** A forwarded request gets a link-local id `h<n>`; the
 //!   pending table maps it back to the client connection and the client's
@@ -55,7 +56,7 @@ use yahui_protocol::methods::{
     WATCH_EVENT,
 };
 use yahui_protocol::network::{Direction, Meter, Purpose};
-use yahui_protocol::version::{ProtocolRanges, ProtocolVersions};
+use yahui_protocol::version::{ProtocolRanges, ProtocolVersions, SourceHelloResult};
 use yahui_protocol::{ApiError, ApiErrorCode, MachineId, Retry};
 
 /// What the hub must do with the response to a forwarded request.
@@ -137,6 +138,9 @@ pub struct LinkConn {
     pub source_ranges: Option<ProtocolRanges>,
     /// The source's id of this connection (its hello's `connection.id`).
     pub source_conn_id: Option<String>,
+    /// The version line of the gateway the source runs in, when its hello
+    /// says one (listed as `Machine.gateway_version`).
+    pub gateway_version: Option<String>,
     /// Network Debug: the hub's side of the link (shared across reconnects).
     pub meter: Arc<Meter>,
     tx: mpsc::Sender<(Vec<u8>, Purpose)>,
@@ -189,7 +193,7 @@ pub fn watch_closed_event(watch_id: &str, cache_epoch: &str, seq: u64, reason: &
 }
 
 impl LinkConn {
-    fn new(
+    pub(crate) fn new(
         key: String,
         machine_id: MachineId,
         versions: ProtocolVersions,
@@ -204,6 +208,7 @@ impl LinkConn {
             versions,
             source_ranges,
             source_conn_id: None,
+            gateway_version: None,
             meter,
             tx,
             stream_tx,
@@ -1228,50 +1233,41 @@ async fn connect_and_serve(
             return Served::Stopped;
         }
     };
-    let result = match (reply.get("result"), reply.get("error")) {
-        (Some(r), None) => r.clone(),
-        (_, Some(e)) => {
+    let hello: Result<SourceHelloResult, String> = match (reply.get("result"), reply.get("error")) {
+        (Some(r), None) => serde_json::from_value(r.clone())
+            .map_err(|e| format!("malformed session.hello reply: {e}")),
+        (_, Some(e)) => Err(format!("source refused session.hello: {e}")),
+        _ => Err("malformed session.hello reply".into()),
+    };
+    let hello = match hello {
+        Ok(h) => h,
+        Err(e) => {
             let _ = child.start_kill();
-            return Served::Failed(format!("source refused session.hello: {e}"));
-        }
-        _ => {
-            let _ = child.start_kill();
-            return Served::Failed("malformed session.hello reply".into());
+            return Served::Failed(e);
         }
     };
-    let machine_id = result
-        .get("machine_id")
-        .or_else(|| result.get("gateway_id"))
-        .and_then(Value::as_str)
-        .map(MachineId::from);
-    let Some(machine_id) = machine_id else {
-        let _ = child.start_kill();
-        return Served::Failed("the source did not say its machine_id".into());
-    };
-    let versions: ProtocolVersions =
-        serde_json::from_value(result.get("protocols").cloned().unwrap_or(json!({})))
-            .unwrap_or_default();
-    let source_ranges: Option<ProtocolRanges> = result
-        .get("supported_protocols")
-        .and_then(|v| serde_json::from_value(v.clone()).ok());
-    info!(machine = %label, %machine_id, ?versions, "link online");
+    let SourceHelloResult {
+        base,
+        machine_id,
+        supported_protocols,
+        gateway_version,
+        ..
+    } = hello;
+    info!(machine = %label, %machine_id, versions = ?base.protocols, ?gateway_version, "link online");
 
     let (tx, mut rx) = mpsc::channel::<(Vec<u8>, Purpose)>(1024);
     let (stream_tx, mut stream_rx) = mpsc::unbounded_channel::<StreamOut>();
     let mut link = LinkConn::new(
         key.to_owned(),
         machine_id,
-        versions,
-        source_ranges,
+        base.protocols,
+        Some(supported_protocols),
         tx,
         stream_tx,
         meter.clone(),
     );
-    link.source_conn_id = result
-        .get("connection")
-        .and_then(|c| c.get("id"))
-        .and_then(Value::as_str)
-        .map(str::to_owned);
+    link.source_conn_id = Some(base.connection.id.as_str().to_owned());
+    link.gateway_version = gateway_version;
     let conn = Arc::new(link);
     let writer = tokio::spawn(async move {
         // JSON first; forward stream frames when no JSON waits.
@@ -1532,12 +1528,18 @@ mod tests {
     struct Seen {
         online: Mutex<u32>,
         activity: Mutex<Vec<Option<String>>>,
+        /// The gateway version of every link that came online.
+        gateway_versions: Mutex<Vec<Option<String>>>,
     }
 
     impl LinkSink for Seen {
         fn link_connecting(&self, _: &str, _: u64, _: u32, _: Option<String>) {}
-        fn link_online(&self, _: &str, _: u64, _: Arc<LinkConn>) {
+        fn link_online(&self, _: &str, _: u64, conn: Arc<LinkConn>) {
             *self.online.lock().unwrap() += 1;
+            self.gateway_versions
+                .lock()
+                .unwrap()
+                .push(conn.gateway_version.clone());
         }
         fn link_down(&self, _: &str, _: u64, _: Option<String>) {}
         fn link_activity(&self, _: &str, _: u64, a: Option<String>) {
@@ -1571,6 +1573,69 @@ mod tests {
         (served, seen)
     }
 
+    /// A source's `session.hello` reply, as a source writes it.
+    fn source_hello(machine: &str, gateway_version: Option<&str>) -> Value {
+        let mut result = json!({
+            "gateway_id": machine, "protocols": {"catalog": 1}, "capabilities": [],
+            "cache_epoch": "c_1",
+            "connection": {"id": "conn-1", "route": "loopback", "endpoint_id": null, "authenticated": true},
+            "limits": {"max_message_bytes": 4194304, "max_page_items": 200, "max_watch_queue_bytes": 4194304},
+            "machine_id": machine, "role": "source",
+            "supported_protocols": {"catalog": [1, 1]}});
+        if let Some(g) = gateway_version {
+            result["gateway_version"] = json!(g);
+        }
+        json!({"jsonrpc": "2.0", "id": "hello", "result": result})
+    }
+
+    /// Writes `hello` as one frame into a file in `dir`; a bridge `cat`s it.
+    fn reply_file(dir: &std::path::Path, name: &str, hello: &Value) -> std::path::PathBuf {
+        let path = dir.join(name);
+        std::fs::write(&path, yahui_protocol::frame::encode_message(hello).unwrap()).unwrap();
+        path
+    }
+
+    fn failure(served: &Served) -> String {
+        match served {
+            Served::Failed(e) => e.clone(),
+            Served::WasOnline(_) => "was online".into(),
+            Served::Stopped => "stopped".into(),
+        }
+    }
+
+    /// The reply is read as a source's hello: the link carries the gateway
+    /// version it names (none when it names none), and a reply that is not
+    /// a source's hello fails the link before it is online.
+    #[tokio::test]
+    async fn the_hello_reply_is_read_as_a_source_hello() {
+        let t = tempfile::tempdir().unwrap();
+        let limit = Duration::from_secs(10);
+        for (name, version) in [("named", Some("9.9.9 (test)")), ("none", None)] {
+            let reply = reply_file(t.path(), name, &source_hello("m_a", version));
+            let (served, seen) = attempt(&format!("cat '{}'", reply.display()), limit).await;
+            assert!(matches!(served, Served::WasOnline(_)), "{name}: {}", failure(&served));
+            assert_eq!(
+                *seen.gateway_versions.lock().unwrap(),
+                [version.map(str::to_owned)],
+                "{name}"
+            );
+        }
+
+        let mut partial = source_hello("m_a", Some("9.9.9 (test)"));
+        partial["result"]
+            .as_object_mut()
+            .unwrap()
+            .remove("supported_protocols");
+        let reply = reply_file(t.path(), "partial", &partial);
+        let (served, seen) = attempt(&format!("cat '{}'", reply.display()), limit).await;
+        let e = failure(&served);
+        assert!(
+            e.starts_with("malformed session.hello reply: ") && e.contains("supported_protocols"),
+            "{e}"
+        );
+        assert_eq!(*seen.online.lock().unwrap(), 0);
+    }
+
     /// A bridge that replaces the remote gateway first (`yahui-status:
     /// updating`) over a link too slow to do it within the hello timeout
     /// still gets online: the timeout runs only while no activity is
@@ -1578,14 +1643,7 @@ mod tests {
     #[tokio::test]
     async fn the_hello_timeout_waits_while_the_bridge_reports_an_update() {
         let t = tempfile::tempdir().unwrap();
-        let reply = t.path().join("reply");
-        let hello = json!({"jsonrpc": "2.0", "id": "hello",
-                           "result": {"machine_id": "m_slow", "protocols": {}}});
-        std::fs::write(
-            &reply,
-            yahui_protocol::frame::encode_message(&hello).unwrap(),
-        )
-        .unwrap();
+        let reply = reply_file(t.path(), "reply", &source_hello("m_slow", None));
         let limit = Duration::from_millis(500);
 
         let (served, seen) = attempt(

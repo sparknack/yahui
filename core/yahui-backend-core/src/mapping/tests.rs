@@ -85,6 +85,7 @@ fn mapped(s: &hc_backend::Snapshot) -> (NativeSnapshot, CatalogState) {
         observed_at: "2026-01-01T00:00:00Z".into(),
         capabilities: hc_backend::capabilities(&a.document),
         launchers: Vec::new(),
+        backend_version: None,
         extra: Map::new(),
     };
     let state = CatalogState::from_snapshot(CatalogSnapshot {

@@ -5,10 +5,10 @@
 //! 1. connects an [`hc_backend::Backend`] (retrying with a short backoff
 //!    while the core is down: the runtime is published `stale` meanwhile);
 //! 2. then follows hc-backend's change channel. Every change is an
-//!    invalidation hint for the engine; a change of epoch, capabilities or
-//!    liveness is also a runtime change. hc-backend itself reconnects when
-//!    the line drops and tells a restarted core by its pid (new epoch), so
-//!    there is no polling here.
+//!    invalidation hint for the engine; a change of epoch, capabilities,
+//!    liveness or the core's version is also a runtime change. hc-backend
+//!    itself reconnects when the line drops and tells a restarted core by
+//!    its pid (new epoch), so there is no polling here.
 //!
 //! Reading never writes to the core: the snapshot is a pure function of
 //! what hc-backend observed ([`crate::mapping`]).
@@ -33,6 +33,43 @@ pub const NO_EPOCH: &str = "none";
 
 const BACKOFF_MIN: Duration = Duration::from_millis(100);
 const BACKOFF_MAX: Duration = Duration::from_millis(1000);
+
+/// The runtime of session `name` from what hc-backend observed: `None`
+/// before the first connection, else the epoch and the snapshot. The
+/// backend version is the one the core said in its `hello`; hc-backend
+/// keeps it while the line is down.
+fn runtime_info(name: &str, observed: Option<(Option<String>, hc_backend::Snapshot)>) -> RuntimeInfo {
+    let (epoch, doc, liveness, backend_version) = match observed {
+        None => (NO_EPOCH.to_owned(), DocKind::Missing, Liveness::Stale, None),
+        Some((epoch, s)) => (
+            epoch.unwrap_or_else(|| NO_EPOCH.to_owned()),
+            s.document.state.kind(),
+            if s.connected {
+                Liveness::Online
+            } else {
+                Liveness::Stale
+            },
+            s.core.map(|c| c.version).filter(|v| !v.is_empty()),
+        ),
+    };
+    RuntimeInfo {
+        backend: yahui_protocol::catalog::Backend::HerdrCore,
+        session_name: name.to_owned(),
+        epoch,
+        capabilities: {
+            let mut c = hc_backend::capabilities(&doc);
+            c.push(TERMINAL_VIEW_CAPABILITY.to_owned());
+            c.push(AGENT_INPUT_CAPABILITY.to_owned());
+            // `terminal.send` holds a message while a person types
+            // and until a draft is cleared (its input gate).
+            c.push(AGENT_DRAFT_GUARD_CAPABILITY.to_owned());
+            c.extend(LAUNCH_CAPABILITIES.iter().map(|k| (*k).to_owned()));
+            c
+        },
+        liveness,
+        backend_version,
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct SessionConfig {
@@ -95,41 +132,11 @@ impl Session {
     }
 
     fn compute(&self) -> RuntimeInfo {
-        let (epoch, doc, liveness) = match self.current() {
-            None => (NO_EPOCH.to_owned(), DocKind::Missing, Liveness::Stale),
-            Some(b) => {
-                let s = b.snapshot();
-                (
-                    b.epoch().unwrap_or_else(|| NO_EPOCH.to_owned()),
-                    s.document.state.kind(),
-                    if s.connected {
-                        Liveness::Online
-                    } else {
-                        Liveness::Stale
-                    },
-                )
-            }
-        };
-        RuntimeInfo {
-            backend: yahui_protocol::catalog::Backend::HerdrCore,
-            session_name: self.cfg.name.clone(),
-            epoch,
-            capabilities: {
-                let mut c = hc_backend::capabilities(&doc);
-                c.push(TERMINAL_VIEW_CAPABILITY.to_owned());
-                c.push(AGENT_INPUT_CAPABILITY.to_owned());
-                // `terminal.send` holds a message while a person types
-                // and until a draft is cleared (its input gate).
-                c.push(AGENT_DRAFT_GUARD_CAPABILITY.to_owned());
-                c.extend(LAUNCH_CAPABILITIES.iter().map(|k| (*k).to_owned()));
-                c
-            },
-            liveness,
-        }
+        runtime_info(&self.cfg.name, self.current().map(|b| (b.epoch(), b.snapshot())))
     }
 
     /// Something changed: hint the engine, and report the runtime itself
-    /// when its epoch, capabilities or liveness moved.
+    /// when its epoch, capabilities, liveness or the core's version moved.
     fn changed(&self) {
         let info = self.compute();
         let moved = {
@@ -236,5 +243,36 @@ impl Session {
             .await
             .map(|r| r.worktrees)
             .map_err(mapping::map_error)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The runtime names the version herdr-core said in its `hello`: none
+    /// before the first connection, the core's while connected, the last
+    /// one while the line is down (hc-backend keeps `Snapshot.core`), and
+    /// none for an empty one.
+    #[test]
+    fn the_runtime_reports_the_cores_version() {
+        let observed = |connected: bool, version: &str| {
+            let core = hc_backend::CoreIdentity {
+                id: "core-1".into(),
+                name: "default".into(),
+                version: version.into(),
+                pid: 7,
+            };
+            let s = hc_backend::Snapshot { connected, core: Some(core), ..Default::default() };
+            Some((Some("core-1-7".to_owned()), s))
+        };
+        let rt = runtime_info("default", None);
+        assert_eq!((rt.liveness, rt.backend_version), (Liveness::Stale, None));
+        let rt = runtime_info("default", observed(true, "0.1.21"));
+        assert_eq!((rt.liveness, rt.backend_version.as_deref()), (Liveness::Online, Some("0.1.21")));
+        assert_eq!(rt.epoch, "core-1-7");
+        let rt = runtime_info("default", observed(false, "0.1.21"));
+        assert_eq!((rt.liveness, rt.backend_version.as_deref()), (Liveness::Stale, Some("0.1.21")));
+        assert_eq!(runtime_info("default", observed(true, "")).backend_version, None);
     }
 }

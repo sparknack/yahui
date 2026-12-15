@@ -53,8 +53,8 @@ use yahui_protocol::terminal::{
 };
 use yahui_protocol::version::{
     negotiate, ConnectionInfo, HelloParams, HelloResult, Limits, ProtocolRanges, ProtocolVersions,
-    Route, VersionRange, AGENT, AGENT_VERSION, CATALOG, CATALOG_VERSION, TERMINAL,
-    TERMINAL_VERSION,
+    Route, SourceHelloResult, VersionRange, AGENT, AGENT_VERSION, CATALOG, CATALOG_VERSION,
+    TERMINAL, TERMINAL_VERSION,
 };
 use yahui_protocol::agent::{
     is_intent_kind, AgentHistoryParams, AgentIntent, AgentItemsParams, AgentRereadParams, AgentWatchParams, ContentReadParams, PAGE_MAX_ITEMS,
@@ -169,6 +169,10 @@ pub struct SourceConfig {
     /// Where tokscale is installed (`<state-dir>/tools`); `None`: no
     /// tokscale (tests).
     pub tools_dir: Option<std::path::PathBuf>,
+    /// The version line of the gateway build this source runs in
+    /// (`0.0.8 (1a2b3c4d5e6f)`), said in the hello reply; `None` leaves it
+    /// out (tests).
+    pub gateway_version: Option<String>,
 }
 
 impl Default for SourceConfig {
@@ -182,6 +186,7 @@ impl Default for SourceConfig {
             groups_file: None,
             account_usage_file: None,
             tools_dir: None,
+            gateway_version: None,
         }
     }
 }
@@ -380,18 +385,6 @@ fn catalog_method(m: &str) -> bool {
             | COMMAND_RESOLVE
             | WORKTREE_LIST
     )
-}
-
-#[derive(Serialize)]
-struct SourceHello<'a> {
-    #[serde(flatten)]
-    base: HelloResult,
-    /// The machine this source owns (`gateway_id` carries the same value).
-    machine_id: &'a MachineId,
-    role: &'static str,
-    /// Everything this source supports, so that a hub can report which
-    /// party is too old when a protocol has no common version (§5.6).
-    supported_protocols: ProtocolRanges,
 }
 
 fn biz(code: ApiErrorCode, msg: impl Into<String>, retry: Retry) -> RpcError {
@@ -922,7 +915,7 @@ impl Source {
                 [AGENT_WATCH, AGENT_HISTORY, AGENT_ITEMS, AGENT_CONTENT_READ, AGENT_REREAD, AGENT_SCREEN, AGENT_COMMANDS].map(String::from),
             );
         }
-        Ok(to_value(SourceHello {
+        Ok(to_value(SourceHelloResult {
             base: HelloResult {
                 gateway_id: self.machine_id().as_str().into(),
                 protocols: versions,
@@ -943,9 +936,10 @@ impl Source {
                 // or ssh with its own `Compression` option).
                 compression: None,
             },
-            machine_id: self.machine_id(),
-            role: "source",
+            machine_id: self.machine_id().clone(),
+            role: "source".to_owned(),
             supported_protocols: offered,
+            gateway_version: self.cfg.gateway_version.clone(),
         }))
     }
 
@@ -2906,6 +2900,38 @@ mod tests {
             "input": {"text": "hello", "force": true}});
         let e = c.call_as(Some("read"), "command.submit", p).await;
         assert_eq!(e["error"]["data"]["code"], "forbidden", "{e}");
+    }
+
+    /// The hello reply is the protocol's source hello. It names the gateway
+    /// build the source runs in when the source was given one, and leaves
+    /// the field out when not.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_hello_names_the_gateway_version_it_was_given() {
+        for version in [Some("9.9.9 (test)"), None] {
+            let dir = tempfile::tempdir().unwrap();
+            let engine = Engine::new(
+                Arc::new(crate::ids::IdDeriver::new(&[3; 32], MachineId::from("m_t"))),
+                Arc::new(crate::fake::FakeBackend::open(None).unwrap()),
+                "c_test".into(),
+                crate::engine::EngineConfig { min_refresh_interval: Duration::ZERO, watch_queue_bytes: 1 << 20, home: None },
+            );
+            let jdir = dir.path().join("journal");
+            crate::store::ensure_private_dir(&jdir).unwrap();
+            let cfg = SourceConfig { gateway_version: version.map(str::to_owned), ..SourceConfig::default() };
+            let source = Source::new(engine, Arc::new(Journal::open(&jdir).unwrap()), None, cfg);
+            let (a, b) = tokio::io::duplex(1 << 20);
+            tokio::spawn(source.clone().serve(b));
+            let (rd, wr) = tokio::io::split(a);
+            let mut c = Client { rd, wr, next: 0 };
+            let hello = json!({"protocols": yahui_protocol::version::supported_ranges(), "device_id": "hub", "client": {"platform": "test", "version": "0"}});
+            let r = c.call("session.hello", hello).await["result"].clone();
+            let typed: SourceHelloResult = serde_json::from_value(r.clone()).unwrap_or_else(|e| panic!("{e}: {r}"));
+            assert_eq!(typed.gateway_version.as_deref(), version, "{r}");
+            assert_eq!(r.get("gateway_version").is_some(), version.is_some(), "{r}");
+            assert_eq!(typed.machine_id.as_str(), "m_t");
+            assert_eq!(typed.base.gateway_id.as_str(), "m_t");
+            assert_eq!(typed.role, "source");
+        }
     }
 
     #[test]

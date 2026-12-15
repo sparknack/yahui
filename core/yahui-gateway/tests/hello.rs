@@ -4,6 +4,7 @@ mod common;
 
 use common::*;
 use serde_json::json;
+use std::process::Stdio;
 
 #[test]
 fn hello_negotiates_per_protocol() {
@@ -66,6 +67,29 @@ fn hello_negotiates_per_protocol() {
     assert_eq!(e["code"], -32602);
 
     c.ok("catalog.get", json!({"machine_id": machine}));
+}
+
+/// The hello reply names the version line of the gateway build the source
+/// runs in; a debug build takes it from `YAHUI_GATEWAY_TEST_VERSION`.
+#[test]
+fn hello_names_the_gateway_version() {
+    let env = Env::new();
+    let _d = env.spawn_daemon();
+    let build = concat!(env!("YAHUI_BUILD_VERSION"), " (", env!("YAHUI_BUILD_COMMIT"), ")");
+    assert_eq!(env.connect().hello()["gateway_version"], build);
+
+    let env = Env::new();
+    let child = env
+        .command("source")
+        .env("YAHUI_GATEWAY_TEST_VERSION", "9.9.9 (test)")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let _d = Daemon { child: Some(child) };
+    wait_for("daemon socket", || std::os::unix::net::UnixStream::connect(&env.socket).ok());
+    assert_eq!(env.connect().hello()["gateway_version"], "9.9.9 (test)");
 }
 
 #[test]

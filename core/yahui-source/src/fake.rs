@@ -2184,6 +2184,7 @@ impl Backend for FakeBackend {
                     } else {
                         Liveness::Online
                     },
+                    backend_version: None,
                 })
                 .collect())
         })
@@ -2551,6 +2552,7 @@ mod tests {
             observed_at: "x".into(),
             capabilities: vec![],
             launchers: vec![],
+            backend_version: None,
             extra: Default::default(),
         };
         CatalogState::from_snapshot(CatalogSnapshot {

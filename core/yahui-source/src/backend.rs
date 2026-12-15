@@ -34,8 +34,9 @@
 //!   [`EventSink`] given to [`Backend::start`]: `invalidate(session)` (a hint;
 //!   the engine re-reads the snapshot, coalescing bursts), optionally with a
 //!   fresh snapshot, and `runtimes_changed()` when the runtime set, an
-//!   epoch, capabilities or liveness changed. Hints may be spurious; missing
-//!   one leaves the catalog stale until the next hint.
+//!   epoch, capabilities, liveness or the backend's version changed. Hints
+//!   may be spurious; missing one leaves the catalog stale until the next
+//!   hint.
 //! - [`Backend::execute`] runs one management command (native IDs) against a
 //!   runtime and returns its typed result (native IDs) or an [`ApiError`]
 //!   (`runtime_offline`, `target_stale`, `layout_conflict`, …). It must
@@ -172,6 +173,11 @@ pub struct RuntimeInfo {
     /// Supported command kinds with option suffixes (02.06), plus `worktree.list`.
     pub capabilities: Vec<String>,
     pub liveness: Liveness,
+    /// The version the backend reports of itself (Herdr's `ping`,
+    /// herdr-core's `hello`), the last one while the runtime is stale;
+    /// `None` until it has reported one. A change is a runtime change
+    /// ([`EventSink::runtimes_changed`]).
+    pub backend_version: Option<String>,
 }
 
 /// A complete catalog of one runtime with native IDs.
@@ -270,7 +276,8 @@ impl EventSink {
         self.inner.notify.notify_one();
     }
 
-    /// The runtime set, an epoch, capabilities or liveness changed.
+    /// The runtime set, an epoch, capabilities, liveness or the backend's
+    /// version changed.
     pub fn runtimes_changed(&self) {
         self.inner.pending.lock().unwrap().runtimes = true;
         self.inner.notify.notify_one();

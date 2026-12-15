@@ -16,7 +16,8 @@
           "connection": "online",
           "last_error": null,
           "protocols": {"catalog": 1, "terminal": 1},
-          "upgrade_required": []
+          "upgrade_required": [],
+          "gateway_version": "0.0.8 (1a2b3c4d5e6f)"
         },
         {
           "id": "machine-2",
@@ -27,7 +28,8 @@
           "connection": "online",
           "last_error": null,
           "protocols": {"terminal": 1},
-          "upgrade_required": [{"protocol": "catalog", "too_old": ["source"]}]
+          "upgrade_required": [{"protocol": "catalog", "too_old": ["source"]}],
+          "gateway_version": "0.0.5 (0a1b2c3d4e5f)"
         },
         {
           "id": "machine-3",

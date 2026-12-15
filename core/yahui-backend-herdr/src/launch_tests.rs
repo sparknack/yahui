@@ -1,7 +1,8 @@
 //! `Session::launch_agent` and `Session::launch_input` against a scripted
 //! Herdr JSON API: what `agent.start` is called with, the name moving on
 //! when it is taken, a pane whose shell is not idle asked again until the
-//! deadline, and nothing sent twice.
+//! deadline, and nothing sent twice. Also the probe against the same API:
+//! the version its pong names.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -12,9 +13,9 @@ use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 use yahui_protocol::ApiError;
-use yahui_source::backend::{AgentInput, LaunchLine};
+use yahui_source::backend::{AgentInput, EventSink, LaunchLine, Liveness};
 
-use crate::session::{Session, SessionConfig};
+use crate::session::{pong_version, Session, SessionConfig};
 
 const PANE: &str = "w1:p1";
 const TERM: &str = "term_1";
@@ -312,5 +313,49 @@ fn a_traced_launch_reports_its_herdr_calls_as_steps() {
         let f = fake(None, &[], vec![started()]).await;
         session(&f.sockets).launch_agent("e1", TERM, &line("claude", &[]), soon()).await.unwrap();
         assert!(ctx.finish(None).steps.is_empty(), "untraced");
+    });
+}
+
+/// The version in a pong: any non-empty string; none when it is missing,
+/// empty or not a string.
+#[test]
+fn the_version_a_pong_names() {
+    let pong = |v: Value| json!({"id": "yahui-probe", "result": {"type": "pong", "version": v, "protocol": 22}});
+    assert_eq!(pong_version(&pong(json!("0.9.5"))).as_deref(), Some("0.9.5"));
+    assert_eq!(pong_version(&pong(json!("0.9.5-preview.12"))).as_deref(), Some("0.9.5-preview.12"));
+    assert_eq!(pong_version(&pong(json!(""))), None);
+    assert_eq!(pong_version(&pong(json!(22))), None);
+    assert_eq!(pong_version(&json!({"id": "yahui-probe", "result": {"type": "pong", "protocol": 22}})), None);
+}
+
+/// The version Herdr's pong names is the runtime's backend version. A
+/// different one is a runtime change; a probe that fails turns the runtime
+/// stale and keeps the version.
+#[test]
+fn the_runtime_reports_the_version_of_herdrs_pong() {
+    runtime().block_on(async {
+        let f = fake(None, &[], vec![started()]).await;
+        let s = Session::new(SessionConfig { name: "default".into(), sockets: f.sockets.clone(), reconcile: Duration::from_secs(30) });
+        let sink = EventSink::new();
+        let _ = s.sink.set(sink.clone());
+        // A receiver, as the engine's first `info()` holds one: the probe's
+        // `send` is lost while nobody listens, and `info()` then waits 3 s.
+        let _probed = s.probed.subscribe();
+        let (inst, version) = s.probe().await.unwrap();
+        assert_eq!(version.as_deref(), Some("0.9.5"));
+        s.on_probe_ok(inst.clone(), version);
+        let info = s.info().await;
+        assert_eq!((info.liveness, info.backend_version.as_deref()), (Liveness::Online, Some("0.9.5")));
+        assert!(sink.take().runtimes);
+
+        s.on_probe_ok(inst.clone(), Some("0.9.5".into()));
+        assert!(!sink.take().runtimes, "nothing changed");
+        s.on_probe_ok(inst, Some("0.9.6".into()));
+        assert!(sink.take().runtimes, "a different version");
+        assert_eq!(s.info().await.backend_version.as_deref(), Some("0.9.6"));
+
+        s.on_probe_failed(&std::io::Error::other("gone"));
+        let info = s.info().await;
+        assert_eq!((info.liveness, info.backend_version.as_deref()), (Liveness::Stale, Some("0.9.6")));
     });
 }

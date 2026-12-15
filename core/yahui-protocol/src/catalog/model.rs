@@ -48,6 +48,12 @@ pub struct Runtime {
     /// machine, found by its source. Left out when none (02.06 "Agent 启动").
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub launchers: Vec<Launcher>,
+    /// The version the backend reports of itself (Herdr: `ping` → `version`;
+    /// herdr-core: `hello` → `version`), e.g. `0.9.5`. While the runtime is
+    /// stale, the last one it reported. Left out until it has reported one.
+    /// Display only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backend_version: Option<String>,
     #[serde(flatten)]
     pub extra: Extra,
 }

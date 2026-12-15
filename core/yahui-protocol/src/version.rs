@@ -1,6 +1,6 @@
 //! Per-protocol version negotiation and `session.hello` (architecture §5.1, §5.6).
 
-use crate::ids::{ConnectionId, DeviceId, EndpointId, GatewayId};
+use crate::ids::{ConnectionId, DeviceId, EndpointId, GatewayId, MachineId};
 use crate::macros::open_enum;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -250,4 +250,71 @@ pub struct HelloResult {
     /// Absent: nothing is compressed on this connection.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compression: Option<String>,
+}
+
+/// A source's `session.hello` result (hub ↔ source): the [`HelloResult`]
+/// and what only a source says.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SourceHelloResult {
+    #[serde(flatten)]
+    pub base: HelloResult,
+    /// The machine this source owns (`base.gateway_id` carries the same value).
+    pub machine_id: MachineId,
+    /// `source`.
+    pub role: String,
+    /// Everything this source supports, so that a hub can say which party is
+    /// too old when a protocol has no common version (§5.6).
+    pub supported_protocols: ProtocolRanges,
+    /// The version line of the gateway build this source runs in, as
+    /// `yahui-gateway --version` prints it after the name:
+    /// `0.0.8 (1a2b3c4d5e6f)`. Left out by a source started without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gateway_version: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn source_hello(gateway_version: Option<&str>) -> serde_json::Value {
+        let mut v = json!({
+            "gateway_id": "machine-a",
+            "protocols": {"catalog": 1, "terminal": 1, "agent": 1},
+            "capabilities": ["catalog.read", "terminal.view"],
+            "cache_epoch": "c_1",
+            "connection": {"id": "conn-1", "route": "loopback", "endpoint_id": null, "authenticated": true},
+            "limits": {"max_message_bytes": 4194304, "max_page_items": 200, "max_watch_queue_bytes": 4194304},
+            "machine_id": "machine-a",
+            "role": "source",
+            "supported_protocols": {"catalog": [1, 1], "terminal": [1, 1], "agent": [1, 1]}
+        });
+        if let Some(g) = gateway_version {
+            v["gateway_version"] = json!(g);
+        }
+        v
+    }
+
+    #[test]
+    fn a_source_hello_names_its_gateway_version() {
+        let v = source_hello(Some("0.0.8 (1a2b3c4d5e6f)"));
+        let r: SourceHelloResult = serde_json::from_value(v.clone()).unwrap();
+        assert_eq!(r.gateway_version.as_deref(), Some("0.0.8 (1a2b3c4d5e6f)"));
+        assert_eq!(r.machine_id.as_str(), "machine-a");
+        assert_eq!(r.base.gateway_id.as_str(), "machine-a");
+        assert_eq!(r.role, "source");
+        assert_eq!(r.supported_protocols[CATALOG], VersionRange::new(1, 1));
+        assert_eq!(r.base.protocols[TERMINAL], 1);
+        assert_eq!(serde_json::to_value(&r).unwrap(), v);
+    }
+
+    #[test]
+    fn a_source_hello_without_a_gateway_version_writes_none_back() {
+        let v = source_hello(None);
+        let r: SourceHelloResult = serde_json::from_value(v.clone()).unwrap();
+        assert_eq!(r.gateway_version, None);
+        let out = serde_json::to_value(&r).unwrap();
+        assert!(out.get("gateway_version").is_none());
+        assert_eq!(out, v);
+    }
 }

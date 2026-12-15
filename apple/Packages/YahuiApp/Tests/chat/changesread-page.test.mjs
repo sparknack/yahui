@@ -7,8 +7,9 @@
 // on its way the card keeps its frame, title and place on the screen. A read that fails says so in the card with
 // Retry; so does a file's read that ended and left its edit a head (Loading… only while a read is on its way). A
 // card never opened reads nothing. The Worked fold opened after the card read its runs reads none of them again
-// and reads their heads' whole items ahead of a click, as when it reads its runs itself. CONSTRUCTED protocol
-// data, Chromium and WebKit.
+// and reads their heads' whole items ahead of a click, as when it reads its runs itself. In the sub-agent panel
+// the card does the same with the panel's reads (`child: true`, the answers through `yahuiChat.child.apply`); the
+// pane's list reads nothing for it. CONSTRUCTED protocol data, Chromium and WebKit.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {openPage, load, skip, skipWebKit} from './pagekit.mjs';
@@ -47,16 +48,17 @@ const loads = t => t.posted.filter(m => m.type === 'loadItems').map(({req, ...m}
 const lastReq = t => t.posted.filter(m => m.type === 'loadItems').at(-1).req;
 const push = (t, items) => t.page.evaluate(items => yahuiChat.apply({upserts: items.map(i => JSON.stringify(i))}), items);
 const answer = (t, req, error) => t.page.evaluate(([req, error]) => yahuiChat.itemsResult(error ? {req, error} : {req}), [req, error || null]);
-/** The card as drawn: its head's words, whether it is a button and open, the files, the wait lines, diff rows. */
-const card = t => t.page.evaluate(() => {
-  const c = document.querySelector('#rows .chg');
+/** The card as drawn (in the list, or `root`: the sub-agent panel): its head's words, whether it is a button and
+ *  open, the files, the wait lines, diff rows. */
+const card = (t, root = '#rows') => t.page.evaluate(root => {
+  const c = document.querySelector(root + ' .chg');
   if (!c) return null;
   const words = el => [...el.children].map(x => x.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ');
   const hd = c.querySelector('.hd');
   return {head: words(hd), button: hd.getAttribute('role'), expanded: hd.getAttribute('aria-expanded'),
     files: [...c.querySelectorAll('.f')].map(words), wait: [...c.querySelectorAll('.cw')].map(x => x.textContent.replace(/\s+/g, ' ').trim()),
     diffRows: c.querySelectorAll('.yx-diff tr.add, .yx-diff tr.del').length};
-});
+}, root);
 
 for (const engine of ['chromium', 'webkit']) {
   test(`${engine}: the card opens, reads the runs with edits as heads, and lists the files with their counts`, {skip: engine === 'webkit' ? skipWebKit : skip}, async () => {
@@ -285,6 +287,75 @@ for (const engine of ['chromium', 'webkit']) {
       await t.page.click('#rows .wk-h'); await t.frame();
       await t.page.click('#rows .wk-h'); await t.frame(); await t.frame();
       assert.equal(loads(t).length, 2);
+      assert.deepEqual(t.errors, []);
+    } finally { await t.browser.close(); }
+  });
+
+  // A sub-agent that edited files: the card in its panel (Mac side view) reads through the panel's own reads.
+  test(`${engine}: in the sub-agent panel the card reads the sub-agent's runs and edits, and Retry asks again; the pane's list reads nothing`, {skip: engine === 'webkit' ? skipWebKit : skip}, async () => {
+    const t = await openPage({engine, width: 1000});
+    try {
+      const prompt = at('u0', 'user_message', 0, {turn_id: 'P1', blocks: text('Clean up the cache')});
+      const task = {id: 's1', kind: 'subagent', state: 'running', title: 'cache', launched_by: 'L1', child_conversation: 'child-1'};
+      await load(t.page, {info: {cwd: '/w'}, items: [prompt], turns: [ended('P1', 0)],
+        live: {activity: {state: 'idle'}, requests: [], queue: [], schedules: [], settings: [], tasks: [task]}});
+      await t.frame();
+      await t.page.click('#dock-activity .tb.work');
+      await t.frame();
+      await t.page.click('#dock-activity .sarow[data-act="open-child"]');
+      await t.frame();
+      assert.deepEqual(t.posted.filter(m => m.type === 'openChild').map(m => m.conversationId), ['child-1']);
+      const child = conversation();
+      await t.page.evaluate(c => yahuiChat.child.apply({header: {turns: c.turns, info: c.info, live: null, capabilities: {}, has_more: false},
+        upserts: c.items.map(i => JSON.stringify(i))}), child);
+      await t.frame();
+      const pushChild = items => t.page.evaluate(items => yahuiChat.child.apply({upserts: items.map(i => JSON.stringify(i))}), items);
+      assert.deepEqual(await card(t, '#child'), {head: 'Edited 3 files +5 −1', button: 'button', expanded: 'false', files: [], wait: [], diffRows: 0},
+        'the sub-agent turn\'s counts, openable');
+      assert.deepEqual(loads(t), [], 'nothing read before it opens');
+
+      // Opened: the runs that hold edits, as heads, read for the panel.
+      await t.page.click('#child .chg .hd');
+      await t.frame();
+      assert.deepEqual(loads(t), [{type: 'loadItems', runs: ['w:i2', 'w:i7'], head: true, child: true}]);
+      assert.deepEqual((await card(t, '#child')).wait, ['Loading…']);
+      let req = lastReq(t);
+      await pushChild(heads());
+      await answer(t, req);
+      await t.frame();
+      let c = await card(t, '#child');
+      assert.deepEqual([c.expanded, c.files, c.wait], ['true', ['M src/pages.go +3 −1', 'A src/cache.go +2 −0'], []]);
+
+      // A file opened: its edits whole, their diffs inline.
+      await t.page.click('#child .chg .f >> nth=0');
+      await t.frame();
+      assert.deepEqual(loads(t).at(-1), {type: 'loadItems', ids: ['i2', 'i3'], child: true}, 'pages.go\'s two edits');
+      req = lastReq(t);
+      await pushChild(heads().slice(0, 2).map(whole));
+      await answer(t, req);
+      await t.frame();
+      c = await card(t, '#child');
+      assert.deepEqual([c.wait, c.diffRows], [[], 4], 'both edits of pages.go, inline (3 + 1 changed lines)');
+
+      // Another file's read fails: said under it, Retry asks again.
+      await t.page.click('#child .chg .f >> nth=1');
+      await t.frame();
+      assert.deepEqual(loads(t).at(-1), {type: 'loadItems', ids: ['i7'], child: true});
+      await answer(t, lastReq(t), 'resync_required');
+      await t.frame();
+      c = await card(t, '#child');
+      assert.ok(c.wait.includes("Couldn't load the diff · Retry"), JSON.stringify(c.wait));
+      await t.page.click('#child .chg .cw [data-act="chg-retry"]');
+      await t.frame();
+      assert.deepEqual(loads(t).at(-1), {type: 'loadItems', ids: ['i7'], child: true}, 'asked again');
+      req = lastReq(t);
+      await pushChild([whole(heads()[2])]);
+      await answer(t, req);
+      await t.frame();
+      c = await card(t, '#child');
+      assert.deepEqual([c.wait, c.diffRows], [[], 6], 'all three edits drawn');
+      assert.equal(loads(t).length, 4, 'four reads in all, each for the panel');
+      assert.equal(await t.page.locator('#rows .chg').count(), 0, 'no card in the pane\'s list');
       assert.deepEqual(t.errors, []);
     } finally { await t.browser.close(); }
   });

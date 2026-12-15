@@ -103,15 +103,16 @@ const ringAt = (page, sel, mark) => page.evaluate(([sel, mark]) => {
   return {t: document.timeline.currentTime, angle: a ? a.effect.getComputedTiming().progress * 360 : null, same};
 }, [sel, mark]);
 /** `redraw` draws the ring's container again while the ring is half a turn round: the ring drawn anew turns on
- *  from the angle the one before had (one started again shows about 180° off). */
-async function keepsTurning(t, sel, redraw, what) {
+ *  from the angle the one before had (one started again shows about 180° off). `anew` false: a redraw that changes
+ *  nothing around the ring keeps it (the same element), turning on. */
+async function keepsTurning(t, sel, redraw, what, anew = true) {
   await halfTurn(t.page, sel);
   const before = await ringAt(t.page, sel, true);
   await redraw();
   await t.frame();
   const now = await ringAt(t.page, sel, false);
   const where = `${what}: ${JSON.stringify({before, now})}`;
-  assert.equal(now.same, false, `${where}: the ring is drawn anew`);
+  assert.equal(now.same, !anew, `${where}: the ring is ${anew ? 'drawn anew' : 'kept'}`);
   assert.ok(before.angle != null && now.angle != null, `${where}: a turning ring`);
   const want = before.angle + (now.t - before.t) * 360 / TURN_MS;
   assert.ok(Math.abs(turnDiff(now.angle, want)) < 20, `${where}: it turns on from its angle (want ${Math.round(want % 360)}°, got ${Math.round(now.angle)}°)`);
@@ -209,8 +210,11 @@ for (const engine of ['chromium', 'webkit']) {
       await t.frame();
       const sel = '#child .sa-state .yx-spin';
       assert.equal(await t.page.locator(sel).count(), 1, 'the running sub-agent\'s ring on the panel\'s head');
-      await keepsTurning(t, sel, () => t.page.evaluate(x => yahuiChat.child.apply({upserts: [JSON.stringify(x)]}), step(2)), 'a step more');
+      // A step more changes nothing on the head: its ring stays. The sub-agent's state in other words: drawn anew.
+      await keepsTurning(t, sel, () => t.page.evaluate(x => yahuiChat.child.apply({upserts: [JSON.stringify(x)]}), step(2)), 'a step more', false);
       assert.match(await t.page.textContent('#child .bd'), /Step 1[\s\S]*Step 2/);
+      await keepsTurning(t, sel, () => t.page.evaluate(l => yahuiChat.apply({header: {live: l}}), idle([task('s1', 'inventory', {kind: 'subagent', child_conversation: 'child-1', state: 'waiting'})])), 'waiting for you');
+      assert.match(await t.page.textContent('#child .sa-state'), /Waiting for you/);
       assert.deepEqual(t.errors, []);
     } finally { await t.browser.close(); }
   });

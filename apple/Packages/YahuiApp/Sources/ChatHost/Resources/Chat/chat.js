@@ -692,11 +692,12 @@
     const side = parseFloat(getComputedStyle(img.parentElement).minWidth) || 72;
     img.dataset.fit = img.naturalWidth < side && img.naturalHeight < side ? 'square' : 'hug';
   }, true);
-  /** Each image just drawn whose source a spare image has: that element in its place (taken once). */
+  /** Each image just drawn whose source a spare image has: that element in its place (taken once). One the redraw
+   *  kept where it was (`morph`) is no spare. */
   function reuseImages(el, spare) {
     for (const img of el.querySelectorAll('.yx-thumb img')) {
       const old = spare.get(img.getAttribute('src'));
-      if (!old) continue;
+      if (!old || old.isConnected) continue;
       spare.delete(img.getAttribute('src'));
       old.alt = img.alt;
       img.replaceWith(old);
@@ -781,7 +782,40 @@
     }
     return changed;
   };
-  /** Redraws one row: an answer that grew keeps its unchanged blocks' DOM. */
+  /** `a` and `b` are the same element but for their children: the same tag and the same attributes. */
+  function sameShell(a, b) {
+    if (a.nodeType !== 1 || b.nodeType !== 1 || a.nodeName !== b.nodeName || a.namespaceURI !== b.namespaceURI) return false;
+    const n = a.attributes.length;
+    if (n !== b.attributes.length) return false;
+    for (let i = 0; i < n; i++) { const x = a.attributes[i]; if (b.getAttributeNS(x.namespaceURI, x.localName) !== x.value) return false; }
+    return true;
+  }
+  /** `old`'s children made those of `next` (taken from it): the nodes at the start and at the end that equal the new
+   *  ones stay; between them each keeps itself where the new one is the same element (its children matched the same
+   *  way), else the new one takes its place. So a list that grew at either end keeps every entry it had. */
+  function morphChildren(old, next) {
+    const a = [...old.childNodes], b = [...next.childNodes];
+    let s = 0, ea = a.length, eb = b.length;
+    while (s < ea && s < eb && a[s].isEqualNode(b[s])) s++;
+    while (ea > s && eb > s && a[ea - 1].isEqualNode(b[eb - 1])) { ea--; eb--; }
+    const after = ea < a.length ? a[ea] : null;
+    let i = s, j = s;
+    for (; i < ea && j < eb; i++, j++) {
+      if (sameShell(a[i], b[j])) morphChildren(a[i], b[j]);
+      else old.replaceChild(b[j], a[i]);
+    }
+    for (; i < ea; i++) a[i].remove();
+    for (; j < eb; j++) old.insertBefore(b[j], after);
+  }
+  /** Draws `html` in `el` replacing only what changed: a node that draws the same stays, and with it a selection in
+   *  it, an image already decoded, the keyboard's focus, a diagram drawn; a row that grew by one entry adds one. */
+  function morph(el, html) {
+    const t = document.createElement('template');
+    t.innerHTML = html;
+    morphChildren(el, t.content);
+  }
+  /** Redraws one row: only what it draws differently (`morph`); nothing when that is the same. An answer that grew
+   *  keeps its unchanged blocks' DOM. */
   VList.prototype.update = function (d, r, ctx, spare) {
     stats.work.drawn++;
     const foot = r.type === 'answer' ? R.answerFooter(r, ctx) : null;
@@ -810,13 +844,19 @@
         const wait = d.el.querySelector('.wait1');
         if (r.item.streaming && !wait) d.el.insertAdjacentHTML('beforeend', '<div class="wait1"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>Writing…</div>');
         else if (!r.item.streaming && wait) { wait.remove(); announce('Answer finished'); }
+        d.html = null;
         return;
       }
     }
     // The changes card opened or closed: toggled in place, never drawn empty for a moment.
-    if (r.type === 'changes' && d.type === 'changes' && R.patchChanges(d.el, r, ctx)) return;
+    if (r.type === 'changes' && d.type === 'changes' && R.patchChanges(d.el, r, ctx)) { d.html = null; return; }
+    // Drawn as it is (a setting that does not show in it, every row drawn again for one that changed): left alone, with
+    // what the page did to it since (a diagram drawn, an image's fit, a live step rolling).
+    const html = R.renderRow(r, ctx);
+    if (html === d.html && r.type === d.type) return;
     if (r.type === 'user' && d.type === 'user') spareImages(d.el, spare || (spare = new Map()));
-    d.el.innerHTML = R.renderRow(r, ctx);
+    if (d.el.firstChild) morph(d.el, html); else d.el.innerHTML = html;
+    d.html = html;
     if (r.type === 'user' && spare && spare.size) reuseImages(d.el, spare);
     d.type = r.type;
     if (r.type === 'answer') {
@@ -4766,7 +4806,7 @@
   function closeChild() {
     if (!child.open) return;
     child.open = false;
-    $('#child').hidden = true; $('#child').innerHTML = '';
+    $('#child').hidden = true; $('#child').innerHTML = ''; child.html = null;
     layoutChildBeside();
     post({ type: 'closeChild' });
   }
@@ -4817,7 +4857,9 @@
     const old = el.querySelector('.bd');
     const atEnd = !old || old.scrollHeight - old.scrollTop - old.clientHeight < 24;
     const top = old ? old.scrollTop : 0;
-    el.innerHTML = `<div class="sa-panel" role="dialog" aria-label="${e('Subagent of ' + meta.agentName + ': ' + child.title)}"><div class="hd"><a class="lnk sa-back" data-act="close-child" role="button" tabindex="0" title="Back to the conversation (esc)">‹ ${e(meta.agentName)}</a><span class="tag">Subagent</span><b>${e(child.title)}</b>${st}<span class="sp"></span><span class="yx-badge">Read-only</span><span class="x" data-act="close-child" role="button" tabindex="0" title="Close (esc)" aria-label="Close">✕</span></div><div class="bd">${rows ? `<div class="sa-rows">${rows}</div>` : (child.store.items.length ? '' : child.loaded ? R.subagentEmpty(task && task.state) : child.error ? childFailed() : childLoading())}<div class="yx-note">Read-only. Results return to the main conversation.</div></div></div>`;
+    const html = `<div class="sa-panel" role="dialog" aria-label="${e('Subagent of ' + meta.agentName + ': ' + child.title)}"><div class="hd"><a class="lnk sa-back" data-act="close-child" role="button" tabindex="0" title="Back to the conversation (esc)">‹ ${e(meta.agentName)}</a><span class="tag">Subagent</span><b>${e(child.title)}</b>${st}<span class="sp"></span><span class="yx-badge">Read-only</span><span class="x" data-act="close-child" role="button" tabindex="0" title="Close (esc)" aria-label="Close">✕</span></div><div class="bd">${rows ? `<div class="sa-rows">${rows}</div>` : (child.store.items.length ? '' : child.loaded ? R.subagentEmpty(task && task.state) : child.error ? childFailed() : childLoading())}<div class="yx-note">Read-only. Results return to the main conversation.</div></div></div>`;
+    // As a row of the list (VList.update): only what changed is drawn again.
+    if (html !== child.html) { child.html = html; if (el.firstChild) morph(el, html); else el.innerHTML = html; }
     const bd = el.querySelector('.bd');
     if (bd) bd.scrollTop = atEnd && old ? bd.scrollHeight : top;
     if (el.querySelector(".mmd:not([data-state])")) drawDiagrams();
@@ -5098,11 +5140,10 @@
       // events): the same rows drawn again, the reading position kept, nothing counted as new.
       const show = !!m.showUnrenderable, hooks = !!m.showHooks;
       const toggled = show !== !!meta.showUnrenderable || hooks !== !!meta.showHooks;
-      // Times and Copy change how rows look, not which rows there are.
-      const looks = ['showMessageTimes', 'showCopyFinal'].some(k => k in m && !!m[k] !== !!meta[k]);
       Object.assign(meta, m, { showUnrenderable: show, showHooks: hooks });
       if (toggled) quietRows = true;
-      if ((toggled || looks) && child.open) renderChild();
+      // The panel and the rows (below) are drawn again whatever changed: each only where a setting shows in it.
+      if (child.open) renderChild();
       document.documentElement.dataset.provider = m.provider || '';
       // The sub-agent sheet (touch): this page shows a sub-agent, read-only: no composer, one footer note.
       document.body.classList.toggle('sa-sheet', !!meta.subagentSheet);

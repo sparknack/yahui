@@ -135,6 +135,10 @@ for (const engine of ['chromium', 'webkit']) {
       await t.frame();
       await t.page.evaluate(() => { const r = document.querySelector('.yx-tterm pre'); r.scrollIntoView({block: 'center'}); });
       await t.frame();
+      // The output opened with a slide that reveals it (a clip on its row). Chromium hit-tests the row with an
+      // earlier clip than the one drawn until the row is painted again, so the wheel would pass to the
+      // conversation: the gesture comes once no row slides.
+      await t.page.waitForFunction(() => ![...document.querySelectorAll('#rows > .row')].some(r => r.getAnimations().length), null, {timeout: 5000});
       const state = () => t.page.evaluate(() => {
         const pre = document.querySelector('.yx-tterm pre'), sc = document.getElementById('scroller');
         // The output's row may be out of the DOM once the conversation moved far (virtual list).

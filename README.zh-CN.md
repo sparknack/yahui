@@ -42,6 +42,7 @@ https://github.com/user-attachments/assets/1c9e33aa-8eb4-4a64-a526-2a283421767b
 
 - **原生应用**：macOS、iPhone 和 iPad（SwiftUI，macOS 26 / iOS 26 及以上），共用一个 Rust 客户端库。
 - **不改动你的 agent**：雅灰 Yahui 不往 agent 里装任何东西：没有 hook，没有插件，没有包装脚本，也不改任何 agent 的设置。它读取 agent 自己写下和显示的内容，按你会按的键。你在终端里启动的会话可以直接在应用里使用；卸载雅灰 Yahui 后，agent 里不会留下任何东西。
+- **零遥测**：没有统计分析，没有使用数据上报，也不上传崩溃报告。雅灰 Yahui 没有自己的服务器：你的对话和终端内容只在你自己的机器和设备之间传输，设置了 relay 时经过你自己运行的那个 relay。
 - **所有机器在同一个侧边栏**：机器、Herdr 的 workspace、tab 和 pane。Mac 应用经 ssh 添加 Linux 机器和其他 Mac，并在那里安装、升级和卸载它的 gateway；可以导入 Herdr 已保存的机器。
 - **coding agent 的聊天视图**：Claude Code、Codex、pi、oh-my-pi（omp）、opencode 和 Google Antigravity CLI（agy）。显示消息、工具调用和实时状态；在每个 agent 允许的范围内发送消息、在 agent 工作时 steer 或排队、中断、回答权限请求和问题表单、切换模型或 effort、使用 agent 的命令菜单。各 agent 的支持程度见 [docs/03-agents/03.04-agent-capabilities.md](docs/03-agents/03.04-agent-capabilities.md)。
 - **完整终端**：每个 pane 都可以用 Ghostty 的终端库渲染为终端；shell 和其他程序直接显示终端，agent pane 可以在聊天和终端之间切换。

@@ -61,31 +61,18 @@ final class PhoneFlowTests: XCTestCase {
         wait(el("pane.tabCapsule"), 10, "the tab capsule")
     }
 
-    /// Home's row of workspace `label` (the Machines tab), not its project's row of the same identifier
-    /// (a second machine with the same workspaces, PairingFlowTests 5, makes it a project: "…, 2 machines",
-    /// a group that opens in place, in the Projects tab). A closed group is opened first, then This Mac's
-    /// machine row under it.
+    /// Home's row of workspace `label` on the Machines tab: test1Pair turns grouping across machines off,
+    /// so every workspace stays under its machine.
     func workspaceRow(_ label: String, _ timeout: TimeInterval = 40) -> XCUIElement {
-        let id = "home.row.\(label)"
-        let ws = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND NOT (label CONTAINS ' machines')", id)).firstMatch
-        let project = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label CONTAINS ' machines'", id)).firstMatch
-        // Home's list makes rows as they scroll in: further down, swipe up while waiting; then the other tab.
+        let ws = el("home.row.\(label)")
+        // Home's list makes rows as they scroll in: further down, swipe up while waiting.
         var swipes = 0
-        var tab = "Machines"
-        app.showHomeTab(tab)
+        app.showHomeTab("Machines")
         XCTAssertTrue(waitFor(timeout) {
-            if ws.exists || project.exists { return true }
-            if swipes < 6, app.onHome { app.swipeUp(); swipes += 1 } else if swipes >= 6, tab == "Machines" {
-                tab = "Projects"; swipes = 0
-                app.showHomeTab(tab)
-            }
+            if ws.exists { return true }
+            if swipes < 6, app.onHome { app.swipeUp(); swipes += 1 }
             return false
         }, "the \(label) workspace on Home")
-        if !ws.exists, project.exists {
-            if (project.value as? String) != "expanded" { project.tap() }
-            let mac = el("home.row.This Mac")
-            if mac.waitForExistence(timeout: 10), (mac.value as? String) != "expanded", !ws.waitForExistence(timeout: 2) { mac.tap() }
-        }
         var n = 0
         while ws.exists && !ws.isHittable && n < 6 { app.swipeUp(); n += 1 }
         return wait(ws, 10, "the \(label) workspace's own row")
@@ -177,6 +164,9 @@ final class PhoneFlowTests: XCTestCase {
         shot("01b-settings-appearance")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         wait(el("settings.machines"), 5, "back in Settings")
+        // Grouping across machines off, whatever the default: the tests after this one open their
+        // workspaces' rows on the Machines tab (workspaceRow).
+        app.setGroupProjects(false)
         app.showHomeTab("Machines")
         wait(el("home.row.chat-agents"), 10, "back on Home")
     }

@@ -24,7 +24,7 @@ private func waitFor(_ cond: () -> Bool, sourceLocation: SourceLocation = #_sour
 /// change shows one and removes the other, in either order.
 @Suite("Shared session pool") @MainActor
 struct SharedSessionPoolTests {
-    /// The surface factory holds it unowned: kept for the whole test.
+    /// The surfaces the sessions make.
     let surf = Surfaces()
 
     /// The window appears before the iPhone's pane screen has gone (the Duo unfolded): the pane

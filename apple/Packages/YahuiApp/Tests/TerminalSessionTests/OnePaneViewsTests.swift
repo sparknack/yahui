@@ -73,7 +73,7 @@ private func waitFor(_ cond: () -> Bool, sourceLocation: SourceLocation = #_sour
 /// hidden view keeps the tab's size in the runtime). A tab swiped away from keeps its view hidden.
 @Suite("One pane's tab views") @MainActor
 struct OnePaneViewsTests {
-    /// The surface factory holds it unowned: kept for the whole test.
+    /// The surfaces the sessions make.
     let surf = Surfaces()
 
     /// A model on w1's tab t1, and the shared pool the iPhone's screens show.

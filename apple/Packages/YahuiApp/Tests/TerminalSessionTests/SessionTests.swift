@@ -156,10 +156,12 @@ final class FakeViewClient: ClientAPI, @unchecked Sendable {
     func setHidden(_ hidden: Bool) { log.append("hidden \(hidden)") }
 }
 
+/// The surfaces sessions made. The factory holds it: a session makes a surface whenever a view opens,
+/// also when the test keeps no reference of its own (`Surfaces().factory`).
 @MainActor final class Surfaces {
     var made: [String: FakeSurface] = [:]
     var factory: SurfaceFactory {
-        { [unowned self] id, mode, send in
+        { [self] id, mode, send in
             let s = FakeSurface(id: id, mode: mode, send: send)
             self.made[id] = s
             return s
@@ -946,7 +948,6 @@ struct SessionTests {
         // Already warmed: cancelling leaves it hidden (a later swipe there shows it at once).
         pool.cancelWarm(machineId: "m", tabId: "t3")
         #expect(pool.hidden.map(\.tabId) == ["t3"])
-        withExtendedLifetime(surf) {}
     }
 }
 

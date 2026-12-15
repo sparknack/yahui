@@ -135,7 +135,7 @@ struct AgentPickSheet: View {
     private func whereRow(_ f: AgentPickForm) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "desktopcomputer").foregroundStyle(theme.color(.nativeSecondary))
-            Text(model.machineLabel(f.machineId)).foregroundStyle(theme.color(.nativeText))
+            Text(model.machineName(f.machineId)).foregroundStyle(theme.color(.nativeText))
             if let folder = f.folder {
                 Divider().frame(height: 14)
                 Image(systemName: "folder").foregroundStyle(theme.color(.nativeSecondary))

@@ -78,6 +78,8 @@ struct DevicesPage: View {
     let store: DeviceStore
     /// Machine names by id (the routes devices report).
     var machineNames: [String: String] = [:]
+    /// The name an added machine's row shows (`AppModel.machineName(_: MachineSync)`).
+    var machineName: (MachineSync) -> String = { $0.label }
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -110,8 +112,8 @@ struct DevicesPage: View {
             if !store.machines.isEmpty {
                 // Step 2: each machine's own listener and its copy of the registry.
                 Section {
-                    ForEach(store.machines) { m in
-                        MachineDirectRow(machine: m, revision: store.revision) { on in
+                    ForEach(store.machines.sorted { machineName($0) < machineName($1) }) { m in
+                        MachineDirectRow(machine: m, name: machineName(m), revision: store.revision) { on in
                             Task { await store.setDirectAccess(machineId: m.id, on: on) }
                         }
                     }
@@ -172,6 +174,7 @@ private struct DeviceRow: View {
 /// whether it has the newest registry (a revocation reaches it with that).
 private struct MachineDirectRow: View {
     let machine: MachineSync
+    let name: String
     let revision: Int
     let set: (Bool) -> Void
     @Environment(\.theme) private var theme
@@ -179,7 +182,7 @@ private struct MachineDirectRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Toggle(isOn: Binding(get: { machine.directEnabled }, set: set)) {
-                Text(machine.label).font(.yahui(.macBody))
+                Text(name).font(.yahui(.macBody))
                 Text(L10n.t("devices.directDetail"))
             }
             .debugFrame("machine-direct:\(machine.label)")

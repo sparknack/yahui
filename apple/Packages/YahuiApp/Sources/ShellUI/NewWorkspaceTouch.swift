@@ -30,7 +30,7 @@ public struct NewWorkspaceTouchSheet: View {
     }
 
     private func form(_ f: NewWorkspaceForm) -> some View {
-        let machine = model.machineLabel(f.machineId)
+        let machine = model.machineName(f.machineId)
         let reason = model.newWorkspaceDisabledReason(f)
         let worktree = model.newWorkspaceWorktreeAvailability(f)
         let recent = model.newWorkspaceRecentFolders(machineId: f.machineId, runtimeId: f.runtimeId)
@@ -135,7 +135,8 @@ public struct NewWorkspaceTouchSheet: View {
         let perMachine = Dictionary(grouping: targets, by: { $0.machine.id }).mapValues(\.count)
         ForEach(Array(targets.enumerated()), id: \.offset) { _, t in
             let several = (perMachine[t.machine.id] ?? 0) > 1
-            let name = several ? "\(t.machine.label) · \(t.runtime.displayName)" : t.machine.label
+            let machine = model.machineName(t.machine.id)
+            let name = several ? "\(machine) · \(t.runtime.displayName)" : machine
             choice(t.machine.reachable ? name : L10n.t("sheet.newWorkspace.machineOffline", name), systemImage: "desktopcomputer",
                    chosen: t.machine.id == f.machineId && t.runtime.id == f.runtimeId, mono: false) {
                 model.dialogs.newWorkspace?.switchMachine(t.machine.id, runtimeId: t.runtime.id)

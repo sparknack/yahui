@@ -288,12 +288,12 @@ public enum UsageMeters {
         guard twin else { return agent }
         // Another account of the same reading: named by its account.
         if let d = p.detail { return "\(agent) · \(d.label ?? d.plan ?? "\(d.index + 1)")" }
-        return "\(agent) \(L10n.t("common.onMachine", machinesText(p, machineLabel: machineLabel)))"
+        return "\(agent) \(L10n.t("common.onMachine", machinesText(p, machineName: machineName)))"
     }
 
-    /// The machines a meter stands for, by label: "mac, build-box".
-    public static func machinesText(_ p: ProviderUsageInfo, machineLabel: (String) -> String?) -> String {
-        p.machineIds.map { machineLabel($0) ?? $0 }.joined(separator: ", ")
+    /// The machines a meter stands for, by name: "mac, build-box".
+    public static func machinesText(_ p: ProviderUsageInfo, machineName: (String) -> String) -> String {
+        p.machineIds.map(machineName).joined(separator: ", ")
     }
 
     /// The hover card's windows, shortest first.
@@ -315,9 +315,9 @@ public enum UsageMeters {
     /// windows: the plan and the account, the machine it is read on, the
     /// reading's state when it is not `ok`, and when the last attempt ended
     /// when that is not when the windows were read. Empty for a session reading.
-    public static func detailLines(_ p: ProviderUsageInfo, machineLabel: (String) -> String?, clock: (Date) -> String) -> [String] {
+    public static func detailLines(_ p: ProviderUsageInfo, machineName: (String) -> String, clock: (Date) -> String) -> [String] {
         guard let d = p.detail else { return [] }
-        let machine = machineLabel(p.machineId) ?? p.machineId
+        let machine = machineName(p.machineId)
         var out: [String] = []
         let who = [d.plan, d.label].compactMap { $0 }.joined(separator: " · ")
         if !who.isEmpty { out.append(who) }
@@ -330,8 +330,8 @@ public enum UsageMeters {
 
     /// One line per window the provider has, then when it was read:
     /// "5-hour · 40% · resets in 3h 12m, 15:16" … "Updated 12:04".
-    public static func lines(_ p: ProviderUsageInfo, now: Date, clock: (Date) -> String) -> [String] {
-        var out = detailLines(p, machineLabel: { _ in nil }, clock: clock)
+    public static func lines(_ p: ProviderUsageInfo, now: Date, machineName: (String) -> String, clock: (Date) -> String) -> [String] {
+        var out = detailLines(p, machineName: machineName, clock: clock)
         out += rows(p, now: now, clock: clock).map { r in ([r.name] + [r.percentText, r.detail].compactMap { $0 }).joined(separator: " · ") }
         if let at = p.observedAt { out.append(L10n.t("usage.updated", clock(at))) }
         return out

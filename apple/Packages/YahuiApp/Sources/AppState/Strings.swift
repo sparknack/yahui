@@ -17,6 +17,7 @@ public enum L10n {
         "common.readOnly": "This device can only view %@",
         "common.notConnected": "Not connected",
         "common.onMachine": "on %@",
+        "common.unknownMachine": "Unknown machine",
 
         // First launch and machines (the app carries its hub)
         "setup.welcome.title": "Welcome to Yahui",
@@ -78,6 +79,11 @@ public enum L10n {
         "machines.removeRemote": "Yahui stops its own process on %@. Its files stay in %@ there unless you delete them too. Herdr and your agents keep running.",
         "machines.removeKeep": "Remove",
         "machines.removeDelete": "Remove and Delete Files",
+        "machines.removed.thisMac": "%@ was removed from Yahui. Herdr and your agents keep running.",
+        "machines.removed.kept": "%@ was removed from Yahui. Yahui's files stay on it in %@; delete that folder there to remove them.",
+        "machines.removed.keptShared": "%@ was removed from Yahui. Another Mac still uses Yahui there, so its files in %@ stay.",
+        "machines.removed.keptOther": "%@ was removed from Yahui. Yahui's files in %@ were deleted; the folder stays because it holds other files.",
+        "machines.removed.deleted": "%@ was removed from Yahui, and Yahui's files in %@ on it were deleted.",
         "machines.updating": "Updating Yahui on it…",
         "machines.offlineReason": "Not connected: %@",
         "machines.empty": "No machines yet",
@@ -329,6 +335,7 @@ public enum L10n {
 
         // Connection and empty states
         "connection.reconnecting": "Reconnecting · %@",
+        "connection.reconnectingUnnamed": "Reconnecting",
         "connection.offline": "Offline · showing cached",
         "connection.backOnline": "Back online",
         "connection.retryNow": "Retry Now",

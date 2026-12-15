@@ -328,9 +328,10 @@ private struct GroupHomePicker: View {
         let chosen = model.sidebar.preferences.groupHome
         let tree = model.sidebar.shape
         let choices = GroupEditing.homeChoices(machines: model.connection.machines, order: tree.machines.compactMap(\.machineId),
-                                               groups: tree.groups, groupHome: tree.groupHome, chosen: chosen)
+                                               groups: tree.groups, groupHome: tree.groupHome, chosen: chosen,
+                                               machineName: { model.machineName($0) })
         let automatic = chosen == nil
-            ? tree.groupHome.map { L10n.t("settings.groupHome.automaticOn", model.connection.machine($0)?.label ?? $0) }
+            ? tree.groupHome.map { L10n.t("settings.groupHome.automaticOn", model.machineName($0)) }
             : nil
         Picker(L10n.t("settings.groupHome"), selection: Binding(get: { chosen }, set: { model.sidebar.setGroupHome($0) })) {
             Text(automatic ?? L10n.t("settings.groupHome.automatic")).tag(String?.none)
@@ -513,7 +514,7 @@ private struct AccountUsageSections: View {
                     Picker(a.name, selection: Binding(get: { a.assignment?.machineId ?? "" },
                                                       set: { store.assign(a.kind, machineId: $0.isEmpty ? nil : $0) })) {
                         Text(L10n.t("settings.accountUsage.off")).tag("")
-                        ForEach(AccountUsageRules.machineOptions(info, agent: a.kind, labels: labels), id: \.id) { o in
+                        ForEach(AccountUsageRules.machineOptions(info, agent: a.kind, machineName: machineName), id: \.id) { o in
                             Text(o.label).tag(o.id)
                         }
                     }
@@ -539,7 +540,7 @@ private struct AccountUsageSections: View {
             Section(L10n.t("settings.accountUsage.tool")) {
                 ForEach(info.machines) { m in
                     HStack {
-                        Text(labels[m.machineId] ?? m.machineId)
+                        Text(machineName(m.machineId))
                         Spacer()
                         Text(AccountUsageRules.toolText(m.tool))
                             .foregroundStyle(theme.color(AccountUsageRules.toolFailed(m.tool) ? .danger : .nativeSecondary))
@@ -921,7 +922,7 @@ private struct MachinesPage: View {
             HStack {
                 Circle().fill(theme.color(m.reachable ? .success : .nativeTertiary))
                     .frame(width: DesignTokens.Layout.macStatusDot, height: DesignTokens.Layout.macStatusDot)
-                Text(m.label).font(.yahui(.macBody))
+                Text(model.machineName(m.id)).font(.yahui(.macBody))
                 Spacer()
                 Text(L10n.t(m.reachable ? "settings.machineReachable" : "settings.machineUnreachable"))
                     .font(.yahui(.macCaption)).foregroundStyle(theme.color(.nativeSecondary))
@@ -942,8 +943,9 @@ private struct DevicesOrNone: View {
     var body: some View {
         #if os(macOS)
         if let store = model.deviceStore {
-            DevicesPage(store: store, machineNames: Dictionary(model.connection.machines.map { ($0.id, $0.label) },
-                                                                uniquingKeysWith: { a, _ in a }))
+            DevicesPage(store: store, machineNames: Dictionary(model.connection.machines.map { ($0.id, $0.name) },
+                                                                uniquingKeysWith: { a, _ in a }),
+                        machineName: { [model] in model.machineName($0) })
         } else { none }
         #else
         none
@@ -957,7 +959,9 @@ private struct RemoteAccessOrNone: View {
     let model: AppModel
     var body: some View {
         #if os(macOS)
-        if let store = model.remoteAccess { RemoteAccessPage(store: store, devices: model.deviceStore) } else { none }
+        if let store = model.remoteAccess {
+            RemoteAccessPage(store: store, devices: model.deviceStore, machineName: { [model] in model.machineName($0) })
+        } else { none }
         #else
         none
         #endif

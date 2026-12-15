@@ -124,7 +124,7 @@ struct InspectorView: View {
                                  copyValue: term?.cwd)
                 }
                 Section(L10n.t("inspector.location")) {
-                    InspectorRow(L10n.t("inspector.machine"), value: model.selectedMachine?.label)
+                    InspectorRow(L10n.t("inspector.machine"), value: model.selectedMachine.map { model.machineName($0.id) })
                     InspectorRow(L10n.t("inspector.runtime"), value: model.selectedRuntime?.displayName)
                     InspectorRow(L10n.t("inspector.workspace"), value: model.selectedWorkspace?.label)
                     InspectorRow(L10n.t("inspector.branch"), value: model.selectedWorkspace?.branch, copyable: true)
@@ -151,7 +151,7 @@ struct InspectorView: View {
         } else if let row = model.selectedRow, let m = row.machineId, model.catalog.catalog(m) == nil,
                   model.connection.machines.first(where: { $0.id == m })?.reachable != true {
             // Inspector empty states (overview): nothing cached for an offline machine.
-            InspectorEmptyLine(text: L10n.t("inspector.empty.machineOffline", model.machineLabel(m)))
+            InspectorEmptyLine(text: L10n.t("inspector.empty.machineOffline", model.machineName(m)))
         } else if let row = model.selectedRow {
             let ws = row.kind == .workspace ? model.selectedWorkspace : nil
             let m = row.machineId ?? ""
@@ -160,7 +160,7 @@ struct InspectorView: View {
                     InspectorRow(L10n.t("inspector.name"), value: row.title)
                     if ws != nil {
                         // A workspace (project) selection: Name, Machine, Branch, Directory, Catalog.
-                        InspectorRow(L10n.t("inspector.machine"), value: model.selectedMachine?.label)
+                        InspectorRow(L10n.t("inspector.machine"), value: model.selectedMachine.map { model.machineName($0.id) })
                         InspectorRow(L10n.t("inspector.branch"), value: ws?.branch, copyable: true)
                         let dir = ws?.checkoutPath ?? ws?.folder
                         InspectorRow(L10n.t("inspector.directory"), value: dir.map { model.displayPath($0, machineId: m) }, copyValue: dir)

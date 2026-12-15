@@ -131,7 +131,7 @@ import Testing
         #expect(Self.pane("claude", on: "m2").block?.heading.machine == nil, "the pane's own machine")
         var unlabeled = AccountUsageTests.info()
         unlabeled.agents[0].assignment?.machineId = "m9"
-        #expect(Self.pane("claude", info: unlabeled).block?.heading.machine == "m9", "no label: the id")
+        #expect(Self.pane("claude", info: unlabeled).block?.heading.machine == "Unknown machine", "a machine never named: never its id")
     }
 
     @Test func theSessionReadingWinsAndTheAccountReadingStaysInTheList() {

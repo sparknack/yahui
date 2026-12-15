@@ -89,7 +89,7 @@ struct NetCapsuleDetails: View {
                 Section("Route") {
                     NetDebugRow(label: "Now", value: store.homeRoute ?? "Offline")
                     ForEach(machines) { m in
-                        NetDebugRow(label: m.label, value: store.route(machineId: m.id) ?? "Unreachable",
+                        NetDebugRow(label: m.name, value: store.route(machineId: m.id) ?? "Unreachable",
                                     detail: NetDebugFormat.hostPort(m.routeAddress))
                     }
                 }
@@ -118,7 +118,7 @@ struct NetCapsuleDetails: View {
                         }
                     }
                     ForEach(machines) { m in
-                        latencyRow(m.label, key: m.id, stats: store.latency(m.id),
+                        latencyRow(m.name, key: m.id, stats: store.latency(m.id),
                                    extra: store.beyondRelay(m.id).map { String(format: "beyond the relay ≈ %.0f ms (estimate)", $0) })
                     }
                     if store.hubs.isEmpty && machines.isEmpty { NetDebugRow(label: "No round trips yet", value: "—") }

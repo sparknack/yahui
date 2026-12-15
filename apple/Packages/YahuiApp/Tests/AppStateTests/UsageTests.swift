@@ -69,12 +69,12 @@ import Testing
 
     @Test func theTooltipListsEachWindowAndWhenItWasRead() {
         let clock: (Date) -> String = { "T\(Int($0.timeIntervalSince(Self.now)))" }
-        #expect(UsageMeters.lines(Self.codex(), now: Self.now, clock: clock) == [
+        #expect(UsageMeters.lines(Self.codex(), now: Self.now, machineName: { _ in "mac" }, clock: clock) == [
             "5-hour · 40% · resets in 3h 12m, T11520",
             "Weekly · 12% · resets in 4d 6h, T367200",
             "Updated T-60"
         ])
-        let reset = UsageMeters.lines(Self.codex(shortReset: -5), now: Self.now, clock: clock)
+        let reset = UsageMeters.lines(Self.codex(shortReset: -5), now: Self.now, machineName: { _ in "mac" }, clock: clock)
         #expect(reset[0] == "5-hour · reset at T-5")
         // Rounded up: never "0m" while time is left.
         #expect(UsageMeters.countdown(45) == "45s")
@@ -93,12 +93,12 @@ import Testing
     }
 
     @Test func theMachineIsNamedOnlyWhenTheSameAgentShowsTwice() {
-        let label: (String) -> String? = { ["m1": "mac", "m2": "build-box"][$0] }
+        let label: (String) -> String = { ["m1": "mac", "m2": "build-box"][$0] ?? "Unknown machine" }
         let a = Self.codex("m1"), b = Self.codex("m2")
         let claude = ProviderUsageInfo(machineId: "m2", agentKind: "claude", windows: [RateLimitWindowInfo(window: "five_hour", usedPercent: 1)])
-        #expect(UsageMeters.title(a, among: [a, claude], machineLabel: label) == "Codex")
-        #expect(UsageMeters.title(b, among: [a, b], machineLabel: label) == "Codex on build-box")
-        #expect(UsageMeters.title(a, among: [a, b], machineLabel: label) == "Codex on mac")
+        #expect(UsageMeters.title(a, among: [a, claude], machineName: label) == "Codex")
+        #expect(UsageMeters.title(b, among: [a, b], machineName: label) == "Codex on build-box")
+        #expect(UsageMeters.title(a, among: [a, b], machineName: label) == "Codex on mac")
     }
 
     /// One meter per account: the same agent kind and `account` read on
@@ -120,10 +120,11 @@ import Testing
         #expect(a.map(\.agentKind) == ["codex", "codex", "codex", "codex", "claude"], "another agent kind is another account")
         #expect(Set(a.map(\.id)).count == a.count)
 
-        let label: (String) -> String? = { ["m1": "mac", "m2": "build-box"][$0] }
-        #expect(UsageMeters.title(a[0], among: a, machineLabel: label) == "Codex on mac, build-box, m6", "another Codex meter shows")
-        #expect(UsageMeters.title(a[0], among: [a[0], a[4]], machineLabel: label) == "Codex")
-        #expect(UsageMeters.machinesText(a[1], machineLabel: label) == "m3")
+        let label: (String) -> String = { ["m1": "mac", "m2": "build-box", "m3": "studio"][$0] ?? "Unknown machine" }
+        #expect(UsageMeters.title(a[0], among: a, machineName: label) == "Codex on mac, build-box, Unknown machine",
+                "another Codex meter shows; a machine never named here is never its id")
+        #expect(UsageMeters.title(a[0], among: [a[0], a[4]], machineName: label) == "Codex")
+        #expect(UsageMeters.machinesText(a[1], machineName: label) == "studio")
 
         // The footer's choice: one meter for the account, counting its agents on every machine.
         func cat(_ m: String, _ kinds: [String]) -> CatalogSnapshot {

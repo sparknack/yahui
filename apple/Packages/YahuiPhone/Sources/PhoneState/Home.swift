@@ -89,13 +89,11 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
     /// Mac sidebar's group list), and how many members cannot be reached as the footer.
     public static func groups(model: AppModel, group: String?) -> [HomeSection] {
         guard let g = chosenGroup(model: model, group: group) else { return [] }
-        var labels: [String: String] = [:]
-        for m in model.sidebar.tree.machines { if let id = m.machineId, labels[id] == nil { labels[id] = m.title } }
         let rows: [HomeRow] = g.members.compactMap { r in
             var leaf = r
             leaf.children = []
             guard var h = row(leaf, model: model) else { return nil }
-            let machine = r.machineId.flatMap { labels[$0] ?? model.connection.machine($0)?.label }
+            let machine = r.machineId.map { model.machineName($0) }
             h.subtitle = line([machine, SidebarCaption.branch(of: r)])
             return h
         }
@@ -126,7 +124,7 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
         for m in model.sidebar.tree.machines where m.kind == .machine {
             let machine = m.machineId.flatMap { model.connection.machine($0) }
             var footer: String?
-            if let machine, !machine.reachable { footer = L10n.t("common.offline", machine.label) }
+            if let machine, !machine.reachable { footer = L10n.t("common.offline", model.machineName(machine.id)) }
             else if m.upgradeRequired { footer = L10n.t("common.needsUpgrade", m.title) }
             // A machine with more than one runtime (Herdr and herdr-core may both
             // have `tb-alpha`): one section per runtime, as the Mac's subheaders.

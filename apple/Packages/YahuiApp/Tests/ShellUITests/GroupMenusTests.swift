@@ -249,16 +249,20 @@ struct GroupMenusTests {
     @Test func keepNewGroupsOnListsTheMachinesThatCanKeepThem() {
         let t = Self.tree()
         let order = t.machines.compactMap(\.machineId)
-        let choices = GroupEditing.homeChoices(machines: Self.machines, order: order, groups: [Self.release], groupHome: "A", chosen: nil)
+        let name = { (id: String) in "Mac \(id)" }
+        let choices = GroupEditing.homeChoices(machines: Self.machines, order: order, groups: [Self.release], groupHome: "A", chosen: nil,
+                                               machineName: name)
         #expect(choices.map(\.id) == ["A", "B"], "speaks groups; read only and without groups left out")
         #expect(choices.map(\.label) == ["Mac A", "Mac B"])
-        let chosen = GroupEditing.homeChoices(machines: Self.machines, order: order, groups: [], groupHome: "A", chosen: "Z")
+        let chosen = GroupEditing.homeChoices(machines: Self.machines, order: order, groups: [], groupHome: "A", chosen: "Z",
+                                              machineName: name)
         #expect(chosen.map(\.id) == ["A", "B", "Z"], "a saved choice that is gone stays listed")
-        let reversed = GroupEditing.homeChoices(machines: Self.machines, order: ["B", "A"], groups: [], groupHome: nil, chosen: nil)
+        let reversed = GroupEditing.homeChoices(machines: Self.machines, order: ["B", "A"], groups: [], groupHome: nil, chosen: nil,
+                                                machineName: name)
         #expect(reversed.map(\.id) == ["B", "A"], "the sidebar's machine order")
         let stores = GroupEditing.homeChoices(machines: [MachineInfo(id: "E", label: "Mac E", reachable: true)], order: ["E"],
                                               groups: [SidebarGroupRow(id: "group:E/g", groupId: "g", storeMachineId: "E", name: "x")],
-                                              groupHome: nil, chosen: nil)
+                                              groupHome: nil, chosen: nil, machineName: name)
         #expect(stores.map(\.id) == ["E"], "a machine keeping a group is listed")
     }
 }

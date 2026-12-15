@@ -316,4 +316,6 @@ public enum PreferenceKey {
     public static let agentLaunch = "yahui.agentLaunch"
     /// Settings › Updates: check and download automatically (UpdateStore; the Mac app).
     public static let updates = "yahui.updates"
+    /// The name this device last showed for each machine, by machine id (ConnectionStore).
+    public static let machineNames = "yahui.machineNames"
 }

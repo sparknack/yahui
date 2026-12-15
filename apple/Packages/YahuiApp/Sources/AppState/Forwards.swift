@@ -145,7 +145,7 @@ public protocol ForwardAPI: AnyObject, Sendable {
         } catch {
             let e = error as? FilesError ?? FilesError(code: "failed", message: "\(error)")
             let port = api.linkPlan(url: url, machineIsLocal: local).remotePort
-            model.commands.toasts.show(.error, Self.reasonText(e.code, machine: model.machineLabel(machineId), port: port), key: "forward:\(url)")
+            model.commands.toasts.show(.error, Self.reasonText(e.code, machine: model.machineName(machineId), port: port), key: "forward:\(url)")
             return nil
         }
     }
@@ -158,7 +158,7 @@ public protocol ForwardAPI: AnyObject, Sendable {
     /// "Forwarding box:3000 → localhost:3000" (with the port that changed made plain).
     func announce(_ f: ForwardInfo) {
         guard let model else { return }
-        let m = model.machineLabel(f.machineId)
+        let m = model.machineName(f.machineId)
         let text = f.localPort == f.remotePort
             ? L10n.t("forward.toast", m, Int(f.remotePort), Int(f.localPort))
             : L10n.t("forward.toastMoved", m, Int(f.remotePort), Int(f.localPort), Int(f.remotePort))
@@ -177,7 +177,7 @@ public protocol ForwardAPI: AnyObject, Sendable {
         guard let api else { return }
         do { apply(try await api.forwardOpen(machineId: f.machineId, remotePort: f.remotePort)) } catch {
             let e = error as? FilesError ?? FilesError(code: "failed")
-            model?.commands.toasts.show(.error, Self.reasonText(e.code, machine: model?.machineLabel(f.machineId), port: f.remotePort))
+            model?.commands.toasts.show(.error, Self.reasonText(e.code, machine: model?.machineName(f.machineId), port: f.remotePort))
         }
     }
 

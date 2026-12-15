@@ -943,7 +943,7 @@ private struct SidebarLabel: View {
 
     /// Why the row offers no actions, in words.
     private var stateText: String? {
-        let label = row.machineId.flatMap { connection.machine($0)?.label } ?? row.title
+        let label = row.machineId.map { model.machineName($0) } ?? row.title
         if row.upgradeRequired {
             let notes = row.machineId.flatMap { connection.machine($0) }?.upgradeNotices ?? []
             return notes.isEmpty ? L10n.t("common.needsUpgrade", label) : "\(L10n.t("common.needsUpgrade", label)) (\(notes.joined(separator: "; ")))"
@@ -1208,7 +1208,7 @@ private struct SidebarFooter: View {
                     .debugFrame("connection-pill")
                 }
                 UsageSlotView(shown: model.usage.shown, slot: UsageMeters.slot(slot),
-                              machineLabels: Dictionary(c.machines.map { ($0.id, $0.label) }) { a, _ in a })
+                              machineName: { [model] in model.machineName($0) })
             }
             .padding(.leading, Layout.macSidebarRowInset - (Layout.macGearButton - 16) / 2)
             .padding(.trailing, Layout.macSidebarInset + 4)
@@ -1505,7 +1505,7 @@ struct ForwardsPopover: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Circle().fill(theme.color(dot(f.state))).frame(width: 7, height: 7)
-                        Text("\(model.machineLabel(f.machineId)):\(f.remotePort) → localhost:\(f.localPort)")
+                        Text("\(model.machineName(f.machineId)):\(f.remotePort) → localhost:\(f.localPort)")
                             .font(.yahui(.macBody)).lineLimit(1).truncationMode(.middle)
                     }
                     HStack(spacing: 6) {
@@ -1516,7 +1516,7 @@ struct ForwardsPopover: View {
                     }
                     .font(.yahui(.macCaption)).foregroundStyle(theme.color(.nativeSecondary))
                     if let e = f.lastErrorCode, f.state == .active {
-                        Text(ForwardStore.reasonText(e, machine: model.machineLabel(f.machineId), port: f.remotePort))
+                        Text(ForwardStore.reasonText(e, machine: model.machineName(f.machineId), port: f.remotePort))
                             .font(.yahui(.macCaption)).foregroundStyle(theme.color(.attention))
                     }
                     HStack(spacing: 10) {

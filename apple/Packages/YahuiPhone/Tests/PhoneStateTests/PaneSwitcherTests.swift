@@ -130,7 +130,7 @@ import Testing
     }
 
     /// An entry: the workspace's name and its machine's as the rest of the app names it (the
-    /// machine's label), in both columns; a machine the connection does not list: its id.
+    /// machine's name), in both columns; a machine never named on this device: "Unknown machine", never its id.
     @Test func entriesNameTheirMachine() {
         let m = model()
         let r = RecentWorkspaces(storage: MemoryStorage())
@@ -141,7 +141,7 @@ import Testing
         #expect(notes.all.map { "\($0.name) · \($0.machine)" } == ["yahui · studio", "meadow · studio", "carousel · build-box"])
         let yahui = r.columns(current: ws("m1", "w1"), model: m, chosenGroup: nil)
         #expect(yahui.inGroup.map { "\($0.name) · \($0.machine)" } == ["carousel · build-box"], "the group's column too")
-        #expect(RecentWorkspaces.entry(ws("m9", "x"), model: m).machine == "m9", "an unknown machine: its id, as machineLabel says")
+        #expect(RecentWorkspaces.entry(ws("m9", "x"), model: m).machine == "Unknown machine", "an unknown machine: never its id")
     }
 
     /// A capsule opens its workspace on the pane it showed last, in place of the shown workspace

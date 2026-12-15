@@ -86,6 +86,29 @@ public enum HerdrProfileState: Equatable, Sendable {
     case unsupported(String)
 }
 
+/// What removing a machine did with Yahui's files there, as the gateway reports it.
+public struct MachineRemoval: Equatable, Sendable {
+    /// `kept`, `kept_shared`, `kept_other`, `deleted`, `unknown`; nil for this Mac (no files to keep).
+    public var remoteFiles: String?
+    /// The gateway's own sentence (it names the machine by Yahui's label): said only where Yahui has
+    /// no sentence of its own (`unknown`: it carries why the machine could not be reached).
+    public var message: String
+
+    public init(remoteFiles: String?, message: String) { self.remoteFiles = remoteFiles; self.message = message }
+
+    /// What to tell the user, naming the machine `name` (its name on every screen) and Yahui's folder there.
+    public func notice(name: String, installDir: String) -> String {
+        switch remoteFiles {
+        case nil: L10n.t("machines.removed.thisMac", name)
+        case "kept": L10n.t("machines.removed.kept", name, installDir)
+        case "kept_shared": L10n.t("machines.removed.keptShared", name, installDir)
+        case "kept_other": L10n.t("machines.removed.keptOther", name, installDir)
+        case "deleted": L10n.t("machines.removed.deleted", name, installDir)
+        default: message
+        }
+    }
+}
+
 /// The app's machine management (the bundled gateway in the app, a fake in tests).
 public protocol MachineManaging: AnyObject, Sendable {
     /// The ssh machines this Mac's Herdr has saved; empty without Herdr.
@@ -95,8 +118,8 @@ public protocol MachineManaging: AnyObject, Sendable {
     func add(target: String, label: String?, progress: @escaping @Sendable (SetupProgress) -> Void) async -> Result<ManagedMachine, SetupProblem>
     func list() async -> Result<[ManagedMachine], SetupProblem>
     func rename(id: String, label: String) async -> Result<ManagedMachine, SetupProblem>
-    /// The result is what to tell the user (where the remote files are).
-    func remove(id: String, deleteRemoteFiles: Bool) async -> Result<String, SetupProblem>
+    /// The result says what became of Yahui's files there (`MachineRemoval.notice`).
+    func remove(id: String, deleteRemoteFiles: Bool) async -> Result<MachineRemoval, SetupProblem>
 }
 
 /// How an added machine is doing, as the hub pushes it: from the machine
@@ -150,50 +173,6 @@ public enum HerdrAdvice {
     }
 }
 
-/// A machine's name as herdr-core gives it (`addr.rs` `clean_name` of the
-/// host name before its first dot, `server.rs`): lowercase, every character
-/// outside a-z 0-9 - _ . becomes `-`, leading non-alphanumerics dropped, at
-/// most 32 characters; `local` when that is no valid name (empty, or shaped
-/// like a terminal id such as `t7`).
-public enum HerdrMachineName {
-    /// The system's host name (`gethostname`), empty when unreadable.
-    public static func hostName() -> String {
-        var buf = [CChar](repeating: 0, count: 256)
-        guard gethostname(&buf, buf.count) == 0 else { return "" }
-        buf[buf.count - 1] = 0
-        return String(cString: buf)
-    }
-
-    public static func clean(_ hostName: String) -> String {
-        let short = hostName.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
-        let mapped = short.unicodeScalars.map { u -> Character in
-            switch u {
-            case "A"..."Z": Character(Unicode.Scalar(u.value + 32)!)
-            case "a"..."z", "0"..."9", "-", "_", ".": Character(u)
-            default: "-"
-            }
-        }
-        let name = String(mapped.drop(while: { !($0.isASCII && ($0.isLetter || $0.isNumber)) }).prefix(32))
-        return isName(name) ? name : "local"
-    }
-
-    /// herdr-core's `check_name`: 1–32 of a-z 0-9 - _ . starting with a
-    /// letter or digit, not shaped like a terminal id.
-    static func isName(_ s: String) -> Bool {
-        guard let first = s.first, first.isASCII, first.isLowercase || first.isNumber, s.count <= 32 else { return false }
-        return !isTerminalId(s)
-    }
-
-    /// herdr-core's `id_shaped`: `t`, a digit 1–9, then only its id symbols.
-    static func isTerminalId(_ s: String) -> Bool {
-        let symbols = Set("0123456789bcdfghjkmnpqrstvwxyz")
-        guard s.hasPrefix("t") else { return false }
-        let rest = s.dropFirst()
-        guard let d = rest.first, ("1"..."9").contains(d) else { return false }
-        return rest.allSatisfy(symbols.contains)
-    }
-}
-
 /// The machines the user added, and the actions on them.
 @MainActor @Observable public final class MachineStore {
     @ObservationIgnored public let manager: any MachineManaging
@@ -214,53 +193,33 @@ public enum HerdrMachineName {
     /// Set by the app model: for a hub key, what makes the client forget
     /// that live machine once it is removed (nil: not live).
     @ObservationIgnored public var forgetter: ((String) -> (() -> Void)?)?
+    /// Set by the app model: the name a machine has on every screen (`AppModel.machineName(_:)`),
+    /// which the removal notice uses. Unset: the name it was added with.
+    @ObservationIgnored public var namer: ((ManagedMachine) -> String)?
     /// The added machines as the hub last listed them (hub key → label).
     @ObservationIgnored private var hubListed: [String: String]?
 
-    /// This Mac's name in Herdr addresses: its host name as herdr-core
-    /// names its machine (`HerdrMachineName.clean`).
-    @ObservationIgnored public let thisMacHerdrName: String
-
-    /// `hostName`: this Mac's host name (`gethostname`); tests pass one.
-    public init(manager: any MachineManaging, hostName: String = HerdrMachineName.hostName()) {
+    public init(manager: any MachineManaging) {
         self.manager = manager
-        thisMacHerdrName = HerdrMachineName.clean(hostName)
     }
 
     public var thisMac: ManagedMachine? { machines.first(where: \.isThisMac) }
-
-    /// Labels of this Mac's Herdr's saved machines by ssh target (read with
-    /// the machine list): a machine added from one keeps Herdr's name in its
-    /// Herdr address, even when renamed in Yahui.
-    public private(set) var herdrLabels: [String: String] = [:]
-
-    /// Herdr's own name for the machine `m` (Copy Herdr Address): this Mac's
-    /// host name as herdr-core names it (so an address sent to another
-    /// machine still says where it points), the profile label for a machine
-    /// Herdr has saved (what `herdr --machine` takes), nil otherwise.
-    public func herdrName(_ m: ManagedMachine) -> String? {
-        if m.isThisMac { return thisMacHerdrName }
-        return m.target.flatMap { herdrLabels[$0] }
-    }
 
     public func machine(hubKey: String?) -> ManagedMachine? {
         guard let hubKey else { return nil }
         return machines.first { $0.hubKey == hubKey }
     }
 
-    /// Reads the list (and Herdr's saved machines) once: at launch, when
-    /// Settings › Machines opens, after a change made here, and when the
-    /// hub's list changed elsewhere (`hubListChanged`). Link states are not
-    /// read here: the hub pushes them (`MachineLinkStatus`).
+    /// Reads the list once: at launch, when Settings › Machines opens, after
+    /// a change made here, and when the hub's list changed elsewhere
+    /// (`hubListChanged`). Link states and names are not read here: the hub
+    /// pushes them (`MachineLinkStatus`, `MachineInfo.name`).
     public func refresh() async {
         switch await manager.list() {
         case .success(let m): machines = m; problem = nil
         case .failure(let p): problem = p
         }
         loaded = true
-        var labels: [String: String] = [:]
-        for p in await manager.herdrProfiles() { labels[p.target] = p.label }
-        herdrLabels = labels
     }
 
     /// The hub's links changed (`machines.watch`, hub key → label of every
@@ -300,10 +259,15 @@ public enum HerdrMachineName {
     public func remove(_ m: ManagedMachine, deleteRemoteFiles: Bool) async -> SetupProblem? {
         busy.insert(m.id); defer { busy.remove(m.id) }
         removing = nil
-        // The live machine is looked up before: once removed, the hub no longer names its key.
+        // The live machine and its name are looked up before: once removed, the hub no longer names its key.
         let forget = forgetter?(m.hubKey)
+        let name = namer?(m) ?? m.label
         switch await manager.remove(id: m.id, deleteRemoteFiles: deleteRemoteFiles) {
-        case .success(let message): forget?(); notice = message; await refresh(); return nil
+        case .success(let r):
+            forget?()
+            notice = r.notice(name: name, installDir: m.installDir ?? "~/.yahui")
+            await refresh()
+            return nil
         case .failure(let p): await refresh(); return p
         }
     }

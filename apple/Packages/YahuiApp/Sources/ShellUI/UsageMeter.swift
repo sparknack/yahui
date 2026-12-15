@@ -17,10 +17,10 @@ struct UsageSlotView: View {
     /// `UsageStore.shown`.
     let shown: [ProviderUsageInfo]
     let slot: UsageSlot
-    /// Machine labels by id (a meter names its machines when the same agent shows twice).
-    let machineLabels: [String: String]
-    /// The hovered meter's id, or `ringId`.
-    @State private var hovered: String?
+    /// A machine's name (`AppModel.machineName`; a meter names its machines when the same agent shows twice).
+    let machineName: (String) -> String
+    /// The meter or the ring the pointer is on (`UsageHover`).
+    @State private var hover = UsageHover()
     /// The slot's frame in the window, and the shown card's height (`UsageCardPlacement`).
     @State private var slotFrame: CGRect = .zero
     @State private var cardHeight: CGFloat = 0
@@ -39,7 +39,8 @@ struct UsageSlotView: View {
                     } else {
                         HStack(spacing: DesignTokens.Layout.macStatusSlotSpacing) {
                             ForEach(shown) { p in
-                                UsageMeter(provider: p, now: now, title: title(p), onHover: { hover(p.id, $0) })
+                                UsageMeter(provider: p, now: now, title: title(p), machineName: machineName)
+                                    .usageHoverTarget(p.id)
                             }
                         }
                     }
@@ -59,7 +60,7 @@ struct UsageSlotView: View {
                     let card = hover.card(shown)
                     if !card.isEmpty {
                         let place = UsageCardPlacement(cardHeight: cardHeight, slotTop: slotFrame.minY, slotBottom: slotFrame.maxY)
-                        UsageCard(providers: card, now: now, title: title, machineLabel: { machineLabels[$0] }, maxHeight: place.maxHeight)
+                        UsageCard(providers: card, now: now, title: title, machineName: machineName, maxHeight: place.maxHeight)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
                             .offset(y: place.offset)
                             .allowsHitTesting(false)
@@ -73,7 +74,37 @@ struct UsageSlotView: View {
     }
 
     private func title(_ p: ProviderUsageInfo) -> String {
-        UsageMeters.title(p, among: shown, machineLabel: { machineLabels[$0] })
+        UsageMeters.title(p, among: shown, machineName: machineName)
+    }
+}
+
+/// The slot's hover: the meters (or the ring) are one hover region, and the card is the one of the
+/// view the pointer is on. A view that goes away while the pointer rests on it reports no leave (the
+/// slot switches between the ring and the meters, a provider leaves the shown list, the ring's last
+/// window resets, the slot hides): its card goes with it and does not come back with it.
+struct UsageHover {
+    /// The ring's id (a meter's is its provider's).
+    static let ring = "\u{1F}ring"
+    /// The view the pointer is on: a meter's provider id or `ring`; nil: none.
+    private(set) var target: String?
+    /// The meters and the ring drawn now, by id, with their frames in the pointer's space.
+    private var frames: [String: CGRect] = [:]
+
+    /// The pointer moved in the slot (nil: it left the slot, or the slot went away).
+    mutating func pointer(_ at: CGPoint?) {
+        target = at.flatMap { p in frames.first { $0.value.contains(p) }?.key }
+    }
+
+    /// The views drawn now: the pointer's view, gone, takes its card along.
+    mutating func drawn(_ frames: [String: CGRect]) {
+        self.frames = frames
+        if let t = target, frames[t] == nil { target = nil }
+    }
+
+    /// The card's providers: the ring's are every shown provider, a meter's its own.
+    func card(_ shown: [ProviderUsageInfo]) -> [ProviderUsageInfo] {
+        guard let target else { return [] }
+        return target == Self.ring ? shown : shown.filter { $0.id == target }
     }
 }
 
@@ -139,7 +170,7 @@ private struct UsageMeter: View {
     let provider: ProviderUsageInfo
     let now: Date
     let title: String
-    let onHover: (Bool) -> Void
+    let machineName: (String) -> String
     @State private var flashing = false
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -148,7 +179,7 @@ private struct UsageMeter: View {
 
     var body: some View {
         let state = UsageMeters.state(provider, now: now)
-        let lines = UsageMeters.lines(provider, now: now) { UsageMeters.clockText($0, now: now) }
+        let lines = UsageMeters.lines(provider, now: now, machineName: machineName) { UsageMeters.clockText($0, now: now) }
         HStack(spacing: 5) {   // `.um`: gap 5, padding 3 × 5
             AgentMark(kind: provider.agentKind, size: Layout.macUsageMark, tint: .nativeText)
             VStack(spacing: 3) {
@@ -239,7 +270,7 @@ private struct UsageCard: View {
     let providers: [ProviderUsageInfo]
     let now: Date
     let title: (ProviderUsageInfo) -> String
-    let machineLabel: (String) -> String?
+    let machineName: (String) -> String
     /// The room the window leaves it (`UsageCardPlacement.maxHeight`): what does not fit is cut at the bottom.
     let maxHeight: CGFloat
     @Environment(\.theme) private var theme
@@ -273,7 +304,7 @@ private struct UsageCard: View {
             }
             if p.detail != nil {
                 // An assigned agent's tokscale reading: the plan and account, the machine, its state.
-                ForEach(UsageMeters.detailLines(p, machineLabel: machineLabel, clock: clock), id: \.self) {
+                ForEach(UsageMeters.detailLines(p, machineName: machineName, clock: clock), id: \.self) {
                     Text($0).font(.yahui(.macCaption)).foregroundStyle(theme.color(.nativeSecondary))
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -283,7 +314,7 @@ private struct UsageCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if p.detail == nil, p.machineIds.count > 1 {
-                Text(L10n.t("usage.card.machines", UsageMeters.machinesText(p, machineLabel: machineLabel)))
+                Text(L10n.t("usage.card.machines", UsageMeters.machinesText(p, machineName: machineName)))
                     .font(.yahui(.macCaption)).foregroundStyle(theme.color(.nativeSecondary))
                     .fixedSize(horizontal: false, vertical: true)
             }

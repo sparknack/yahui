@@ -20,10 +20,30 @@ import Observation
     /// The links that never reached their source (not in `machines` yet).
     public internal(set) var unresolved: [UnresolvedMachineInfo] = []
     public internal(set) var discoverySettled = false
+    /// The name this device last showed for each machine (machine id → name), kept on the device:
+    /// a machine the hubs do not list now (after a relaunch with no hub reachable, or removed) is still
+    /// named (`AppModel.machineName`). Written when a listed machine's name changes.
+    @ObservationIgnored private var shownNames: [String: String]
+    @ObservationIgnored private let storage: PreferenceStorage?
 
-    public init() {}
+    /// `storage`: where the names shown last are kept (nil: not kept).
+    public init(storage: PreferenceStorage? = nil) {
+        self.storage = storage
+        shownNames = storage?.load([String: String].self, forKey: PreferenceKey.machineNames) ?? [:]
+    }
 
     public func machine(_ id: String) -> MachineInfo? { machines.first { $0.id == id } }
+
+    /// The name this device showed last for a machine, also when no hub lists it now.
+    public func lastShownName(_ id: String) -> String? { shownNames[id] }
+
+    private func keepNames(_ machines: [MachineInfo]) {
+        var names = shownNames
+        for m in machines where !m.name.isEmpty { names[m.id] = m.name }
+        guard names != shownNames else { return }
+        shownNames = names
+        storage?.save(names, forKey: PreferenceKey.machineNames)
+    }
 
     /// Machines that need a newer hub, source or client.
     public var upgradeRequired: [MachineInfo] { machines.filter(\.needsUpgrade) }
@@ -44,7 +64,7 @@ import Observation
         let hubs = client.hubs(), machines = client.machines(), settled = client.discoverySettled()
         let unresolved = client.unresolvedMachines()
         if hubs != self.hubs { self.hubs = hubs }
-        if machines != self.machines { self.machines = machines }
+        if machines != self.machines { self.machines = machines; keepNames(machines) }
         if unresolved != self.unresolved { self.unresolved = unresolved }
         if settled != discoverySettled { discoverySettled = settled }
         if case .connecting = phase, settled { phase = .ready }

@@ -106,11 +106,13 @@ final class GatewayMachines: MachineManaging, @unchecked Sendable {
         Self.done(await run(machines(["rename", "--id=\(id)", "--label=\(label)"])))
     }
 
-    func remove(id: String, deleteRemoteFiles: Bool) async -> Result<String, SetupProblem> {
+    func remove(id: String, deleteRemoteFiles: Bool) async -> Result<MachineRemoval, SetupProblem> {
         var args = ["remove", "--id=\(id)"]
         if deleteRemoteFiles { args.append("--delete-remote-files") }
         let v = await run(machines(args))
-        if v?["event"] as? String == "done" { return .success(v?["message"] as? String ?? "") }
+        if v?["event"] as? String == "done" {
+            return .success(MachineRemoval(remoteFiles: v?["remote_files"] as? String, message: v?["message"] as? String ?? ""))
+        }
         return .failure(Self.problem(v))
     }
 }

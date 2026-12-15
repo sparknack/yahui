@@ -66,7 +66,7 @@ public struct AgentPickTouchSheet: View {
     private func whereBox(_ f: AgentPickForm) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Label {
-                Text(model.machineLabel(f.machineId)).foregroundStyle(theme.color(.text))
+                Text(model.machineName(f.machineId)).foregroundStyle(theme.color(.text))
             } icon: {
                 Image(systemName: "desktopcomputer").foregroundStyle(theme.color(.secondary))
             }

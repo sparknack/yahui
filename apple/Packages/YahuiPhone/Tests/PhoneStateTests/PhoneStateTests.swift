@@ -116,7 +116,8 @@ import Testing
 final class StaticClient: ClientAPI, @unchecked Sendable {
     let catalogs: [String: CatalogSnapshot]
     let tree: SidebarTree
-    let machineList: [MachineInfo]
+    /// A test may change it, then flush the model.
+    var machineList: [MachineInfo]
     init(catalogs: [String: CatalogSnapshot], tree: SidebarTree, machines: [MachineInfo]) {
         self.catalogs = catalogs; self.tree = tree; self.machineList = machines
     }
@@ -338,6 +339,47 @@ final class StaticClient: ClientAPI, @unchecked Sendable {
         #expect(MachineOrder.move(["a", "b", "c"], from: [1], to: 1) == nil && MachineOrder.move(["a", "b", "c"], from: [1], to: 2) == nil)
         #expect(MachineOrder.move(["a", "b", "c"], from: [0], to: 2).map { [$0.id, $0.before ?? "-"] } == ["a", "c"])
         #expect(MachineOrder.move(["a", "b", "c"], from: [2], to: 1).map { [$0.id, $0.before ?? "-"] } == ["c", "b"])
+    }
+}
+
+// MARK: - Machine names
+
+@MainActor @Suite struct MachineNameTests {
+    /// Home names a machine as every screen does (its `name`: Herdr's, else Yahui's label): the
+    /// Machines tab's section and its offline footer, a group member's line 2, a Recent Workspaces
+    /// entry; once the machine left the list, and after a relaunch, the name this device showed last;
+    /// a machine never named here: "Unknown machine", never its id.
+    @Test func homeSectionsGroupsAndRecentsNameMachinesAlike() {
+        let storage = MemoryStorage()
+        let w1 = SidebarRow(id: "ws:w1", kind: .workspace, title: "yahui", machineId: "m1", runtimeId: "r1", workspaceId: "w1")
+        let tree = SidebarTree(
+            machines: [SidebarRow(id: "machine:m1", kind: .machine, title: "Build box", machineId: "m1", children: [w1])],
+            groups: [SidebarGroupRow(id: "group:m1/g1", groupId: "g1", storeMachineId: "m1", name: "Release", members: [w1])])
+        let c1 = CatalogSnapshot(machineId: "m1", runtimes: [RuntimeInfo(id: "r1", backend: "herdr")],
+                                 workspaces: [WorkspaceInfo(id: "w1", runtimeId: "r1", label: "yahui", tabIds: ["t1"])],
+                                 tabs: [TabInfo(id: "t1", workspaceId: "w1", runtimeId: "r1", label: "main", paneIds: ["p1"])],
+                                 panes: [PaneInfo(id: "p1", runtimeId: "r1", workspaceId: "w1", tabId: "t1", content: .terminal("x1"))],
+                                 terminals: [TerminalInfo(id: "x1", runtimeId: "r1", paneIds: ["p1"])])
+        let client = StaticClient(catalogs: ["m1": c1], tree: tree,
+                                  machines: [MachineInfo(id: "m1", label: "me@build", reachable: false, herdrName: "Build box")])
+        let m = AppModel(storage: storage)
+        m.attach(client)
+        m.flushNow()
+        let yahui = WorkspaceRef(machineId: "m1", workspaceId: "w1")
+        let section = HomeModel.machines(model: m)
+        #expect(section.map(\.title) == ["Build box"])
+        #expect(section.first?.footer == "Build box is offline")
+        #expect(HomeModel.sections(.groups, model: m, group: "group:m1/g1").first?.rows.map(\.subtitle) == ["Build box"])
+        #expect(RecentWorkspaces.entry(yahui, model: m).machine == "Build box")
+        // The machine leaves the list (removed, or no hub lists it any more): the name shown last.
+        client.machineList = []
+        m.refreshAll()
+        #expect(m.connection.machines.isEmpty)
+        #expect(RecentWorkspaces.entry(yahui, model: m).machine == "Build box")
+        // A relaunch with no hub reachable: no machine listed yet, the name is kept on the device.
+        let relaunched = AppModel(storage: storage)
+        #expect(RecentWorkspaces.entry(yahui, model: relaunched).machine == "Build box")
+        #expect(RecentWorkspaces.entry(WorkspaceRef(machineId: "m9", workspaceId: "w9"), model: relaunched).machine == "Unknown machine")
     }
 }
 

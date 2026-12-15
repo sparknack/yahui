@@ -1191,7 +1191,7 @@ public enum ChatMeta {
         let machine = model.connection.machine(machineId)
         let readOnly = machine?.readOnly ?? false
         var meta: [String: Any] = [
-            "agentName": display, "agentKind": kind, "provider": provider, "machine": machine?.label ?? "",
+            "agentName": display, "agentKind": kind, "provider": provider, "machine": model.machineName(machineId),
             "home": model.catalog.catalog(machineId)?.home ?? "", "readOnly": readOnly, "canOpenTerminal": !readOnly, "markHtml": mark,
             "machineLocal": model.isThisMac(machineId),
             "dismissedTasks": binding?.conversationId.map { model.chats.dismissedTasks(machineId: machineId, conversationId: $0) } ?? [],

@@ -14,6 +14,8 @@ import SwiftUI
 struct RemoteAccessPage: View {
     let store: RemoteAccessStore
     let devices: DeviceStore?
+    /// The name an added machine's row shows (`AppModel.machineName(_: MachineSync)`).
+    var machineName: (MachineSync) -> String = { $0.label }
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -80,14 +82,14 @@ struct RemoteAccessPage: View {
             }
             if configured, let devices, !devices.machines.isEmpty {
                 Section {
-                    ForEach(devices.machines) { m in
+                    ForEach(devices.machines.sorted { machineName($0) < machineName($1) }) { m in
                         Toggle(isOn: Binding(get: { m.relayEnabled }, set: { on in
                             Task {
                                 await store.setRelayAccess(machineId: m.id, on: on)
                                 await devices.refresh()
                             }
                         })) {
-                            Text(m.label).font(.yahui(.macBody))
+                            Text(machineName(m)).font(.yahui(.macBody))
                             Text(m.relayEnabled ? "\(L10n.t("relay.machineSwitchDetail")) \(m.relayLink.title)."
                                  : L10n.t("relay.machineSwitchDetail"))
                         }

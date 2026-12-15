@@ -57,7 +57,7 @@ public enum GroupEditing {
     /// device can only view the group home.
     public static func newGroup(groupHome: String?, machine: (String) -> MachineInfo?) -> Availability {
         guard let home = groupHome else { return .disabled(L10n.t("sidebar.filter.noGroupStore")) }
-        if let m = machine(home), m.readOnly { return .disabled(L10n.t("common.readOnly", m.label)) }
+        if let m = machine(home), m.readOnly { return .disabled(L10n.t("common.readOnly", m.name)) }
         return .enabled
     }
 
@@ -74,9 +74,10 @@ public enum GroupEditing {
 
     /// Keep New Groups On's machines, in the sidebar's machine order: those that speak `groups`,
     /// keep a group now, or are the group home, and the saved choice even while it is gone. A
-    /// machine this device can only view takes no new group and is left out (unless chosen).
+    /// machine this device can only view takes no new group and is left out (unless chosen). Each is
+    /// named by `machineName` (`AppModel.machineName`).
     public static func homeChoices(machines: [MachineInfo], order: [String], groups: [SidebarGroupRow],
-                                   groupHome: String?, chosen: String?) -> [GroupHomeChoice] {
+                                   groupHome: String?, chosen: String?, machineName: (String) -> String) -> [GroupHomeChoice] {
         var wanted = Set(machines.filter { $0.speaksGroups && !$0.readOnly }.map(\.id))
         wanted.formUnion(groups.map(\.storeMachineId))
         if let groupHome { wanted.insert(groupHome) }
@@ -86,7 +87,7 @@ public enum GroupEditing {
         var ids = order.filter(wanted.contains)
         ids += machines.map(\.id).filter { wanted.contains($0) && !ids.contains($0) }
         ids += wanted.filter { !ids.contains($0) }.sorted()
-        return ids.map { GroupHomeChoice(id: $0, label: byId[$0]?.label ?? $0) }
+        return ids.map { GroupHomeChoice(id: $0, label: machineName($0)) }
     }
 }
 

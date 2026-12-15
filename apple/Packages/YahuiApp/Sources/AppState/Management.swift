@@ -62,7 +62,37 @@ public enum PaneNavigation {
 // MARK: - Context
 
 extension AppModel {
-    public func machineLabel(_ machineId: String) -> String { connection.machine(machineId)?.label ?? machineId }
+    /// A machine's one name on every screen: the listed machine's `name` (Herdr's name, else Yahui's
+    /// label), else the name this device showed for it last, else "Unknown machine". Never its id.
+    public func machineName(_ machineId: String) -> String {
+        if let n = connection.machine(machineId)?.name, !n.isEmpty { return n }
+        if let n = connection.lastShownName(machineId) { return n }
+        return L10n.t("common.unknownMachine")
+    }
+
+    /// The name of the machine behind a hub key (the Mac's added machines): the listed machine's,
+    /// else its link's while it has not reached the machine yet; nil when the hub lists neither.
+    public func machineName(hubKey: String) -> String? {
+        if let m = connection.machines.first(where: { $0.hubKey == hubKey }), !m.name.isEmpty { return m.name }
+        if let u = connection.unresolved.first(where: { $0.hubKey == hubKey }), !u.name.isEmpty { return u.name }
+        return nil
+    }
+
+    /// An added machine's name in Settings: as `machineName(hubKey:)`, else the name it was added with.
+    public func machineName(_ m: ManagedMachine) -> String { machineName(hubKey: m.hubKey) ?? m.label }
+
+    /// An added machine's name in Settings › Devices and Remote Access (the gateway's rows of its added
+    /// machines, by their id there), as `machineName(_: ManagedMachine)`.
+    public func machineName(_ s: MachineSync) -> String {
+        machineName(hubKey: ManagedMachine.hubKeyPrefix + s.id) ?? s.label
+    }
+
+    /// Rename… is offered only where Herdr has no name for the machine (Herdr's name wins).
+    public func canRename(_ m: ManagedMachine) -> Bool {
+        if let live = connection.machines.first(where: { $0.hubKey == m.hubKey }) { return live.herdrName == nil }
+        if let link = connection.unresolved.first(where: { $0.hubKey == m.hubKey }) { return link.herdrName == nil }
+        return true
+    }
 
     public func workspaceName(_ w: WorkspaceInfo?) -> String {
         guard let w, !w.label.isEmpty else { return L10n.t("common.untitled") }
@@ -122,7 +152,7 @@ extension AppModel {
 
     /// Availability of one command kind on one runtime, optionally per target.
     public func availability(_ kind: String, machineId: String, runtimeId: String, target: CommandTarget? = nil) -> Availability {
-        let label = machineLabel(machineId)
+        let label = machineName(machineId)
         guard let c = catalog.catalog(machineId) else { return .disabled(L10n.t("common.catalogUpdating", label)) }
         guard let rt = c.runtime(runtimeId) else { return .hidden }
         if !rt.supports(kind) { return .hidden }
@@ -257,9 +287,11 @@ extension AppModel {
         if let other { input["before_workspace_id"] = .string(other) }
         // A worktree group moves as one block (`workspace.move {group: true}`).
         if inGroup(ws) { input["group"] = true }
-        await commands.perform(CommandIntent(machineId: ws.machineId, runtimeId: w.runtimeId, kind: "workspace.move", input: .object(input),
-                                             target: target(.workspace, w.id, ws.machineId), verb: .move, name: workspaceName(w),
-                                             machineLabel: machineLabel(ws.machineId)))
+        let r = await commands.perform(CommandIntent(machineId: ws.machineId, runtimeId: w.runtimeId, kind: "workspace.move", input: .object(input),
+                                                     target: target(.workspace, w.id, ws.machineId), verb: .move, name: workspaceName(w),
+                                                     machineLabel: machineName(ws.machineId)))
+        if case .failed = r { return false }
+        return true
     }
 
     /// Whether dropping `dragged` before `other` is allowed (same machine and runtime, not inside a group).
@@ -407,7 +439,7 @@ extension AppModel {
             await commands.perform(CommandIntent(
                 machineId: ws.machineId, runtimeId: w.runtimeId, kind: "tab.create", input: .object(input),
                 target: target(.workspace, w.id, ws.machineId), effect: .created(.tab, resultKey: "tab_id"), verb: .newTab,
-                name: workspaceName(w), machineLabel: machineLabel(ws.machineId)))
+                name: workspaceName(w), machineLabel: machineName(ws.machineId)))
         }
         createAnswered(pending, r)
         traces.createAnswered([trace, agentTrace], r)
@@ -435,7 +467,7 @@ extension AppModel {
             machineId: machineId, runtimeId: t.runtimeId, kind: "tab.close",
             input: ["tab_id": .string(tabId), "terminals": .string(keep ? "keep" : "end")],
             target: target(.tab, tabId, machineId), effect: .gone(.tab, tabId), verb: .close, name: tabName(t),
-            machineLabel: machineLabel(machineId))
+            machineLabel: machineName(machineId))
         let trace = traces.begin("tab.close") { $0.machineId = machineId; $0.subject = tabId }
         let r = await TraceScope.$id.withValue(trace) { await commands.perform(intent, reportFailure: false) }
         traces.closeAnswered(trace, r)
@@ -475,7 +507,7 @@ extension AppModel {
             c.tab(id).map { t in
                 CommandIntent(machineId: machineId, runtimeId: t.runtimeId, kind: "tab.close",
                               input: ["tab_id": .string(id), "terminals": "end"], target: target(.tab, id, machineId),
-                              effect: .gone(.tab, id), verb: .close, name: tabName(t), machineLabel: machineLabel(machineId))
+                              effect: .gone(.tab, id), verb: .close, name: tabName(t), machineLabel: machineName(machineId))
             }
         }
         // Concurrent: each tracked on its own tab.
@@ -507,7 +539,7 @@ extension AppModel {
         if let other { input["before_tab_id"] = .string(other) }
         let r = await commands.perform(CommandIntent(machineId: machineId, runtimeId: t.runtimeId, kind: "tab.move", input: .object(input),
                                                      target: target(.tab, tabId, machineId), verb: .move, name: tabName(t),
-                                                     machineLabel: machineLabel(machineId)))
+                                                     machineLabel: machineName(machineId)))
         if case .failed = r { return false }
         return true
     }
@@ -630,11 +662,13 @@ extension AppModel {
     }
 
     /// The pane's Herdr address, `machine:workspace:tab:pane`:
-    /// the machine as Herdr names it (this Mac's host name as herdr-core
-    /// names it, the saved profile's label for a machine Herdr knows), else
-    /// Yahui's name of the machine; then Herdr's own IDs with the workspace
-    /// prefix dropped (`machine-a:w1:t2:p3`; `herdr pane read w1:p3`). nil
-    /// off Herdr. Workspace, tab and pane addresses share this machine name.
+    /// the machine as Herdr names it (`MachineInfo.herdrName`: a hub's own
+    /// machine's host name as herdr-core names it, the saved profile's label
+    /// for a machine Herdr knows), else Yahui's label of the machine, never
+    /// the " (2)" of `name`; then Herdr's own IDs with the workspace prefix
+    /// dropped (`machine-a:w1:t2:p3`; `herdr pane read w1:p3`). nil off Herdr
+    /// or without the machine. Workspace, tab and pane addresses share this
+    /// machine name.
     public func herdrAddress(_ machineId: String, _ paneId: String) -> String? {
         herdrAddress(machineId, local: catalog.catalog(machineId)?.pane(paneId)?.herdrAddress)
     }
@@ -653,10 +687,9 @@ extension AppModel {
 
     /// `machine:` before the catalog's address of a workspace, tab or pane.
     private func herdrAddress(_ machineId: String, local: String?) -> String? {
-        guard let local, !local.isEmpty else { return nil }
-        let info = connection.machine(machineId)
-        let managed = machineStore?.machine(hubKey: info?.hubKey)
-        let name = managed.flatMap { machineStore?.herdrName($0) } ?? info?.label ?? managed?.label ?? machineId
+        guard let local, !local.isEmpty, let info = connection.machine(machineId) else { return nil }
+        let name = info.herdrName ?? info.label
+        guard !name.isEmpty else { return nil }
         return "\(name):\(local)"
     }
 
@@ -732,7 +765,7 @@ extension AppModel {
                 machineId: machineId, runtimeId: p.runtimeId, kind: "pane.split",
                 input: ["pane_id": .string(paneId), "direction": .string(direction.rawValue), "terminal": .object(terminal)],
                 target: target(.pane, paneId, machineId), effect: .created(.pane, resultKey: "pane_id"), verb: .split,
-                name: name, machineLabel: machineLabel(machineId)))
+                name: name, machineLabel: machineName(machineId)))
         }
         createAnswered(pending, r)
         traces.createAnswered([trace, agentTrace], r)
@@ -768,7 +801,7 @@ extension AppModel {
             machineId: machineId, runtimeId: p.runtimeId, kind: "pane.close",
             input: ["pane_id": .string(paneId), "terminal": .string(keep ? "keep" : "end")],
             target: target(.pane, paneId, machineId), effect: .gone(.pane, paneId), verb: .close, name: name,
-            machineLabel: machineLabel(machineId))
+            machineLabel: machineName(machineId))
         let trace = traces.begin("pane.close") { $0.machineId = machineId; $0.subject = paneId }
         let r = await TraceScope.$id.withValue(trace) { await commands.perform(intent, reportFailure: false) }
         traces.closeAnswered(trace, r)
@@ -797,7 +830,7 @@ extension AppModel {
             machineId: machineId, runtimeId: term.runtimeId, kind: "pane.split",
             input: ["pane_id": .string(anchor), "direction": "right", "terminal": ["terminal_id": .string(terminalId)]],
             target: target(.terminal, terminalId, machineId), effect: .created(.pane, resultKey: "pane_id"), verb: .open,
-            name: term.label, machineLabel: machineLabel(machineId)))
+            name: term.label, machineLabel: machineName(machineId)))
         if let id = r.resultField("pane_id") {
             if let w = c.workspace(tab.workspaceId) { select(workspace: WorkspaceRef(machineId: machineId, workspaceId: w.id)) }
             window.selectTab(tab.id, in: tab.workspaceId)
@@ -815,7 +848,7 @@ extension AppModel {
             machineId: machineId, runtimeId: p.runtimeId, kind: "pane.swap",
             input: ["pane_id": .string(paneId), "with_pane_id": .string(other)],
             target: target(.pane, paneId, machineId), verb: .move, name: paneName(paneId, machineId: machineId),
-            machineLabel: machineLabel(machineId)))
+            machineLabel: machineName(machineId)))
     }
 
     public func swapPane(_ direction: PaneDirection) async {
@@ -870,7 +903,7 @@ extension AppModel {
             machineId: machineId, runtimeId: p.runtimeId, kind: "pane.move",
             input: ["pane_id": .string(paneId), "destination": dest],
             target: target(.pane, paneId, machineId), verb: .move, name: paneName(paneId, machineId: machineId),
-            machineLabel: machineLabel(machineId)))
+            machineLabel: machineName(machineId)))
         if let follow { moveAnswered(follow, r) }
         guard case .done = r else { return }
         let newId = r.resultField("pane_id") ?? paneId
@@ -920,7 +953,7 @@ extension AppModel {
             machineId: machineId, runtimeId: p.runtimeId, kind: "pane.zoom",
             input: ["pane_id": .string(paneId), "zoomed": .bool(zoomed)],
             target: target(.pane, paneId, machineId), verb: .change, name: paneName(paneId, machineId: machineId),
-            machineLabel: machineLabel(machineId)))
+            machineLabel: machineName(machineId)))
         guard zoomed, case .done = r, let local = window.maximizedPanes[t.id], local != paneId else { return r }
         window.setMaximized(nil, in: t.id)
         return r
@@ -962,7 +995,7 @@ extension AppModel {
         let r = await commands.perform(CommandIntent(
             machineId: machineId, runtimeId: p.runtimeId, kind: "terminal.unplace", input: ["terminal_id": .string(terminalId)],
             target: target(.pane, paneId, machineId), effect: .gone(.pane, paneId), verb: .close, name: name,
-            machineLabel: machineLabel(machineId)))
+            machineLabel: machineName(machineId)))
         guard case .done = r else { return }
         var actions: [Toast.Action] = []
         if c.runtime(p.runtimeId)?.supports("pane.split:existing") == true {
@@ -985,7 +1018,7 @@ extension AppModel {
             machineId: ref.machineId, runtimeId: t.runtimeId, kind: "layout.set_ratio",
             input: ["tab_id": .string(tabId), "path": .array(path.map { .string($0.rawValue) }),
                     "ratio": .number(RatioDrag.rounded(ratio))],
-            target: target(.tab, tabId, ref.machineId), verb: .change, name: tabName(t), machineLabel: machineLabel(ref.machineId)))
+            target: target(.tab, tabId, ref.machineId), verb: .change, name: tabName(t), machineLabel: machineName(ref.machineId)))
     }
 
     public var canSetRatio: Bool {
@@ -1031,7 +1064,7 @@ extension AppModel {
         guard let t = catalog.catalog(machineId)?.terminal(terminalId) else { return }
         await commands.perform(CommandIntent(machineId: machineId, runtimeId: t.runtimeId, kind: "terminal.end",
                                              input: ["terminal_id": .string(terminalId)], target: target(.terminal, terminalId, machineId),
-                                             verb: .end, name: t.label, machineLabel: machineLabel(machineId)))
+                                             verb: .end, name: t.label, machineLabel: machineName(machineId)))
     }
 
     /// Remove (ended terminals only; no confirmation).
@@ -1040,7 +1073,7 @@ extension AppModel {
         await commands.perform(CommandIntent(machineId: machineId, runtimeId: t.runtimeId, kind: "terminal.remove",
                                              input: ["terminal_id": .string(terminalId)], target: target(.terminal, terminalId, machineId),
                                              effect: .gone(.terminal, terminalId), verb: .remove, name: t.label,
-                                             machineLabel: machineLabel(machineId)))
+                                             machineLabel: machineName(machineId)))
     }
 }
 

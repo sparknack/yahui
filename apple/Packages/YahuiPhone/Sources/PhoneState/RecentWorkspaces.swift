@@ -55,7 +55,8 @@ import Observation
     // MARK: The switchers' columns
 
     /// A recent workspace as an entry shows it: its name, and its machine's as the rest of the app
-    /// names that machine (`AppModel.machineLabel`: the machine's id when the connection does not list it).
+    /// names that machine (`AppModel.machineName`: the name this device showed last when the connection does
+    /// not list it, never its id).
     public struct Entry: Equatable, Sendable {
         public var workspace: WorkspaceRef
         public var name: String
@@ -65,7 +66,7 @@ import Observation
     /// The entry for `workspace`.
     public static func entry(_ workspace: WorkspaceRef, model: AppModel) -> Entry {
         Entry(workspace: workspace, name: model.workspaceName(model.catalog.workspace(workspace)),
-              machine: model.machineLabel(workspace.machineId))
+              machine: model.machineName(workspace.machineId))
     }
 
     /// The recent workspaces under the pane switcher's layout and the tab list's tabs: every

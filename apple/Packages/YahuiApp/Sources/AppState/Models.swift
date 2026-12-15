@@ -35,7 +35,16 @@ public struct HubInfo: Equatable, Hashable, Sendable {
 /// One machine, merged across hubs.
 public struct MachineInfo: Equatable, Hashable, Sendable, Identifiable {
     public var id: String
+    /// Yahui's name of the link (the Mac's added machine, a hub's label): shown only through `name`;
+    /// the Mac compares it with its added machines (`MachineStore.hubListChanged`) and starts Rename with it.
     public var label: String
+    /// The name the Herdr on a hub's machine gives this machine (a saved machine's label there, the
+    /// hub's own machine's host name as Herdr names it); nil when no Herdr names it. The Herdr address
+    /// prefix; Rename is offered only without it.
+    public var herdrName: String?
+    /// The one name every screen shows (`AppModel.machineName`): `herdrName`, else `label`, with " (2)"
+    /// after a name another machine has too (the client library decides, the same on every device).
+    public var name: String
     /// A hub currently reaches it.
     public var reachable: Bool
     /// The link state word of the selected route (`online`, `reconnecting`, …).
@@ -71,6 +80,7 @@ public struct MachineInfo: Equatable, Hashable, Sendable, Identifiable {
                 activity: String? = nil, lastError: String? = nil, route: MachineRouteKind? = nil,
                 routeAddress: String? = nil, speaksGroups: Bool = false, hubIndex: Int? = nil) {
         self.id = id; self.label = label; self.reachable = reachable; self.link = link
+        self.herdrName = herdrName; self.name = name ?? herdrName ?? label
         self.needsUpgrade = needsUpgrade; self.upgradeNotices = upgradeNotices; self.readOnly = readOnly
         self.hubKey = hubKey; self.activity = activity; self.lastError = lastError
         self.route = route; self.routeAddress = routeAddress; self.speaksGroups = speaksGroups
@@ -88,14 +98,20 @@ public struct UnresolvedMachineInfo: Equatable, Hashable, Sendable {
     /// The hub's own key of the link (`ManagedMachine.hubKey`).
     public var hubKey: String?
     public var label: String
+    /// The name the Herdr on the hub's machine gives it (`MachineInfo.herdrName`).
+    public var herdrName: String?
     /// Why the link is not online, as the hub says.
     public var lastError: String?
     /// What the hub's bridge reports (`installing`, `updating`).
     public var activity: String?
 
-    public init(hubKey: String?, label: String, lastError: String? = nil, activity: String? = nil) {
+    public init(hubKey: String?, label: String, lastError: String? = nil, activity: String? = nil, herdrName: String? = nil) {
         self.hubKey = hubKey; self.label = label; self.lastError = lastError; self.activity = activity
+        self.herdrName = herdrName
     }
+
+    /// The name its row shows until the machine is listed: Herdr's, else the hub's label.
+    public var name: String { herdrName ?? label }
 
     public var isUpdating: Bool { activity == "updating" || activity == "installing" }
 }

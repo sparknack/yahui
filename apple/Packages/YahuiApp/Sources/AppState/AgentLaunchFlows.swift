@@ -216,7 +216,7 @@ extension AppModel {
         case .rejected:
             launchFailed(request, machineId, terminalId,
                          reason: Self.launchRefusalText(outcome.errorReason, code: outcome.errorCode, message: outcome.errorMessage,
-                                                        agent: request.name, machine: machineLabel(machineId)))
+                                                        agent: request.name, machine: machineName(machineId)))
         case .outcomeUnknown:
             launches.drop(machineId, terminalId)
             pendingPanes.launchEnded(machineId, terminalId: terminalId)

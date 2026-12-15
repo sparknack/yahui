@@ -206,7 +206,7 @@ struct NewWorkspaceSheet: View {
 
     var body: some View {
         if let f = model.dialogs.newWorkspace {
-            let machine = model.machineLabel(f.machineId)
+            let machine = model.machineName(f.machineId)
             let reason = model.newWorkspaceDisabledReason(f)
             let wt = model.newWorkspaceWorktreeAvailability(f)
             let shownAtField = reason == f.folderCaption(machineLabel: machine)
@@ -304,7 +304,7 @@ struct NewWorkspaceSheet: View {
         let targets = model.newWorkspaceTargets
         let perMachine = Dictionary(grouping: targets, by: { $0.machine.id }).mapValues(\.count)
         ForEach(Array(targets.enumerated()), id: \.offset) { _, t in
-            let name = t.machine.label
+            let name = model.machineName(t.machine.id)
             ListRowButton(systemImage: "desktopcomputer", title: name,
                           subtitle: (perMachine[t.machine.id] ?? 0) > 1 ? t.runtime.displayName : nil,
                           selected: t.machine.id == f.machineId && t.runtime.id == f.runtimeId,

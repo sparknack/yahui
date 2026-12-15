@@ -53,37 +53,49 @@ final class FakeMachines: MachineManaging, @unchecked Sendable {
         return .success(machines[i])
     }
 
-    func remove(id: String, deleteRemoteFiles: Bool) async -> Result<String, SetupProblem> {
+    func remove(id: String, deleteRemoteFiles: Bool) async -> Result<MachineRemoval, SetupProblem> {
         removed.append((id, deleteRemoteFiles))
+        let thisMac = machines.first { $0.id == id }?.isThisMac == true
         machines.removeAll { $0.id == id }
-        return .success(deleteRemoteFiles ? "deleted" : "Yahui's files stay on it in ~/.yahui.")
+        return .success(MachineRemoval(remoteFiles: thisMac ? nil : deleteRemoteFiles ? "deleted" : "kept",
+                                       message: "The gateway's own sentence."))
     }
 }
 
 @Suite("First launch and machines") @MainActor
 struct MachineSetupTests {
-    /// This Mac's Herdr name is its host name as herdr-core's `clean_name`
-    /// makes it (`addr.rs`), never `Local`.
-    @Test func thisMacsHerdrNameIsItsHostNameAsHerdrCoreCleansIt() {
-        let cases: [(String, String)] = [
-            ("Machine-A.local", "machine-a"),
-            ("machine-a", "machine-a"),
-            ("Example's MacBook Pro", "example-s-macbook-pro"),
-            ("w_2.b.example.com", "w_2"),
-            ("caf\u{e9}", "caf-"),
-            ("__x", "x"),
-            ("-.x", "local"),
-            ("", "local"),
-            ("t7", "local"),
-            ("t0", "t0"),
-            ("t7a", "t7a"),
-            (String(repeating: "a", count: 40), String(repeating: "a", count: 32)),
-        ]
-        for (host, name) in cases {
-            #expect(HerdrMachineName.clean(host) == name, "\(host)")
-        }
-        let store = MachineStore(manager: FakeMachines(), hostName: "Machine-A.local")
-        #expect(store.herdrName(ManagedMachine(id: "mac", label: "This Mac", isThisMac: true)) == "machine-a")
+    /// Settings › Machines names each added machine as every screen does (Herdr's name, else Yahui's
+    /// label; the hub's own machine by its host name, never "This Mac"), also a link that has not
+    /// reached its machine yet, and offers Rename… only where Herdr has no name for it. The removal
+    /// notice names the machine the same way.
+    @Test func renameIsOfferedOnlyWhereHerdrHasNoName() async {
+        let f = FakeMachines()
+        f.machines = [ManagedMachine(id: "this-mac", label: "This Mac", isThisMac: true),
+                      ManagedMachine(id: "b-1", label: "Build", isThisMac: false, target: "me@build", installDir: "~/.yahui"),
+                      ManagedMachine(id: "b-2", label: "me@lab", isThisMac: false, target: "me@lab"),
+                      ManagedMachine(id: "b-3", label: "me@gpu", isThisMac: false, target: "me@gpu"),
+                      ManagedMachine(id: "b-4", label: "spare", isThisMac: false, target: "me@spare")]
+        let store = MachineStore(manager: f)
+        await store.refresh()
+        let c = FakeClient()
+        c.machineList = [MachineInfo(id: "m-1", label: "This Mac", reachable: true, hubKey: "static:this-mac", herdrName: "machine-a"),
+                         MachineInfo(id: "m-2", label: "Build", reachable: true, hubKey: "static:b-1", herdrName: "Build box"),
+                         MachineInfo(id: "m-3", label: "me@lab", reachable: true, hubKey: "static:b-2")]
+        c.unresolvedList = [UnresolvedMachineInfo(hubKey: "static:b-3", label: "me@gpu", herdrName: "gpu")]
+        let model = await startedModel(c)
+        await settle { model.connection.machines.count == 3 && model.connection.unresolved.count == 1 }
+        model.machineStore = store
+        let rows = store.machines
+        #expect(rows.map { model.machineName($0) } == ["machine-a", "Build box", "me@lab", "gpu", "spare"],
+                "the hub's names; the name it was added with while the hub lists neither machine nor link")
+        #expect(rows.map { model.canRename($0) } == [false, false, true, false, true], "Herdr's name wins: no Rename… where it names the machine")
+
+        #expect(await store.remove(rows[1], deleteRemoteFiles: false) == nil)
+        #expect(store.notice == "Build box was removed from Yahui. Yahui's files stay on it in ~/.yahui; delete that folder there to remove them.")
+        #expect(await store.remove(rows[0], deleteRemoteFiles: false) == nil)
+        #expect(store.notice == "machine-a was removed from Yahui. Herdr and your agents keep running.", "never This Mac")
+        #expect(MachineRemoval(remoteFiles: "unknown", message: "Not reached.").notice(name: "gpu", installDir: "~/.yahui") == "Not reached.",
+                "no sentence of Yahui's own: the gateway's, which says why")
     }
 
     @Test func welcomeThisMacAnotherThenFinished() async {

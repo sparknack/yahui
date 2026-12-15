@@ -293,31 +293,30 @@ struct AvailabilityTests {
         #expect(m.canSplit("m1", "p1") == .disabled("mac is offline"))
     }
 
-    /// Copy Herdr Address: `machine:workspace:tab:pane`, the
-    /// machine as Herdr names it (this Mac's host name as herdr-core cleans
-    /// it, a saved profile's label), else Yahui's name; hidden off Herdr.
+    /// Copy Herdr Address: `machine:workspace:tab:pane`, the machine as
+    /// Herdr names it (`herdrName`: the hub's own machine's host name as
+    /// herdr-core cleans it, a saved profile's label), else Yahui's label,
+    /// never the " (2)" of a shared name; on every device alike (no machine
+    /// store needed); hidden off Herdr.
     @Test func herdrAddressNamesTheMachineAsHerdrDoes() async {
         let c = managedClient { cat in
             cat.panes[0].herdrAddress = "w1:t2:p3"
         }
-        c.machineList = [MachineInfo(id: "m1", label: "studio", reachable: true, hubKey: "static:mac")]
+        c.machineList = [MachineInfo(id: "m1", label: "studio", reachable: true, hubKey: "static:b-1")]
         let m = await startedModel(c)
-        #expect(m.herdrAddress("m1", "p1") == "studio:w1:t2:p3", "no machine store: Yahui's name of the machine")
+        #expect(m.herdrAddress("m1", "p1") == "studio:w1:t2:p3", "no Herdr name: Yahui's label of the machine")
         #expect(m.canCopyHerdrAddress("m1", "p1") == .enabled)
         #expect(m.herdrAddress("m1", "p2") == nil && m.canCopyHerdrAddress("m1", "p2") == .hidden, "no Herdr IDs (herdr-core)")
-        let f = FakeMachines()
-        f.machines = [ManagedMachine(id: "mac", label: "This Mac", isThisMac: true)]
-        let store = MachineStore(manager: f, hostName: "Studio Mac.local")
-        await store.refresh()
-        m.machineStore = store
-        #expect(m.herdrAddress("m1", "p1") == "studio-mac:w1:t2:p3", "this Mac: its host name as herdr-core names it, never `Local`")
-        f.machines = [ManagedMachine(id: "mac", label: "my box", isThisMac: false, target: "me@build")]
-        f.profiles = [HerdrProfile(id: "p1", label: "Build box", target: "me@build", session: "default")]
-        await store.refresh()
-        #expect(m.herdrAddress("m1", "p1") == "Build box:w1:t2:p3", "a machine Herdr has saved: its label there")
-        f.profiles = []
-        await store.refresh()
-        #expect(m.herdrAddress("m1", "p1") == "studio:w1:t2:p3", "added by hand: Yahui's name")
+        c.machineList = [MachineInfo(id: "m1", label: "This Mac", reachable: true, hubKey: "static:mac", herdrName: "machine-a")]
+        c.send(.machines)
+        await settle { m.connection.machine("m1")?.herdrName == "machine-a" }
+        #expect(m.herdrAddress("m1", "p1") == "machine-a:w1:t2:p3", "the hub's own machine: its host name as herdr-core names it, never `Local`")
+        c.machineList = [MachineInfo(id: "m1", label: "me@build", reachable: false, hubKey: "static:b-1", herdrName: "devbox",
+                                     name: "devbox (2)")]
+        c.send(.machines)
+        await settle { m.connection.machine("m1")?.name == "devbox (2)" }
+        #expect(m.herdrAddress("m1", "p1") == "devbox:w1:t2:p3",
+                "a machine Herdr has saved: its label there, offline too, without the suffix that tells two names apart")
     }
 
     /// Copy Herdr Address of a workspace (`machine:workspace`) and of a tab
@@ -338,13 +337,53 @@ struct AvailabilityTests {
                 "no Herdr IDs (herdr-core)")
         #expect(m.herdrAddress("m1", tab: "t2") == nil && m.canCopyHerdrAddress("m1", tab: "t2") == .hidden,
                 "no Herdr IDs (herdr-core)")
-        let f = FakeMachines()
-        f.machines = [ManagedMachine(id: "mac", label: "This Mac", isThisMac: true)]
-        let store = MachineStore(manager: f, hostName: "Studio Mac.local")
-        await store.refresh()
-        m.machineStore = store
-        #expect(m.herdrAddress("m1", workspace: "w1") == "studio-mac:w1K", "this Mac: its host name as herdr-core names it, never `Local`")
+        c.machineList = [MachineInfo(id: "m1", label: "This Mac", reachable: true, hubKey: "static:mac", herdrName: "studio-mac")]
+        c.send(.machines)
+        await settle { m.connection.machine("m1")?.herdrName == "studio-mac" }
+        #expect(m.herdrAddress("m1", workspace: "w1") == "studio-mac:w1K", "Herdr's name of the machine, never `Local`")
         #expect(m.herdrAddress("m1", tab: "t1") == "studio-mac:w1K:t1")
+    }
+
+    /// A machine's one name: Herdr's, else Yahui's label (the client library's `name`); a machine the
+    /// hubs no longer list keeps the name this device showed, also in a new model on the same storage
+    /// (a relaunch before any hub answers); a machine never seen here is "Unknown machine", never its id.
+    @Test func machineNameIsHerdrsThenTheLabelThenTheLastShown() async {
+        let storage = MemoryStorage()
+        let c = FakeClient()
+        c.machineList = [MachineInfo(id: "id-build", label: "me@build", reachable: true, herdrName: "Build box"),
+                         MachineInfo(id: "id-lab", label: "me@lab", reachable: true)]
+        let m = AppModel(storage: storage)
+        m.attach(c)
+        await settle { m.connection.machines.count == 2 }
+        #expect(m.machineName("id-build") == "Build box", "Herdr's name first")
+        #expect(m.machineName("id-lab") == "me@lab", "else Yahui's label")
+        c.machineList = [MachineInfo(id: "id-lab", label: "me@lab", reachable: true)]
+        c.send(.machines)
+        await settle { m.connection.machine("id-build") == nil }
+        #expect(m.machineName("id-build") == "Build box", "no longer listed: the name shown last")
+        let again = AppModel(storage: storage)
+        #expect(again.connection.machines.isEmpty)
+        #expect(again.machineName("id-build") == "Build box" && again.machineName("id-lab") == "me@lab", "after a relaunch")
+        #expect(again.machineName("id-never") == "Unknown machine", "never seen on this device")
+        #expect(!["id-build", "id-lab", "id-never"].contains { again.machineName($0).hasPrefix("id-") }, "never the id")
+    }
+
+    /// Disabled reasons and toasts name a machine as every screen does (Herdr's name over Yahui's label).
+    @Test func aMachinesToastsAndDisabledReasonsUseItsName() async {
+        let c = managedClient()
+        c.machineList = [MachineInfo(id: "m1", label: "me@build", reachable: false, herdrName: "Build box")]
+        let m = await startedModel(c)
+        await settle { m.connection.machine("m1")?.herdrName == "Build box" }
+        m.select(rowId: "n-w1")
+        #expect(m.canSplit("m1", "p1") == .disabled("Build box is offline"))
+        c.machineList = [MachineInfo(id: "m1", label: "me@build", reachable: true, herdrName: "Build box")]
+        c.send(.machines)
+        await settle { m.connection.machine("m1")?.reachable == true }
+        c.submitResult = { _ in SubmitOutcome(commandId: "c3", status: .outcomeUnknown, errorCode: "timeout") }
+        m.openNewWorkspace(machineId: "m1")
+        m.dialogs.newWorkspace?.editFolder("~/tmp-x")
+        await m.submitNewWorkspace()
+        #expect(m.commands.toasts.toasts.first?.message == "Creating “tmp-x” on Build box…")
     }
 
     /// A device with read permission (the hub refuses its commands and views):
@@ -983,6 +1022,18 @@ struct PolicyTests {
         #expect(g.map { $0.rows.map(\.id) } == [["a", "c"], ["b"]])
         let one = SidebarGrouping.groups(of: SidebarRow(id: "m", kind: .machine, title: "mac", children: [rows[0], rows[2]]), runtimes: [rts[0]])
         #expect(one.count == 1 && one[0].header == nil)
+    }
+
+    /// While connecting, the footer names the hub by its name, else says only "Reconnecting"; a
+    /// reconnecting machine by its name. Never a gateway id.
+    @Test func connectingNeverShowsAGatewayId() {
+        let unnamed = [HubInfo(index: 0, gatewayId: "gw_7f3a9c", connected: false)]
+        #expect(ConnectionSlot.of(phase: .connecting, hubs: unnamed, machines: [], settled: false).text == "Reconnecting")
+        let named = [HubInfo(index: 0, gatewayId: "gw_7f3a9c", connected: false, name: "Studio")]
+        #expect(ConnectionSlot.of(phase: .connecting, hubs: named, machines: [], settled: false).text == "Reconnecting · Studio")
+        let up = [HubInfo(index: 0, gatewayId: "gw_7f3a9c", connected: true)]
+        let box = MachineInfo(id: "m", label: "me@build", reachable: true, link: "reconnecting", herdrName: "Build box")
+        #expect(ConnectionSlot.of(phase: .ready, hubs: up, machines: [box], settled: true).text == "Reconnecting · Build box")
     }
 
     @Test func connectionSlot() {

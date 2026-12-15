@@ -255,14 +255,16 @@ public enum PaneDrop: Equatable, Sendable {
 
 public enum ConnectionSlot: Equatable, Sendable {
     case healthy
-    case reconnecting(String)
+    /// What is reconnecting: a machine's or a hub's name; nil while the hub's name is not known yet.
+    case reconnecting(String?)
     case offline
     case notConnected
 
     public var text: String? {
         switch self {
         case .healthy: nil
-        case .reconnecting(let m): L10n.t("connection.reconnecting", m)
+        case .reconnecting(let name?): L10n.t("connection.reconnecting", name)
+        case .reconnecting(nil): L10n.t("connection.reconnectingUnnamed")
         case .offline: L10n.t("connection.offline")
         case .notConnected: L10n.t("common.notConnected")
         }
@@ -273,11 +275,14 @@ public enum ConnectionSlot: Equatable, Sendable {
     public static func of(phase: ConnectionStore.Phase, hubs: [HubInfo], machines: [MachineInfo], settled: Bool) -> ConnectionSlot {
         switch phase {
         case .noInvite, .failed: return .notConnected
-        case .connecting: return .reconnecting(hubs.first?.gatewayId ?? "")
+        // The hub by its name; its gateway id is never shown.
+        case .connecting: return .reconnecting(hubs.first?.name.flatMap { $0.isEmpty ? nil : $0 })
         case .ready: break
         }
         if settled, !hubs.isEmpty, !hubs.contains(where: \.connected) { return .offline }
-        if let m = machines.first(where: { $0.link == "reconnecting" || $0.link == "connecting" }) { return .reconnecting(m.label) }
+        if let m = machines.first(where: { $0.link == "reconnecting" || $0.link == "connecting" }) {
+            return .reconnecting(m.name.isEmpty ? nil : m.name)
+        }
         return .healthy
     }
 }
@@ -481,7 +486,7 @@ public struct MachineRouteLine: Equatable, Sendable, Identifiable {
             } else {
                 route = L10n.t("sidebar.route.online")
             }
-            return MachineRouteLine(id: m.id, label: m.label, route: route, reachable: m.reachable,
+            return MachineRouteLine(id: m.id, label: m.name, route: route, reachable: m.reachable,
                                     reconnecting: link == "reconnecting" || link == "connecting")
         }
     }

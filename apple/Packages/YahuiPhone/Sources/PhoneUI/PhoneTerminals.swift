@@ -193,7 +193,7 @@ struct TerminalPane: View {
             theme.color(.terminalBackground).ignoresSafeArea(edges: .bottom)
             if readOnly {
                 TerminalPlaceholder(symbol: "eye", title: L10n.t("plate.readOnly"),
-                                    message: L10n.t("plate.readOnlyMessage", model.connection.machine(machineId)?.label ?? ""))
+                                    message: L10n.t("plate.readOnlyMessage", model.machineName(machineId)))
             } else if terminals.failed || tid == nil {
                 TerminalPlaceholder(symbol: "exclamationmark.triangle", title: L10n.t("plate.openFailed"), message: nil)
             } else if let tid {

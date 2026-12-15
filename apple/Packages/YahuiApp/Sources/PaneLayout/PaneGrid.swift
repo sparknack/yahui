@@ -872,11 +872,11 @@ struct PanePlate: View {
             return .placeholder(symbol: "questionmark.square.dashed", title: L10n.t("plate.unknownKind"), message: nil, progress: false, retry: false)
         }
         if let m = model.selectedMachine, !m.reachable {
-            return .placeholder(symbol: "network.slash", title: L10n.t("plate.unreachable", m.label),
+            return .placeholder(symbol: "network.slash", title: L10n.t("plate.unreachable", model.machineName(m.id)),
                                 message: L10n.t("plate.unreachableMessage"), progress: false, retry: false)
         }
         if let m = model.selectedMachine, m.readOnly {
-            return .placeholder(symbol: "eye", title: L10n.t("plate.readOnly"), message: L10n.t("plate.readOnlyMessage", m.label),
+            return .placeholder(symbol: "eye", title: L10n.t("plate.readOnly"), message: L10n.t("plate.readOnlyMessage", model.machineName(m.id)),
                                 progress: false, retry: false)
         }
         switch session?.phase {

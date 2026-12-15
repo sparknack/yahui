@@ -55,14 +55,17 @@ import Testing
     }
 
     static let labels = ["m1": "mac", "m2": "build-box", "m3": "studio"]
+    /// A machine's name as `AppModel.machineName` gives it.
+    static func name(_ id: String) -> String { labels[id] ?? "Unknown machine" }
 
     @Test func theMachinePickerOffersReachableMachinesAndTheAssignedOne() {
         let i = Self.info()
-        #expect(AccountUsageRules.machineOptions(i, agent: "codex", labels: Self.labels).map(\.id) == ["m1", "m2", "m3"],
+        #expect(AccountUsageRules.machineOptions(i, agent: "codex", machineName: Self.name).map(\.id) == ["m1", "m2", "m3"],
                 "m3 is offline but assigned: still offered, so the picker shows it")
-        #expect(AccountUsageRules.machineOptions(i, agent: "grok", labels: Self.labels).map(\.label) == ["mac", "build-box"],
+        #expect(AccountUsageRules.machineOptions(i, agent: "grok", machineName: Self.name).map(\.label) == ["mac", "build-box"],
                 "an offline machine nothing is assigned to is not offered")
-        #expect(AccountUsageRules.machineOptions(i, agent: "claude", labels: [:]).map(\.label) == ["m1", "m2"], "no label: the id")
+        #expect(AccountUsageRules.machineOptions(i, agent: "claude", machineName: { _ in "Unknown machine" }).map(\.label)
+                == ["Unknown machine", "Unknown machine"], "a machine never named here: never its id")
     }
 
     @Test func intervalsAreOfferedInWordsWithAnOddOneKept() {
@@ -108,9 +111,9 @@ import Testing
         let claude = ms[0]
         #expect(claude.machineId == "m2" && claude.windows.count == 2 && claude.observedAt == Self.at(-60))
         let clock: (Date) -> String = { _ in "12:00" }
-        #expect(UsageMeters.detailLines(claude, machineLabel: { Self.labels[$0] }, clock: clock) == ["Max 5x · user@example.com", "Read on build-box"])
+        #expect(UsageMeters.detailLines(claude, machineName: Self.name, clock: clock) == ["Max 5x · user@example.com", "Read on build-box"])
         let codex = ms[3]
-        #expect(UsageMeters.detailLines(codex, machineLabel: { Self.labels[$0] }, clock: clock)
+        #expect(UsageMeters.detailLines(codex, machineName: Self.name, clock: clock)
                 == ["Pro", "Read on studio", "studio is offline", "Tried 12:00"],
                 "offline, the last reading kept, the later attempt named")
         #expect(UsageMeters.title(ms[1], among: ms, machineLabel: { _ in nil }) == "Antigravity CLI · first@example.com")
@@ -121,11 +124,11 @@ import Testing
         waiting.agents[0].reading = AgentUsageReadingInfo(status: "signed_out")
         let w = AccountUsageRules.meters(waiting)[0]
         #expect(w.windows.isEmpty && w.detail?.status == "signed_out")
-        #expect(UsageMeters.detailLines(w, machineLabel: { Self.labels[$0] }, clock: clock) == ["Read on build-box", "Not signed in on build-box"])
+        #expect(UsageMeters.detailLines(w, machineName: Self.name, clock: clock) == ["Read on build-box", "Not signed in on build-box"])
         #expect(UsageMeters.state(w, now: Self.now).bars.isEmpty)
         var failed = Self.info()
         failed.agents[0].reading = AgentUsageReadingInfo(status: "provider_error", message: "usage endpoint answered 503")
-        #expect(UsageMeters.detailLines(AccountUsageRules.meters(failed)[0], machineLabel: { _ in nil }, clock: clock).last
+        #expect(UsageMeters.detailLines(AccountUsageRules.meters(failed)[0], machineName: Self.name, clock: clock).last
                 == "Could not be read: usage endpoint answered 503")
     }
 

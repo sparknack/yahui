@@ -261,8 +261,18 @@ final class PairingFlowTests: XCTestCase {
         shot("p5-home-projects")
         // Groups open in place: project → machine → worktree, no new screen.
         project.tap()
-        wait(el("home.row.This Mac"), 10, "This Mac under the project, in place")
         let box = wait(el("home.row.Fake box"), 10, "the second machine under the project")
+        // The hub's own machine is named as Herdr names it (its host name), read from the rows: the
+        // project's two machine rows are the first rows under it.
+        let under = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'home.row.'"))
+            .allElementsBoundByIndex.filter { $0.frame.minY >= project.frame.maxY - 1 }.sorted { $0.frame.minY < $1.frame.minY }
+        var machines: [String] = []
+        for e in under where machines.count < 2 && !machines.contains(e.identifier) { machines.append(e.identifier) }
+        let hubMachine = machines.first { $0 != "home.row.Fake box" } ?? ""
+        print("p5 machines under the project: \(machines)")
+        XCTAssertTrue(machines.contains("home.row.Fake box") && !hubMachine.isEmpty, "both machines under the project, in place")
+        XCTAssertFalse(hubMachine == "home.row.This Mac" || hubMachine.hasPrefix("home.row.gw_"),
+                       "the hub's own machine by its Herdr name, never This Mac or an id")
         XCTAssertTrue(project.exists, "the project row stays (no screen was pushed)")
         shot("p5-project-machines")
         box.tap()
@@ -285,6 +295,74 @@ final class PairingFlowTests: XCTestCase {
         ws.tap()
         wait(app.descendants(matching: .any).matching(identifier: "pane.tabCapsule").firstMatch, 30, "the workspace opened")
         shot("p5-opened")
+    }
+
+    // 7. One name per machine: Home › Machines titles its sections, the Projects tab its machine rows and
+    //    Recent Workspaces its capsules with the same names (the hub's own machine as Herdr names it, never
+    //    This Mac or an id); relaunched while the Mac does not listen, the connection pill and Home show no id.
+    func test7MachinesHaveOneNameEverywhere() throws {
+        openPairing()
+        for n in ["pair-text", "fakebox-state", "listen-done"] { try? FileManager.default.removeItem(at: ctl.appendingPathComponent(n)) }
+        request("pair-start", #"{"fakebox": true}"#)
+        XCTAssertEqual(answer("fakebox-state", 200), "added", "a second machine on the test hub")
+        let text = try XCTUnwrap(answer("pair-text"), "the Mac opened no code")
+        name("Sim Names")
+        enter(text)
+        wait(el("pair.found"), 20, "what the code names")
+        el("pair.submit").tap()
+        wait(el("pairing.done"), 40, "paired")
+        el("pairing.close").tap()
+        // Home › Machines: a section per machine, titled by its name.
+        app.showHomeTab("Machines")
+        wait(el("home.section.Fake box"), 120, "the second machine's section")
+        let sections = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'home.section.'"))
+        let prefix = "home.section."
+        let titles = Set(sections.allElementsBoundByIndex.map { String($0.identifier.dropFirst(prefix.count)) })
+        let hubName = titles.first { $0 != "Fake box" } ?? ""
+        print("p7 sections: \(titles.sorted())")
+        XCTAssertFalse(hubName.isEmpty || hubName == "This Mac" || hubName.hasPrefix("gw_"),
+                       "the hub's own machine titled by its Herdr name, never This Mac or an id: \(titles.sorted())")
+        shot("p7-machines")
+        // Projects: the same names on the project's machine rows.
+        app.setGroupProjects(true)
+        app.showHomeTab("Projects")
+        let project = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'home.row.chat-agents' AND label CONTAINS '2 machines'")).firstMatch
+        wait(project, 120, "the chat-agents project on two machines").tap()
+        let box = wait(el("home.row.Fake box"), 10, "Fake box under the project")
+        let hub = wait(el("home.row.\(hubName)"), 10, "\(hubName) under the project")
+        shot("p7-projects")
+        // Recent Workspaces: chat-agents on Fake box, then on the hub's machine; the switcher of the second lists
+        // the first with its machine's name.
+        let workspace = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'home.row.chat-agents' AND NOT (label CONTAINS 'machines')"))
+        box.tap()
+        wait(workspace.firstMatch, 10, "chat-agents under Fake box").tap()
+        wait(el("pane.tabCapsule"), 30, "chat-agents on Fake box opened")
+        wait(el("pane.back"), 5, "Back").tap()
+        XCTAssertTrue(el("home.row.\(hubName)").waitForExistence(timeout: 10), "Home again")
+        box.tap()   // closed again: the hub's machine's workspace is the first under the project
+        hub.tap()
+        wait(workspace.firstMatch, 10, "chat-agents under \(hubName)").tap()
+        wait(el("pane.tabCapsule"), 30, "chat-agents on \(hubName) opened")
+        wait(el("pane.map"), 10, "the pane button").tap()
+        wait(el("pane.menu.switchPane"), 5, "Switch Pane…").tap()
+        let recent = wait(el("switcher.recent.all.chat-agents"), 10, "chat-agents on Fake box under Recent Workspaces")
+        print("p7 recent: \(recent.label)")
+        XCTAssertTrue(recent.label.contains("Fake box") && !recent.label.contains("gw_"), "the recent capsule names its machine: \(recent.label)")
+        shot("p7-recents")
+        el("switcher.done").tap()
+        // Relaunched while the Mac does not listen: the pill and Home name no machine by its id.
+        request("listen-off", "")
+        XCTAssertNotNil(answer("listen-done", 30))
+        app.terminate()
+        app.launchArguments = []   // no reset: the pairing and the names this device showed stay
+        app.launch()
+        let pill = el("home.status")
+        XCTAssertTrue(pill.waitForExistence(timeout: 60), "the connection pill while the Mac does not answer")
+        print("p7 pill: \(pill.label)")
+        XCTAssertFalse(pill.label.contains("gw_"), "the connection pill shows no gateway id: \(pill.label)")
+        let ids = app.descendants(matching: .any).matching(NSPredicate(format: "identifier CONTAINS 'gw_' OR label CONTAINS 'gw_'"))
+        XCTAssertEqual(ids.count, 0, "nothing on Home shows a gateway id: \(ids.allElementsBoundByIndex.prefix(4).map { $0.label })")
+        shot("p7-relaunch-not-listening")
     }
 
     /// A code with its relay only (no direct address), from a test hub on the relay.

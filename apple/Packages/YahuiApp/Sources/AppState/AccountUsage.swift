@@ -211,14 +211,14 @@ public enum AccountUsageRules {
 
     /// The machines an agent can be assigned to: those reachable now that
     /// speak account usage, then the assigned one when it is not among them
-    /// (offline). Labels from `labels` (else the id).
+    /// (offline), each with its name (`AppModel.machineName`).
     public static func machineOptions(_ info: AccountUsageInfo, agent: String,
-                                      labels: [String: String]) -> [(id: String, label: String)] {
+                                      machineName: (String) -> String) -> [(id: String, label: String)] {
         var ids = info.machines.filter(\.reachable).map(\.machineId)
         if let a = info.agents.first(where: { $0.kind == agent })?.assignment, !ids.contains(a.machineId) {
             ids.append(a.machineId)
         }
-        return ids.map { ($0, labels[$0] ?? $0) }
+        return ids.map { ($0, machineName($0)) }
     }
 
     /// The version Update installs: the latest any machine saw, when it is
@@ -452,7 +452,7 @@ extension AccountUsageRules {
                 out.block = .session(P.Heading(kind: k, title: L10n.t("accountUsage.thisSession")),
                                      P.Windows(rows: rows(session, now: now, clock: clock), updated: updated))
             } else if let a = read.first(where: { kindKey($0.kind) == k }), let asg = a.assignment {
-                let m = labels[asg.machineId] ?? asg.machineId
+                let m = machineName(asg.machineId)
                 let r = a.reading ?? AgentUsageReadingInfo(status: "waiting")
                 var h = P.Heading(kind: a.kind, title: a.name, machine: asg.machineId == machineId ? nil : m)
                 if let s = statusText(r, machine: m) {
@@ -470,7 +470,7 @@ extension AccountUsageRules {
 
         for a in read.filter({ kindKey($0.kind) == paneKey }) + read.filter({ kindKey($0.kind) != paneKey }) {
             guard let asg = a.assignment else { continue }
-            let m = labels[asg.machineId] ?? asg.machineId
+            let m = machineName(asg.machineId)
             let r = a.reading ?? AgentUsageReadingInfo(status: "waiting")
             let status = statusText(r, machine: m)
             var accounts: [P.Account] = []

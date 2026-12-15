@@ -6,7 +6,7 @@ import Observation
 /// once per main-actor turn (every signal that arrived in between is folded
 /// into one refresh).
 @MainActor @Observable public final class AppModel {
-    public let connection = ConnectionStore()
+    public let connection: ConnectionStore
     public let sidebar: SidebarStore
     public let catalog = CatalogStore()
     public let commands = CommandRunner()
@@ -85,6 +85,7 @@ import Observation
                 guard let self, let id = self.connection.machines.first(where: { $0.hubKey == hubKey })?.id else { return nil }
                 return { [weak self] in self?.client?.forgetMachine(id) }
             }
+            machineStore?.namer = { [weak self] m in self?.machineName(m) ?? m.label }
         }
     }
     /// The app's own hub is starting or could not start (built-in hub only).
@@ -126,6 +127,7 @@ import Observation
     @ObservationIgnored var now: () -> Date = Date.init
 
     public init(storage: PreferenceStorage, windowId: String = "main", terminalFontSize: Double? = nil) {
+        connection = ConnectionStore(storage: storage)
         sidebar = SidebarStore(storage: storage)
         window = WindowState(id: windowId, storage: storage)
         shortcuts = ShortcutStore(storage: storage)

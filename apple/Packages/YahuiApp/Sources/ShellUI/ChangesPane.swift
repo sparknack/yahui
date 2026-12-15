@@ -315,7 +315,7 @@ struct ChangesPane: View {
     }
 
     private func message(_ f: FilesError, _ c: ChangesModel) -> String {
-        let m = model.machineLabel(c.machineId)
+        let m = model.machineName(c.machineId)
         switch f.code {
         case "not_a_repository": return f.message.contains("unsafe") || f.message.contains("safe.directory") ? L10n.t("changes.unsafe") : L10n.t("changes.notRepo")
         case "git_unavailable":

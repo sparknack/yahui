@@ -319,7 +319,7 @@ struct FileTreePane: View {
 
     private func message(_ f: FilesError, _ tree: FileTreeModel) -> String {
         switch f.code {
-        case "no_route", "runtime_offline": return L10n.t("files.offline", model.machineLabel(tree.machineId))
+        case "no_route", "runtime_offline": return L10n.t("files.offline", model.machineName(tree.machineId))
         case "root_gone": return L10n.t("files.rootGone")
         case "permission_denied": return L10n.t("files.permission")
         case "protocol_unavailable": return L10n.t("files.unavailable")

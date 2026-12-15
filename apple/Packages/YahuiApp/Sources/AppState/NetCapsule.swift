@@ -345,7 +345,7 @@ public struct NetLatencyStats: Equatable, Sendable {
             let from = NetRouteClass.title(e.from, hubAddress: hubAddress, link: e.from?.hub.flatMap { links[$0] })
             let to = NetRouteClass.title(e.to, hubAddress: hubAddress, link: e.to?.hub.flatMap { links[$0] })
             guard from != to || e.unreachableMs != nil else { continue }
-            let label = ctx.machines.first { $0.id == m }?.label ?? m
+            let label = ctx.machines.first { $0.id == m }?.name ?? L10n.t("common.unknownMachine")
             lastChange[m] = NetRouteChange(machine: label, from: from, to: to, at: Date(timeIntervalSince1970: Double(e.atUnixMs) / 1000),
                                            unreachableMs: e.unreachableMs.map { Int($0) }, msBefore: samples[m]?.last?.ms, msAfter: nil)
             if from != to { flash += 1 }
@@ -407,7 +407,7 @@ public struct NetLatencyStats: Equatable, Sendable {
                     let gap = unreachableSince[m.id].map { Int(now.timeIntervalSince($0) * 1000) }
                     let from = lastRoute[m.id]
                     if from != nil && (from != t || gap != nil) {
-                        lastChange[m.id] = NetRouteChange(machine: m.label, from: from, to: t, at: now, unreachableMs: gap,
+                        lastChange[m.id] = NetRouteChange(machine: m.name, from: from, to: t, at: now, unreachableMs: gap,
                                                           msBefore: samples[m.id]?.last?.ms, msAfter: nil)
                         if from != t { flash += 1 }
                     }

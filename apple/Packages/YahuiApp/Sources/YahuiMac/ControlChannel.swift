@@ -271,7 +271,8 @@ import TerminalSession
                        "devices": d.devices.map { ["id": $0.id, "name": $0.name, "kind": $0.kind, "permission": $0.permission.rawValue,
                                                    "revoked": $0.revoked, "connected_via": $0.connectedVia,
                                                    "last_via": $0.lastVia ?? "", "status": $0.status()] as [String: Any] },
-                       "machines": d.machines.map { ["id": $0.id, "label": $0.label, "revision": $0.revision ?? -1, "online": $0.online,
+                       "machines": d.machines.map { ["id": $0.id, "label": $0.label, "name": model.machineName($0),
+                                                     "revision": $0.revision ?? -1, "online": $0.online,
                                                      "error": $0.error ?? "", "direct_enabled": $0.directEnabled,
                                                      "listening": $0.listening, "addresses": $0.addresses] as [String: Any] },
                        "add": ["phase": phase, "payload_length": payloadLength, "expires": expires, "relay_line": relayLine,
@@ -630,7 +631,8 @@ import TerminalSession
         out["refresh_ms"] = [model.refreshMs.last, model.refreshMs.max]
         out["hubs"] = model.connection.hubs.map { ["gateway": $0.gatewayId, "connected": $0.connected] as [String: Any] }
         out["machines"] = model.connection.machines.map {
-            ["id": $0.id, "label": $0.label, "reachable": $0.reachable, "needs_upgrade": $0.needsUpgrade,
+            ["id": $0.id, "label": $0.label, "name": $0.name, "herdr_name": $0.herdrName ?? "",
+             "reachable": $0.reachable, "needs_upgrade": $0.needsUpgrade,
              "read_only": $0.readOnly, "hub_key": $0.hubKey ?? "", "activity": $0.activity ?? "",
              "last_error": $0.lastError ?? ""] as [String: Any]
         }
@@ -658,7 +660,8 @@ import TerminalSession
             var setup: [String: Any] = [
                 "loaded": store.loaded,
                 "managed": store.machines.map { m -> [String: Any] in
-                    ["id": m.id, "label": m.label, "this_mac": m.isThisMac, "target": m.target ?? "",
+                    ["id": m.id, "label": m.label, "name": model.machineName(m), "can_rename": model.canRename(m),
+                     "this_mac": m.isThisMac, "target": m.target ?? "",
                      "status": "\(MachineLinkStatus.of(m, in: model.connection))"]
                 },
                 "notice": store.notice ?? "", "removing": store.removing?.id ?? "", "busy": Array(store.busy)
@@ -945,7 +948,7 @@ extension StateDump {
         if let f = d.newWorkspace {
             out["new_workspace"] = ["machine": f.machineId, "runtime": f.runtimeId, "folder": f.folder, "name": f.name,
                                     "name_placeholder": f.derivedName, "submitting": f.submitting,
-                                    "name_error": f.nameError ?? "", "folder_caption": f.folderCaption(machineLabel: model.machineLabel(f.machineId)) ?? "",
+                                    "name_error": f.nameError ?? "", "folder_caption": f.folderCaption(machineLabel: model.machineName(f.machineId)) ?? "",
                                     "form_error": f.formError ?? "", "disabled_reason": model.newWorkspaceDisabledReason(f) ?? "",
                                     "recent": model.newWorkspaceRecentFolders(machineId: f.machineId, runtimeId: f.runtimeId),
                                     "crumbs": FolderCrumb.crumbs(f.folder).map(\.label),

@@ -125,7 +125,8 @@ public final class LiveClient: ClientAPI, @unchecked Sendable {
 
     public func unresolvedMachines() -> [UnresolvedMachineInfo] {
         client.unresolvedMachines().map {
-            UnresolvedMachineInfo(hubKey: $0.hubKey, label: $0.label, lastError: $0.lastError, activity: $0.activity)
+            UnresolvedMachineInfo(hubKey: $0.hubKey, label: $0.label, lastError: $0.lastError, activity: $0.activity,
+                                  herdrName: $0.herdrName)
         }
     }
 

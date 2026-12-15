@@ -187,7 +187,7 @@ import WebKit
     private func rootLabel(_ f: FileRef) -> String {
         guard let model else { return "" }
         if case .workspace(let w) = f.scope { return model.catalog.catalog(f.machineId)?.workspace(w)?.label ?? "" }
-        return model.connection.machine(f.machineId)?.label ?? ""
+        return model.machineName(f.machineId)
     }
 
     // MARK: - Page → host

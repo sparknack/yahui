@@ -10,7 +10,6 @@ extension AppModel {
                                  now: Date = Date()) -> PaneAccountUsage {
         let kind = catalog.catalog(machineId)?.pane(paneId)?.terminalId.flatMap { catalog.agentKind(machineId, $0) }
             ?? paneLaunch(machineId, paneId)?.agent
-        let labels = Dictionary(connection.machines.map { ($0.id, $0.label) }, uniquingKeysWith: { a, _ in a })
         return AccountUsageRules.pane(kind: kind, machineId: machineId, session: session, info: accountUsage.info,
                                       hidden: preferences.hiddenUsageAgents, labels: labels, now: now,
                                       clock: { UsageMeters.clockText($0, now: now) })

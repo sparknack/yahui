@@ -42,7 +42,7 @@ private struct MachineSheets: ViewModifier {
                 }
                 .sheet(item: Binding(get: { store.setup == nil && store.addFlow == nil ? store.removing : nil },
                                      set: { if $0 == nil { store.removing = nil } })) { m in
-                    RemoveMachineSheet(machine: m, cancel: { store.removing = nil }) { delete in
+                    RemoveMachineSheet(machine: m, name: model.machineName(m), cancel: { store.removing = nil }) { delete in
                         Task {
                             // What became of the machine's files (deleted, kept, kept because another
                             // Mac still uses Yahui there): said in the window too, not only in Settings.
@@ -69,6 +69,8 @@ private struct MachineSheets: ViewModifier {
 /// and the question says where they are.
 struct RemoveMachineSheet: View {
     let machine: ManagedMachine
+    /// Its name on every screen (`AppModel.machineName(_: ManagedMachine)`).
+    let name: String
     let cancel: () -> Void
     let remove: (_ deleteRemoteFiles: Bool) -> Void
     @Environment(\.theme) private var theme
@@ -80,7 +82,7 @@ struct RemoveMachineSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(L10n.t("machines.removeTitle", machine.label)).font(.yahui(.macHeadline))
+            Text(L10n.t("machines.removeTitle", name)).font(.yahui(.macHeadline))
                 .fixedSize(horizontal: false, vertical: true).debugFrame("alert-title")
             Text(Self.message(machine)).font(.yahui(.macBody)).foregroundStyle(theme.color(.nativeSecondary))
                 .fixedSize(horizontal: false, vertical: true).debugFrame("alert-message")
@@ -350,7 +352,7 @@ struct AddMachineForm: View {
                     Text(s.message).font(.yahui(.macCaption)).foregroundStyle(theme.color(.nativeSecondary))
                 }
             case .added(let m):
-                StatusLine(mark: .ok, text: L10n.t("addMachine.added", m.label))
+                StatusLine(mark: .ok, text: L10n.t("addMachine.added", model.machineName(m)))
                 MachineLinkLine(model: model, machine: m)
             }
         }
@@ -522,10 +524,10 @@ struct ManagedMachinesSection: View {
         // change of the hub's list re-reads it (MachineStore.hubListChanged).
         .task { await store.refresh() }
         .sheet(item: $removing) { m in
-            RemoveMachineSheet(machine: m, cancel: { removing = nil }) { delete in self.remove(m, delete: delete) }
+            RemoveMachineSheet(machine: m, name: model.machineName(m), cancel: { removing = nil }) { delete in self.remove(m, delete: delete) }
                 .yahuiThemeRoot()
         }
-        .alert(renaming.map { L10n.t("machines.renameTitle", $0.label) } ?? "",
+        .alert(renaming.map { L10n.t("machines.renameTitle", model.machineName($0)) } ?? "",
                isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { m in
             TextField(L10n.t("addMachine.name"), text: $newName)
             Button(L10n.t("machines.save")) {
@@ -554,7 +556,7 @@ struct ManagedMachinesSection: View {
         HStack(alignment: .top) {
             Image(systemName: m.isThisMac ? "laptopcomputer" : "server.rack").foregroundStyle(theme.color(.nativeSecondary))
             VStack(alignment: .leading, spacing: 2) {
-                Text(m.label).font(.yahui(.macBody))
+                Text(model.machineName(m)).font(.yahui(.macBody))
                 Text(m.isThisMac ? L10n.t("machines.thisMac") : L10n.t("machines.overSsh", m.target ?? ""))
                     .font(.yahui(.macCaption)).foregroundStyle(theme.color(.nativeSecondary))
                 MachineLinkLine(model: model, machine: m)
@@ -567,7 +569,10 @@ struct ManagedMachinesSection: View {
                 ProgressView().controlSize(.small)
             } else {
                 Menu {
-                    Button(L10n.t("machines.rename")) { newName = m.label; renaming = m }
+                    // Herdr's name wins: Rename… only where Herdr has none for the machine.
+                    if model.canRename(m) {
+                        Button(L10n.t("machines.rename")) { newName = m.label; renaming = m }
+                    }
                     Button(L10n.t("machines.remove"), role: .destructive) { removing = m }
                 } label: {
                     Image(systemName: "ellipsis.circle")

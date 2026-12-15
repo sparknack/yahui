@@ -24,7 +24,7 @@ extension AppModel {
     /// The alert's text from the current catalog (nil: its target is gone).
     public func content(of confirmation: CloseConfirmation) -> ConfirmContent? {
         guard let c = catalog.catalog(confirmation.machineId) else { return nil }
-        let machine = machineLabel(confirmation.machineId)
+        let machine = machineName(confirmation.machineId)
         let rt = c.runtime(confirmation.runtimeId)
         switch confirmation.subject {
         case .workspace(let id):
@@ -93,7 +93,7 @@ extension AppModel {
                 input: .object(input),
 
                 target: target(.workspace, id, m), effect: .gone(.workspace, id), verb: .close, name: workspaceName(w),
-                machineLabel: machineLabel(m)))
+                machineLabel: machineName(m)))
         case .tab(let id):
             await closeTab(m, id, keep: keep)
         case .pane(let id):
@@ -174,8 +174,8 @@ extension AppModel {
         let a = availability("workspace.create", machineId: f.machineId, runtimeId: f.runtimeId,
                              target: target(.machine, f.machineId, f.machineId))
         if let r = a.reason { return r }
-        if a.isHidden { return L10n.t("common.offline", machineLabel(f.machineId)) }
-        if let r = Validation.folder(f.folder, machineLabel: machineLabel(f.machineId)) { return r }
+        if a.isHidden { return L10n.t("common.offline", machineName(f.machineId)) }
+        if let r = Validation.folder(f.folder, machineLabel: machineName(f.machineId)) { return r }
         if newWorkspaceMakesWorktree(f) { return Validation.branch(f.branch) }
         return nil
     }
@@ -227,7 +227,7 @@ extension AppModel {
             return .hidden
         }
         guard let source = newWorkspaceRepository(f) else {
-            return .disabled(L10n.t("sheet.newWorkspace.worktreeNeedsGit", machineLabel(f.machineId)))
+            return .disabled(L10n.t("sheet.newWorkspace.worktreeNeedsGit", machineName(f.machineId)))
         }
         if let r = commands.blockedReason(target(.workspace, source.id, f.machineId)) { return .disabled(r) }
         return .enabled
@@ -246,7 +246,7 @@ extension AppModel {
         if let c = f.branchCaption { return c }
         guard let source = newWorkspaceRepository(f) else { return nil }
         return L10n.t("sheet.newWorkspace.worktreeCaption", f.branchName,
-                      repoName(machineId: f.machineId, workspaceId: source.id), machineLabel(f.machineId))
+                      repoName(machineId: f.machineId, workspaceId: source.id), machineName(f.machineId))
     }
 
     /// The git state beside the breadcrumbs ("git · main"), when the folder is an open checkout.
@@ -262,7 +262,7 @@ extension AppModel {
         f.submitting = true
         f.formError = nil
         dialogs.newWorkspace = f
-        let label = machineLabel(f.machineId)
+        let label = machineName(f.machineId)
         let worktree = newWorkspaceMakesWorktree(f) ? newWorkspaceRepository(f) : nil
         let r: CommandResolution
         if let source = worktree {
@@ -363,7 +363,7 @@ extension AppModel {
         let r = await commands.perform(CommandIntent(
             machineId: f.machineId, runtimeId: f.runtimeId, kind: "worktree.create", input: f.input,
             target: target(.workspace, f.sourceWorkspaceId, f.machineId), effect: .created(.workspace, resultKey: "workspace_id"),
-            verb: .create, name: f.branchName, machineLabel: machineLabel(f.machineId), showOnSuccess: true), reportFailure: false)
+            verb: .create, name: f.branchName, machineLabel: machineName(f.machineId), showOnSuccess: true), reportFailure: false)
         guard var current = dialogs.newWorktree else { return }
         if current.apply(r) == .close {
             dialogs.newWorktree = nil
@@ -434,7 +434,7 @@ extension AppModel {
             machineId: l.machineId, runtimeId: l.runtimeId, kind: "worktree.open",
             input: ["workspace_id": .string(l.sourceWorkspaceId), "path": .string(entry.path)],
             target: target(.workspace, l.sourceWorkspaceId, l.machineId), effect: .created(.workspace, resultKey: "workspace_id"),
-            verb: .open, name: entry.branch ?? Validation.derivedName(entry.path), machineLabel: machineLabel(l.machineId),
+            verb: .open, name: entry.branch ?? Validation.derivedName(entry.path), machineLabel: machineName(l.machineId),
             showOnSuccess: true), reportFailure: false)
         guard var current = dialogs.openWorktree else { return }
         if current.apply(r) == .close {
@@ -498,8 +498,8 @@ extension AppModel {
         if let p = a.path {
             guard catalog.catalog(a.machineId)?.workspace(a.workspaceId) != nil else { return nil }
             let name = a.branch ?? Validation.derivedName(p)
-            var message = a.branch.map { L10n.t("alert.worktreeRemove.messageUnopened", Self.abbreviate(p), machineLabel(a.machineId), $0) }
-                ?? L10n.t("alert.worktreeRemove.messageUnopenedDetached", Self.abbreviate(p), machineLabel(a.machineId))
+            var message = a.branch.map { L10n.t("alert.worktreeRemove.messageUnopened", Self.abbreviate(p), machineName(a.machineId), $0) }
+                ?? L10n.t("alert.worktreeRemove.messageUnopenedDetached", Self.abbreviate(p), machineName(a.machineId))
             if case .dirty(let n) = a.variant {
                 message += "\n" + (n.map { L10n.t("alert.worktreeRemove.dirty", L10n.count("changes", $0)) } ?? L10n.t("alert.worktreeRemove.dirtyUnknown"))
             }
@@ -508,7 +508,7 @@ extension AppModel {
         }
         guard let w = catalog.catalog(a.machineId)?.workspace(a.workspaceId) else { return nil }
         let path = (w.checkoutPath ?? w.folder).map(Self.abbreviate) ?? workspaceName(w)
-        let machine = machineLabel(a.machineId)
+        let machine = machineName(a.machineId)
         var message = w.branch.map { L10n.t("alert.worktreeRemove.message", path, machine, $0) }
             ?? L10n.t("alert.worktreeRemove.messageDetached", path, machine)
         if let c = catalog.catalog(a.machineId) {
@@ -538,7 +538,7 @@ extension AppModel {
         let r = await commands.perform(CommandIntent(
             machineId: a.machineId, runtimeId: a.runtimeId, kind: "worktree.remove", input: a.input,
             target: target(.workspace, a.workspaceId, a.machineId), effect: effect, verb: .remove,
-            name: name, machineLabel: machineLabel(a.machineId)), reportFailure: false)
+            name: name, machineLabel: machineName(a.machineId)), reportFailure: false)
         guard var current = dialogs.removeWorktree else { return }
         if current.apply(r) == .close {
             dialogs.removeWorktree = nil
@@ -625,7 +625,7 @@ extension AppModel {
         let name = r.original.isEmpty ? L10n.t("common.untitled") : r.original
         let res = await commands.perform(CommandIntent(
             machineId: r.machineId, runtimeId: r.runtimeId, kind: kind, input: input, target: target(r.targetKind, r.id, r.machineId),
-            effect: .label(r.targetKind, r.id, label), verb: .rename, name: name, machineLabel: machineLabel(r.machineId)),
+            effect: .label(r.targetKind, r.id, label), verb: .rename, name: name, machineLabel: machineName(r.machineId)),
             reportFailure: false)
         guard dialogs.rename?.id == r.id else { return }
         switch res {
@@ -662,7 +662,7 @@ extension AppModel {
             guard let c = now(m), !c.stale else { return false }
             return !check(c)
         }
-        let restartToast = { (m: String) in _ = self.commands.toasts.show(.error, L10n.t("toast.runtimeRestarted", self.machineLabel(m))) }
+        let restartToast = { (m: String) in _ = self.commands.toasts.show(.error, L10n.t("toast.runtimeRestarted", self.machineName(m))) }
 
         if let conf = dialogs.confirm {
             if restarted(conf.machineId, conf.runtimeId) {

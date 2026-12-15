@@ -9,6 +9,8 @@ import SwiftUI
 /// A Home row's long-press menu and left swipe, on iPhone and in the iPad's sidebar alike
 /// (design: Context menus; Touch › Sidebar). The menus are the Mac sidebar's, through the same
 /// commands (`AppModel.entry`): an item the source cannot do now is disabled, one it lacks absent.
+/// On iPhone a workspace's Move Up and Move Down are one item, Reorder: the Machines and Projects
+/// lists' edit state (`HomeReorder`); the other lists have none.
 struct HomeRowActions: ViewModifier {
     let env: PhoneEnvironment
     let row: HomeRow
@@ -17,6 +19,7 @@ struct HomeRowActions: ViewModifier {
     @State private var showsMore = false
     @Environment(\.theme) private var theme
     @Environment(\.homeSidebarPick) private var sidebarPick
+    @Environment(\.homeOffersReorder) private var offersReorder
 
     func body(content: Content) -> some View {
         let model = env.model
@@ -46,7 +49,10 @@ struct HomeRowActions: ViewModifier {
         let model = env.model
         switch menu {
         case .workspace(let ref):
-            WorkspaceMenu(model: model, ref: ref, listGroup: listGroup)
+            WorkspaceMenu(model: model, ref: ref, listGroup: listGroup, reorder: sidebarPick != nil ? nil : ActionItem(
+                PL10n.t("home.reorder"), offersReorder ? HomeReorder.availability(ref, model: model) : .hidden,
+                symbol: "arrow.up.arrow.down"
+            ) { [nav = env.nav] in withAnimation { nav.beginReorder() } })
         case let .agent(_, m, p):
             ActionItem(PL10n.t("pane.menu.renamePane"), model.canRenamePane(m, p), symbol: ShortcutCommand.renamePane.symbol) {
                 // In the iPad's sidebar the window shows the pane first, so its header takes the new name.

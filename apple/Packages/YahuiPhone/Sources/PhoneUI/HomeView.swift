@@ -143,6 +143,8 @@ struct HomeStack<Foot: View>: View {
                 // The search field hidden at rest, until pulled down.
                 .background(SearchDrawerHidden(settles: sidebarPick != nil).frame(width: 0, height: 0).accessibilityHidden(true))
         }
+        // The list in its edit state shows every workspace: a search under way is cleared.
+        .onChange(of: env.nav.reordering == tab) { _, on in if on { search = "" } }
     }
 }
 
@@ -156,6 +158,8 @@ struct HomeSidebarPick: Sendable {
 extension EnvironmentValues {
     /// Set by the iPad's sidebar (`PadSidebar`); nil on iPhone.
     @Entry var homeSidebarPick: HomeSidebarPick? = nil
+    /// The iPhone's Home list has Reorder in its workspace rows' menus (`HomeReorder.offers`).
+    @Entry var homeOffersReorder = false
 }
 
 extension View {
@@ -208,49 +212,78 @@ struct StatusSlot: View {
 
 /// A tab's list: the connection's state when there is nothing to list yet,
 /// then the tab's sections, filtered by its search field; when connected and
-/// empty, why (or, searching, that nothing matches).
+/// empty, why (or, searching, that nothing matches). On iPhone, Reorder in a
+/// workspace row's menu puts it in the system's edit state (`HomeReorder`): the
+/// workspaces in the sections they move among, a drag handle on each that moves,
+/// Done in place of New Workspace….
 struct HomeList: View {
     let env: PhoneEnvironment
     let tab: HomeTab
     let search: String
     @State private var showPairing = false
+    /// Each edit-state section's order a drop committed, drawn until the catalog brings it.
+    @State private var holds: [String: TabOrderHold] = [:]
+    /// The list's edit mode while it is not reordering.
+    @State private var editMode = EditMode.inactive
     @Environment(\.homeSidebarPick) private var sidebarPick
 
     var body: some View {
         let model = env.model
-        let sections = HomeModel.sections(tab, model: model, search: search, group: env.nav.group)
+        let editing = sidebarPick == nil && env.nav.reordering == tab
+        let sets = editing ? HomeReorder.sets(tab, model: model) : []
+        let sections = editing ? [] : HomeModel.sections(tab, model: model, search: search, group: env.nav.group)
         // The Groups tab's group: its rows' menus offer Remove from it.
         let listGroup = tab == .groups ? HomeModel.chosenGroup(model: model, group: env.nav.group) : nil
         List {
-            switch model.connection.phase {
-            case .noInvite:
-                notPaired
-            case .failed(let why):
-                Section { Text(why).foregroundStyle(.secondary).accessibilityIdentifier("home.failed") } header: { Text(PL10n.t("home.failed")) }
-            case .connecting where sections.isEmpty:
-                Section { HStack { ProgressView(); Text(PL10n.t("home.connecting")).foregroundStyle(.secondary) } }
-            default:
-                EmptyView()
-            }
-            ForEach(sections) { s in
-                Section {
-                    ForEach(s.rows) { row in HomeRowLink(env: env, row: row, listGroup: listGroup) }
-                } header: {
-                    // The Projects tab's one section: the tab already says "Projects".
-                    if tab != .projects {
-                        MachineHeader(model: model, title: s.title, detail: s.detail, stacked: sidebarPick != nil, machineId: s.machineId)
+            if editing {
+                ForEach(sets) { reorderSection($0) }
+            } else {
+                switch model.connection.phase {
+                case .noInvite:
+                    notPaired
+                case .failed(let why):
+                    Section { Text(why).foregroundStyle(.secondary).accessibilityIdentifier("home.failed") } header: { Text(PL10n.t("home.failed")) }
+                case .connecting where sections.isEmpty:
+                    Section { HStack { ProgressView(); Text(PL10n.t("home.connecting")).foregroundStyle(.secondary) } }
+                default:
+                    EmptyView()
+                }
+                ForEach(sections) { s in
+                    Section {
+                        ForEach(s.rows) { row in HomeRowLink(env: env, row: row, listGroup: listGroup) }
+                    } header: {
+                        // The Projects tab's one section: the tab already says "Projects".
+                        if tab != .projects {
+                            MachineHeader(model: model, title: s.title, detail: s.detail, stacked: sidebarPick != nil, machineId: s.machineId)
+                        }
+                    } footer: {
+                        if let f = s.footer { Text(f) }
                     }
-                } footer: {
-                    if let f = s.footer { Text(f) }
                 }
             }
         }
         .modifier(HomeListStyle(metrics: model.preferences.rowDensity.metrics))
         // In the iPad's sidebar the system sidebar's material shows through.
         .scrollContentBackground(sidebarPick == nil ? .automatic : .hidden)
-        .toolbar { NewWorkspaceButton(model: model, shown: sidebarPick != nil || HomeActions.offersNewWorkspace(on: tab)) }
+        .toolbar {
+            NewWorkspaceButton(model: model, shown: !editing && (sidebarPick != nil || HomeActions.offersNewWorkspace(on: tab)))
+            ToolbarItem(placement: .topBarTrailing) {
+                // The system's Done of a list in its edit state.
+                if editing { EditButton().accessibilityIdentifier("home.reorder.done") }
+            }
+        }
+        // The system's edit state while reordering (Done sets it inactive: the list leaves it); else the
+        // list's own (a swipe's).
+        .environment(\.editMode, Binding(get: { editing ? .active : editMode }, set: { m in
+            if editing { if m != .active { env.nav.endReorder() } } else { editMode = m }
+        }))
+        .environment(\.homeOffersReorder, sidebarPick == nil && HomeReorder.offers(on: tab))
+        // The catalog brought a section's order (or other rows): it is drawn as it is.
+        .onChange(of: sets.map { $0.rows.map(\.id) }) {
+            for s in sets { holds[s.id]?.catalog(s.rows.map(\.id)) }
+        }
         .overlay {
-            if case .ready = model.connection.phase, sections.isEmpty { empty }
+            if case .ready = model.connection.phase, sections.isEmpty, !editing { empty }
         }
         #if DEBUG
         // The UI tests read the project icons' state here (PhoneFlowTests.test3bProjectIcons).
@@ -287,6 +320,40 @@ struct HomeList: View {
                 .accessibilityIdentifier("home.pair")
         }
     }
+
+    /// A section of the list in its edit state: its rows as the list draws them (a group's row without its
+    /// chevron), in a drop's order while it is held; a drag handle on each row that moves.
+    private func reorderSection(_ set: HomeReorderSet) -> some View {
+        let rows = HomeReorder.rows(set, in: (holds[set.id] ?? TabOrderHold()).shown(set.rows.map(\.id)))
+        return Section {
+            ForEach(rows) { r in
+                HomeRowFace(env: env, row: r.row)
+                    .opacity(r.row.disabled ? 0.5 : 1)
+                    .moveDisabled(!r.movable)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("home.row.\(r.row.title)")
+            }
+            .onMove { from, to in drop(rows, of: set, from: from, to: to) }
+        } header: {
+            Text(set.title).accessibilityIdentifier("home.section.\(set.title)")
+        }
+    }
+
+    /// A row let go in another place: one `workspace.move`, the new order drawn until the catalog brings it. A
+    /// move not carried out lets the order go (the notice says why), and so does `TabOrderHold.settle` without
+    /// the catalog bringing it.
+    private func drop(_ rows: [HomeReorderRow], of set: HomeReorderSet, from: IndexSet, to: Int) {
+        guard let move = HomeReorder.move(rows, from: from, to: to) else { return }
+        var hold = holds[set.id] ?? TabOrderHold()
+        let number = hold.hold(move.order)
+        holds[set.id] = hold
+        let model = env.model
+        Task {
+            let sent = await model.moveWorkspace(move.ref, before: move.before)
+            if sent { try? await Task.sleep(for: TabOrderHold.settle) }
+            withAnimation { holds[set.id]?.release(number) }
+        }
+    }
 }
 
 /// A Home row: a workspace opens its panes; a group (a project, a machine
@@ -299,7 +366,6 @@ struct HomeRowLink: View {
     let row: HomeRow
     /// The group whose list the row is in (the Groups tab).
     var listGroup: SidebarGroupRow? = nil
-    @Environment(\.theme) private var theme
     @Environment(\.homeSidebarPick) private var sidebarPick
 
     var body: some View {
@@ -344,9 +410,18 @@ struct HomeRowLink: View {
         .modifier(HomeRowActions(env: env, row: row, listGroup: listGroup))
     }
 
-    /// Two lines (title, then the secondary text), or one (the secondary text after the title,
-    /// smaller and grey): Settings › Appearance › Row Density.
-    private var face: some View {
+    private var face: some View { HomeRowFace(env: env, row: row) }
+}
+
+/// What a Home row shows: its icon, title and secondary text, and the attention dot. Two lines
+/// (title, then the secondary text), or one (the secondary text after the title, smaller and grey):
+/// Settings › Appearance › Row Density.
+struct HomeRowFace: View {
+    let env: PhoneEnvironment
+    let row: HomeRow
+    @Environment(\.theme) private var theme
+
+    var body: some View {
         let m = env.model.preferences.rowDensity.metrics
         return HStack(spacing: 12) {
             icon.frame(width: 24)

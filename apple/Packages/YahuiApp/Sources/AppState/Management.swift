@@ -217,11 +217,17 @@ extension AppModel {
             .map { WorkspaceRef(machineId: ws.machineId, workspaceId: $0.id) }
     }
 
-    public func canMoveWorkspace(_ ws: WorkspaceRef, up: Bool) -> Availability {
+    /// Whether `ws` can move now, wherever it is among its siblings: the runtime's `workspace.move`
+    /// (a worktree group's `workspace.move:group`).
+    public func canMoveWorkspace(_ ws: WorkspaceRef) -> Availability {
         // A linked worktree moves only with its group, led by the main workspace.
         guard let w = workspace(ws), !w.isLinkedWorktree else { return .hidden }
         let kind = inGroup(ws) ? "workspace.move:group" : "workspace.move"
-        let a = availability(kind, machineId: ws.machineId, runtimeId: w.runtimeId, target: target(.workspace, w.id, ws.machineId))
+        return availability(kind, machineId: ws.machineId, runtimeId: w.runtimeId, target: target(.workspace, w.id, ws.machineId))
+    }
+
+    public func canMoveWorkspace(_ ws: WorkspaceRef, up: Bool) -> Availability {
+        let a = canMoveWorkspace(ws)
         guard a.isEnabled else { return a }
         let s = siblings(ws)
         guard let i = s.firstIndex(of: ws) else { return a }
@@ -239,12 +245,14 @@ extension AppModel {
         await moveWorkspace(ws, before: before)
     }
 
-    /// Drag and drop within one machine and runtime: before `other` (nil: the end).
-    public func moveWorkspace(_ ws: WorkspaceRef, before other: String?) async {
-        guard let w = workspace(ws), other != w.id else { return }
+    /// Drag and drop within one machine and runtime: before `other` (nil: the end). False: not sent, or
+    /// definitely not carried out (a drag's preview holds the new order until the catalog brings it).
+    @discardableResult
+    public func moveWorkspace(_ ws: WorkspaceRef, before other: String?) async -> Bool {
+        guard let w = workspace(ws), other != w.id else { return false }
         let kind = inGroup(ws) ? "workspace.move:group" : "workspace.move"
-        guard availability(kind, machineId: ws.machineId, runtimeId: w.runtimeId, target: target(.workspace, w.id, ws.machineId)).isEnabled else { return }
-        if let other, workspace(WorkspaceRef(machineId: ws.machineId, workspaceId: other))?.runtimeId != w.runtimeId { return }
+        guard availability(kind, machineId: ws.machineId, runtimeId: w.runtimeId, target: target(.workspace, w.id, ws.machineId)).isEnabled else { return false }
+        if let other, workspace(WorkspaceRef(machineId: ws.machineId, workspaceId: other))?.runtimeId != w.runtimeId { return false }
         var input: [String: JSONValue] = ["workspace_id": .string(w.id)]
         if let other { input["before_workspace_id"] = .string(other) }
         // A worktree group moves as one block (`workspace.move {group: true}`).

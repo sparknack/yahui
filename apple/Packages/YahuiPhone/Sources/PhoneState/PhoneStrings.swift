@@ -15,6 +15,8 @@ public enum PL10n {
         "home.shell": "Shell",
         "home.oneMachine": "1 machine",
         "home.machines": "%d machines",
+        "home.reorder": "Reorder",
+        "home.reorder.alone": "No other workspaces here",
         "home.empty.title": "Not paired",
         "home.empty.body": "On your Mac, open Yahui › Settings › Devices › Add Device, then scan the code it shows.",
         "home.empty.pair": "Pair with a Mac…",

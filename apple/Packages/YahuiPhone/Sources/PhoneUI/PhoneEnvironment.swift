@@ -377,6 +377,8 @@ public final class KeychainVault: InviteVault {
     public func enteredBackground() {
         // Nothing is on screen.
         model.window.windowVisible = false
+        // Home's list leaves its edit state (Reorder): the app comes back to the list at rest.
+        nav.endReorder()
         // Latency traces: the actions under way are left.
         model.traces.backgrounded()
         backgroundTime.enteredBackground()

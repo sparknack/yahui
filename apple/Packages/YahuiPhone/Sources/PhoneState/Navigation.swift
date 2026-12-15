@@ -40,8 +40,18 @@ public enum PhoneRoute: Hashable, Codable, Sendable {
         var group: String?
     }
 
-    /// The Home tab shown.
-    public var tab: HomeTab { didSet { if tab != oldValue { save() } } }
+    /// The Home tab shown. Another tab ends the list's edit state (`reordering`).
+    public var tab: HomeTab {
+        didSet {
+            guard tab != oldValue else { return }
+            reordering = nil
+            save()
+        }
+    }
+    /// The Home list in its edit state (Reorder in a workspace row's menu: the drag handles, Done). Not kept: it
+    /// ends with Done, when its screen is left (another tab, a screen pushed over the list, the layout handed to
+    /// the window) and when the app goes to the background (`endReorder`).
+    public private(set) var reordering: HomeTab?
     /// Each tab's stack (a tab keeps its own when another is shown).
     public private(set) var paths: [HomeTab: [PhoneRoute]]
     /// The shown tab's stack.
@@ -90,9 +100,23 @@ public enum PhoneRoute: Hashable, Codable, Sendable {
 
     public func setPath(_ path: [PhoneRoute], for tab: HomeTab) {
         guard self.path(for: tab) != path else { return }
+        // A screen over the list in its edit state (or a stack set for a fold) leaves that state.
+        if reordering == tab { reordering = nil }
         paths[tab] = path.isEmpty ? nil : path
         save()
     }
+
+    /// Reorder: the shown tab's list in its edit state, when it is the tab's own screen (nothing pushed over it)
+    /// and a list that offers it (`HomeReorder.offers`).
+    public func beginReorder() {
+        guard HomeReorder.offers(on: tab), path(for: tab).isEmpty else { return }
+        closePopups()
+        groupPickerOpen = false
+        reordering = tab
+    }
+
+    /// Done, or the app gone to the background: the list leaves its edit state.
+    public func endReorder() { reordering = nil }
 
     /// A tap on a tab bar item, the shown one too: Groups puts its column up (or, up, takes it
     /// down); any other tab takes it down.
@@ -150,6 +174,8 @@ public enum PhoneRoute: Hashable, Codable, Sendable {
     /// open where they were. Either way a new window starts with no pick.
     public func layoutChanged(toWindow: Bool, sidebarTab: HomeTab) {
         defer { windowPick = nil }
+        // The iPhone's list in its edit state is not on screen any more (the window's sidebar has none).
+        reordering = nil
         guard !toWindow, let ref = windowPick else { return }
         followWindow(ref, sidebarTab: sidebarTab)
     }

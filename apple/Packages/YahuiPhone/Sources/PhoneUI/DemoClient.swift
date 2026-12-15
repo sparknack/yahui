@@ -32,6 +32,8 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
         var second = Pane(title: "Scratch")
         /// The workspace's id when it is not the fleet's place (`current`).
         var id: String? = nil
+        /// Its runtime as the catalog has it (`current`).
+        var runtime: String? = nil
     }
     private struct Machine { let id, label: String; let reachable: Bool; let route: MachineRouteKind?; let work: [Work] }
 
@@ -61,7 +63,7 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
     /// The commands the pane screen and the management dialogs offer (those `submit` does not carry out fail: the
     /// debug state names the last one).
     private static let capabilities = ["tab.create", "tab.rename", "tab.close", "tab.move", "pane.rename", "pane.close", "pane.split",
-                                       "workspace.create", "workspace.rename", "workspace.close", "worktree.list", "worktree.open",
+                                       "workspace.create", "workspace.rename", "workspace.close", "workspace.move", "worktree.list", "worktree.open",
                                        "worktree.create", "worktree.remove", "worktree.remove:path", "pane.swap", "pane.move",
                                        "layout.set_ratio"]
 
@@ -155,8 +157,8 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
 
     private static func workspaceId(_ m: Machine, _ i: Int) -> String { m.work[i].id ?? "\(m.id)-w\(i)" }
 
-    /// A machine's work as its catalog has it now: a workspace closed here gone, a renamed one under its new
-    /// name, one made here after the others.
+    /// A machine's work as its catalog has it now, in its order: a workspace closed here gone, a renamed one
+    /// under its new name, one made here after the others, one moved here in its new place.
     private static func current(_ m: Machine, _ c: CatalogSnapshot?) -> Machine {
         guard let c else { return m }
         var work: [Work] = []
@@ -164,12 +166,16 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
             let id = workspaceId(m, i)
             guard let info = c.workspace(id) else { continue }
             work.append(Work(label: info.label, repo: w.repo, linked: w.linked, home: w.home, tabs: w.tabs, split: w.split,
-                             second: w.second, id: id))
+                             second: w.second, id: id, runtime: info.runtimeId))
         }
         let fleet = Set(m.work.indices.map { workspaceId(m, $0) })
         for info in c.workspaces where !fleet.contains(info.id) {
-            work.append(Work(label: info.label, tabs: [("1", Pane())], id: info.id))
+            work.append(Work(label: info.label, tabs: [("1", Pane())], id: info.id, runtime: info.runtimeId))
         }
+        let order = Dictionary(c.workspaces.map { ($0.id, $0.order) }, uniquingKeysWith: { a, _ in a })
+        work = work.enumerated().sorted { a, b in
+            (order[a.element.id ?? ""] ?? 0, a.offset) < (order[b.element.id ?? ""] ?? 0, b.offset)
+        }.map(\.element)
         return Machine(id: m.id, label: m.label, reachable: m.reachable, route: m.route, work: work)
     }
 
@@ -198,7 +204,7 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
             let blocked = w.tabs.filter { $0.1.status == "blocked" }.count
             let lead = w.tabs.map(\.1).first { $0.status == "blocked" } ?? w.tabs.map(\.1).first { $0.agent != nil }
             let status = lead?.status.map { SidebarRowStatus(state: $0, attention: $0 == "blocked", terminalId: "\(wid)-t0-x") }
-            return SidebarRow(id: "ws:\(wid)", kind: .workspace, title: w.label, machineId: m.id, runtimeId: Self.runtimeId(m, i), workspaceId: wid,
+            return SidebarRow(id: "ws:\(wid)", kind: .workspace, title: w.label, machineId: m.id, runtimeId: w.runtime ?? Self.runtimeId(m, i), workspaceId: wid,
                               backend: "herdr", reachable: m.reachable, stale: !m.reachable, linkedWorktree: w.linked,
                               attentionCount: blocked, status: status, ownStatus: status, ownAttentionCount: blocked)
         }
@@ -379,7 +385,7 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
 
     /// `workspace.create`: a workspace with one shell tab in the folder, named by `label` or the folder, after the
     /// others (the ids it made in the result); `workspace.rename`: its new name; `workspace.close`: it goes, with
-    /// its tabs, panes and terminals.
+    /// its tabs, panes and terminals; `workspace.move`: its new place in its runtime's order.
     private func manageWorkspace(_ machineId: String, _ kind: String, _ input: [String: Any]) throws -> SubmitOutcome {
         let made: (String?, AsyncStream<ClientSignal>.Continuation)? = lock.withLock {
             guard var c = catalogs[machineId], let continuation else { return nil }
@@ -402,6 +408,18 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
                 guard let id = input["workspace_id"] as? String, let label = input["label"] as? String,
                       let i = c.workspaces.firstIndex(where: { $0.id == id }) else { return nil }
                 c.workspaces[i].label = label
+            case "workspace.move":
+                // Before `before_workspace_id` among its runtime's workspaces (none: the end).
+                guard let id = input["workspace_id"] as? String, let w = c.workspace(id) else { return nil }
+                let before = input["before_workspace_id"] as? String
+                var ids = c.workspaces.filter { $0.runtimeId == w.runtimeId && $0.id != id }
+                    .sorted { ($0.order, $0.id) < ($1.order, $1.id) }.map(\.id)
+                let at = before.flatMap { ids.firstIndex(of: $0) } ?? ids.count
+                guard before == nil || at < ids.count else { return nil }
+                ids.insert(id, at: at)
+                for (n, wid) in ids.enumerated() {
+                    if let i = c.workspaces.firstIndex(where: { $0.id == wid }) { c.workspaces[i].order = n }
+                }
             default:
                 guard let id = input["workspace_id"] as? String, c.workspace(id) != nil else { return nil }
                 c.workspaces.removeAll { $0.id == id }

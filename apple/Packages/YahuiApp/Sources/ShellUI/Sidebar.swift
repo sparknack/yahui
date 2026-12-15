@@ -809,9 +809,11 @@ public struct WorkspaceMenu: View {
     let ref: WorkspaceRef
     /// The group whose list the row is in: the menu offers Remove from it.
     var listGroup: SidebarGroupRow? = nil
+    /// One item in place of Move Up and Move Down (the iPhone's Home: Reorder, its list's edit state).
+    var reorder: ActionItem? = nil
 
-    public init(model: AppModel, ref: WorkspaceRef, listGroup: SidebarGroupRow? = nil) {
-        self.model = model; self.ref = ref; self.listGroup = listGroup
+    public init(model: AppModel, ref: WorkspaceRef, listGroup: SidebarGroupRow? = nil, reorder: ActionItem? = nil) {
+        self.model = model; self.ref = ref; self.listGroup = listGroup; self.reorder = reorder
     }
 
     public var body: some View {
@@ -821,8 +823,12 @@ public struct WorkspaceMenu: View {
         CommandItem(.newWorkspace, model, on: t)
         Divider()
         CommandItem(.renameWorkspace, model, on: t, title: L10n.t("menu.rename"))
-        CommandItem(.moveWorkspaceUp, model, on: t, title: group ? L10n.t("menu.moveGroupUp") : nil)
-        CommandItem(.moveWorkspaceDown, model, on: t, title: group ? L10n.t("menu.moveGroupDown") : nil)
+        if let reorder {
+            reorder
+        } else {
+            CommandItem(.moveWorkspaceUp, model, on: t, title: group ? L10n.t("menu.moveGroupUp") : nil)
+            CommandItem(.moveWorkspaceDown, model, on: t, title: group ? L10n.t("menu.moveGroupDown") : nil)
+        }
         Divider()
         CommandItem(.newWorktree, model, on: t)
         CommandItem(.openWorktree, model, on: t)

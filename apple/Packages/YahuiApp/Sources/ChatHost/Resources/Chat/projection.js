@@ -25,9 +25,11 @@
  *   running in the conversation's last turn, or any call whose launched
  *   task (background command, sub-agent) still runs, is live. A turn with
  *   live work is drawn as running whatever its record says (a reply before
- *   it is interim); its folds say "Working" and list the live calls under
- *   the summary, also collapsed. The terminal's own status (working) keeps
- *   a working row after an ended last turn: the record cannot always tell.
+ *   it is interim); its folds list the live calls under the summary, also
+ *   collapsed, and say "Working", or, once the turn's record says it ended
+ *   (only work it started runs), "Worked · N tools · M running". The
+ *   terminal's own status (working) keeps a working row after an ended last
+ *   turn: the record cannot always tell.
  * - A surface view (03.03 §8.1) carries each run of work as one `work` item
  *   (its counts) and only some members beside it (live calls, the thinking
  *   step, as heads): the `work` item is part of its fold like a member, the
@@ -211,8 +213,10 @@
 
   /** The fold's summary line (design: "Worked for 1m 02s · 5 tools · edited 2 files" · +12 −3). A `work`
    *  item gives its run's counts (`tool_calls`, `messages`, `files_changed`, `added_lines`, `removed_lines`),
-   *  whether its members are loaded or not; members outside any run are counted one by one. */
-  function foldSummary(items, turn, running) {
+   *  whether its members are loaded or not; members outside any run are counted one by one. `live`: how many of its
+   *  calls run. A fold kept running after its turn's record ended (`ended`: only work the turn started runs, a call
+   *  whose task runs or a command still running after the reply) never says Working: "Worked · 2 tools · 1 running". */
+  function foldSummary(items, turn, running, live) {
     const { works, loose } = splitRuns(items);
     const sum = k => works.reduce((a, w) => a + (w[k] || 0), 0);
     const tools = loose.filter(i => i.kind === 'tool_call');
@@ -229,15 +233,17 @@
     const n = tools.length + sum('tool_calls');
     const dur = turn && turn.duration_ms != null && !running ? fmtDur(turn.duration_ms) : null;
     const count = n === 1 ? '1 tool' : n + ' tools';
-    if (running) parts.push('Working' + (turn && turn.started_at ? ' for {elapsed}' : ''));
+    const ended = !!running && !!turn && turn.state === 'ended';
+    if (running && !ended) parts.push('Working' + (turn && turn.started_at ? ' for {elapsed}' : ''));
     else parts.push(dur ? 'Worked for ' + dur : 'Worked');
     if (n) parts.push(count);
+    if (ended && live) parts.push(live + ' running');
     if (msgs) parts.push(msgs === 1 ? '1 message' : msgs + ' messages');
     if (files) parts.push('edited ' + (files === 1 ? '1 file' : files + ' files'));
     // The turn's usage once it has ended (sources add to it at every step), like its duration: a
     // running turn's folds of finished work are not running themselves.
     const usage = turn && turn.usage && !running && turn.state !== 'running' ? turn.usage : null;
-    return { text: parts.join(' · '), tools: n, messages: msgs, add, del, startedAt: turn && turn.started_at, usage };
+    return { text: parts.join(' · '), tools: n, messages: msgs, add, del, startedAt: turn && turn.started_at, usage, ended };
   }
 
   /**
@@ -748,7 +754,7 @@
     const current = running ? [...members].reverse().find(m => m.kind === 'tool_call' && RUN.has(m.state)) || liveItems[liveItems.length - 1] : null;
     return { key, type: 'fold', ver, items: members, runs, turn: turn || null, running: !!running, current: current || null, thinking: !!thinking, thought: thinking && thinking !== true ? thinking : null,
              live: liveItems.slice(0, LIVE_ROWS), moreLive: Math.max(0, liveItems.length - LIVE_ROWS),
-             summary: foldSummary(members, turn && !whole ? Object.assign({}, turn, { summary: null }, partial ? { duration_ms: null, usage: null } : null) : turn, running) };
+             summary: foldSummary(members, turn && !whole ? Object.assign({}, turn, { summary: null }, partial ? { duration_ms: null, usage: null } : null) : turn, running, liveItems.length) };
   }
 
   /** The key under which a member's own row is open (render.js: tool, think and peer rows). */

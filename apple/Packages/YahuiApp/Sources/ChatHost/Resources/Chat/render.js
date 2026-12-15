@@ -1003,7 +1003,7 @@
       }
       // One spinner says the turn runs: the head's, unless a live row under it already spins.
       const lead = asking ? '<span class="st-ic st-ask" aria-hidden="true">?</span>' : spins(liveHtml) ? dis(false) : SPIN;
-      head = `<div class="wk-h" data-act="fold" data-target="${esc(row.key)}" role="button" tabindex="0" aria-expanded="false" aria-label="${esc((asking || 'Working') + ', ' + (c ? (f.name || c.name) + ' ' + f.arg : 'thinking') + ', ' + s.tools + ' tools' + (n ? ', ' + n + ' running' : '') + ', collapsed')}">` +
+      head = `<div class="wk-h" data-act="fold" data-target="${esc(row.key)}" role="button" tabindex="0" aria-expanded="false" aria-label="${esc((asking || (s.ended ? 'Worked' : 'Working')) + ', ' + (c ? (f.name || c.name) + ' ' + f.arg : 'thinking') + ', ' + s.tools + ' tools' + (n ? ', ' + n + ' running' : '') + ', collapsed')}">` +
         `<span class="lead">${lead}</span><span class="tt">${title}</span><span class="meta">${asking ? `<span class="end warn"><span class="w">${esc(asking)}</span></span>` : ''}${meta}</span></div>`;
     } else {
       const title = row.running && s.startedAt ? s.text.replace('{elapsed}', `<span data-elapsed="${esc(s.startedAt)}" data-fmt="dur"></span>`) : esc(label);

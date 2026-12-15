@@ -6,8 +6,10 @@
 // core/yahui-agents/tests/running_work.rs): agy (the call running, its
 // background task running), Claude Code (the launch succeeded, its
 // background command running), a Codex command still running after the
-// final answer. The page in Chromium and WebKit, Mac and phone widths, and
-// the Mac's sub-agent side view.
+// final answer. Once the turn's record says it ended, such a fold never says
+// Working: "Worked · N tools · M running" (only work the turn started runs).
+// The page in Chromium and WebKit, Mac and phone widths, and the Mac's
+// sub-agent side view.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -36,16 +38,25 @@ function agy(state = 'running', taskState = 'running') {
 }
 const turnsOf = c => Object.fromEntries(c.turns.map(t => [t.id, t]));
 
-test('a reply recorded while a command runs: the fold says Working and lists the command; the reply is interim', () => {
+test('a reply recorded while a command it started runs: the fold lists the command and says the turn worked and what still runs, never Working; the reply is interim', () => {
   const c = agy();
   const {rows} = P.project({items: c.items, turns: turnsOf(c), live: c.live});
-  assert.ok(!rows.some(r => r.type === 'fold' && /^Worked/.test(r.summary.text)), 'never Worked while something runs');
+  assert.ok(!rows.some(r => r.type === 'fold' && /Working/.test(r.summary.text)), 'the turn has ended: never Working');
   const fold = rows.find(r => r.type === 'fold' && r.running);
   assert.ok(fold, JSON.stringify(types(rows)));
-  assert.match(fold.summary.text, /^Working/);
+  assert.equal(fold.summary.text, 'Worked · 2 tools · 1 running');
   assert.deepEqual(fold.live.map(x => x.id), ['t3']);
   const answer = rows.find(r => r.type === 'answer' && r.item.phase === 'answer');
   assert.equal(answer.final, false, 'interim while its work runs');
+  // The turn's record still running: the turn works.
+  const running = P.project({items: c.items, turns: {t1: ended({state: 'running', outcome: null, duration_ms: null})}, live: c.live});
+  assert.equal(running.rows.find(r => r.type === 'fold' && r.running).summary.text, 'Working for {elapsed} · 2 tools');
+  // A sub-agent it launched, still running after the turn ended: the same.
+  pos = 0;
+  const launch = it('tool_call', {name: 'Agent', tool_kind: 'agent', state: 'succeeded', call_id: 'call_s', locations: []});
+  const sub = P.project({items: [it('user_message', {blocks: text('go')}), launch, it('assistant_message', {phase: 'answer', final: true, blocks: text('Started.')})],
+    turns: {t1: ended()}, live: live([{id: 'call_s', kind: 'subagent', state: 'running', launched_by: launch.id}])});
+  assert.equal(sub.rows.find(r => r.type === 'fold').summary.text, 'Worked · 1 tool · 1 running');
 });
 
 test('the command ends: one Worked fold and the final reply', () => {
@@ -165,7 +176,7 @@ test('the work strip: live work outside the last turn is its tasks, each once, w
 for (const engine of ['chromium', 'webkit']) {
   for (const phone of [false, true]) {
     const where = `${engine}${phone ? ', phone' : ''}`;
-    test(`${where}: collapsed fold with a running command: Working, the command as a live row with the one spinner; it folds in when it ends`,
+    test(`${where}: collapsed fold with a running command after its turn ended: Worked and how many run, never Working; the command as a live row with the one spinner; it folds in when it ends`,
       {skip: engine === 'webkit' ? skipWebKit : skip}, async () => {
         const t = await openPage({engine, width: phone ? 390 : 800, height: phone ? 760 : 700, touch: phone});
         try {
@@ -173,8 +184,9 @@ for (const engine of ['chromium', 'webkit']) {
           await load(t.page, Object.assign({provider: 'agy', agentName: 'Antigravity CLI'}, c));
           await t.frame();
           const head = await t.page.textContent('.wk.live > .wk-h');
-          assert.match(head, /Working/);
-          assert.doesNotMatch(await t.page.textContent('#rows'), /Worked/);
+          assert.equal(head.trim(), 'Worked · 2 tools · 1 running');
+          assert.doesNotMatch(await t.page.textContent('#rows'), /Working/);
+          assert.match(await t.page.getAttribute('.wk.live > .wk-h', 'aria-label'), /^Worked, .*make all, 2 tools, 1 running, collapsed$/);
           // One spinner: the live row's; the head shows its disclosure.
           assert.equal(await t.page.locator('.wk.live > .wk-h .lead .spin').count(), 0, 'no second spinner on the head');
           assert.equal(await t.page.locator('.wk.live > .wk-h .lead .dis').count(), 1, "the head's disclosure");
@@ -336,7 +348,7 @@ for (const engine of ['chromium', 'webkit']) {
         turns: [ended()], live: live([{id: 'call_s', kind: 'subagent', state: 'running', launched_by: 't:call_s', child_conversation: 'child1', agent: {name: 'explore'}}])};
       await load(t.page, Object.assign({provider: 'claude', agentName: 'Claude Code'}, parent));
       await t.frame();
-      assert.match(await t.page.textContent('.wk.live > .wk-h'), /Working/, 'the running sub-agent keeps the fold working');
+      assert.equal((await t.page.textContent('.wk.live > .wk-h')).trim(), 'Worked · 1 tool · 1 running', 'the running sub-agent keeps the fold live; the turn has ended');
       await t.page.click('.wk-live .wk-r[data-target="t:call_s"] .sa-open');
       await t.frame();
       const c = agy();
@@ -344,7 +356,8 @@ for (const engine of ['chromium', 'webkit']) {
       await t.page.evaluate(c => yahuiChat.child.apply({header: {turns: c.turns, info: {}, live: null, capabilities: {}, has_more: false}, upserts: c.items.map(i => JSON.stringify(i))}), c);
       await t.frame();
       assert.equal(await t.page.locator('#child .wk.live .wk-live .wk-r.run').count(), 1);
-      assert.doesNotMatch(await t.page.textContent('#child .bd'), /Worked/);
+      assert.equal((await t.page.textContent('#child .wk.live > .wk-h')).trim(), 'Worked · 2 tools · 1 running');
+      assert.doesNotMatch(await t.page.textContent('#child .bd'), /Working/);
       assert.deepEqual(t.errors, []);
     } finally { await t.browser.close(); }
   });

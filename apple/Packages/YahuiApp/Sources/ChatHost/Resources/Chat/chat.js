@@ -10,6 +10,8 @@
  * readContent, openTerminal, openLink, copy, send, stop, answer, check, resolve, dismiss,
  * draft, openChild, closeChild, announce, position, dismissTasks.
  * Host contract additions:
+ *   header.window_names {window: name}  the usage limit's window (`live.limit.window`) named as the app's usage meter
+ *     names it ("five_hour" → "5-hour"); a window it does not name is drawn as it is
  *   openLink {kind: 'web', url} | {kind: 'local', url: file URL, path, line?}  (local only when meta.machineLocal)
  *   position {position: {following: true} | {following: false, anchor: {key, off}}}  → reset({position}) for the same conversation
  *   dismissTasks {ids}  → meta.dismissedTasks for the conversation (finished tasks' ids; a dismissed goal's `goal:…` key)
@@ -1648,6 +1650,8 @@
       // source's message on hover (render.js limitWords). A countdown whose end changes the words draws the banner
       // again then (`data-redraw`: tickElapsed).
       const w = R.limitWords(l, Date.now()), until = w.until;
+      // The window by the name the host gives it (the header's `window_names`: the usage meter's rule), else as it is.
+      const win = l.window ? ((store.header.window_names || {})[l.window] || l.window) : null;
       // A narrow dock cuts the end first: the clock time goes before the countdown and the words.
       const when = until ? `${w.lead} in <span class="cd" data-until="${e(until)}"${w.changes ? ' data-redraw' : ''}></span>${w.note ? ' · ' + w.note : ''} · ${e(R.fmtTime(until))}`
         : e((w.lead ? [w.lead, w.note] : [l.message, w.note]).filter(Boolean).join(' · '));

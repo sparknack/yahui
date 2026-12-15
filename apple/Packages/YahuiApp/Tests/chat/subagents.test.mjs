@@ -109,7 +109,8 @@ test('the page: the strip follows the task to its end; rows open the sub-agent\'
       let d = await dbg();
       assert.ok(!d.types.peer_message, JSON.stringify(d.types));
       const head = await page.textContent('.wk-h');
-      assert.match(head, /2 tools · 3 messages/);
+      // The turn has ended while the sub-agent it launched runs: Worked and what runs, never Working.
+      assert.match(head, /^Worked · 2 tools · 1 running · 3 messages/);
 
       // Running: the strip says so.
       const dock = () => page.evaluate(() => (document.querySelector('#dock-activity') || document.body).textContent);

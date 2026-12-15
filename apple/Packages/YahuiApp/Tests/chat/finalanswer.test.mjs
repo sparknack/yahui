@@ -40,7 +40,8 @@ test('late starts, several late events and a task notice: fold above, reply last
   const {rows} = P.project({items, turns: {t1: turn()}});
   assert.deepEqual(types(rows), ['top', 'user', 'fold', 'answer', 'task_notice']);
   assert.equal(rows[2].items.length, 4);
-  assert.match(rows[2].summary.text, /3 tools$/);
+  // The turn has ended; the late call still runs: what runs, not Working.
+  assert.equal(rows[2].summary.text, 'Worked · 3 tools · 1 running');
 });
 
 test('a reply with no tools before it and a late tool after: the fold goes above the reply', () => {

@@ -922,7 +922,7 @@ public enum ChatPush: Equatable, Sendable {
         sink = nil
     }
 
-    /// The header as the view's JSON object (turns, info, live, capabilities, paging); `turns`
+    /// The header as the view's JSON object (turns, info, live, capabilities, paging, `window_names`); `turns`
     /// false leaves the turns out (the view keeps the ones it holds).
     nonisolated static func headerJSON(_ h: ConversationHeaderValue, live: String? = nil, capabilities: String? = nil, turns: Bool = true) -> String {
         func str(_ s: String?) -> String {
@@ -931,9 +931,20 @@ public enum ChatPush: Equatable, Sendable {
             return String(t.dropFirst().dropLast())
         }
         let turnsField = turns ? "\"turns\":\(h.turnsJSON)," : ""
-        return "{\(turnsField)\"info\":\(h.infoJSON),\"live\":\(live ?? h.liveJSON ?? "null"),\"capabilities\":\(capabilities ?? h.capabilitiesJSON)," +
+        let liveJSON = live ?? h.liveJSON
+        return "{\(turnsField)\"info\":\(h.infoJSON),\"live\":\(liveJSON ?? "null"),\"capabilities\":\(capabilities ?? h.capabilitiesJSON)," +
             "\"conversation\":\(h.conversationJSON),\"has_more\":\(h.hasMore),\"index_state\":\(str(h.indexState)),\"generation\":\(str(h.generation))," +
-            "\"title\":\(str(h.title))}"
+            "\"title\":\(str(h.title)),\"window_names\":\(windowNames(liveJSON: liveJSON))}"
+    }
+
+    /// The name the view gives the window of the usage limit the agent is blocked on (`live.limit.window`): the
+    /// usage meter's own (`UsageMeters.name`: "five_hour" and "300m" are "5-hour"; a word that says no length stays
+    /// as it is), as `{window: name}`; `{}` without one.
+    nonisolated static func windowNames(liveJSON: String?) -> String {
+        guard let liveJSON, let obj = (try? JSONSerialization.jsonObject(with: Data(liveJSON.utf8))) as? [String: Any],
+              let window = (obj["limit"] as? [String: Any])?["window"] as? String,
+              let d = try? JSONSerialization.data(withJSONObject: [window: UsageMeters.name(window)], options: []) else { return "{}" }
+        return String(decoding: d, as: UTF8.self)
     }
 
     /// The agent's display name from its kind when the source gives none.

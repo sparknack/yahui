@@ -181,7 +181,7 @@
     "Schedule.recurring": {"use": "shown", "note": "Repeats or not."},
     "Schedule.expression": {"use": "shown", "note": "The raw cron expression."},
     "LimitState.limit_type": {"use": "unused", "note": "The source's own word for the limit kind, kept verbatim; not drawn."},
-    "LimitState.window": {"use": "shown", "note": "Limit banner."},
+    "LimitState.window": {"use": "shown", "note": "Limit banner, named as the usage meter names a window (the host's header.window_names; limitbanner.test.mjs)."},
     "LimitState.resets_at": {"use": "shown", "note": "Limit banner countdown and time (limitbanner.test.mjs)."},
     "LimitState.continues_at": {"use": "shown", "note": "Limit banner countdown and time, with auto_continue scheduled: \"continues automatically in\" (limitbanner.test.mjs); once it has passed, \"about to continue\" (03.03 §7 limit)."},
     "LimitState.auto_continue": {"use": "shown", "note": "Limit banner: scheduled \"continues automatically\", \"about to continue\" once continues_at (else resets_at) has passed; awaiting_user: the limit has reset, the user is asked to go on (no countdown); unknown the reset time only; cancelled or absent \"won't continue automatically\" (render.js limitWords; limitbanner.test.mjs)."},

@@ -8,7 +8,8 @@
 // waits for the user, whose message the composer sends; unknown (or a word
 // the page does not know) the reset only, nothing said about continuing;
 // cancelled or absent (the agent never goes on by itself) "won't continue
-// automatically". No time: the source's message. The page decides by these
+// automatically". No time: the source's message. The window by the name the
+// host gives it (the usage meter's), else as it is. The page decides by these
 // fields only, never by the agent. The words alone: limitwords.test.mjs.
 // CONSTRUCTED data, Chromium and WebKit.
 import test from 'node:test';
@@ -123,6 +124,31 @@ for (const engine of ['chromium', 'webkit']) {
       await t.frame();
       b = await read(t.page);
       assert.match(b.text, /^300m limit\s*about to continue$/, b.text);
+      assert.deepEqual(t.errors, []);
+    } finally { await t.browser.close(); }
+  });
+
+  // The window as the sidebar's usage meter names it: the host gives the names (the header's `window_names`, one
+  // rule for both); a window it does not name, as it is.
+  test(`${engine}: the limit's window by the name the host gives it, else as it is`, {skip: engine === 'webkit' ? skipWebKit : skip}, async () => {
+    const t = await openPage({engine, width: 800, height: 700});
+    try {
+      const at = new Date(Date.now() + 2 * 3600e3).toISOString();
+      await load(t.page, longConversation(2));
+      // As the host sends it: the live state and the names in one header.
+      const show = (limit, names) => t.page.evaluate(([l, n]) => yahuiChat.apply({header: {live: l, window_names: n}}), [live(limit), names]);
+      await show({window: 'five_hour', resets_at: at, message: 'Invented limit words'}, {five_hour: '5-hour'});
+      await t.frame();
+      let b = await read(t.page);
+      assert.match(b.text, /^5-hour limit\s*resets in/, b.text);
+      assert.doesNotMatch(b.text, /five_hour/);
+      await show({window: 'seven_day', auto_continue: 'scheduled', resets_at: at}, {seven_day: 'Weekly'});
+      await t.frame();
+      assert.match((await read(t.page)).text, /^Weekly limit\s*resets in/);
+      // Not named: the word as it is.
+      await show({window: 'premium_requests', resets_at: at}, {});
+      await t.frame();
+      assert.match((await read(t.page)).text, /^premium_requests limit/);
       assert.deepEqual(t.errors, []);
     } finally { await t.browser.close(); }
   });

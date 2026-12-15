@@ -48,8 +48,9 @@ public struct PaneMenuEntry: Equatable, Sendable, Identifiable {
 /// menus, the menu bar's Pane menu), from what the model offers for the pane
 /// now: Split Right, Split Down, Start Agent… · Rename…, Clear Name, Swap With ▸,
 /// Move to Tab ▸, Maximize (or Restore) · Show Chat (or Show Terminal), Hide Composer
-/// (or Show Composer), the remedy command, Copy Herdr Address, Copy Working Directory,
-/// Hide Pane · Close Pane, Close Pane and End Terminal. A toggle names what it does now.
+/// (or Show Composer), Mute Pane (or Unmute Pane), the remedy command, Copy Herdr Address,
+/// Copy Working Directory, Hide Pane · Close Pane, Close Pane and End Terminal. A toggle
+/// names what it does now.
 public enum PaneMenuContent {
     /// A pane or tab named in a submenu, with whether it can be chosen.
     public struct Named: Equatable, Sendable {
@@ -80,6 +81,8 @@ public enum PaneMenuContent {
         public var showsChat: Bool
         /// The user hid the pane's composer (Show Composer) rather than shows it (Hide Composer).
         public var composerHidden: Bool
+        /// The pane's terminal is muted by its own flag (Unmute Pane); a muted tab alone leaves it Mute Pane.
+        public var muted: Bool
         /// The command that gives an agent pane its chat, for the user to run.
         public var remedyCommand: String?
         public var herdrAddress: String?
@@ -87,18 +90,19 @@ public enum PaneMenuContent {
 
         public init(commands: [ShortcutCommand: Availability], startAgent: Availability = .hidden, named: Bool = false,
                     swap: Availability = .hidden, otherPanes: [Named] = [], move: Availability = .hidden, otherTabs: [Named] = [],
-                    maximized: Bool = false, showsChat: Bool = false, composerHidden: Bool = false, remedyCommand: String? = nil,
-                    herdrAddress: String? = nil, hide: Availability = .hidden) {
+                    maximized: Bool = false, showsChat: Bool = false, composerHidden: Bool = false, muted: Bool = false,
+                    remedyCommand: String? = nil, herdrAddress: String? = nil, hide: Availability = .hidden) {
             self.commands = commands; self.startAgent = startAgent; self.named = named; self.swap = swap
             self.otherPanes = otherPanes; self.move = move; self.otherTabs = otherTabs; self.maximized = maximized
-            self.showsChat = showsChat; self.composerHidden = composerHidden; self.remedyCommand = remedyCommand
+            self.showsChat = showsChat; self.composerHidden = composerHidden; self.muted = muted; self.remedyCommand = remedyCommand
             self.herdrAddress = herdrAddress; self.hide = hide
         }
     }
 
     /// The registry commands the pane menu offers.
     public static let commands: [ShortcutCommand] = [.splitRight, .splitDown, .renamePane, .toggleMaximize, .toggleChatTerminal,
-                                                     .toggleComposer, .copyWorkingDirectory, .closePane, .closePaneEndTerminal]
+                                                     .toggleComposer, .toggleMutePane, .copyWorkingDirectory, .closePane,
+                                                     .closePaneEndTerminal]
 
     /// The menu's sections, in order; empty sections and hidden entries left out.
     public static func sections(_ i: Input) -> [[PaneMenuEntry]] {
@@ -138,6 +142,7 @@ public enum PaneMenuContent {
                         symbol: i.showsChat ? MenuSymbol.showTerminal : MenuSymbol.showChat),
                 command(.toggleComposer, title: L10n.t(i.composerHidden ? "menu.showComposer" : "menu.hideComposer"),
                         symbol: i.composerHidden ? nil : MenuSymbol.hideComposer),
+                command(.toggleMutePane, title: i.muted ? L10n.t("menu.unmutePane") : nil, symbol: i.muted ? MenuSymbol.unmute : nil),
                 // An agent pane without chat: the remedy's command, to copy (the user runs it).
                 i.remedyCommand.flatMap { cmd in
                     toggleChat.isHidden ? nil : entry("copyRemedyCommand", L10n.t("menu.copyRemedyCommand", cmd), MenuSymbol.copyRemedyCommand,

@@ -164,15 +164,6 @@ extension AppModel {
         return r
     }
 
-    /// Terminals (machine/terminal) whose watched conversation has a pending request (the Dock badge).
-    public var askingTerminals: Set<String> {
-        var out = Set<String>()
-        for (m, c) in catalog.catalogs {
-            for t in c.terminals { if let conv = t.chatBinding?.conversationId, chats.need(machineId: m, conversationId: conv) != nil { out.insert("\(m)/\(t.id)") } }
-        }
-        return out
-    }
-
     /// Sessions whose conversation no terminal is bound to any more end.
     func pruneChats() {
         var keep = Set<String>()

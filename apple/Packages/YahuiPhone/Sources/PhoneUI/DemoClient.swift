@@ -65,7 +65,7 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
     private static let capabilities = ["tab.create", "tab.rename", "tab.close", "tab.move", "pane.rename", "pane.close", "pane.split",
                                        "workspace.create", "workspace.rename", "workspace.close", "workspace.move", "worktree.list", "worktree.open",
                                        "worktree.create", "worktree.remove", "worktree.remove:path", "pane.swap", "pane.move",
-                                       "layout.set_ratio"]
+                                       "layout.set_ratio", "tab.mute", "terminal.mute"]
 
     /// The pane drops' entries: Herdr's composed ones, or with `YAHUI_UITEST_DEMO_DIRECT_DROPS` the direct ones. The
     /// demo carries out both in one step, to the final layout.
@@ -85,6 +85,10 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
     /// With `YAHUI_UITEST_DEMO_CHATS` (PadChatPlateTests): kingfish's tab split in two chat panes, each on its own
     /// demo conversation, so the iPad shows two chat plates.
     private static let chats = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_CHATS"] != nil
+
+    /// With `YAHUI_UITEST_DEMO_MUTED` (PhoneTabsTests): meadow's bench tab muted, so its waiting agent (Compaction)
+    /// is in no Needs you row, badge or dot, and its capsule, tab row and tile draw the muted glyph.
+    private static let mutedTab = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_MUTED"] != nil
 
     /// With `YAHUI_UITEST_DEMO_LONG` (PadWindowTests' screenshots): build-box has a long name and a second Herdr
     /// instance, `nightly`, which runs its last workspace, so its sections' headers carry the instance.
@@ -152,6 +156,10 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
                                                   checkoutPath: "/Users/example/src/\(w.label)", isLinkedWorktree: w.linked,
                                                   repoKey: w.repo))
             }
+            if Self.mutedTab, let i = c.tabs.firstIndex(where: { $0.workspaceId == "m-studio-w4" && $0.label == "bench" }) {
+                c.tabs[i].muted = true
+            }
+            Self.applyMutes(&c)
             out[m.id] = c
         }
         catalogs = out
@@ -189,6 +197,8 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
         machines += Self.fleet.filter { m in !machines.contains { $0.id == m.id } }
         let cats = lock.withLock { catalogs }
         machines = machines.map { Self.current($0, cats[$0.id]) }
+        // The terminals whose status alerts are muted: out of the rows' status and attention, as the library leaves them.
+        let quiet = Set(cats.values.flatMap { $0.terminals.filter(\.alertsMuted).map(\.id) })
         // Rule 1: a linked worktree is in its main workspace's project.
         func project(_ m: Machine, _ w: Work) -> String {
             guard w.linked else { return w.label }
@@ -203,8 +213,9 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
         func node(_ m: Machine, _ i: Int) -> SidebarRow {
             let w = m.work[i]
             let wid = Self.workspaceId(m, i)
-            let blocked = w.tabs.filter { $0.1.status == "blocked" }.count
-            let lead = w.tabs.map(\.1).first { $0.status == "blocked" } ?? w.tabs.map(\.1).first { $0.agent != nil }
+            let heard = w.tabs.indices.filter { !quiet.contains("\(wid)-t\($0)-x") }.map { w.tabs[$0].1 }
+            let blocked = heard.filter { $0.status == "blocked" }.count
+            let lead = heard.first { $0.status == "blocked" } ?? heard.first { $0.agent != nil }
             let status = lead?.status.map { SidebarRowStatus(state: $0, attention: $0 == "blocked", terminalId: "\(wid)-t0-x") }
             return SidebarRow(id: "ws:\(wid)", kind: .workspace, title: w.label, machineId: m.id, runtimeId: w.runtime ?? Self.runtimeId(m, i), workspaceId: wid,
                               backend: "herdr", reachable: m.reachable, stale: !m.reachable, linkedWorktree: w.linked,
@@ -246,11 +257,14 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
                 for (ti, (label, p)) in w.tabs.enumerated() {
                     guard let kind = p.agent else { continue }
                     let xid = "\(Self.workspaceId(m, wi))-t\(ti)-x"
+                    // A muted agent's row: no status and no attention, the muted glyph instead.
+                    let muted = quiet.contains(xid)
                     agents.append(SidebarRow(id: "agent:\(xid)", kind: .agent, title: p.title ?? kind, subtitle: "\(w.label) / \(label)",
                                              machineId: m.id, runtimeId: m.id + "-r", terminalId: xid, backend: "herdr",
                                              reachable: m.reachable, stale: !m.reachable,
-                                             attentionCount: p.status == "blocked" ? 1 : 0,
-                                             status: p.status.map { SidebarRowStatus(state: $0, attention: $0 == "blocked", terminalId: xid) }))
+                                             attentionCount: !muted && p.status == "blocked" ? 1 : 0,
+                                             status: muted ? nil : p.status.map { SidebarRowStatus(state: $0, attention: $0 == "blocked", terminalId: xid) },
+                                             muted: muted))
                 }
             }
         }
@@ -295,7 +309,8 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
     /// `pane.swap` and `pane.move` change the catalog as far as the runtime's entries (`dropEntries`) allow (the
     /// iPad's pane drags); what they do not allow is refused as a runtime refuses it. `tab.move` reorders the tabs
     /// (the iPad's tab strip); `tab.create` adds a shell tab at the end (the strip's room by touch); `workspace.create`,
-    /// `workspace.rename` and `workspace.close` change the workspaces (`manageWorkspace`). Other commands fail.
+    /// `workspace.rename`, `workspace.close` and `workspace.move` change the workspaces (`manageWorkspace`); `tab.mute`
+    /// and `terminal.mute` set their flags (`mute`). Other commands fail.
     func submit(machineId: String, kind: String, inputJSON: String, runtimeId: String?, timeoutMs: UInt32) async throws -> SubmitOutcome {
         if kind == "pane.rename", let input = (try? JSONSerialization.jsonObject(with: Data(inputJSON.utf8))) as? [String: Any],
            let pane = input["pane_id"] as? String, let title = input["title"] as? String {
@@ -309,7 +324,12 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
            let workspace = input["workspace_id"] as? String {
             return try createTab(machineId, workspace)
         }
-        if ["workspace.create", "workspace.rename", "workspace.close"].contains(kind),
+        if kind == "tab.mute" || kind == "terminal.mute",
+           let input = (try? JSONSerialization.jsonObject(with: Data(inputJSON.utf8))) as? [String: Any],
+           let muted = input["muted"] as? Bool {
+            return try mute(machineId, kind, input, muted)
+        }
+        if ["workspace.create", "workspace.rename", "workspace.close", "workspace.move"].contains(kind),
            let input = (try? JSONSerialization.jsonObject(with: Data(inputJSON.utf8))) as? [String: Any] {
             return try manageWorkspace(machineId, kind, input)
         }
@@ -384,6 +404,35 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
         guard let signal else { throw Unavailable() }
         signal.yield(.catalogs([machineId]))
         return SubmitOutcome(commandId: "demo-tab.move", status: .accepted)
+    }
+
+    /// `tab.mute` and `terminal.mute`: the tab's or the terminal's own flag set to `muted`; the terminals' alerts
+    /// muted again from the flags, and the projection follows.
+    private func mute(_ machineId: String, _ kind: String, _ input: [String: Any], _ muted: Bool) throws -> SubmitOutcome {
+        let signal: AsyncStream<ClientSignal>.Continuation? = lock.withLock {
+            guard var c = catalogs[machineId] else { return nil }
+            if kind == "tab.mute", let id = input["tab_id"] as? String, let i = c.tabs.firstIndex(where: { $0.id == id }) {
+                c.tabs[i].muted = muted
+            } else if kind == "terminal.mute", let id = input["terminal_id"] as? String, let i = c.terminals.firstIndex(where: { $0.id == id }) {
+                c.terminals[i].muted = muted
+            } else {
+                return nil
+            }
+            Self.applyMutes(&c)
+            c.revision = String((Int(c.revision) ?? 1) + 1)
+            catalogs[machineId] = c
+            return continuation
+        }
+        guard let signal else { throw Unavailable() }
+        signal.yield(.catalogs([machineId]))
+        return SubmitOutcome(commandId: "demo-\(kind)", status: .accepted)
+    }
+
+    /// Each terminal's `alertsMuted` as the client library computes it: its own flag, or a pane showing it is in a muted tab.
+    private static func applyMutes(_ c: inout CatalogSnapshot) {
+        let tabs = Set(c.tabs.filter(\.muted).map(\.id))
+        let inMutedTab = Set(c.panes.filter { tabs.contains($0.tabId) }.compactMap(\.terminalId))
+        for i in c.terminals.indices { c.terminals[i].alertsMuted = c.terminals[i].muted || inMutedTab.contains(c.terminals[i].id) }
     }
 
     /// `workspace.create`: a workspace with one shell tab in the folder, named by `label` or the folder, after the

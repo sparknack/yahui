@@ -208,7 +208,8 @@ struct PaneThumbnailTile: View {
     var body: some View {
         let c = model.displayedCatalog
         let terminal = c?.pane(paneId)?.terminalId.flatMap { c?.terminal($0) }.map { model.withRequests($0, machineId: machineId) }
-        let mark = StatusMark.aggregate(terminal.map { [$0] } ?? [])
+        // A muted pane: the muted glyph, its state's words kept.
+        let mark = StatusMark.pane(terminal)
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         ZStack(alignment: .top) {
             if let image {

@@ -194,9 +194,10 @@ private struct OverviewCard: View {
 
     var body: some View {
         let c = model.displayedCatalog
-        let terminals = StatusMark.terminals(panes: tab.paneIds, in: c).map { model.withRequests($0, machineId: machineId) }
-        let mark = StatusMark.aggregate(terminals)
-        let subtitle = ([L10n.count("panes", tab.paneIds.count)] + [mark?.text].compactMap { $0 }).joined(separator: " · ")
+        let mark = TabMark.of(tab, in: c, model: model, machineId: machineId).mark
+        // A muted tab's state words are in its glyph's help tag only: the card sums its panes.
+        let subtitle = ([L10n.count("panes", tab.paneIds.count)] + [mark.flatMap { $0.muted ? nil : $0.text }].compactMap { $0 })
+            .joined(separator: " · ")
         let shape = RoundedRectangle(cornerRadius: DesignTokens.Radius.plate, style: .continuous)
         let hovered = motion.hover == .card(tab.id)
         let face = VStack(alignment: .leading, spacing: 0) {

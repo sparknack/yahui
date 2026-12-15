@@ -70,6 +70,12 @@ public struct NeedsYouSection: Equatable, Hashable, Sendable, Identifiable {
     /// How many agents wait on the user (the Needs You button's count, the phone's badge).
     public static func count(model: AppModel) -> Int { sections(model: model).reduce(0) { $0 + $1.entries.count } }
 
+    /// The Mac's Dock badge: `count`, the same number as the Needs You button's; nil for none.
+    public static func badge(model: AppModel) -> String? {
+        let n = count(model: model)
+        return n > 0 ? "\(n)" : nil
+    }
+
     /// A Needs-you row's title: "pane · tab". The pane is
     /// its own title, else its terminal's label, else the agent's name; the
     /// tab's label follows unless it is empty or says the same.

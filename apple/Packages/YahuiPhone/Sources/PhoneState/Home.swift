@@ -243,14 +243,18 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
         return panes.compactMap(\.terminalId).compactMap { c.terminal($0) }.map { (m, $0) }
     }
 
-    /// "Claude working", "Codex idle", "Pi needs approval", "Shell"; nil when nothing runs.
+    /// "Claude working", "Codex idle", "Pi needs approval", "Shell"; nil when nothing runs. The lead is an
+    /// agent whose status alerts are not muted; with muted agents alone, the first is named without its state.
     static func agentLine(_ terminals: [TerminalInfo], model: AppModel, machineId: String?) -> String? {
         let ts = machineId.map { m in terminals.map { model.withRequests($0, machineId: m) } } ?? terminals
         let agents = ts.filter { $0.agentKind != nil }
-        guard let lead = agents.first(where: \.needsAttention) ?? agents.first(where: { $0.status == "working" }) ?? agents.first else {
+        let heard = agents.filter { !$0.alertsMuted }
+        guard let lead = heard.first(where: \.needsAttention) ?? heard.first(where: { $0.status == "working" }) ?? heard.first
+                ?? agents.first else {
             return ts.isEmpty ? nil : PL10n.t("home.shell")
         }
         let name = lead.agentName ?? lead.agentKind.map(ChatSession.displayName) ?? ""
+        if lead.alertsMuted { return name }
         if let need = lead.request { return "\(name) \(need.caption)" }
         guard let s = lead.status else { return name }
         return "\(name) \(statusWord(s))"
@@ -268,7 +272,7 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
         return shown.isEmpty ? nil : shown.joined(separator: " · ")
     }
 
-    /// A workspace's agents' state, else its tab count.
+    /// A workspace's agents' state (`agentLine`: led by one not muted), else its tab count.
     static func state(workspace ref: WorkspaceRef, model: AppModel) -> String? {
         guard let c = model.catalog.catalog(ref.machineId) else { return nil }
         let tabs = c.tabs(of: ref.workspaceId)

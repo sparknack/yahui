@@ -100,7 +100,8 @@ struct InspectorView: View {
             let paneId = model.window.focusedPane(in: tab)
             let pane = paneId.flatMap { c.pane($0) }
             let term = pane?.terminalId.flatMap { c.terminal($0) }
-            let mark = StatusMark.aggregate(term.map { [$0] } ?? [])
+            // A muted pane keeps its state's words here.
+            let mark = StatusMark.pane(term)
             let m = model.window.selectedWorkspace?.machineId ?? ""
             #if os(iOS)
             let _ = usageTick

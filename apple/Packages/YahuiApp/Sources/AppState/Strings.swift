@@ -649,6 +649,10 @@ public enum L10n {
         "menu.showChat": "Show Chat",
         "menu.showComposer": "Show Composer",
         "menu.hideComposer": "Hide Composer",
+        "command.toggleMutePane": "Mute Pane",
+        "menu.unmutePane": "Unmute Pane",
+        "command.toggleMuteTab": "Mute Tab",
+        "menu.unmuteTab": "Unmute Tab",
         "menu.startAgent": "Start Agent…",
         "menu.copyRemedyCommand": "Copy “%@”",
         // An agent pane without chat (the disabled chat toggle's help, 03.03 §2.1)
@@ -1089,6 +1093,8 @@ public enum L10n {
         "status.idle": "Idle",
         "status.needsApproval": "Needs approval",
         "status.needsAnswer": "Needs an answer",
+        // The muted glyph's help and accessibility label ("Muted, Needs you")
+        "status.muted": "Muted",
         // Lower case in a row's caption ("yahui · working")
         "status.caption.working": "working",
         "status.caption.blocked": "needs you",

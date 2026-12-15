@@ -22,7 +22,8 @@ struct PaneMenuContentTests {
         #expect(Self.ids(s) == [
             ["splitRight", "splitDown", "startAgent"],
             ["renamePane", "clearName", "swapWith", "moveToTab", "toggleMaximize"],
-            ["toggleChatTerminal", "toggleComposer", "copyRemedyCommand", "copyHerdrAddress", "copyWorkingDirectory", "hidePane"],
+            ["toggleChatTerminal", "toggleComposer", "toggleMutePane", "copyRemedyCommand", "copyHerdrAddress", "copyWorkingDirectory",
+             "hidePane"],
             ["closePane", "closePaneEndTerminal"]
         ])
         #expect(Self.find(s, "renamePane")?.title == "Rename")
@@ -129,14 +130,36 @@ struct PaneMenuContentTests {
         for hidden in [false, true] {
             for showsChat in [false, true] {
                 for maximized in [false, true] {
-                    var i = Self.full
-                    i.composerHidden = hidden; i.showsChat = showsChat; i.maximized = maximized
-                    for e in PaneMenuContent.sections(i).joined() {
-                        #expect(!e.title.contains(" or ") && !e.title.contains("/"), "\(e.id): \(e.title)")
+                    for muted in [false, true] {
+                        var i = Self.full
+                        i.composerHidden = hidden; i.showsChat = showsChat; i.maximized = maximized; i.muted = muted
+                        for e in PaneMenuContent.sections(i).joined() {
+                            #expect(!e.title.contains(" or ") && !e.title.contains("/"), "\(e.id): \(e.title)")
+                        }
                     }
                 }
             }
         }
+    }
+
+    /// Mute Pane after Hide Composer names what it does to the pane's terminal's own flag: Mute Pane (also while only
+    /// the tab mutes it), Unmute Pane once the pane itself is muted. Hidden where the runtime lacks `terminal.mute`;
+    /// disabled with the reason (a device that can only view, a machine offline).
+    @Test func muteNamesWhatItDoesToThePanesOwnFlag() {
+        var i = Self.full
+        var s = PaneMenuContent.sections(i)
+        #expect(Self.find(s, "toggleMutePane")?.title == "Mute Pane")
+        #expect(Self.find(s, "toggleMutePane")?.symbol == "bell.slash")
+        #expect(Self.find(s, "toggleMutePane")?.command == .toggleMutePane)
+        i.muted = true
+        s = PaneMenuContent.sections(i)
+        #expect(Self.find(s, "toggleMutePane")?.title == "Unmute Pane")
+        #expect(Self.find(s, "toggleMutePane")?.symbol == MenuSymbol.unmute)
+        #expect(Self.find(s, "toggleMutePane")?.destructive == false)
+        i.commands[.toggleMutePane] = .disabled("This device can only view mac")
+        #expect(Self.find(PaneMenuContent.sections(i), "toggleMutePane")?.availability.reason == "This device can only view mac")
+        i.commands[.toggleMutePane] = .hidden
+        #expect(Self.find(PaneMenuContent.sections(i), "toggleMutePane") == nil)
     }
 
     @Test func onlyClosingIsDestructive() {

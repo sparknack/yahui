@@ -146,9 +146,13 @@ public struct StatusMark: Equatable, Sendable {
     public var reason: String?
     /// What a pending request asks for ("Needs approval", "Needs an answer").
     public var need: RequestNeed?
+    /// The status alerts of what it marks are muted (a pane's terminal, a tab): the muted glyph is
+    /// drawn where the attention dot or the working mark would be; `attention` is 0 and `text` keeps
+    /// the state's words.
+    public var muted: Bool
 
-    public init(state: State, attention: Int, reason: String? = nil, need: RequestNeed? = nil) {
-        self.state = state; self.attention = attention; self.reason = reason; self.need = need
+    public init(state: State, attention: Int, reason: String? = nil, need: RequestNeed? = nil, muted: Bool = false) {
+        self.state = state; self.attention = attention; self.reason = reason; self.need = need; self.muted = muted
     }
 
     public var needsAttention: Bool { attention > 0 }
@@ -166,16 +170,43 @@ public struct StatusMark: Equatable, Sendable {
     }
 
     /// The most urgent status of these terminals (blocked > error > done >
-    /// working > idle); nil when none reports a status.
+    /// working > idle), leaving out the ones whose alerts are muted (a mark summed
+    /// over several panes never shows them); nil when none reports a status.
     public static func aggregate(_ terminals: [TerminalInfo]) -> StatusMark? {
+        ranked(terminals.filter { !$0.alertsMuted })
+    }
+
+    /// The mark of one pane's own surfaces (its plate header, its tile, the Inspector, an unplaced
+    /// terminal's line): `aggregate` of its terminal; for a terminal whose alerts are muted, the
+    /// muted mark with its state's words (idle when it reports none). nil without a terminal.
+    public static func pane(_ t: TerminalInfo?) -> StatusMark? {
+        guard let t else { return nil }
+        return t.alertsMuted ? mutedMark(of: [t]) : aggregate([t])
+    }
+
+    /// A tab's mark (its capsule, its overview card) from the terminals its panes show: a muted
+    /// tab's is the muted mark with their most urgent state's words; otherwise `aggregate`.
+    public static func tab(_ tab: TabInfo, terminals: [TerminalInfo]) -> StatusMark? {
+        tab.muted ? mutedMark(of: terminals) : aggregate(terminals)
+    }
+
+    /// No attention, `muted`, the words of these terminals' most urgent state, whatever mutes them.
+    private static func mutedMark(of terminals: [TerminalInfo]) -> StatusMark {
+        var m = ranked(terminals) ?? StatusMark(state: .idle, attention: 0)
+        m.attention = 0
+        m.muted = true
+        return m
+    }
+
+    private static func ranked(_ terminals: [TerminalInfo]) -> StatusMark? {
         // A pending request outranks every status word (Herdr may say done or working while a dialog is open).
         if let asking = terminals.first(where: { $0.request != nil }), let need = asking.request {
             return StatusMark(state: .blocked, attention: terminals.filter(\.needsAttention).count, reason: asking.statusReason, need: need)
         }
-        let ranked: [(StatusMark.State, Int)] = [(.blocked, 0), (.error, 1), (.done, 2), (.working, 3), (.idle, 4)]
+        let order: [(StatusMark.State, Int)] = [(.blocked, 0), (.error, 1), (.done, 2), (.working, 3), (.idle, 4)]
         var best: (State, Int, String?)?
         for t in terminals {
-            guard let word = t.status, let s = State(rawValue: word), let rank = ranked.first(where: { $0.0 == s })?.1 else { continue }
+            guard let word = t.status, let s = State(rawValue: word), let rank = order.first(where: { $0.0 == s })?.1 else { continue }
             if best == nil || rank < best!.1 { best = (s, rank, t.statusReason) }
         }
         guard let best else { return nil }
@@ -492,16 +523,98 @@ public struct MachineRouteLine: Equatable, Sendable, Identifiable {
     }
 }
 
-// MARK: - Dock badge (backlog platform note)
+// MARK: - Machine versions (Settings › Machines)
 
-public enum NeedsYouBadge {
-    /// The Dock badge: how many terminals across the catalogs wait on the user; nil for none.
-    /// `asking`: terminals (machine/terminal) whose watched conversation has a pending request.
-    public static func label(_ catalogs: [CatalogSnapshot], asking: Set<String> = []) -> String? {
-        let n = catalogs.reduce(0) { n, c in
-            n + c.terminals.filter { $0.needsAttention || asking.contains("\(c.machineId)/\($0.id)") }.count
+/// What Settings › Machines says of a machine's versions, the same on every device: the version line of
+/// the gateway that runs its source (`Yahui 0.0.8 (1a2b3c4d5e6f)`, as sent) and each backend's own version
+/// (`Herdr 0.9.5`), a value that is not current (the machine not reachable, the runtime stale) drawn as
+/// such; under a protocol mismatch, which Yahui to update. A value not known is left out; with none, there
+/// is no line. Version strings are never compared: the mismatch is the hub's `upgrade_required`.
+public struct MachineVersions: Equatable, Sendable {
+    public enum Tone: String, Equatable, Sendable {
+        case current
+        /// The last value known: the machine is not reachable, or the runtime is stale.
+        case notCurrent = "not_current"
+        /// The Yahui part while a party is too old.
+        case attention
+    }
+
+    public struct Part: Equatable, Sendable {
+        public var text: String
+        public var tone: Tone
+        public init(_ text: String, _ tone: Tone) { self.text = text; self.tone = tone }
+    }
+
+    /// Which device says "this Mac" / "this iPhone" / "this iPad" when the client is too old.
+    public enum Device: Sendable { case mac, iPhone, iPad }
+
+    /// The line's parts in order (empty: no line).
+    public var parts: [Part]
+    /// One sentence per party too old, in the order source, hub, client.
+    public var remedies: [String]
+
+    public init(parts: [Part], remedies: [String]) { self.parts = parts; self.remedies = remedies }
+
+    /// The line in plain text, parts joined by " · ".
+    public var text: String { parts.map(\.text).joined(separator: " · ") }
+
+    /// Nothing to draw: no part known and nothing to update.
+    public var isEmpty: Bool { parts.isEmpty && remedies.isEmpty }
+
+    /// The parts with the separators between them; a separator is drawn as the part after it (as current
+    /// before the attention part).
+    public var segments: [Part] {
+        var out: [Part] = []
+        for p in parts {
+            if !out.isEmpty { out.append(Part(" · ", p.tone == .attention ? .current : p.tone)) }
+            out.append(p)
         }
-        return n > 0 ? "\(n)" : nil
+        return out
+    }
+
+    /// `name`: the machine's name as every screen shows it (`AppModel.machineName`); `runtimes`: its catalog's,
+    /// in catalog order; `hubs`: this device's hubs (the machine's is `hubIndex`'s, else the first).
+    public static func of(machine m: MachineInfo, name: String, runtimes: [RuntimeInfo], hubs: [HubInfo],
+                          device: Device) -> MachineVersions {
+        let mismatch = !m.tooOld.isEmpty
+        var parts: [Part] = []
+        if let v = m.gatewayVersion, !v.isEmpty {
+            parts.append(Part(L10n.t("versions.yahui", v), mismatch ? .attention : m.reachable ? .current : .notCurrent))
+        }
+        // Reachable: the live runtimes first, then the stale ones' last values; else all, in catalog order.
+        let known = runtimes.filter { !($0.backendVersion ?? "").isEmpty }
+        let ordered = m.reachable ? known.filter(\.live) + known.filter { !$0.live } : known
+        for rt in ordered {
+            let text = "\(backendName(rt.backend)) \(rt.backendVersion ?? "")"
+            guard !parts.contains(where: { $0.text == text }) else { continue }
+            parts.append(Part(text, m.reachable && rt.live ? .current : .notCurrent))
+        }
+        let hub = hubs.first { $0.index == m.hubIndex } ?? hubs.first
+        let remedies = ["source", "hub", "client"].filter { m.tooOld.contains($0) }.compactMap { party -> String? in
+            switch party {
+            case "source": return L10n.t("versions.update", name)
+            case "hub": return hub.map { L10n.t("versions.update", hubName($0)) }
+            default: return L10n.t("versions.update", deviceName(device))
+            }
+        }
+        return MachineVersions(parts: parts, remedies: remedies)
+    }
+
+    /// A backend's name: Herdr's two known words, any other as it comes.
+    public static func backendName(_ backend: String) -> String { L10n.table["backend.\(backend)"] ?? backend }
+
+    /// A hub as Settings names it: its own name (its Mac's), else the start of its id.
+    public static func hubName(_ h: HubInfo) -> String {
+        if let n = h.name, !n.isEmpty { return n }
+        return String(h.gatewayId.prefix(12))
+    }
+
+    static func deviceName(_ d: Device) -> String {
+        switch d {
+        case .mac: L10n.t("machines.thisMac")
+        case .iPhone: L10n.t("versions.thisIPhone")
+        case .iPad: L10n.t("versions.thisIPad")
+        }
     }
 }
 

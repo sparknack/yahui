@@ -708,9 +708,20 @@ enum TabReorder {
     }
 }
 
+/// A tab's status as its capsule and its overview card draw it (the app's test channel reads it too).
+@MainActor public enum TabMark {
+    /// The terminals `tab`'s panes show in `c`, with their pending requests, and the tab's mark from them
+    /// (`StatusMark.tab`): a muted tab's muted glyph; otherwise the summed mark of its panes whose alerts are
+    /// not muted (none of them: no mark).
+    public static func of(_ tab: TabInfo, in c: CatalogSnapshot?, model: AppModel, machineId: String) -> (terminals: [TerminalInfo], mark: StatusMark?) {
+        let terminals = StatusMark.terminals(panes: tab.paneIds, in: c).map { model.withRequests($0, machineId: machineId) }
+        return (terminals, StatusMark.tab(tab, terminals: terminals))
+    }
+}
+
 /// One tab: the provider tile (a spinner while a command on the tab is
 /// pending), the label (an inline field while renaming), the aggregated
-/// status mark, and Close (on hover and the selected tab).
+/// status mark (the muted glyph for a muted tab), and Close (on hover and the selected tab).
 private struct CapsuleTab: View {
     let model: AppModel
     let tab: TabInfo
@@ -735,8 +746,7 @@ private struct CapsuleTab: View {
 
     var body: some View {
         let _ = PerfProbe.count("CapsuleTab")
-        let terminals = StatusMark.terminals(panes: tab.paneIds, in: model.displayedCatalog).map { model.withRequests($0, machineId: machineId) }
-        let mark = StatusMark.aggregate(terminals)
+        let (terminals, mark) = TabMark.of(tab, in: model.displayedCatalog, model: model, machineId: machineId)
         let busy = model.isBusy(.tab, tab.id, machineId: machineId)
         let close = model.canCloseTab(machineId, tab.id)
         HStack(spacing: 0) {
@@ -773,6 +783,7 @@ private struct CapsuleTab: View {
                 Spacer(minLength: 0)
                 PendingMark(busy: false, unconfirmed: model.isUnconfirmed(.tab, tab.id, machineId: machineId))
                 StatusMarkView(mark)
+                    .debugFrame("tab-mark:\(tab.id)")
             }
             .lineLimit(1)
             // At the window's minimum the tab can be narrower than its tile and label need: the

@@ -1,0 +1,49 @@
+import AppState
+import Foundation
+import Testing
+import YahuiKit
+@testable import YahuiBridge
+
+/// Muted status alerts cross from the library: a tab's own mute, a terminal's own mute and its effective one (its
+/// own or its tab's), and an Agents row's.
+@Suite("Mute fields from the library")
+struct MuteMappingTests {
+    static func terminal(_ id: String, muted: Bool, alertsMuted: Bool) -> Terminal {
+        Terminal(id: id, runtimeId: "r1", label: id, title: nil, cwd: nil, lifecycle: .live, agent: nil, status: nil,
+                 placement: [], parentTerminalId: nil, capabilities: [], busy: nil,
+                 chatBinding: .unavailable(revision: "1", reason: "no_agent", remedies: []), launch: nil,
+                 muted: muted, alertsMuted: alertsMuted, revision: "1")
+    }
+
+    static func tab(_ id: String, muted: Bool) -> Tab {
+        Tab(id: id, workspaceId: "w1", runtimeId: "r1", label: id, order: 0, paneIds: [], layout: nil, zoomedPaneId: nil,
+            muted: muted, revision: "1", herdrAddress: nil)
+    }
+
+    static func agentRow(_ id: String, muted: Bool, children: [SidebarNode] = []) -> SidebarNode {
+        SidebarNode(id: id, kind: .agent, title: id, subtitle: nil, machineId: "machine-a", runtimeId: "r1", workspaceId: "w1",
+                    terminalId: id, backend: nil, reachable: true, stale: false, upgradeRequired: false, linkedWorktree: false,
+                    counts: SidebarCounts(workspaces: 0, tabs: 0, terminals: 1, agents: 1, attention: 0), status: nil,
+                    ownStatus: nil, ownAttention: 0, muted: muted, actions: [], collapsed: false, children: children)
+    }
+
+    /// The tab's `muted`; the terminal's own `muted` and its `alertsMuted`, which a muted tab sets without the own flag.
+    @Test func theCatalogKeepsTheTabsAndTerminalsFlags() {
+        let c = LiveClient.catalog(Catalog(
+            machineId: "machine-a", revision: "1", home: nil, stale: false, hub: 0, runtimes: [], workspaces: [],
+            tabs: [Self.tab("t1", muted: true), Self.tab("t2", muted: false)], panes: [],
+            terminals: [Self.terminal("x1", muted: true, alertsMuted: true), Self.terminal("x2", muted: false, alertsMuted: true),
+                        Self.terminal("x3", muted: false, alertsMuted: false)]))
+        #expect(c.tab("t1")?.muted == true && c.tab("t2")?.muted == false)
+        #expect(c.terminal("x1")?.muted == true && c.terminal("x1")?.alertsMuted == true)
+        #expect(c.terminal("x2")?.muted == false && c.terminal("x2")?.alertsMuted == true, "muted by its tab only")
+        #expect(c.terminal("x3")?.muted == false && c.terminal("x3")?.alertsMuted == false)
+    }
+
+    /// An Agents row's `muted`, at every depth.
+    @Test func anAgentsRowKeepsItsMute() {
+        let row = LiveClient.row(Self.agentRow("a1", muted: true, children: [Self.agentRow("a2", muted: false)]))
+        #expect(row.muted && row.children.map(\.muted) == [false])
+        #expect(!LiveClient.row(Self.agentRow("a3", muted: false)).muted)
+    }
+}

@@ -335,6 +335,7 @@ struct TabList: View {
         let hover = stage.hover == t.id
         return HStack(spacing: 10) {
             if attention { Circle().fill(theme.color(.attention)).frame(width: 8, height: 8) }
+            else if t.muted { MutedMark() }
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.label).font(.system(size: 15, weight: .semibold)).foregroundStyle(theme.color(.text))
                 Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -424,7 +425,7 @@ private struct RowLift: UIGestureRecognizerRepresentable {
 /// The pane switcher (design: Pane plates › iPhone 1/3): the map grown into
 /// a panel, one tile per pane in the tab's layout; tap a tile to switch, long
 /// press for Show Chat / Show Terminal and the pane's Split Right, Split Down,
-/// Rename Pane… and Close Pane. Under the layout, the Recent Workspaces
+/// Rename Pane…, Mute Pane and Close Pane. Under the layout, the Recent Workspaces
 /// (`RecentSection`, the tab list's too). During a drag from the pane button
 /// the switcher follows the finger both ways, the tile or capsule under the
 /// finger is marked, and letting go there switches.
@@ -491,7 +492,11 @@ struct PaneSwitcher: View {
             close()
         } label: {
             VStack(alignment: .leading, spacing: 2) {
-                HStack { Spacer(); if f.attention { Circle().fill(theme.color(.attention)).frame(width: 8, height: 8) } }
+                HStack {
+                    Spacer()
+                    if f.attention { Circle().fill(theme.color(.attention)).frame(width: 8, height: 8) }
+                    else if f.muted { MutedMark() }
+                }
                 Spacer(minLength: 0)
                 Text(f.title).font(.subheadline.weight(.semibold)).lineLimit(2)
                     .foregroundStyle(on ? theme.color(.nativeCanvas) : theme.color(.text))
@@ -691,9 +696,12 @@ struct PaneMenu: View {
                         availability: m.canRenameTab(mid, tab.id), group: 3) { [tab] in
             m.beginRename(.tab, machineId: mid, id: tab.id)
         })
-        out.append(Item(PaneCommands.closePane(m, mid, pane), group: 4))
+        // The status alerts of the pane's terminal and of the whole tab (each names what it does now).
+        out.append(Item(PaneCommands.mutePane(m, mid, pane), group: 4))
+        out.append(Item(PaneCommands.muteTab(m, mid, tab.id), group: 4))
+        out.append(Item(PaneCommands.closePane(m, mid, pane), group: 5))
         out.append(Item(id: "closeTab", title: PL10n.t("pane.menu.closeTab"), icon: "xmark.rectangle", availability: m.canCloseTab(mid, tab.id),
-                        destructive: true, group: 4) {
+                        destructive: true, group: 5) {
             Task { await m.requestCloseTab(mid, tab.id) }
         })
         return out.filter { !$0.availability.isHidden }

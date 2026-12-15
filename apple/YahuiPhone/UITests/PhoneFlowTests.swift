@@ -335,6 +335,53 @@ final class PhoneFlowTests: XCTestCase {
         app.terminate()
     }
 
+    // 3f. A mute made by another client of the same hub (the CLI on the Mac, CTL/mute-needs: the `terminal.mute` the
+    // Mac's Mute Pane sends) on the agent waiting in workspace needs-agent (CTL/rows-on): its Needs you row goes and
+    // the tab's badge drops by one; unmuted (CTL/unmute-needs), both come back.
+    func test3fMuteFromAnotherClient() throws {
+        guard let ctl = env["YAHUI_CTL"] else { throw XCTSkip("no control directory: the agent and the mute are made on the Mac") }
+        let fm = FileManager.default
+        for f in ["rows.done", "mute.done", "unmute.done"] { try? fm.removeItem(atPath: ctl + "/" + f) }
+        fm.createFile(atPath: ctl + "/rows-on", contents: Data())
+        defer { fm.createFile(atPath: ctl + "/rows-off", contents: Data()) }
+        XCTAssertTrue(waitFor(150) { fm.fileExists(atPath: ctl + "/rows.done") }, "the waiting agent made on the Mac")
+        let rows = (try? String(contentsOfFile: ctl + "/rows.done", encoding: .utf8)) ?? "-"
+        let made = (try? JSONSerialization.jsonObject(with: Data(rows.utf8)) as? [String: Any]) ?? [:]
+        XCTAssertEqual(made["needs_status"] as? String, "blocked", "Herdr's status of the asking agent: \(rows)")
+        launch()
+        if el("pane.back").waitForExistence(timeout: 3) { el("pane.back").tap() }
+        app.showHomeTab("Needs you")
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'needs-agent'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 45), "the waiting agent's row in Needs you")
+        /// The Needs you tab's badge: the number in its tab bar button's value (else its label); nil without one.
+        func badge() -> Int? {
+            let b = app.homeTabButton("Needs you")
+            for s in [b.value as? String ?? "", b.label] {
+                if let n = s.split(whereSeparator: { !$0.isNumber }).first.flatMap({ Int($0) }) { return n }
+            }
+            return nil
+        }
+        let before = try XCTUnwrap(badge(), "the badge counts the waiting agent")
+        shot("03f-before-mute")
+
+        /// `request` answered in `done` by the Mac's side; its answer.
+        func mac(_ request: String, _ done: String) -> String {
+            fm.createFile(atPath: ctl + "/" + request, contents: Data())
+            XCTAssertTrue(waitFor(60) { fm.fileExists(atPath: ctl + "/" + done) }, "\(request) answered on the Mac")
+            let answer = (try? String(contentsOfFile: ctl + "/" + done, encoding: .utf8)) ?? "-"
+            XCTAssertFalse(answer.contains("\"error\""), "\(request): \(answer)")
+            return answer
+        }
+        let muted = mac("mute-needs", "mute.done")
+        XCTAssertTrue(waitFor(30) { !row.exists }, "the row left Needs you: \(muted)")
+        XCTAssertTrue(waitFor(10) { badge() == (before > 1 ? before - 1 : nil) }, "the badge dropped by one: \(String(describing: badge()))")
+        shot("03f-muted")
+        let unmuted = mac("unmute-needs", "unmute.done")
+        XCTAssertTrue(row.waitForExistence(timeout: 30), "the row came back: \(unmuted)")
+        XCTAssertTrue(waitFor(10) { badge() == before }, "the badge came back: \(String(describing: badge()))")
+        app.terminate()
+    }
+
     // 3c. Settings › Network debug: switched on in Settings, a capsule on Home in the
     // status slot and under the tab strip on a pane, with the route and numbers that change; its details
     // open on a tap. Switched off again: no capsule.

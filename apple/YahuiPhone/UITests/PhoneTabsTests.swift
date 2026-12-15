@@ -18,10 +18,11 @@ final class PhoneTabsTests: XCTestCase {
         app = XCUIApplication()
     }
 
-    func launch(dark: Bool = false, netDebug: Bool = false) {
+    func launch(dark: Bool = false, netDebug: Bool = false, muted: Bool = false) {
         app.launchArguments = ["-YahuiReset", "-appearanceTheme", dark ? "dark" : "light"]
         app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
         if netDebug { app.launchEnvironment["YAHUI_UITEST_NETDEBUG"] = "1" }
+        app.launchEnvironment["YAHUI_UITEST_DEMO_MUTED"] = muted ? "1" : nil
         app.launch()
     }
 
@@ -217,6 +218,78 @@ final class PhoneTabsTests: XCTestCase {
         XCTAssertFalse(el("usage.block").exists, "no block for the pane's agent switched off")
         shot("tabs-11-account-usage-popover")
         app.terminate()
+    }
+
+    /// A muted tab (`YAHUI_UITEST_DEMO_MUTED`: meadow's bench, its Claude waiting): its agent is in no Needs you row
+    /// and out of the tab's badge, while the other agents stay; meadow's row in Machines has no dot and no
+    /// "needs you"; on its pane screen the capsule and the tab list's row carry the muted glyph ("Muted").
+    func test7AMutedTabIsLeftOut() {
+        launch()
+        wait(el("home.row.Compaction · bench"), 15, "bench's agent in Needs you")
+        XCTAssertEqual(needsBadge(), 4, "not muted: four agents wait")
+        app.terminate()
+
+        launch(muted: true)
+        wait(el("home.row.Tab bar · review"), 15, "Needs you")
+        XCTAssertFalse(el("home.row.Compaction · bench").exists, "the muted tab's agent is not in Needs you")
+        XCTAssertTrue(el("home.row.codex · 1").exists && el("home.row.Index build · index").exists, "the others stay")
+        XCTAssertEqual(needsBadge(), 3, "the badge without it")
+        shot("tabs-12-needs-you-muted")
+        app.showHomeTab("Machines")
+        let meadow = wait(el("home.row.meadow"), 10, "meadow")
+        XCTAssertFalse(meadow.label.localizedCaseInsensitiveContains("needs you"), "no dot and no state: \(meadow.label)")
+        meadow.tap()
+        let capsule = wait(el("pane.tabCapsule"), 10, "meadow's pane screen")
+        XCTAssertEqual(capsule.value as? String, "bench")
+        XCTAssertTrue(capsule.label.contains("Muted"), "the capsule's glyph: \(capsule.label)")
+        capsule.tap()
+        let bench = wait(el("tablist.bench"), 5, "bench in the tab list")
+        XCTAssertTrue(bench.label.contains("Muted"), "the muted tab's row: \(bench.label)")
+        XCTAssertFalse(wait(el("tablist.logs"), 5, "logs in the tab list").label.contains("Muted"), "another tab's row")
+        shot("tabs-13-tab-list-muted")
+        app.terminate()
+    }
+
+    /// Muting by touch: a Needs you row's long-press › Mute Pane, and the row leaves and the badge drops; on a pane
+    /// screen the pane button's menu › Mute Tab, and the capsule carries the glyph and the menu then says Unmute
+    /// Tab, which brings the agent back.
+    func test8MuteByTouch() {
+        launch()
+        let bench = wait(el("home.row.Compaction · bench"), 15, "bench's agent in Needs you")
+        XCTAssertEqual(needsBadge(), 4)
+        bench.press(forDuration: 1.2)
+        wait(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Mute Pane")).firstMatch, 5, "Mute Pane in the row's menu").tap()
+        XCTAssertTrue(bench.waitForNonExistence(timeout: 5), "the row leaves")
+        XCTAssertEqual(needsBadge(), 3, "the badge drops")
+        shot("tabs-14-muted-from-needs-you")
+
+        el("home.row.Index build · index").tap()
+        let capsule = wait(el("pane.tabCapsule"), 10, "Index build's pane screen")
+        XCTAssertFalse(capsule.label.contains("Muted"))
+        wait(el("pane.map"), 5, "the pane button").tap()
+        let mute = wait(el("pane.menu.muteTab"), 5, "Mute Tab")
+        XCTAssertTrue(mute.label.contains("Mute Tab"), mute.label)
+        mute.tap()
+        XCTAssertTrue(waitFor(5) { capsule.label.contains("Muted") }, "the capsule's glyph: \(capsule.label)")
+        shot("tabs-15-muted-tab-capsule")
+        el("pane.map").tap()
+        let unmute = wait(el("pane.menu.muteTab"), 5, "Unmute Tab")
+        XCTAssertTrue(unmute.label.contains("Unmute Tab"), unmute.label)
+        unmute.tap()
+        XCTAssertTrue(waitFor(5) { !capsule.label.contains("Muted") }, "unmuted: \(capsule.label)")
+        el("pane.back").tap()
+        wait(el("home.row.Index build · index"), 5, "back in Needs you, its agent there again")
+        XCTAssertEqual(needsBadge(), 3)
+        app.terminate()
+    }
+
+    /// The Needs you tab's badge: the number in its tab bar button's value (else its label).
+    func needsBadge() -> Int? {
+        let b = app.homeTabButton("Needs you")
+        for s in [b.value as? String ?? "", b.label] {
+            if let n = s.split(whereSeparator: { !$0.isNumber }).first.flatMap({ Int($0) }) { return n }
+        }
+        return nil
     }
 
     func waitFor(_ t: TimeInterval = 15, _ cond: () -> Bool) -> Bool {

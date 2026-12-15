@@ -6,7 +6,7 @@ public enum HomeRowMenu: Equatable, Sendable {
     /// A workspace, a workspace with linked worktrees, or a Groups member: the Mac sidebar's
     /// workspace menu (`WorkspaceMenu`).
     case workspace(WorkspaceRef)
-    /// A Needs-you row: its agent's pane (Rename Pane…, Close Pane).
+    /// A Needs-you row: its agent's pane (Rename Pane…, then `HomeActions.agentCommands`).
     case agent(rowId: String, machineId: String, paneId: String)
     /// A project, a machine's Home group or a machine under a project: New Workspace… on its machine.
     case newWorkspace(machineId: String?)
@@ -54,6 +54,10 @@ public enum HomeSwipe: Equatable, Sendable {
             return .empty
         }
     }
+
+    /// A Needs-you row's registry commands after Rename Pane…, in order: Mute Pane (the row leaves Needs You
+    /// once the catalog carries the mute; no swipe, which holds only destructive actions), then Close Pane.
+    public static let agentCommands: [ShortcutCommand] = [.toggleMutePane, .closePane]
 
     /// The workspace menu's registry commands that More lists, in the menu's order. Close
     /// Workspace… has its own swipe button.

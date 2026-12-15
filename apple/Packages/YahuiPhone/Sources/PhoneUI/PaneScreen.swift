@@ -8,36 +8,6 @@ import ShellUI
 import SwiftUI
 import UIKit
 
-/// What the pane screen shows of a pane (title, agent, status line).
-@MainActor struct PaneFacts {
-    let paneId: String
-    let title: String
-    let agentKind: String?
-    /// "Pi · waiting", "Claude · working", "Shell".
-    let status: String
-    let attention: Bool
-
-    init(model: AppModel, machineId: String, paneId: String) {
-        self.paneId = paneId
-        let c = model.catalog.catalog(machineId)
-        let pane = c?.pane(paneId)
-        let t = pane?.terminalId.flatMap { c?.terminal($0) }.map { model.withRequests($0, machineId: machineId) }
-        // An agent being started (in a pending pane too): its launcher's mark and name until the agent is known.
-        let launch = t?.agentKind == nil ? model.paneLaunch(machineId, paneId) : nil
-        agentKind = t?.agentKind ?? launch?.agent
-        let name = t?.agentName ?? t?.agentKind.map(ChatSession.displayName) ?? launch?.name
-        let pending = pane == nil ? model.pendingPane(machineId, paneId)?.name : nil
-        let titles = launch != nil ? [pane?.title, launch?.name] : [pane?.title, t?.title, t?.label, pending]
-        title = titles.compactMap { $0 }.first { !$0.isEmpty } ?? name ?? L10n.t("common.untitled")
-        attention = t?.needsAttention ?? false
-        var words: [String] = []
-        words.append(name ?? PL10n.t("home.shell"))
-        if let need = t?.request { words.append(need.caption) }
-        else if let s = t?.status, t?.agentKind != nil { words.append(HomeModel.statusWord(s)) }
-        status = words.joined(separator: " · ")
-    }
-}
-
 /// A workspace's panes, one at a time (design: Workspace window › iPhone
 /// 2/2, Tabs › iPhone, Pane plates › iPhone): the top bar with the back
 /// circle, the tab capsule (drag sideways: the tab pager; tap or pull down:
@@ -664,12 +634,12 @@ struct TabCapsule: View {
                                      machines: model.connection.machines, settled: model.connection.discoverySettled)
         let facts = t.flatMap { model.window.focusedPane(in: $0) }.map { PaneFacts(model: model, machineId: ref.machineId, paneId: $0) }
         let text = TabCapsuleFace(paneTitle: facts?.title, tabTitle: t?.label ?? model.catalog.workspace(ref)?.label ?? "",
-                                  connection: current && slot != .healthy ? slot.text : nil)
+                                  connection: current && slot != .healthy ? slot.text : nil, muted: facts?.muted == true)
         return (text, facts)
     }
 
-    /// A tab's capsule: its pane's agent mark and title (the main line, with the attention dot), and under
-    /// it the tab's title, or the connection state (the current tab, when not healthy).
+    /// A tab's capsule: its pane's agent mark and title (the main line, with the attention dot, or the muted
+    /// glyph in its place), and under it the tab's title, or the connection state (the current tab, when not healthy).
     private func face(_ t: TabInfo?, current: Bool) -> some View {
         let (text, facts) = faceText(t, current: current)
         return VStack(spacing: 1) {
@@ -678,6 +648,7 @@ struct TabCapsule: View {
                 Text(text.main).font(.subheadline.weight(.semibold)).lineLimit(1)
                     .foregroundStyle(theme.color(.text))
                 if facts?.attention == true { Circle().fill(theme.color(.attention)).frame(width: 6, height: 6) }
+                else if facts?.muted == true { MutedMark() }
             }
             if let second = text.second {
                 if text.secondIsConnection {

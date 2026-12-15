@@ -1027,6 +1027,56 @@ extension AppModel {
     }
 }
 
+// MARK: - Status alert mutes
+
+extension AppModel {
+    /// The pane's terminal is muted by its own flag (`TerminalInfo.muted`, what Mute Pane sets): the pane
+    /// menu says Unmute Pane. A muted tab alone leaves it Mute Pane, though its alerts are muted all the same.
+    public func isPaneMuted(_ machineId: String, _ paneId: String) -> Bool {
+        guard let (p, _, c) = paneContext(machineId, paneId), let terminalId = p.terminalId else { return false }
+        return c.terminal(terminalId)?.muted ?? false
+    }
+
+    /// The tab is muted (`TabInfo.muted`): the tab menu says Unmute Tab.
+    public func isTabMuted(_ machineId: String, _ tabId: String) -> Bool {
+        catalog.catalog(machineId)?.tab(tabId)?.muted ?? false
+    }
+
+    /// Mute Pane / Unmute Pane (`terminal.mute` on the pane's terminal): hidden for a pane without a terminal
+    /// and where the runtime lacks the capability; disabled with the reason, as every command.
+    public func canMutePane(_ machineId: String, _ paneId: String) -> Availability {
+        guard let (p, _, _) = paneContext(machineId, paneId), p.terminalId != nil else { return .hidden }
+        return availability("terminal.mute", machineId: machineId, runtimeId: p.runtimeId, target: target(.pane, paneId, machineId))
+    }
+
+    /// Mute Tab / Unmute Tab (`tab.mute`).
+    public func canMuteTab(_ machineId: String, _ tabId: String) -> Availability {
+        guard let (t, _) = tabContext(machineId, tabId) else { return .hidden }
+        return availability("tab.mute", machineId: machineId, runtimeId: t.runtimeId, target: target(.tab, tabId, machineId))
+    }
+
+    /// Sets the own mute of the pane's terminal (it follows the terminal to other panes). The command is the
+    /// intent: the menu's title and the glyph change when the catalog carries the flag.
+    public func setPaneMuted(_ machineId: String, _ paneId: String, _ muted: Bool) async {
+        guard canMutePane(machineId, paneId).isEnabled, let (p, _, _) = paneContext(machineId, paneId),
+              let terminalId = p.terminalId else { return }
+        await commands.perform(CommandIntent(
+            machineId: machineId, runtimeId: p.runtimeId, kind: "terminal.mute",
+            input: ["terminal_id": .string(terminalId), "muted": .bool(muted)],
+            target: target(.pane, paneId, machineId), verb: .change, name: paneName(paneId, machineId: machineId),
+            machineLabel: machineName(machineId)))
+    }
+
+    /// Sets the tab's mute: every terminal its panes show, also panes added later.
+    public func setTabMuted(_ machineId: String, _ tabId: String, _ muted: Bool) async {
+        guard canMuteTab(machineId, tabId).isEnabled, let (t, _) = tabContext(machineId, tabId) else { return }
+        await commands.perform(CommandIntent(
+            machineId: machineId, runtimeId: t.runtimeId, kind: "tab.mute",
+            input: ["tab_id": .string(tabId), "muted": .bool(muted)],
+            target: target(.tab, tabId, machineId), verb: .change, name: tabName(t), machineLabel: machineName(machineId)))
+    }
+}
+
 // MARK: - Terminals (herdr-core)
 
 extension AppModel {

@@ -561,7 +561,8 @@ private struct SidebarLine: View {
                 Text(t.label.isEmpty ? L10n.t("common.untitled") : t.label).font(.yahui(.macBody)).lineLimit(1)
                     .foregroundStyle(theme.color(t.live ? .nativeText : .nativeTertiary))
                 Spacer(minLength: 0)
-                StatusMarkView(StatusMark.aggregate([t]))
+                // A muted terminal: the muted glyph.
+                StatusMarkView(StatusMark.pane(t))
                 PendingMark(busy: model.isBusy(.terminal, t.id, machineId: machineId),
                             unconfirmed: model.isUnconfirmed(.terminal, t.id, machineId: machineId))
             }
@@ -877,7 +878,8 @@ struct AddToGroupMenu: View {
     }
 }
 
-/// An agent row: Show, Rename, Close Pane.
+/// An agent row and a Needs You line: Show, Rename, Mute Pane (Unmute Pane while its terminal is muted by its
+/// own flag), Close Pane. Muting from a Needs You line takes the line away.
 private struct AgentMenu: View {
     let model: AppModel
     let row: SidebarRow
@@ -890,6 +892,7 @@ private struct AgentMenu: View {
                 model.select(rowId: row.id)
                 model.beginRename(.pane, machineId: m, id: p)
             }
+            CommandItem(.toggleMutePane, model, on: MenuTarget(machineId: m, paneId: p))
             Divider()
             CommandItem(.closePane, model, on: MenuTarget(machineId: m, paneId: p), role: .destructive)
         }
@@ -897,14 +900,20 @@ private struct AgentMenu: View {
 }
 
 /// A row's label: symbol or provider mark, the title (an inline field while
-/// renaming), caption, status, pending and attention marks.
-private struct SidebarLabel: View {
+/// renaming), caption, status, pending and attention marks. An Agents row of a
+/// muted agent draws the muted glyph and no state words.
+struct SidebarLabel: View {
     let model: AppModel
     let row: SidebarRow
     /// Its children's lines are shown below it.
     let expanded: Bool
     /// In a group's list, the member's machine (first on line 2, `SidebarCaption.of`).
     var machine: String? = nil
+
+    /// Written out: the private states below would make the memberwise one private to this file.
+    init(model: AppModel, row: SidebarRow, expanded: Bool, machine: String? = nil) {
+        self.model = model; self.row = row; self.expanded = expanded; self.machine = machine
+    }
 
     /// The title, line 2: cut off where they are drawn (`TruncationProbe`); the help tag then has them in full.
     @State private var titleCut = false
@@ -953,15 +962,17 @@ private struct SidebarLabel: View {
         return nil
     }
 
-    /// Line 2: an agent row's "yahui · working" (Show agent status), a linked worktree's branch,
-    /// a group member's machine (`SidebarCaption.of`).
-    private var caption: String? {
-        SidebarCaption.of(model.withLiveStatus(live), showAgentStatus: model.preferences.showAgentStatus, need: need, machine: machine)
+    /// Line 2: an agent row's "yahui · working" (Show agent status; a muted agent's without its state),
+    /// a linked worktree's branch, a group member's machine (`SidebarCaption.of`).
+    var caption: String? {
+        SidebarCaption.of(model.withLiveStatus(live), showAgentStatus: model.preferences.showAgentStatus && !row.muted, need: need,
+                          machine: machine)
     }
 
-    /// A pending request of the row's agent (its watched conversation), outranking Herdr's status word.
-    private var need: RequestNeed? {
-        guard row.kind == .agent, let m = row.machineId, let t = row.terminalId else { return nil }
+    /// A pending request of the row's agent (its watched conversation), outranking Herdr's status word;
+    /// none for a muted agent.
+    var need: RequestNeed? {
+        guard row.kind == .agent, !row.muted, let m = row.machineId, let t = row.terminalId else { return nil }
         return model.requestNeed(m, terminalId: t)
     }
 
@@ -981,7 +992,8 @@ private struct SidebarLabel: View {
 
     private var title: String { row.title.isEmpty ? L10n.t("common.untitled") : row.title }
 
-    private var mark: StatusMark? {
+    var mark: StatusMark? {
+        if row.muted { return mutedMark }
         if let need { return StatusMark(state: .blocked, attention: max(live.attentionCount, 1), reason: live.status?.reason, need: need) }
         // A watched conversation whose live activity says it works reads working, not the backend's idle.
         if let s = model.withLiveStatus(live).status {
@@ -989,6 +1001,17 @@ private struct SidebarLabel: View {
                               reason: s.reason)
         }
         return live.attentionCount > 0 ? StatusMark(state: .blocked, attention: live.attentionCount) : nil
+    }
+
+    /// A muted agent's mark: the muted glyph, its terminal's state words in its help tag only (`StatusMark.pane`).
+    private var mutedMark: StatusMark {
+        let t = row.machineId.flatMap { m in
+            row.terminalId.flatMap { model.catalog.catalog(m)?.terminal($0) }.map { model.withRequests($0, machineId: m) }
+        }
+        var mark = StatusMark.pane(t) ?? StatusMark(state: .idle, attention: 0)
+        mark.attention = 0
+        mark.muted = true
+        return mark
     }
 
     var body: some View {
@@ -1028,6 +1051,7 @@ private struct SidebarLabel: View {
                 }
                 PendingMark(busy: busy, unconfirmed: target.map { model.commands.isUnconfirmed($0) } ?? false)
                 StatusMarkView(mark)
+                    .debugFrame("row-mark:\(row.id)")
             }
         } icon: {
             icon

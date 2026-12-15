@@ -176,7 +176,8 @@ struct AgentMonogram: View {
 
 /// The aggregated status mark (sidebar rows, tabs, plate headers): an
 /// attention dot when a terminal waits on the user, a small working
-/// indicator while an agent works, nothing when idle.
+/// indicator while an agent works, nothing when idle; the muted glyph
+/// (`MutedMark`) in their place when the status alerts are muted.
 public struct StatusMarkView: View {
     let mark: StatusMark?
     @Environment(\.theme) private var theme
@@ -185,7 +186,9 @@ public struct StatusMarkView: View {
     public init(_ mark: StatusMark?) { self.mark = mark }
 
     public var body: some View {
-        if let mark {
+        if let mark, mark.muted {
+            MutedMark(mark.text)
+        } else if let mark {
             Group {
                 if mark.needsAttention {
                     Circle().fill(theme.color(mark.state == .error ? .danger : .attention))
@@ -218,6 +221,31 @@ public struct StatusMarkView: View {
             .font(.system(size: 9, weight: .semibold))
             .foregroundStyle(theme.color(.nativeAccent))
             .symbolEffect(.rotate, isActive: !reduceMotion)
+    }
+}
+
+/// The muted glyph: `bell.slash` where the attention dot or the working mark would be, on the
+/// surfaces of a pane or tab whose status alerts are muted. Its help tag and accessibility label
+/// are "Muted" and the state's words ("Muted, Needs you").
+public struct MutedMark: View {
+    let words: String?
+    let size: CGFloat
+    @Environment(\.theme) private var theme
+
+    /// `words`: the state's words (`StatusMark.text`); `size`: the glyph's point size (the working mark's 9 pt).
+    public init(_ words: String? = nil, size: CGFloat = 9) { self.words = words; self.size = size }
+
+    /// "Muted", then the state's words.
+    public static func label(_ words: String?) -> String {
+        ([L10n.t("status.muted")] + [words].compactMap { $0 }.filter { !$0.isEmpty }).joined(separator: ", ")
+    }
+
+    public var body: some View {
+        Image(systemName: "bell.slash")
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(theme.color(.nativeSecondary))
+            .help(Self.label(words))
+            .accessibilityLabel(Self.label(words))
     }
 }
 

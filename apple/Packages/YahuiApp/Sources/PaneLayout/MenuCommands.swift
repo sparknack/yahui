@@ -90,19 +90,22 @@ extension AppModel {
             guard let ws else { return CommandEntry(noSelection) }
             return CommandEntry(canCloseWorkspace(ws)) { self.requestCloseWorkspace(ws) }
         // Tab
-        case .closeTab, .renameTab, .moveTabLeft, .moveTabRight, .closeOtherTabs:
+        case .closeTab, .renameTab, .moveTabLeft, .moveTabRight, .toggleMuteTab, .closeOtherTabs:
             guard let m = t.machineId, let tab = t.tabId else { return CommandEntry(noSelection) }
             switch command {
             case .closeTab: return CommandEntry(canCloseTab(m, tab)) { Task { await self.requestCloseTab(m, tab) } }
             case .renameTab: return CommandEntry(canRenameTab(m, tab)) { self.beginRename(.tab, machineId: m, id: tab) }
             case .closeOtherTabs: return CommandEntry(canCloseOtherTabs(m, tab)) { Task { await self.requestCloseOtherTabs(m, tab) } }
+            case .toggleMuteTab:
+                // The tab's flag as it is when the command runs.
+                return CommandEntry(canMuteTab(m, tab)) { let muted = !self.isTabMuted(m, tab); Task { await self.setTabMuted(m, tab, muted) } }
             default:
                 let left = command == .moveTabLeft
                 return CommandEntry(canMoveTab(m, tab, left: left)) { Task { await self.moveTab(m, tab, left: left) } }
             }
         // Pane
         case .closePane, .closePaneEndTerminal, .splitRight, .splitDown, .renamePane, .toggleMaximize,
-             .toggleChatTerminal, .toggleComposer, .copyWorkingDirectory, .swapLeft, .swapRight, .swapUp, .swapDown:
+             .toggleChatTerminal, .toggleComposer, .toggleMutePane, .copyWorkingDirectory, .swapLeft, .swapRight, .swapUp, .swapDown:
             guard let m = t.machineId, let p = t.paneId else { return CommandEntry(noPane) }
             switch command {
             case .closePane: return CommandEntry(canClosePane(m, p)) { Task { await self.requestClosePane(m, p) } }
@@ -122,6 +125,9 @@ extension AppModel {
                     return CommandEntry(.disabled(L10n.t("menu.noChat")))
                 }
                 return CommandEntry(.enabled) { chat.toggleComposerHidden() }
+            case .toggleMutePane:
+                // The terminal's own flag as it is when the command runs; a pane muted only by its tab gets its own.
+                return CommandEntry(canMutePane(m, p)) { let muted = !self.isPaneMuted(m, p); Task { await self.setPaneMuted(m, p, muted) } }
             case .copyWorkingDirectory:
                 guard let cwd = paneWorkingDirectory(m, p) else { return CommandEntry(.hidden) }
                 return CommandEntry(.enabled) { Platform.copy(cwd) }
@@ -168,6 +174,23 @@ extension AppModel {
         }
     }
 
+    /// A registry toggle's title and symbol on `t` where the catalog holds its state and the registry's
+    /// title names the other state (a toggle names what it does now): Unmute Pane while the pane's terminal
+    /// is muted by its own flag (only its tab muted: Mute Pane), Unmute Tab while the tab is muted. nil: the
+    /// registry's title and symbol. `CommandItem` draws it.
+    public func currentTitle(_ command: ShortcutCommand, on t: MenuTarget) -> (title: String, symbol: String)? {
+        switch command {
+        case .toggleMutePane:
+            guard let m = t.machineId, let p = t.paneId, isPaneMuted(m, p) else { return nil }
+            return (L10n.t("menu.unmutePane"), MenuSymbol.unmute)
+        case .toggleMuteTab:
+            guard let m = t.machineId, let tab = t.tabId, isTabMuted(m, tab) else { return nil }
+            return (L10n.t("menu.unmuteTab"), MenuSymbol.unmute)
+        default:
+            return nil
+        }
+    }
+
     private static func direction(_ command: ShortcutCommand) -> PaneDirection {
         switch command {
         case .focusLeft, .swapLeft: .left
@@ -179,8 +202,9 @@ extension AppModel {
 }
 
 /// A registry command's menu entry on `target` (a context menu's object, or the menu bar's current
-/// one): the title, symbol and shortcut from the registry, the availability and action from `AppModel.entry`.
-/// The action is read again when it runs, so a menu evaluated earlier never runs a stale one.
+/// one): the title, symbol and shortcut from the registry (a toggle's as it is now, `AppModel.currentTitle`),
+/// the availability and action from `AppModel.entry`. The action is read again when it runs, so a menu
+/// evaluated earlier never runs a stale one.
 public struct CommandItem: View {
     let command: ShortcutCommand
     let model: AppModel
@@ -195,7 +219,9 @@ public struct CommandItem: View {
     }
 
     public var body: some View {
-        ActionItem(command, model.shortcuts, model.entry(command, on: target).availability, title: title, symbol: symbol, role: role) {
+        let now = model.currentTitle(command, on: target)
+        ActionItem(command, model.shortcuts, model.entry(command, on: target).availability, title: title ?? now?.title,
+                   symbol: symbol ?? now?.symbol, role: role) {
             model.perform(command, on: target)
         }
     }

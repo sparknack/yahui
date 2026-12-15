@@ -180,11 +180,11 @@ public enum ShortcutCommand: String, CaseIterable, Codable, Sendable {
     // Workspace
     case renameWorkspace, moveWorkspaceUp, moveWorkspaceDown, copyPath, revealInFinder, removeWorktree, closeWorkspace
     // Tab
-    case renameTab, moveTabLeft, moveTabRight, closeOtherTabs
+    case renameTab, moveTabLeft, moveTabRight, toggleMuteTab, closeOtherTabs
     // Pane
     case splitRight, splitDown, renamePane, toggleMaximize
     case focusLeft, focusRight, focusUp, focusDown, swapLeft, swapRight, swapUp, swapDown
-    case copyWorkingDirectory, toggleChatTerminal, toggleComposer
+    case copyWorkingDirectory, toggleChatTerminal, toggleComposer, toggleMutePane
     // View
     case toggleSidebar, toggleInspector, goBack, goForward
     case increasePaneTextSize, decreasePaneTextSize, resetPaneTextSize
@@ -200,9 +200,10 @@ public enum ShortcutCommand: String, CaseIterable, Codable, Sendable {
         switch self {
         case .newWorkspace, .newTab, .newWorktree, .openWorktree, .closeTab, .closePane, .closePaneEndTerminal, .closeWindow: .file
         case .renameWorkspace, .moveWorkspaceUp, .moveWorkspaceDown, .copyPath, .revealInFinder, .removeWorktree, .closeWorkspace: .workspace
-        case .renameTab, .moveTabLeft, .moveTabRight, .closeOtherTabs: .tab
+        case .renameTab, .moveTabLeft, .moveTabRight, .toggleMuteTab, .closeOtherTabs: .tab
         case .splitRight, .splitDown, .renamePane, .toggleMaximize, .focusLeft, .focusRight, .focusUp, .focusDown,
-             .swapLeft, .swapRight, .swapUp, .swapDown, .copyWorkingDirectory, .toggleChatTerminal, .toggleComposer: .pane
+             .swapLeft, .swapRight, .swapUp, .swapDown, .copyWorkingDirectory, .toggleChatTerminal, .toggleComposer,
+             .toggleMutePane: .pane
         case .toggleSidebar, .toggleInspector, .goBack, .goForward,
              .increasePaneTextSize, .decreasePaneTextSize, .resetPaneTextSize: .view
         case .settings: .app
@@ -259,6 +260,9 @@ public enum ShortcutCommand: String, CaseIterable, Codable, Sendable {
         case .toggleChatTerminal: KeyChord("t", [.control, .command])
         // E for editor, next to ⌃⌘T: no command, alias or macOS menu has it.
         case .toggleComposer: KeyChord("e", [.control, .command])
+        // M for mute; ⇧ widens it from the pane to the tab.
+        case .toggleMutePane: KeyChord("m", [.control, .command])
+        case .toggleMuteTab: KeyChord("m", [.control, .shift, .command])
         case .goBack: KeyChord(.leftArrow, [.control, .command])
         case .goForward: KeyChord(.rightArrow, [.control, .command])
         case .increasePaneTextSize: KeyChord("=", [.command])

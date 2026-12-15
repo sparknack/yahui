@@ -441,6 +441,7 @@ public final class LiveClient: ClientAPI, @unchecked Sendable {
                 var info = TabInfo(id: t.id, workspaceId: t.workspaceId, runtimeId: t.runtimeId, label: t.label, order: Int(t.order),
                                    paneIds: t.paneIds, layout: t.layout.map(layout), zoomedPaneId: t.zoomedPaneId)
                 info.herdrAddress = t.herdrAddress
+                info.muted = t.muted
                 return info
             },
             panes: c.panes.map { p in
@@ -458,6 +459,8 @@ public final class LiveClient: ClientAPI, @unchecked Sendable {
                                         agentKind: t.agent?.kind, agentName: t.agent?.name, status: t.status.map { status($0.state) },
                                         statusReason: t.status?.reason.map(reason), paneIds: t.placement.map(\.paneId))
                 info.busy = t.busy
+                info.muted = t.muted
+                info.alertsMuted = t.alertsMuted
                 info.chatBinding = switch t.chatBinding {
                 case let .bound(_, token, conversationId, agentKind, agentName, _, _, _):
                     .bound(conversationId: conversationId, token: token, agentKind: agentKind, agentName: agentName)
@@ -490,7 +493,7 @@ public final class LiveClient: ClientAPI, @unchecked Sendable {
             id: n.id, kind: kind, title: n.title, subtitle: n.subtitle, machineId: n.machineId, runtimeId: n.runtimeId,
             workspaceId: n.workspaceId, terminalId: n.terminalId, backend: n.backend, reachable: n.reachable, stale: n.stale,
             upgradeRequired: n.upgradeRequired, linkedWorktree: n.linkedWorktree, attentionCount: Int(n.counts.attention),
-            status: n.status.map(rowStatus), ownStatus: n.ownStatus.map(rowStatus), ownAttentionCount: Int(n.ownAttention),
+            status: n.status.map(rowStatus), ownStatus: n.ownStatus.map(rowStatus), ownAttentionCount: Int(n.ownAttention), muted: n.muted,
             actions: n.actions.map { SidebarRowAction(kind: $0.kind, runtimeId: $0.runtimeId) },
             collapsed: n.collapsed, children: n.children.map(row))
     }

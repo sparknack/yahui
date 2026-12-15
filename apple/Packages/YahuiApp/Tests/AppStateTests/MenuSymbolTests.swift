@@ -11,10 +11,10 @@ struct MenuSymbolTests {
     /// The commands the pane, tab and workspace menus offer on the iPad and iPhone.
     static let touchMenuCommands: [ShortcutCommand] = [
         // Pane
-        .splitRight, .splitDown, .renamePane, .toggleMaximize, .toggleChatTerminal, .toggleComposer,
+        .splitRight, .splitDown, .renamePane, .toggleMaximize, .toggleChatTerminal, .toggleComposer, .toggleMutePane,
         .copyWorkingDirectory, .closePane, .closePaneEndTerminal,
         // Tab
-        .newTab, .renameTab, .moveTabLeft, .moveTabRight, .closeTab, .closeOtherTabs,
+        .newTab, .renameTab, .moveTabLeft, .moveTabRight, .toggleMuteTab, .closeTab, .closeOtherTabs,
         // Workspace
         .newWorkspace, .renameWorkspace, .moveWorkspaceUp, .moveWorkspaceDown, .newWorktree, .openWorktree,
         .copyPath, .removeWorktree, .closeWorkspace
@@ -32,6 +32,10 @@ struct MenuSymbolTests {
         #expect(ShortcutCommand.closeWorkspace.symbol == "xmark.circle")
         #expect(ShortcutCommand.tab3.symbol == "3.square")
         #expect(ShortcutCommand.workspace9.symbol == "9.circle")
+        // Mute shows the glyph a muted pane or tab draws; Unmute the plain bell.
+        #expect(ShortcutCommand.toggleMutePane.symbol == "bell.slash")
+        #expect(ShortcutCommand.toggleMuteTab.symbol == "bell.slash")
+        #expect(MenuSymbol.unmute == "bell" && MenuSymbol.all.contains(MenuSymbol.unmute))
     }
 
     #if canImport(AppKit)

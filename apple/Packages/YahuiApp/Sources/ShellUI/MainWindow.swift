@@ -468,8 +468,8 @@ private struct MacAppEvents: ViewModifier {
     func body(content: Content) -> some View {
         #if os(macOS)
         content
-            // The Dock badge counts the terminals that wait on the user (backlog platform note): the main shell's.
-            .onChange(of: NeedsYouBadge.label(Array(model.catalog.catalogs.values), asking: model.askingTerminals), initial: true) { _, label in
+            // The Dock badge is the Needs You count (`NeedsYou.badge`): the main shell's.
+            .onChange(of: NeedsYou.badge(model: model), initial: true) { _, label in
                 if shell.ownsAppState { NSApp.dockTile.badgeLabel = label }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didHideNotification)) { _ in shell.appHidden = true }

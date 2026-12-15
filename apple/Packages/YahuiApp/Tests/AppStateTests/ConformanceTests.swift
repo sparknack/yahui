@@ -47,16 +47,6 @@ struct ConformanceTests {
         #expect(lines.map(\.reconnecting) == [false, true, false])
     }
 
-    @Test func dockBadgeCountsTerminalsThatWait() {
-        var c = CatalogSnapshot(machineId: "m", revision: "1", stale: false, runtimes: [], workspaces: [], tabs: [], panes: [],
-                                terminals: [])
-        #expect(NeedsYouBadge.label([c]) == nil)
-        c.terminals = [TerminalInfo(id: "t1", runtimeId: "r", label: "a", live: true, status: "blocked"),
-                       TerminalInfo(id: "t2", runtimeId: "r", label: "b", live: true, status: "working"),
-                       TerminalInfo(id: "t3", runtimeId: "r", label: "c", live: true, status: "error")]
-        #expect(NeedsYouBadge.label([c, c]) == "4")
-    }
-
     @Test func appearanceTogglesPersistAndDecideTheInspectorAtLaunch() {
         let storage = MemoryStorage()
         let m = AppModel(storage: storage)

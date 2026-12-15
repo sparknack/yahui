@@ -247,6 +247,29 @@ struct SidebarListTests {
         #expect(model.window.sidebarFilter == .needsYou, "the filter stays")
         #expect(SidebarPick.line(items, selectedRowId: model.window.selectedRowId) == line.id)
     }
+
+    /// A muted agent's Agents row (the library gives it no status) draws the muted glyph with its
+    /// terminal's state in the glyph's words only; line 2 has no state, and no Needs You line waits.
+    @Test func aMutedAgentsRowShowsTheGlyphAndNoState() async throws {
+        let muted = SidebarRow(id: "agent:t2", kind: .agent, title: "agent t2", subtitle: "ws / 1", machineId: "A", terminalId: "t2",
+                               muted: true)
+        let stub = Stub(Self.tree(agents: [Self.agent("t1"), muted]))
+        var c = Self.catalogA()
+        let i = try #require(c.terminals.firstIndex { $0.id == "t2" })
+        c.terminals[i].muted = true
+        c.terminals[i].alertsMuted = true
+        stub.catalogs = ["A": c]
+        let (window, model) = try await host(stub)
+        defer { window.close() }
+
+        let row = try #require(model.sidebar.shape.agents.first { $0.id == "agent:t2" })
+        #expect(row.muted && model.preferences.showAgentStatus)
+        let label = SidebarLabel(model: model, row: row, expanded: false)
+        #expect(label.mark == StatusMark(state: .blocked, attention: 0, muted: true), "\(String(describing: label.mark))")
+        #expect(label.mark?.text == "Needs you", "the glyph's words")
+        #expect(label.caption == "ws / 1", "line 2 without the state")
+        #expect(!model.sidebarItems(filter: .needsYou, search: "").contains { $0.kind == .needsYou }, "no Needs You line")
+    }
 }
 }
 

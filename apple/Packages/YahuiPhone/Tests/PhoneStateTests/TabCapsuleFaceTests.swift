@@ -27,4 +27,13 @@ import Testing
         let noPane = TabCapsuleFace(paneTitle: nil, tabTitle: "bench", connection: "Offline")
         #expect(noPane.main == "bench" && noPane.second == "Offline" && noPane.spoken == "bench, Offline")
     }
+
+    /// The shown pane's status alerts muted: VoiceOver reads "Muted" after the pane's title (the glyph beside it);
+    /// the lines are the same.
+    @Test func mutedIsReadAfterThePanesTitle() {
+        let f = TabCapsuleFace(paneTitle: "Compaction", tabTitle: "bench", connection: "Offline", muted: true)
+        #expect(f.main == "Compaction" && f.second == "Offline" && f.secondIsConnection)
+        #expect(f.spoken == "Compaction, Muted, bench, Offline")
+        #expect(TabCapsuleFace(paneTitle: "Compaction", tabTitle: "bench", connection: nil, muted: false).spoken == "Compaction, bench")
+    }
 }

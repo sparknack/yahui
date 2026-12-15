@@ -507,7 +507,6 @@ struct ChatTests {
         t.request = .answer
         let m = StatusMark.aggregate([t, TerminalInfo(id: "u", runtimeId: "r", status: "working")])
         #expect(m?.state == .blocked && m?.text == "Needs an answer" && m?.needsAttention == true, "a dialog Herdr reports as done or working still asks")
-        #expect(NeedsYouBadge.label([], asking: []) == nil)
 
         // The store follows the session's live state: no state of its own.
         let fake = FakeConversation()

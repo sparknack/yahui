@@ -33,6 +33,7 @@ extension ShortcutCommand {
         case .swapUp, .swapDown: "arrow.up.arrow.down"
         case .toggleChatTerminal: MenuSymbol.showChat
         case .toggleComposer: "keyboard"
+        case .toggleMutePane, .toggleMuteTab: "bell.slash"
         case .toggleSidebar: "sidebar.left"
         case .toggleInspector: "sidebar.right"
         case .goBack: "chevron.backward"
@@ -54,12 +55,15 @@ extension ShortcutCommand {
 }
 
 /// SF Symbols of menu items that are not registry commands, or a command's other title
-/// (Restore for Maximize, Show Terminal for Show Chat, Hide Composer for Show Composer).
+/// (Restore for Maximize, Show Terminal for Show Chat, Hide Composer for Show Composer,
+/// Unmute for Mute).
 public enum MenuSymbol {
     public static let restore = "arrow.down.right.and.arrow.up.left"
     public static let showTerminal = "terminal"
     public static let showChat = "bubble.left.and.text.bubble.right"
     public static let hideComposer = "keyboard.chevron.compact.down"
+    /// Unmute Pane, Unmute Tab.
+    public static let unmute = "bell"
     public static let startAgent = "sparkles"
     public static let clearName = "pencil.slash"
     public static let swapWith = "arrow.left.arrow.right"
@@ -76,6 +80,6 @@ public enum MenuSymbol {
     public static let newGroup = "plus"
 
     /// Every symbol here, for the tests that check they exist.
-    public static let all = [restore, showTerminal, showChat, hideComposer, startAgent, clearName, swapWith, moveToTab, pane, tab,
+    public static let all = [restore, showTerminal, showChat, hideComposer, unmute, startAgent, clearName, swapWith, moveToTab, pane, tab,
                              copyRemedyCommand, copyHerdrAddress, hidePane, addToGroup, removeFromGroup, newGroup]
 }

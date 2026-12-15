@@ -701,7 +701,9 @@ import TerminalSession
                          "stale": r.stale, "upgrade_required": r.upgradeRequired, "collapsed": r.collapsed,
                          "attention": shown.status?.attention ?? false, "attention_count": shown.attentionCount,
                          // As the row draws it (a watched conversation still working reads working).
-                         "status": model.withLiveStatus(shown).status?.state ?? ""])
+                         "status": model.withLiveStatus(shown).status?.state ?? "",
+                         // An Agents row of a muted agent: the muted glyph, no status.
+                         "muted": r.muted])
             for c in r.children { visit(c, depth + 1, section, r.id) }
         }
         model.sidebar.tree.sharedProjects.forEach { visit($0, 0, "projects") }
@@ -721,7 +723,14 @@ import TerminalSession
             "herdr_zoomed_pane": tab.flatMap { model.maximize(in: $0).shared } ?? "",
             "herdr_zoom_note": tab.flatMap { model.herdrZoomNote($0) } ?? ""
         ] as [String: Any]
-        out["tabs"] = model.tabs.map { ["id": $0.id, "label": $0.label, "order": $0.order, "panes": $0.paneIds] as [String: Any] }
+        out["tabs"] = model.tabs.map { t -> [String: Any] in
+            // The tab's mute and its capsule's mark (`TabMark`): "" for none; `mark_muted`: the muted glyph.
+            let mark = TabMark.of(t, in: model.displayedCatalog, model: model, machineId: model.window.selectedWorkspace?.machineId ?? "").mark
+            return ["id": t.id, "label": t.label, "order": t.order, "panes": t.paneIds, "muted": t.muted,
+                    "mark": mark?.state.rawValue ?? "", "mark_attention": mark?.attention ?? 0, "mark_muted": mark?.muted ?? false]
+        }
+        // What the client was told is drawn as chat (OnScreen.swift), as machine/conversation keys.
+        out["on_screen"] = ["focused": model.onScreenTold?.focused?.key ?? "", "visible": model.onScreenTold?.visible.map(\.key) ?? []] as [String: Any]
         if let tab, let c = model.displayedCatalog {
             out["layout"] = layoutText(tab.layout)
             out["panes"] = tab.paneIds.map { id -> [String: Any] in
@@ -738,9 +747,14 @@ import TerminalSession
                 }
                 // What the plate header and the sidebar say for it ("Needs approval": a pending request outranks Herdr's word).
                 let t = p?.terminalId.flatMap { c.terminal($0) }.map { model.withRequests($0, machineId: m) }
+                // The plate header's mark (`StatusMark.pane`: a muted pane keeps its words, the muted glyph in the mark's place).
+                let mark = StatusMark.pane(t)
                 return ["pane": id, "terminal": p?.terminalId ?? "", "title": p?.title ?? (p?.terminalId.flatMap { c.terminal($0)?.label } ?? ""),
                         "mode": model.paneMode(m, id).rawValue, "chat_binding": b,
-                        "status_text": t.flatMap { StatusMark.aggregate([$0]) }?.text ?? "", "request_need": t?.request?.rawValue ?? ""]
+                        "status_text": mark?.text ?? "", "request_need": t?.request?.rawValue ?? "",
+                        // The terminal's own mute (the pane menu's Unmute Pane); its effective one (own or its tab's).
+                        "muted": t?.muted ?? false, "alerts_muted": t?.alertsMuted ?? false,
+                        "mark_attention": mark?.attention ?? 0, "mark_muted": mark?.muted ?? false]
             }
             out["catalog_revision"] = c.revision
         }
@@ -857,6 +871,9 @@ import TerminalSession
         ] as [String: Any]
         out["sidebar_visible"] = model.window.sidebarVisible
         out["dock_badge"] = NSApp.dockTile.badgeLabel ?? ""
+        // Needs You: the filter button's count and the agents listed (their Agents rows and panes).
+        let needs = NeedsYou.sections(model: model).flatMap(\.entries)
+        out["needs_you"] = ["count": needs.count, "agents": needs.map(\.agentRowId), "panes": needs.map(\.paneId)] as [String: Any]
         out["preferences"] = ["show_agent_status": model.preferences.showAgentStatus,
                                "show_inspector_on_launch": model.preferences.showInspectorOnLaunch,
                                "show_unrenderable": model.preferences.showUnrenderable,
@@ -939,7 +956,9 @@ extension StateDump {
             out["rename_tab"] = word(model.canRenameTab(m, t.id))
             out["move_tab_left"] = word(model.canMoveTab(m, t.id, left: true))
             out["close_other_tabs"] = word(model.canCloseOtherTabs(m, t.id))
+            out["mute_tab"] = word(model.canMuteTab(m, t.id))
             if let p = model.focusedPaneId {
+                out["mute_pane"] = word(model.canMutePane(m, p))
                 out["split"] = word(model.canSplit(m, p))
                 out["close_pane"] = word(model.canClosePane(m, p))
                 out["close_pane_end"] = word(model.canClosePaneEndingTerminal(m, p))

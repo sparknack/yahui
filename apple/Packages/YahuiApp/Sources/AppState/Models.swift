@@ -273,12 +273,16 @@ public struct TabInfo: Equatable, Hashable, Sendable, Identifiable {
     /// Herdr address after the machine (`AppModel.herdrAddress(_:tab:)`);
     /// nil on a runtime that is not Herdr.
     public var herdrAddress: String?
+    /// The user muted the tab's status alerts: every terminal its panes show is muted, also panes
+    /// added later (their `TerminalInfo.alertsMuted`). The tab's glyph; the tab menu's Unmute Tab.
+    public var muted: Bool
 
     public init(id: String, workspaceId: String, runtimeId: String, label: String, order: Int = 0,
-                paneIds: [String] = [], layout: LayoutTree? = nil, customLabel: Bool? = nil, zoomedPaneId: String? = nil) {
+                paneIds: [String] = [], layout: LayoutTree? = nil, customLabel: Bool? = nil, zoomedPaneId: String? = nil,
+                muted: Bool = false) {
         self.id = id; self.workspaceId = workspaceId; self.runtimeId = runtimeId; self.label = label
         self.order = order; self.paneIds = paneIds; self.layout = layout; self.customLabel = customLabel
-        self.zoomedPaneId = zoomedPaneId
+        self.zoomedPaneId = zoomedPaneId; self.muted = muted
     }
 
     /// Herdr's zoomed pane while it is one of several panes of this tab.
@@ -354,11 +358,18 @@ public struct TerminalInfo: Equatable, Hashable, Sendable, Identifiable {
     public var request: RequestNeed?
     /// An agent being started in the terminal's shell (`launch`), until its session is bound.
     public var launch: TerminalLaunchInfo?
+    /// The terminal's own mute, what the pane control sets (it follows the terminal from pane to
+    /// pane): the pane menu's Mute Pane / Unmute Pane. Not whether its alerts are muted: `alertsMuted`.
+    public var muted: Bool
+    /// Its status alerts are muted: its own `muted`, or a pane showing it is in a muted tab (the
+    /// client library decides). Left out of Needs You, counts, badges and marks summed over several
+    /// panes; the pane's own surfaces draw the muted glyph (`StatusMark.pane`).
+    public var alertsMuted: Bool
 
     public init(id: String, runtimeId: String, label: String = "", title: String? = nil, cwd: String? = nil,
                 live: Bool = true, agentKind: String? = nil, agentName: String? = nil, status: String? = nil,
                 statusReason: String? = nil, paneIds: [String] = [], workspaceId: String? = nil,
-                parentTerminalId: String? = nil) {
+                parentTerminalId: String? = nil, muted: Bool = false, alertsMuted: Bool = false) {
         self.id = id; self.runtimeId = runtimeId; self.label = label; self.title = title; self.cwd = cwd
         self.live = live; self.agentKind = agentKind; self.agentName = agentName; self.status = status
         self.statusReason = statusReason; self.paneIds = paneIds; self.workspaceId = workspaceId
@@ -367,10 +378,13 @@ public struct TerminalInfo: Equatable, Hashable, Sendable, Identifiable {
         self.chatBinding = nil
         self.request = nil
         self.launch = nil
+        self.muted = muted
+        self.alertsMuted = alertsMuted
     }
 
-    /// The status asks for the user (blocked, error, done), or a request is pending.
-    public var needsAttention: Bool { request != nil || ["blocked", "error", "done"].contains(status ?? "") }
+    /// The status asks for the user (blocked, error, done), or a request is pending; never while its
+    /// alerts are muted.
+    public var needsAttention: Bool { !alertsMuted && (request != nil || ["blocked", "error", "done"].contains(status ?? "")) }
 
     /// An agent that is working or waiting on the user: stopping it loses work.
     public var agentBusy: Bool { agentKind != nil && live && (request != nil || ["working", "blocked"].contains(status ?? "")) }
@@ -468,6 +482,9 @@ public struct SidebarRow: Equatable, Hashable, Sendable, Identifiable {
     public var ownStatus: SidebarRowStatus?
     /// Of the row's own terminals, the ones asking for attention.
     public var ownAttentionCount: Int
+    /// An Agents row whose agent's status alerts are muted: no status and no attention, the muted
+    /// glyph instead. False on every other row, whose status and attention leave muted agents out.
+    public var muted: Bool
     public var actions: [SidebarRowAction]
     public var collapsed: Bool
     public var children: [SidebarRow]
@@ -476,13 +493,13 @@ public struct SidebarRow: Equatable, Hashable, Sendable, Identifiable {
                 runtimeId: String? = nil, workspaceId: String? = nil, terminalId: String? = nil, backend: String? = nil,
                 reachable: Bool = true, stale: Bool = false, upgradeRequired: Bool = false, linkedWorktree: Bool = false,
                 attentionCount: Int = 0, status: SidebarRowStatus? = nil, ownStatus: SidebarRowStatus? = nil,
-                ownAttentionCount: Int = 0, actions: [SidebarRowAction] = [],
+                ownAttentionCount: Int = 0, muted: Bool = false, actions: [SidebarRowAction] = [],
                 collapsed: Bool = false, children: [SidebarRow] = []) {
         self.id = id; self.kind = kind; self.title = title; self.subtitle = subtitle; self.machineId = machineId
         self.runtimeId = runtimeId; self.workspaceId = workspaceId; self.terminalId = terminalId; self.backend = backend
         self.reachable = reachable; self.stale = stale; self.upgradeRequired = upgradeRequired
         self.linkedWorktree = linkedWorktree; self.attentionCount = attentionCount; self.status = status
-        self.ownStatus = ownStatus; self.ownAttentionCount = ownAttentionCount
+        self.ownStatus = ownStatus; self.ownAttentionCount = ownAttentionCount; self.muted = muted
         self.actions = actions; self.collapsed = collapsed; self.children = children
     }
 

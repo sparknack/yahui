@@ -59,8 +59,10 @@ struct HomeRowActions: ViewModifier {
                 if let sidebarPick, case .workspace(let ref) = row.kind { sidebarPick.open(row, ref) }
                 model.beginRename(.pane, machineId: m, id: p)
             }
-            Divider()
-            CommandItem(.closePane, model, on: MenuTarget(machineId: m, paneId: p), role: .destructive)
+            ForEach(HomeActions.agentCommands, id: \.self) { c in
+                if c == .closePane { Divider() }
+                CommandItem(c, model, on: MenuTarget(machineId: m, paneId: p), role: c == .closePane ? .destructive : nil)
+            }
         case .newWorkspace(let machineId):
             CommandItem(.newWorkspace, model, on: MenuTarget(machineId: machineId))
         case .empty:

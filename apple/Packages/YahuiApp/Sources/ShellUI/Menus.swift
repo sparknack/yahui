@@ -7,7 +7,7 @@ import PaneLayout
 import SwiftUI
 import TerminalKit
 
-/// The tab menu: the capsule's context menu and the menu bar's Tab menu.
+/// The tab menu: the capsule's context menu, the overview card's and the menu bar's Tab menu.
 struct TabMenu: View {
     let model: AppModel
     let machineId: String
@@ -20,6 +20,8 @@ struct TabMenu: View {
         CommandItem(.renameTab, model, on: t, title: L10n.t("menu.rename"))
         CommandItem(.moveTabLeft, model, on: t)
         CommandItem(.moveTabRight, model, on: t)
+        // Mute Tab, or Unmute Tab while the tab is muted (`AppModel.currentTitle`).
+        CommandItem(.toggleMuteTab, model, on: t)
         // `machine:workspace:tab` (`Local:w1:t2`); hidden off Herdr.
         if let address = model.herdrAddress(machineId, tab: tab.id) {
             Divider()

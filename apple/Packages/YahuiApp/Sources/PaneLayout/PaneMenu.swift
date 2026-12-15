@@ -24,6 +24,7 @@ extension AppModel {
             showsChat: paneMode(machineId, paneId) == .chat,
             // Observed (`ChatComposerLink`): a menu drawn while open follows a toggle made elsewhere.
             composerHidden: ChatViewRegistry.shared.existing(machineId: machineId, paneId: paneId, model: self)?.composerLink.hidden ?? false,
+            muted: isPaneMuted(machineId, paneId),
             remedyCommand: chatRemedyCommand(machineId, paneId),
             herdrAddress: herdrAddress(machineId, paneId),
             hide: canHidePane(machineId, paneId)))

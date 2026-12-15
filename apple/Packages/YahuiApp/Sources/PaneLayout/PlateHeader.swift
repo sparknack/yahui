@@ -85,7 +85,8 @@ struct PlateHeader: View {
 
     private var subtitle: String? {
         var parts: [String] = []
-        if let s = StatusMark.aggregate(terminal.map { [$0] } ?? []), s.state != .idle { parts.append(s.text) }
+        // A muted pane keeps its state's words ("Needs you").
+        if let s = StatusMark.pane(terminal), s.state != .idle { parts.append(s.text) }
         if let cwd = terminal?.cwd { parts.append(model.displayPath(cwd, machineId: machineId)) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
@@ -124,8 +125,10 @@ struct PlateHeader: View {
                 }
             }
             // By touch only the buttons take touches: the rest of the header is the handle behind it.
-            StatusMarkView(StatusMark.aggregate(terminal.map { [$0] } ?? []))
+            // A muted pane: the muted glyph in the mark's place.
+            StatusMarkView(StatusMark.pane(terminal))
                 .allowsHitTesting(!metrics.touch)
+                .debugFrame("status-mark:\(paneId)")
             PendingMark(busy: model.isBusy(.pane, paneId, machineId: machineId),
                         unconfirmed: model.isUnconfirmed(.pane, paneId, machineId: machineId))
                 .allowsHitTesting(!metrics.touch)

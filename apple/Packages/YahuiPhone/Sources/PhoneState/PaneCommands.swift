@@ -45,10 +45,33 @@ public struct PaneCommand: Identifiable {
         }
     }
 
+    /// Mute Pane, or Unmute Pane while the pane's terminal is muted by its own flag; a pane muted only by its
+    /// tab says Mute Pane and sets its own. It does what its title says; the title and the glyphs change when
+    /// the catalog carries the flag.
+    public static func mutePane(_ m: AppModel, _ machineId: String, _ paneId: String) -> PaneCommand {
+        let muted = m.isPaneMuted(machineId, paneId)
+        return PaneCommand(id: "mutePane", title: muted ? L10n.t("menu.unmutePane") : ShortcutCommand.toggleMutePane.title,
+                           icon: muted ? MenuSymbol.unmute : ShortcutCommand.toggleMutePane.symbol,
+                           availability: m.canMutePane(machineId, paneId)) {
+            Task { await m.setPaneMuted(machineId, paneId, !muted) }
+        }
+    }
+
+    /// Mute Tab, or Unmute Tab while the tab is muted: every pane in it, also panes added later (the pane
+    /// menu's tab commands, on the shown pane's tab).
+    public static func muteTab(_ m: AppModel, _ machineId: String, _ tabId: String) -> PaneCommand {
+        let muted = m.isTabMuted(machineId, tabId)
+        return PaneCommand(id: "muteTab", title: muted ? L10n.t("menu.unmuteTab") : ShortcutCommand.toggleMuteTab.title,
+                           icon: muted ? MenuSymbol.unmute : ShortcutCommand.toggleMuteTab.symbol,
+                           availability: m.canMuteTab(machineId, tabId)) {
+            Task { await m.setTabMuted(machineId, tabId, !muted) }
+        }
+    }
+
     /// The pane switcher's long-press menu on `paneId`, after Show Chat / Show Terminal: Split
-    /// Right, Split Down, Rename Pane…, Close Pane; one the source does not have is left out.
+    /// Right, Split Down, Rename Pane…, Mute Pane, Close Pane; one the source does not have is left out.
     public static func switcherMenu(_ m: AppModel, _ machineId: String, _ paneId: String) -> [PaneCommand] {
-        [splitRight(m, machineId, paneId), splitDown(m, machineId, paneId),
-         renamePane(m, machineId, paneId), closePane(m, machineId, paneId)].filter { !$0.availability.isHidden }
+        [splitRight(m, machineId, paneId), splitDown(m, machineId, paneId), renamePane(m, machineId, paneId),
+         mutePane(m, machineId, paneId), closePane(m, machineId, paneId)].filter { !$0.availability.isHidden }
     }
 }

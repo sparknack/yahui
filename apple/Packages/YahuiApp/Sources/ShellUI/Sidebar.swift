@@ -231,33 +231,10 @@ private struct SidebarContent: View {
         #endif
     }
 
-    /// A row clicked (or reached with the arrow keys): selected. A click that switches to another
-    /// workspace (or an agent's pane) hands the keyboard to the pane that has the focus there, as
-    /// switching tabs does; otherwise the list keeps it (Return renames).
     private func pick(_ row: SidebarRow, clicked: Bool) {
-        DebugFrames.shared.event("sidebar-select \(row.id)")
-        let before = model.window.selectedWorkspace
-        model.select(rowId: row.id)
-        let switched = model.window.selectedWorkspace != nil && model.window.selectedWorkspace != before
-        if floating {
-            // The peek's list has no keyboard to keep: the panes keep it. The panel stays until
-            // the pointer leaves it.
-            model.focusArea = .panes
-            #if os(macOS)
-            DispatchQueue.main.async { [weak shell] in shell?.focusDisplayedPane() }
-            #endif
-            picked.action?()
-        } else if clicked && switched && (row.kind == .workspace || row.kind == .agent) {
-            DebugFrames.shared.event("focus panes (workspace switch \(row.id))")
-            model.focusArea = .panes
-            #if os(macOS)
-            DispatchQueue.main.async { [weak shell] in shell?.focusDisplayedPane() }
-            #endif
-        } else {
-            if model.focusArea != .sidebar { DebugFrames.shared.event("focus sidebar (click)") }
-            model.focusArea = .sidebar
-            listFocused = true
-        }
+        if shell.pickSidebarRow(row, clicked: clicked, floating: floating) { listFocused = true }
+        // The peek's panel stays until the pointer leaves it.
+        if floating { picked.action?() }
     }
 
     private func step(_ items: [SidebarItem], by offset: Int) -> KeyPress.Result {
@@ -285,6 +262,41 @@ enum SidebarMetrics {
     /// The chevron's column (Projects and Machines; the Agents section has none).
     static let chevron: CGFloat = 16
     static let rowHeight: CGFloat = 28
+}
+
+extension Shell {
+    /// A row clicked (or reached with the arrow keys) in the list (`floating`: the peek's): selected.
+    /// A click that switches to another workspace (or an agent's pane) hands the keyboard to the pane
+    /// that has the focus there, as Back / Forward do; otherwise the list keeps it (Return renames).
+    /// Returns whether the list takes the keyboard.
+    func pickSidebarRow(_ row: SidebarRow, clicked: Bool, floating: Bool) -> Bool {
+        DebugFrames.shared.event("sidebar-select \(row.id)")
+        let before = model.window.selectedWorkspace
+        model.select(rowId: row.id)
+        let switched = model.window.selectedWorkspace != nil && model.window.selectedWorkspace != before
+        if floating {
+            // The peek's list has no keyboard to keep: the panes keep it.
+            model.focusArea = .panes
+            #if os(macOS)
+            DispatchQueue.main.async { [weak self] in self?.focusDisplayedPane() }
+            #endif
+            return false
+        }
+        if clicked && switched && (row.kind == .workspace || row.kind == .agent) {
+            DebugFrames.shared.event("focus panes (workspace switch \(row.id))")
+            model.focusArea = .panes
+            #if os(macOS)
+            // On the next turn, after the click gave the list the keyboard: the list lets it go, and the
+            // pane's view takes it now, or as it enters the window (a workspace not shown since launch has
+            // no view yet; its claim takes the keyboard from nothing, never from the list).
+            DispatchQueue.main.async { [weak self] in self?.keyboardToFocusedPane() }
+            #endif
+            return false
+        }
+        if model.focusArea != .sidebar { DebugFrames.shared.event("focus sidebar (click)") }
+        model.focusArea = .sidebar
+        return true
+    }
 }
 
 /// Which row a line selects, and which line shows the selection (pure; tested).

@@ -383,6 +383,30 @@ import TerminalSession
             f.hide(capability: cap, hidden: req["hidden"] as? Bool ?? true)
             model.refreshAll()
             return ok()
+        case "fake_launchers":
+            // Every runtime lists these agents (`launchers`: [{agent, name}]); without `launchers`, its own again.
+            guard let f = env.fault else { return fail("no fault client") }
+            let launchers = (req["launchers"] as? [[String: Any]])?.compactMap { d -> LauncherInfo? in
+                guard let agent = d["agent"] as? String else { return nil }
+                return LauncherInfo(agent: agent, name: d["name"] as? String ?? agent)
+            }
+            f.fake(launchers: launchers)
+            model.refreshAll()
+            return ok()
+        case "agent_settings":
+            // Settings › Agents in this app's preferences: `reset` to the defaults, `choose_agent`, `offered` {agent: on},
+            // `order` (the rows as Settings shows them). The reply: the settings, and the tiles a create offers in the
+            // selected workspace.
+            var s = req["reset"] as? Bool == true ? AgentLaunchSettings() : model.launches.settings
+            if let choose = req["choose_agent"] as? Bool { s.chooseAgent = choose }
+            for (agent, on) in req["offered"] as? [String: Bool] ?? [:] { s.update(agent) { $0.offered = on } }
+            if let order = req["order"] as? [String] { s.reorder(order) }
+            model.launches.settings = s
+            let tiles = model.selectedWorkspace.map { w in
+                model.agentTiles(machineId: model.window.selectedWorkspace?.machineId ?? "", runtimeId: w.runtimeId).map(\.id)
+            } ?? []
+            return ok(["choose_agent": s.chooseAgent, "entries": s.entries.map { ["agent": $0.agent, "offered": $0.offered] as [String: Any] },
+                       "tiles": tiles])
         case "menus":
             // The real main menu as AppKit has it: titles, key equivalents, enabled and hidden states.
             func items(_ menu: NSMenu) -> [[String: Any]] {

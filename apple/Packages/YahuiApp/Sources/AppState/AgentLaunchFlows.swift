@@ -50,24 +50,35 @@ extension AppModel {
         shortcuts.optionInvertsAgentChoice(optionHeld: optionKeyHeld(), pressed: keyPressed())
     }
 
-    /// A create here offers the choice now: this platform draws it, and Settings
-    /// › Agents asks for it (`inverted`, read now when not given) with an agent to offer.
-    func offersAgentChoice(machineId: String, runtimeId: String, inverted: Bool? = nil) -> Bool {
-        offersAgentPick && AgentChoice.offers(launches.settings, tiles: agentTiles(machineId: machineId, runtimeId: runtimeId),
-                                              inverted: inverted ?? agentChoiceInverted())
+    /// What a New Tab or Split here does now (`AgentChoice.decision`): the choice only where this
+    /// platform draws it, Settings › Agents asks for it (`inverted`, read now when not given) and there
+    /// is more than one tile; the one agent at once when it is the only tile; else a shell.
+    func agentDecision(machineId: String, runtimeId: String, inverted: Bool? = nil) -> AgentChoice.Decision {
+        guard offersAgentPick else { return .shell }
+        return AgentChoice.decision(launches.settings, tiles: agentTiles(machineId: machineId, runtimeId: runtimeId),
+                                    inverted: inverted ?? agentChoiceInverted())
+    }
+
+    /// The launch of the only tile, as the choice would start it confirmed (its YOLO default), remembered
+    /// as the machine's last used.
+    func onlyAgent(_ tile: AgentTile, machineId: String) -> AgentLaunchRequest? {
+        launches.used(tile.id, machineId: machineId)
+        return AgentPick().request(in: [tile], lastUsed: nil, settings: launches.settings)
     }
 
     /// The choice of a New Workspace / New Worktree sheet when Settings › Agents
     /// asks for one (inverted by ⌥ as it opens), else nil. Its row shows while the
-    /// form's runtime has an agent tile (`createAgentTiles`; the machine can change).
+    /// form's runtime has more than one tile (`createAgentTiles`; the machine can change).
     func agentPickForCreate() -> AgentPick? {
         offersAgentPick && launches.settings.chooseAgent != agentChoiceInverted() ? AgentPick() : nil
     }
 
-    /// The agent a New Workspace / New Worktree form starts after its create, if any.
+    /// The agent a New Workspace / New Worktree form starts after its create, if any: the one picked in
+    /// its Agent row, or the only tile when the row was not shown for it.
     func agentRequest(_ pick: AgentPick?, machineId: String, runtimeId: String) -> AgentLaunchRequest? {
         guard let pick else { return nil }
         let tiles = agentTiles(machineId: machineId, runtimeId: runtimeId)
+        if AgentChoice.decision(tiles) == .shell { return nil }
         let last = lastUsedTile(machineId)
         if let t = pick.selected(in: tiles, lastUsed: last) { launches.used(t.id, machineId: machineId) }
         return pick.request(in: tiles, lastUsed: last, settings: launches.settings)

@@ -359,19 +359,23 @@ extension AppModel {
         return availability("tab.close", machineId: machineId, runtimeId: t.runtimeId)
     }
 
-    /// New Tab: the agent choice when Settings › Agents asks for one
-    /// (`offersAgentChoice`), else no dialog; the new tab and pane are selected and focused
-    /// from the moment it is asked for (a pending pane until the catalog lists it).
+    /// New Tab: the agent choice when Settings › Agents asks for one and offers more than one
+    /// tile, the one agent at once when it is the only tile (`agentDecision`), else a shell; the
+    /// new tab and pane are selected and focused from the moment it is asked for (a pending pane
+    /// until the catalog lists it).
     /// `inverted`: Settings › Agents inverted, read as the command ran (`agentChoiceInverted`); nil reads it now.
     public func newTab(in ws: WorkspaceRef, inverted: Bool? = nil) async {
         guard canNewTab(ws).isEnabled, let w = workspace(ws) else { return }
         let folder = newTabFolder(ws)
-        if offersAgentChoice(machineId: ws.machineId, runtimeId: w.runtimeId, inverted: inverted) {
+        switch agentDecision(machineId: ws.machineId, runtimeId: w.runtimeId, inverted: inverted) {
+        case .choose:
             presentAgentPick(AgentPickForm(machineId: ws.machineId, runtimeId: w.runtimeId, action: .newTab(workspaceId: w.id),
                                            folder: folder.map { displayPath($0, machineId: ws.machineId) }))
-            return
+        case .only(let agent):
+            await createTab(in: ws, folder: folder, launch: onlyAgent(agent, machineId: ws.machineId))
+        case .shell:
+            await createTab(in: ws, folder: folder, launch: nil)
         }
-        await createTab(in: ws, folder: folder, launch: nil)
     }
 
     /// The folder a new tab opens in: the focused pane's, in the selected workspace.
@@ -684,20 +688,25 @@ extension AppModel {
     }
 
     /// Split Right / Down: clicking a control on any plate focuses it
-    /// first; the agent choice when Settings › Agents asks for one
-    /// (`offersAgentChoice`); the new pane shows, focused, from the moment it is asked for.
+    /// first; then as New Tab: the agent choice, the one agent at once, or a shell
+    /// (`agentDecision`); the new pane shows, focused, from the moment it is asked for.
     /// `inverted`: as `newTab`'s.
     public func split(_ machineId: String, _ paneId: String, _ direction: SplitDirection, inverted: Bool? = nil) async {
         guard canSplit(machineId, paneId).isEnabled, let (p, t, _) = paneContext(machineId, paneId) else { return }
         window.focusPane(paneId, in: t.id)
         focusArea = .panes
-        if offersAgentChoice(machineId: machineId, runtimeId: p.runtimeId, inverted: inverted) {
+        switch agentDecision(machineId: machineId, runtimeId: p.runtimeId, inverted: inverted) {
+        case .choose:
             // The split pane's folder, sent with the split: the folder the sheet shows is the new shell's.
             presentAgentPick(AgentPickForm(machineId: machineId, runtimeId: p.runtimeId, action: .split(paneId: paneId, direction: direction),
                                            folder: paneWorkingDirectory(machineId, paneId).map { displayPath($0, machineId: machineId) }))
-            return
+        case .only(let agent):
+            // In the split pane's folder, as the choice would have sent it.
+            await createSplit(machineId, paneId, direction, folder: paneWorkingDirectory(machineId, paneId),
+                              launch: onlyAgent(agent, machineId: machineId))
+        case .shell:
+            await createSplit(machineId, paneId, direction, folder: nil, launch: nil)
         }
-        await createSplit(machineId, paneId, direction, folder: nil, launch: nil)
     }
 
     /// `pane.split` (a new terminal in `folder`, else where the backend puts it), then the agent in it when one was chosen.

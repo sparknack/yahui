@@ -102,13 +102,27 @@ final class FaultClient: ClientAPI, @unchecked Sendable {
         lock.withLock { if hidden { hiddenCapabilities.insert(capability) } else { hiddenCapabilities.remove(capability) } }
     }
 
+    private var fakeLaunchers: [LauncherInfo]?
+
+    /// Every runtime lists `launchers` as the agents it can start (nil: its own again), standing in for
+    /// installed agents in the agent choice. A launch of one is still sent, and the source refuses an
+    /// agent it does not have.
+    func fake(launchers: [LauncherInfo]?) {
+        lock.withLock { fakeLaunchers = launchers }
+    }
+
     func catalog(machineId: String) -> CatalogSnapshot? {
         guard var c = base.catalog(machineId: machineId) else { return nil }
-        let hidden = lock.withLock { hiddenCapabilities }
-        guard !hidden.isEmpty else { return c }
-        for i in c.runtimes.indices { c.runtimes[i].capabilities.removeAll { hidden.contains($0) } }
-        // A different revision, so the stores see the change.
-        c.revision += "-h\(hidden.count)"
+        let (hidden, launchers) = lock.withLock { (hiddenCapabilities, fakeLaunchers) }
+        if !hidden.isEmpty {
+            for i in c.runtimes.indices { c.runtimes[i].capabilities.removeAll { hidden.contains($0) } }
+            // A different revision, so the stores see the change.
+            c.revision += "-h\(hidden.count)"
+        }
+        if let launchers {
+            for i in c.runtimes.indices { c.runtimes[i].launchers = launchers }
+            c.revision += "-l" + launchers.map(\.agent).joined(separator: ",")
+        }
         return c
     }
     func watchCatalog(machineId: String) { base.watchCatalog(machineId: machineId) }

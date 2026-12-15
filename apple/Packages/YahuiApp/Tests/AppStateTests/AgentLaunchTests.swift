@@ -93,12 +93,30 @@ struct AgentChoiceTests {
         let both = AgentChoice.tiles(AgentLaunchSettings(), runtime: runtime([claude]))
         var shell = AgentLaunchSettings()
         shell.chooseAgent = false
-        #expect(!AgentChoice.offers(AgentLaunchSettings(), tiles: shellOnly))
-        #expect(!AgentChoice.offers(AgentLaunchSettings(), tiles: shellOnly, inverted: true))
-        #expect(AgentChoice.offers(AgentLaunchSettings(), tiles: both))
-        #expect(!AgentChoice.offers(AgentLaunchSettings(), tiles: both, inverted: true), "⌥: a shell this once")
-        #expect(!AgentChoice.offers(shell, tiles: both))
-        #expect(AgentChoice.offers(shell, tiles: both, inverted: true), "⌥: the choice this once")
+        #expect(AgentChoice.decision(AgentLaunchSettings(), tiles: shellOnly) == .shell)
+        #expect(AgentChoice.decision(AgentLaunchSettings(), tiles: shellOnly, inverted: true) == .shell)
+        #expect(AgentChoice.decision(AgentLaunchSettings(), tiles: both) == .choose)
+        #expect(AgentChoice.decision(AgentLaunchSettings(), tiles: both, inverted: true) == .shell, "⌥: a shell this once")
+        #expect(AgentChoice.decision(shell, tiles: both) == .shell)
+        #expect(AgentChoice.decision(shell, tiles: both, inverted: true) == .choose, "⌥: the choice this once")
+        #expect(AgentChoice.decision(AgentLaunchSettings(), tiles: []) == .shell, "every tile switched off")
+    }
+
+    /// One tile, an agent: nothing to choose, it starts. Shell is a tile: one agent with Shell is a choice.
+    @Test func oneAgentAloneIsNoChoice() {
+        var s = AgentLaunchSettings()
+        s.update(AgentLaunchSettings.shell) { $0.offered = false }
+        s.update("pi") { $0.offered = false }
+        let alone = AgentChoice.tiles(s, runtime: runtime([claude, pi]))
+        #expect(alone.map(\.id) == ["claude"])
+        #expect(AgentChoice.decision(s, tiles: alone) == .only(alone[0]))
+        #expect(AgentChoice.decision(s, tiles: alone, inverted: true) == .shell, "⌥: a shell this once")
+        var shell = s
+        shell.chooseAgent = false
+        #expect(AgentChoice.decision(shell, tiles: alone) == .shell)
+        #expect(AgentChoice.decision(shell, tiles: alone, inverted: true) == .only(alone[0]), "⌥: the choice this once, the one agent")
+        s.update(AgentLaunchSettings.shell) { $0.offered = true }
+        #expect(AgentChoice.decision(s, tiles: AgentChoice.tiles(s, runtime: runtime([claude, pi]))) == .choose, "Claude Code and Shell")
     }
 
     @Test func theSelectionIsPickedElseLastUsedElseFirst() {
@@ -353,6 +371,60 @@ struct AgentLaunchFlowTests {
         m.select(rowId: "n-w1")
         await m.newTab(in: w1)
         #expect(m.dialogs.agentPick == nil && c.submits.map(\.kind) == ["tab.create"])
+    }
+
+    /// Settings › Agents leaves one row (Claude Code; pi and Shell switched off): New Tab and Split
+    /// start it at once, with its YOLO default, as if the sheet had been shown and confirmed.
+    @Test func oneRowStartsItsAgentWithoutTheSheet() async {
+        let c = launchClient()
+        c.submitResult = created
+        let m = await choosingModel(c)
+        m.launches.settings.update("pi") { $0.offered = false }
+        m.launches.settings.update(AgentLaunchSettings.shell) { $0.offered = false }
+        m.launches.settings.update("claude") { $0.yolo = true }
+        m.select(rowId: "n-w1")
+        await m.newTab(in: w1)
+        #expect(m.dialogs.agentPick == nil, "one row: nothing to choose")
+        #expect(c.submits.map(\.kind) == ["tab.create", "agent.launch"])
+        #expect(c.submits.last?.input == #"{"agent":"claude","terminal_id":"x9","yolo":true}"#)
+        await m.split("m1", "p1", .right)
+        #expect(m.dialogs.agentPick == nil)
+        #expect(c.submits.map(\.kind) == ["tab.create", "agent.launch", "pane.split", "agent.launch"])
+        #expect(c.submits.last?.input == #"{"agent":"claude","terminal_id":"x8","yolo":true}"#)
+        #expect(m.launches.settings.lastUsed["m1"] == "claude")
+    }
+
+    /// More than one row opens the sheet, in the settings' order; Shell is a row.
+    @Test func moreThanOneRowOpensTheSheet() async {
+        let c = launchClient()
+        c.submitResult = created
+        let m = await choosingModel(c)
+        m.select(rowId: "n-w1")
+        m.launches.settings.update(AgentLaunchSettings.shell) { $0.offered = false }
+        m.launches.settings.move("pi", onto: "claude", in: m.launches.settings.entries.map(\.agent))
+        await m.newTab(in: w1)
+        #expect(m.dialogs.agentPick.map { m.agentPickTiles($0).map(\.id) } == ["pi", "claude"], "two agents")
+        m.cancelAgentPick()
+        m.launches.settings.update(AgentLaunchSettings.shell) { $0.offered = true }
+        m.launches.settings.update("pi") { $0.offered = false }
+        await m.split("m1", "p1", .right)
+        #expect(m.dialogs.agentPick.map { m.agentPickTiles($0).map(\.id) } == ["claude", "shell"], "one agent and Shell")
+        #expect(c.submits.isEmpty)
+    }
+
+    @Test func newWorkspaceWithOneRowStartsItWithoutTheAgentRow() async {
+        let c = launchClient()
+        c.submitResult = created
+        let m = await choosingModel(c)
+        m.launches.settings.update("claude") { $0.offered = false }
+        m.launches.settings.update(AgentLaunchSettings.shell) { $0.offered = false }
+        m.openNewWorkspace(machineId: "m1")
+        m.dialogs.newWorkspace?.editFolder("~/tmp-x")
+        #expect(m.newWorkspaceAgentTiles(m.dialogs.newWorkspace!).isEmpty, "one row: no Agent row")
+        await m.submitNewWorkspace()
+        #expect(c.submits.map(\.kind) == ["workspace.create", "agent.launch"])
+        #expect(c.submits.last?.input == #"{"agent":"pi","terminal_id":"x9"}"#)
+        #expect(m.launches.settings.lastUsed["m1"] == "pi")
     }
 
     @Test func createThenLaunchInTheNewTerminal() async {

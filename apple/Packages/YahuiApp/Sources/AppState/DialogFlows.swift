@@ -155,16 +155,18 @@ extension AppModel {
     }
 
     /// The Agent row of New Workspace: its tiles on the form's machine (they
-    /// change with the machine chosen); empty: no row.
+    /// change with the machine chosen); empty: no row (nothing to choose).
     public func newWorkspaceAgentTiles(_ f: NewWorkspaceForm) -> [AgentTile] {
         createAgentTiles(f.agentPick, machineId: f.machineId, runtimeId: f.runtimeId)
     }
 
-    /// The Agent row of a create sheet with `pick`: its tiles on that runtime; empty (no row) without an agent tile.
+    /// The Agent row of a create sheet with `pick`: its tiles on that runtime; empty (no row) unless there is
+    /// a choice (`AgentChoice.decision`): without an agent tile the create opens a shell, and the only tile,
+    /// an agent, starts without being chosen (`agentRequest`).
     public func createAgentTiles(_ pick: AgentPick?, machineId: String, runtimeId: String) -> [AgentTile] {
         guard pick != nil else { return [] }
         let tiles = agentTiles(machineId: machineId, runtimeId: runtimeId)
-        return tiles.contains { !$0.isShell } ? tiles : []
+        return AgentChoice.decision(tiles) == .choose ? tiles : []
     }
 
     /// Why Create Workspace is disabled (always shown as a caption), or nil.
@@ -284,7 +286,7 @@ extension AppModel {
             dialogs.newWorkspace = nil
             dialogs.closed(r == .background ? .background : .succeeded)
             let runtime = worktree?.runtimeId ?? f.runtimeId
-            let request = newWorkspaceAgentTiles(f).isEmpty ? nil : agentRequest(f.agentPick, machineId: f.machineId, runtimeId: runtime)
+            let request = agentRequest(f.agentPick, machineId: f.machineId, runtimeId: runtime)
             selectCreated(f.machineId, r, runtimeId: runtime, launch: request)
             await launchAfterCreate(request, machineId: f.machineId, runtimeId: runtime, r)
         } else {
@@ -366,8 +368,7 @@ extension AppModel {
         if current.apply(r) == .close {
             dialogs.newWorktree = nil
             dialogs.closed(r == .background ? .background : .succeeded)
-            let offered = !createAgentTiles(f.agentPick, machineId: f.machineId, runtimeId: f.runtimeId).isEmpty
-            let request = offered ? agentRequest(f.agentPick, machineId: f.machineId, runtimeId: f.runtimeId) : nil
+            let request = agentRequest(f.agentPick, machineId: f.machineId, runtimeId: f.runtimeId)
             selectCreated(f.machineId, r, runtimeId: f.runtimeId, launch: request)
             await launchAfterCreate(request, machineId: f.machineId, runtimeId: f.runtimeId, r)
         } else {

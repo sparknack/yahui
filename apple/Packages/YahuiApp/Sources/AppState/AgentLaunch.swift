@@ -267,10 +267,26 @@ public enum AgentChoice {
         }
     }
 
-    /// The choice is offered: Choose Agent (Shell while ⌥ is held: `inverted`)
-    /// and a tile other than Shell remains. Otherwise the create opens a shell.
-    public static func offers(_ s: AgentLaunchSettings, tiles: [AgentTile], inverted: Bool = false) -> Bool {
-        s.chooseAgent != inverted && tiles.contains { !$0.isShell }
+    /// What a create does with the tiles.
+    public enum Decision: Equatable, Sendable {
+        /// A shell: no agent among the tiles, or Settings › Agents says Shell.
+        case shell
+        /// The only tile, an agent, at once: there is nothing to choose.
+        case only(AgentTile)
+        /// The choice: more than one tile (Shell is one).
+        case choose
+    }
+
+    /// Choose Agent (Shell while ⌥ is held: `inverted`) decides by the tiles; Shell opens a shell.
+    public static func decision(_ s: AgentLaunchSettings, tiles: [AgentTile], inverted: Bool = false) -> Decision {
+        s.chooseAgent != inverted ? decision(tiles) : .shell
+    }
+
+    /// A shell without an agent tile; the agent alone when it is the only tile; else the choice.
+    public static func decision(_ tiles: [AgentTile]) -> Decision {
+        guard tiles.contains(where: { !$0.isShell }) else { return .shell }
+        if tiles.count == 1, let only = tiles.first { return .only(only) }
+        return .choose
     }
 }
 

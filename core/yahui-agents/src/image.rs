@@ -1,7 +1,7 @@
 //! An image's pixel size from its header (PNG, JPEG, GIF, WebP): the
-//! `width` and `height` of an image block whose record does not state them.
-//! No pixel is decoded; any other format, and any header that does not
-//! read, gives no size.
+//! `width` and `height` of an image block whose record does not state them,
+//! and of the first chunk of a file read. No pixel is decoded; any other
+//! format, and any header that does not read, gives no size.
 //!
 //! **Cost.** Every read takes a few bytes at an offset the header names:
 //! PNG, GIF and WebP read within their first 30 bytes; JPEG one read of
@@ -12,6 +12,8 @@
 //! is decoded only where a read falls (four characters are three bytes, so
 //! an offset is found without decoding what comes before it): at most about
 //! 4 KiB of the text, wherever the header lies and however large the image.
+//! A file ([`size_at`]) gets one small read at each of those offsets and
+//! nothing else, wherever the header lies in it.
 
 use base64::Engine as _;
 
@@ -36,17 +38,27 @@ pub fn base64_size(text: &str) -> Option<(u32, u32)> {
     of(Src::Base64(text.as_bytes()))
 }
 
+/// [`size`] for an image read through `read`: `read(buf, offset)` fills
+/// `buf` with the bytes from `offset` and gives how many it read, fewer only
+/// at the end of the image (a file's positioned read). Only the bytes the
+/// header names are asked for; a short read or an error gives no size.
+pub fn size_at(read: &dyn Fn(&mut [u8], u64) -> std::io::Result<usize>) -> Option<(u32, u32)> {
+    of(Src::At(read))
+}
+
 /// Where an image's bytes are read from.
 #[derive(Clone, Copy)]
 enum Src<'a> {
     Raw(&'a [u8]),
     /// Base64 text: byte `i` is in the four characters from `4 * (i / 3)`.
     Base64(&'a [u8]),
+    /// Bytes read at an offset ([`size_at`]).
+    At(&'a dyn Fn(&mut [u8], u64) -> std::io::Result<usize>),
 }
 
 impl Src<'_> {
-    /// `N` bytes at `off`; `None` past the end or where the text does not
-    /// decode.
+    /// `N` bytes at `off`; `None` past the end, where the text does not
+    /// decode, or where the read fails.
     fn get<const N: usize>(self, off: usize) -> Option<[u8; N]> {
         let end = off.checked_add(N)?;
         match self {
@@ -56,6 +68,10 @@ impl Src<'_> {
                 let chars = t.get(first * 4..(last * 4).min(t.len()))?;
                 let bytes = base64::engine::general_purpose::STANDARD.decode(chars).ok()?;
                 bytes.get(off - first * 3..end - first * 3)?.try_into().ok()
+            }
+            Src::At(read) => {
+                let mut b = [0; N];
+                (read(&mut b, u64::try_from(off).ok()?).ok()? == N).then_some(b)
             }
         }
     }
@@ -227,10 +243,23 @@ mod tests {
         base64::engine::general_purpose::STANDARD.encode(bytes)
     }
 
-    /// The size from the bytes and from their base64, which must agree.
+    /// A positioned reader of `bytes`, as a file is read: short only at the
+    /// end.
+    fn reader(bytes: &[u8]) -> impl Fn(&mut [u8], u64) -> std::io::Result<usize> + '_ {
+        move |buf: &mut [u8], off: u64| {
+            let rest = usize::try_from(off).ok().and_then(|o| bytes.get(o..)).unwrap_or_default();
+            let n = buf.len().min(rest.len());
+            buf[..n].copy_from_slice(&rest[..n]);
+            Ok(n)
+        }
+    }
+
+    /// The size from the bytes, from their base64 and from a reader of them,
+    /// which must agree.
     fn both(bytes: &[u8]) -> Option<(u32, u32)> {
         let s = size(bytes);
         assert_eq!(base64_size(&b64(bytes)), s, "base64 and bytes disagree");
+        assert_eq!(size_at(&reader(bytes)), s, "a reader and bytes disagree");
         s
     }
 
@@ -482,5 +511,26 @@ mod tests {
         assert_eq!(base64_size("iVBO!!!!"), None);
         assert_eq!(base64_size("iVBORw0KGgo"), None);
         assert_eq!(base64_size("====="), None);
+    }
+
+    /// A reader is asked only for the bytes the header names, past any
+    /// amount of metadata; a read that fails gives no size.
+    #[test]
+    fn a_reader_is_read_only_where_the_header_lies() {
+        let big_exif = [exif(b"II", &[(0x0112, 3, 1, 6)]), vec![0x5a; 60_000]].concat();
+        let j = jpeg_of(&[jfif(), seg(0xe1, &big_exif), seg(0xe2, &[0x77; 60_000])], sof(0xc0, 40, 30));
+        let r = reader(&j);
+        let asked = std::cell::Cell::new(0);
+        let counted = |buf: &mut [u8], off: u64| {
+            asked.set(asked.get() + buf.len());
+            r(buf, off)
+        };
+        assert_eq!(size_at(&counted), Some((30, 40)));
+        assert!(asked.get() < 100, "{} bytes asked for", asked.get());
+        let failing = |_: &mut [u8], _: u64| -> std::io::Result<usize> { Err(std::io::Error::other("gone")) };
+        assert_eq!(size_at(&failing), None);
+        // The first 100 bytes read; a read past them fails.
+        let cut = |buf: &mut [u8], off: u64| if off < 100 { r(buf, off) } else { Err(std::io::Error::other("gone")) };
+        assert_eq!(size_at(&cut), None);
     }
 }

@@ -420,6 +420,77 @@ async fn uncommitted_sections_and_sides() {
     assert_eq!(again.stamp, r.stamp);
 }
 
+/// A version is never streamed: audio or video read from Git is binary,
+/// while the work tree's copy is media.
+#[tokio::test]
+async fn a_media_blob_stays_binary() {
+    if !have_git() {
+        return;
+    }
+    let t = setup(&["r"], |b| repo(&b.join("r"))).await;
+    let d = t.base.join("r");
+    w(&d, "clip.mp4", b"\0\0\0\x18ftypmp42\0\0\0\0mp42isom\0\0\0\x08free");
+    g(&d, &["add", "clip.mp4"]);
+    g(&d, &["commit", "-q", "-m", "clip"]);
+    for v in [FileVersion::Head, FileVersion::Index] {
+        let e = t.read("r", "clip.mp4", v.clone(), 0, None).await.unwrap_err();
+        assert_eq!(e.code, ApiErrorCode::Binary, "{v:?}");
+    }
+    let r = t
+        .read("r", "clip.mp4", FileVersion::Worktree, 0, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        (r.kind, r.mime.as_deref()),
+        (ReadKind::Media, Some("video/mp4"))
+    );
+}
+
+/// A version read of an image states the version's size on its first
+/// chunk, as a work-tree read does; a later chunk states none.
+#[tokio::test]
+async fn a_version_read_of_an_image_states_its_size_on_the_first_chunk() {
+    if !have_git() {
+        return;
+    }
+    let png = |w: u32, h: u32| {
+        let mut b = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        b.extend_from_slice(&w.to_be_bytes());
+        b.extend_from_slice(&h.to_be_bytes());
+        b.resize(yahui_protocol::files::CHUNK_MAX_BYTES as usize + 100, 0);
+        b
+    };
+    let t = setup(&["r"], |b| repo(&b.join("r"))).await;
+    let d = t.base.join("r");
+    w(&d, "pic.png", png(300, 120));
+    g(&d, &["add", "pic.png"]);
+    g(&d, &["commit", "-q", "-m", "pic"]);
+    // The work tree's copy is another size; HEAD keeps 300×120.
+    w(&d, "pic.png", png(40, 50));
+    let r = t
+        .read("r", "pic.png", FileVersion::Head, 0, None)
+        .await
+        .unwrap();
+    assert_eq!((r.kind.clone(), r.eof), (ReadKind::Image, false));
+    assert_eq!((r.width, r.height), (Some(300), Some(120)));
+    let r = t
+        .read(
+            "r",
+            "pic.png",
+            FileVersion::Head,
+            r.next_offset,
+            Some(r.revision),
+        )
+        .await
+        .unwrap();
+    assert_eq!((r.eof, r.width, r.height), (true, None, None));
+    let r = t
+        .read("r", "pic.png", FileVersion::Worktree, 0, None)
+        .await
+        .unwrap();
+    assert_eq!((r.width, r.height), (Some(40), Some(50)));
+}
+
 #[tokio::test]
 async fn large_sides_chunk_and_caps_hold() {
     if !have_git() {

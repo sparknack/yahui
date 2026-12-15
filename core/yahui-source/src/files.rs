@@ -962,6 +962,86 @@ impl FileService {
         view_only: bool,
     ) -> Result<FilesReadResult, ApiError> {
         let seen = p.revision.is_some();
+        let Opened {
+            r,
+            t,
+            f,
+            m,
+            rev,
+            head,
+        } = self.open_checked(ctx, &p.scope, &p.path, p.revision.as_deref(), view_only)?;
+        let size = m.len();
+        let kind = sniff(&head);
+        let media = matches!(kind, Sniffed::Media(_));
+        let sized =
+            |e: ApiError| with(with(e, "size", json!(size)), "limit", json!(VIEW_MAX_BYTES));
+        if let Sniffed::Binary = kind {
+            return Err(with(
+                err(
+                    ApiErrorCode::Binary,
+                    format!("{} is a binary file", t.wire),
+                    Retry::Never,
+                ),
+                "size",
+                json!(size),
+            ));
+        }
+        if size > VIEW_MAX_BYTES && !media {
+            return Err(sized(err(
+                ApiErrorCode::TooLarge,
+                format!("{} is larger than {VIEW_MAX_BYTES} bytes", t.wire),
+                Retry::Never,
+            )));
+        }
+        let mut out = FilesReadResult {
+            root: r.root,
+            path: t.wire.clone(),
+            kind: ReadKind::Text,
+            encoding: None,
+            mime: text_mime(kind, &head),
+            size,
+            mtime_ms: mtime_ms(&m),
+            revision: rev,
+            offset: p.offset,
+            next_offset: p.offset,
+            eof: p.offset >= size,
+            text: None,
+            replaced: false,
+            data_base64: None,
+            version: None,
+            commit: None,
+            width: None,
+            height: None,
+        };
+        // Audio or video: the facts only, at any size; the bytes come only
+        // through `files.stream`.
+        if let Sniffed::Media(mime) = kind {
+            out.kind = ReadKind::Media;
+            out.mime = Some(mime.into());
+            out.eof = true;
+            return Ok(out);
+        }
+        fill_chunk(&mut out, kind, p.max_bytes, &|buf, at| read_at(&f, buf, at))
+            .map_err(|e| io_error(&e, &t.wire, seen))?;
+        Ok(out)
+    }
+
+    /// The file a read or a stream names, opened after the checks both
+    /// make: scope, reach, the canonical path within the root, a regular
+    /// file (opened with `O_NOFOLLOW`, checked again with `fstat`), the
+    /// revision the client saw (`revision_conflict`; missing: `deleted`),
+    /// and its first [`SNIFF_BYTES`].
+    fn open_checked(
+        &self,
+        ctx: &Ctx,
+        scope: &FileScope,
+        path: &str,
+        want: Option<&str>,
+        view_only: bool,
+    ) -> Result<Opened, ApiError> {
+        let r = self.resolve_scope(ctx, scope)?;
+        let t = self.target(ctx, &r, path, view_only)?;
+        let seen = want.is_some();
         let canon = self.canonical(&r, &t, seen)?;
         let m = std::fs::metadata(&canon).map_err(|e| io_error(&e, &t.wire, seen))?;
         if !m.is_file() {
@@ -1302,8 +1382,9 @@ pub(crate) fn roots(s: &CatalogSnapshot) -> Vec<(yahui_protocol::WorkspaceId, Pa
 }
 
 /// Fills `out` (whose `size` and `offset` are set) with the chunk at
-/// `out.offset` of a file of kind `kind`: image bytes, or text decoded and
-/// ending on a character boundary. `read_at` reads the file's bytes.
+/// `out.offset` of a file of kind `kind`: image bytes (on the chunk at 0
+/// also the size its header states), or text decoded and ending on a
+/// character boundary. `read_at` reads the file's bytes.
 pub(crate) fn fill_chunk(
     out: &mut FilesReadResult,
     kind: Sniffed,
@@ -1327,6 +1408,10 @@ pub(crate) fn fill_chunk(
             out.next_offset = start + n as u64;
             out.eof = out.next_offset >= size;
             out.data_base64 = Some(base64::engine::general_purpose::STANDARD.encode(&buf));
+            // Read where the header lies, which may be past this chunk.
+            if start == 0 {
+                (out.width, out.height) = yahui_agents::image::size_at(read_at).unzip();
+            }
         }
         Sniffed::Text(enc, bom) => {
             let start = out.offset.max(bom as u64).min(size);
@@ -2223,6 +2308,159 @@ mod service_tests {
         assert_eq!(e.code, ApiErrorCode::NotRegularFile);
         let e = t.list("a.txt", 1, None).await.unwrap_err();
         assert_eq!(e.code, ApiErrorCode::NotDirectory);
+    }
+
+    /// An image's first chunk states the size its header gives, read from
+    /// the file wherever the header lies (past the chunk too). A later
+    /// chunk, an image format the header reader does not know and SVG text
+    /// state none.
+    #[tokio::test]
+    async fn the_first_chunk_of_an_image_states_its_size() {
+        /// A JPEG segment: marker, big-endian length (with itself), payload.
+        fn seg(marker: u8, payload: &[u8]) -> Vec<u8> {
+            let mut b = vec![0xff, marker];
+            b.extend_from_slice(&((payload.len() + 2) as u16).to_be_bytes());
+            b.extend_from_slice(payload);
+            b
+        }
+        /// A JPEG: `segments`, a baseline frame header of `w`×`h`, a scan,
+        /// the end of image.
+        fn jpeg(segments: &[Vec<u8>], w: u16, h: u16) -> Vec<u8> {
+            let mut frame = vec![8];
+            frame.extend_from_slice(&h.to_be_bytes());
+            frame.extend_from_slice(&w.to_be_bytes());
+            frame.extend_from_slice(&[1, 1, 0x11, 0]);
+            let mut b = vec![0xff, 0xd8];
+            for s in segments {
+                b.extend_from_slice(s);
+            }
+            b.extend_from_slice(&seg(0xc0, &frame));
+            b.extend_from_slice(&seg(0xda, &[1, 1, 0, 0, 0x3f, 0]));
+            b.extend_from_slice(&[0x12, 0x34, 0xff, 0xd9]);
+            b
+        }
+        let t = setup().await;
+        let size = |r: &FilesReadResult| (r.width, r.height);
+
+        // A PNG of 300×120 in chunks of 64 bytes: only the first states it.
+        let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        png.extend_from_slice(&300u32.to_be_bytes());
+        png.extend_from_slice(&120u32.to_be_bytes());
+        png.resize(200, 0);
+        std::fs::write(t.root.join("wide.png"), &png).unwrap();
+        let r = t
+            .read(t.scope(), "wide.png", 0, 64, None, false)
+            .await
+            .unwrap();
+        assert_eq!(
+            (r.kind.clone(), r.next_offset, r.eof),
+            (ReadKind::Image, 64, false)
+        );
+        assert_eq!(size(&r), (Some(300), Some(120)));
+        let r = t
+            .read(t.scope(), "wide.png", 64, 64, Some(r.revision), false)
+            .await
+            .unwrap();
+        assert_eq!((r.kind.clone(), r.offset), (ReadKind::Image, 64));
+        assert_eq!(size(&r), (None, None));
+
+        // A JPEG whose frame header lies past the first chunk, after 320 KiB
+        // of metadata segments.
+        let meta: Vec<Vec<u8>> = (0..5).map(|_| seg(0xe2, &[0x77; 65_533])).collect();
+        let frame_at = 2 + meta.iter().map(Vec::len).sum::<usize>();
+        assert!(frame_at as u64 > CHUNK_MAX_BYTES);
+        std::fs::write(t.root.join("photo.jpg"), jpeg(&meta, 640, 480)).unwrap();
+        let r = t
+            .read(t.scope(), "photo.jpg", 0, CHUNK_MAX_BYTES, None, false)
+            .await
+            .unwrap();
+        assert_eq!((r.next_offset, r.eof), (CHUNK_MAX_BYTES, false));
+        assert_eq!(size(&r), (Some(640), Some(480)));
+
+        // A JPEG stored 40×30 with EXIF orientation 6 (a quarter turn) is
+        // drawn 30×40.
+        let mut exif = b"Exif\0\0II\x2a\0\x08\0\0\0\x01\0".to_vec();
+        exif.extend_from_slice(&[0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0]);
+        exif.extend_from_slice(&[0, 0, 0, 0]);
+        let turned = jpeg(&[seg(0xe1, &exif)], 40, 30);
+        std::fs::write(t.root.join("turned.jpg"), turned).unwrap();
+        let r = t
+            .read(t.scope(), "turned.jpg", 0, CHUNK_MAX_BYTES, None, false)
+            .await
+            .unwrap();
+        assert_eq!((r.eof, size(&r)), (true, (Some(30), Some(40))));
+
+        // A TIFF is an image whose size the header reader does not read.
+        let mut tiff = b"II\x2a\0\x08\0\0\0".to_vec();
+        tiff.resize(100, 0);
+        std::fs::write(t.root.join("scan.tiff"), &tiff).unwrap();
+        let r = t
+            .read(t.scope(), "scan.tiff", 0, 64, None, false)
+            .await
+            .unwrap();
+        assert_eq!(
+            (r.kind.clone(), r.mime.as_deref(), size(&r)),
+            (ReadKind::Image, Some("image/tiff"), (None, None))
+        );
+
+        // An SVG is text, whatever size it names.
+        let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"300\" height=\"120\"/>\n";
+        std::fs::write(t.root.join("logo.svg"), svg).unwrap();
+        let r = t
+            .read(t.scope(), "logo.svg", 0, 1 << 20, None, false)
+            .await
+            .unwrap();
+        assert_eq!(
+            (r.kind.clone(), r.mime.as_deref(), size(&r)),
+            (ReadKind::Text, Some("image/svg+xml"), (None, None))
+        );
+    }
+
+    /// A video far over the view limit reads as `media`: the facts only,
+    /// at any offset, for a read device too; its bytes come through
+    /// `files.stream`.
+    #[tokio::test]
+    async fn a_large_video_reads_as_media_with_its_facts_only() {
+        let t = setup().await;
+        let path = t.root.join("clip.mp4");
+        std::fs::write(&path, b"\0\0\0\x18ftypisom\0\0\x02\0isomiso2\0\0\0\x08free").unwrap();
+        let size = 20 * 1024 * 1024;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len(size)
+            .unwrap();
+        for (offset, view_only) in [(0, false), (4096, true)] {
+            let r = t
+                .read(t.scope(), "clip.mp4", offset, CHUNK_MAX_BYTES, None, view_only)
+                .await
+                .unwrap();
+            assert_eq!(
+                (r.kind.clone(), r.mime.as_deref(), r.size),
+                (ReadKind::Media, Some("video/mp4"), size)
+            );
+            assert_eq!((r.offset, r.next_offset, r.eof), (offset, offset, true));
+            assert_eq!(
+                (r.text, r.data_base64, r.encoding, r.replaced),
+                (None, None, None, false)
+            );
+            assert!(r.mtime_ms.is_some());
+            let st = t
+                .files
+                .stat(
+                    FilesStatParams {
+                        machine_id: m(),
+                        scope: t.scope(),
+                        path: "clip.mp4".into(),
+                        revision: None,
+                    },
+                    false,
+                )
+                .await
+                .unwrap();
+            assert_eq!(r.revision, st.stat.revision);
+        }
     }
 
     #[tokio::test]

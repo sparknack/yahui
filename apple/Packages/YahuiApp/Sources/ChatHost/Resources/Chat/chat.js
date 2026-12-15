@@ -15,6 +15,10 @@
  *   openLink {kind: 'web', url} | {kind: 'local', url: file URL, path, line?}  (local only when meta.machineLocal)
  *   position {position: {following: true} | {following: false, anchor: {key, off}}}  → reset({position}) for the same conversation
  *   dismissTasks {ids}  → meta.dismissedTasks for the conversation (finished tasks' ids; a dismissed goal's `goal:…` key)
+ *   yahuiChat.contentSize(req, {width, height})  an image read by `readContent` (an `att:` file) whose first chunk
+ *     states its size (`files.read` `width` / `height`) and whose read goes on: before `content(req, …)`, at most once
+ *     per request; not for a read whose first chunk is its last. While that read loads, its thumbnails take the
+ *     image's shape (a block's own `width` / `height` win); after `content` it changes nothing.
  *   meta: machineLocal, dismissedTasks, showMessageTimes, keepInnerScroll, scrollToBottomOnSend, showCopyFinal,
  *     showHooks (true: hook events drawn where they happened; absent or false: left out, the store keeps them)
  *     dimCompacted (false: what came before a compaction in the same colour as the rest; absent: greyed)
@@ -339,6 +343,16 @@
     }
     for (const key of contentRows.get(p.k) || []) list.invalidate(key);
     if (iv.open && iv.key === p.k) showImage();
+    schedule();
+  }
+  /** The host's `contentSize`: the size an image's read states with its first chunk, while the rest is read. Kept on
+   *  the content state while it loads; the rows that read it draw their loading thumbnails in that shape (render.js
+   *  `loadingShape`). A request already answered, or one the page no longer waits for, changes nothing. */
+  function onContentSize(req, r) {
+    const p = pending.get(req), st = p && contents.get(p.k);
+    if (!st || !st.loading || !(r && r.width > 0 && r.height > 0)) return;
+    st.width = r.width; st.height = r.height;
+    for (const key of contentRows.get(p.k) || []) list.invalidate(key);
     schedule();
   }
   /** A content state's image read whole again (its smaller copy kept until the answer). */
@@ -5260,6 +5274,7 @@
       if (!tracing) { paintQueue = []; paintWait.stop = false; paintWait.older = null; paintWait.cards = null; paintWait.sends.clear(); }
     },
     content(req, r) { onContent(req, typeof r === 'string' ? JSON.parse(r) : r); },
+    contentSize(req, r) { onContentSize(req, typeof r === 'string' ? JSON.parse(r) : r); },
     /** A `loadItems` answered (after its items were pushed): what it read is no longer loading; failed, it says so. */
     itemsResult(r) {
       if (typeof r === 'string') r = JSON.parse(r);

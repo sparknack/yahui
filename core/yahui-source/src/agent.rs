@@ -705,6 +705,8 @@ struct SentAttachments {
     /// The images pasted on their own before the text, in that order (the
     /// agent records them as image inputs, not as paths in the text).
     pasted: Vec<yahui_protocol::attachment::AttachmentInfo>,
+    /// The pixel size of each image among them ([`image_sizes`]).
+    sizes: HashMap<AttachmentId, (u32, u32)>,
     /// Records written before this (RFC 3339) are not its echo.
     after: String,
     at: Instant,
@@ -2617,14 +2619,15 @@ impl AgentService {
                         .is_some_and(|(rt, _)| {
                             rt.capabilities.iter().any(|k| k == AGENT_PASTE_CAPABILITY)
                         });
-                let (list, heads) = tokio::task::spawn_blocking(move || {
+                let (list, heads, sizes) = tokio::task::spawn_blocking(move || {
                     store.resolve(&device, &target, &ids).map(|list| {
                         let heads: Vec<Vec<u8>> = if pastes {
                             list.iter().map(|a| file_head(&a.path)).collect()
                         } else {
                             Vec::new()
                         };
-                        (list, heads)
+                        let sizes = image_sizes(&list);
+                        (list, heads, sizes)
                     })
                 })
                 .await
@@ -2651,7 +2654,7 @@ impl AgentService {
                 images = pasted.iter().map(|a| a.path.clone()).collect();
                 // Images and nothing else: the submit key alone follows them.
                 submit_only = !pasted.is_empty() && full.trim().is_empty();
-                sent_attachments = Some((normalised_prompt(&text), suffix, rest, pasted));
+                sent_attachments = Some((normalised_prompt(&text), suffix, rest, pasted, sizes));
                 Some(full)
             }
             (p, _) => p,
@@ -2778,8 +2781,8 @@ impl AgentService {
             }
         }
         let conversation = ConversationId::from(want_conv);
-        if let Some((text, suffix, attachments, pasted)) = sent_attachments {
-            self.remember_sent(&conversation, text, suffix, attachments, pasted);
+        if let Some((text, suffix, attachments, pasted, sizes)) = sent_attachments {
+            self.remember_sent(&conversation, text, suffix, attachments, pasted, sizes);
         }
         Ok(Admitted {
             runtime_epoch: rt.epoch,
@@ -3072,28 +3075,58 @@ fn attachment_policy(a: &yahui_agents::input::AttachmentDef) -> AttachmentPolicy
     }
 }
 
-/// The block that shows an attachment in the user's message.
-fn attachment_block(a: &yahui_protocol::attachment::AttachmentInfo) -> Block {
-    if a.mime.as_deref().is_some_and(|m| m.starts_with("image/")) {
-        Block::Image(MediaBlock {
-            content: None,
-            mime: a.mime.clone(),
-            name: Some(a.name.clone()),
-            width: None,
-            height: None,
-            path: Some(a.path.clone()),
-            size: Some(a.size),
-            attachment_id: Some(a.attachment_id.clone()),
+/// Whether an attachment shows as an image.
+fn is_image(a: &yahui_protocol::attachment::AttachmentInfo) -> bool {
+    a.mime.as_deref().is_some_and(|m| m.starts_with("image/"))
+}
+
+/// How many first bytes of an image attachment are read for its size: a
+/// JPEG's frame header comes after its metadata segments (EXIF, ICC
+/// profile, XMP: at most 64 KiB each, a few in a photo).
+const IMAGE_HEAD_BYTES: u64 = 256 * 1024;
+
+/// The pixel size of each image among `list`, from the header in its file's
+/// first [`IMAGE_HEAD_BYTES`] (`yahui_agents::image`), read once when the
+/// prompt is sent. An image whose header lies further on or does not read
+/// has none.
+fn image_sizes(list: &[yahui_protocol::attachment::AttachmentInfo]) -> HashMap<AttachmentId, (u32, u32)> {
+    use std::io::Read;
+    list.iter()
+        .filter(|a| is_image(a))
+        .filter_map(|a| {
+            let mut head = Vec::new();
+            std::fs::File::open(&a.path).ok()?.take(IMAGE_HEAD_BYTES).read_to_end(&mut head).ok()?;
+            Some((a.attachment_id.clone(), yahui_agents::image::size(&head)?))
         })
-    } else {
-        Block::File(FileBlock {
-            name: a.name.clone(),
-            mime: a.mime.clone(),
-            size: Some(a.size),
-            content: None,
-            path: Some(a.path.clone()),
-            attachment_id: Some(a.attachment_id.clone()),
-        })
+        .collect()
+}
+
+impl SentAttachments {
+    /// The block that shows one of its attachments in the user's message;
+    /// an image's with its size.
+    fn block(&self, a: &yahui_protocol::attachment::AttachmentInfo) -> Block {
+        if is_image(a) {
+            let size = self.sizes.get(&a.attachment_id);
+            Block::Image(MediaBlock {
+                content: None,
+                mime: a.mime.clone(),
+                name: Some(a.name.clone()),
+                width: size.map(|s| s.0),
+                height: size.map(|s| s.1),
+                path: Some(a.path.clone()),
+                size: Some(a.size),
+                attachment_id: Some(a.attachment_id.clone()),
+            })
+        } else {
+            Block::File(FileBlock {
+                name: a.name.clone(),
+                mime: a.mime.clone(),
+                size: Some(a.size),
+                content: None,
+                path: Some(a.path.clone()),
+                attachment_id: Some(a.attachment_id.clone()),
+            })
+        }
     }
 }
 
@@ -3133,6 +3166,7 @@ impl AgentService {
         suffix: String,
         attachments: Vec<yahui_protocol::attachment::AttachmentInfo>,
         pasted: Vec<yahui_protocol::attachment::AttachmentInfo>,
+        sizes: HashMap<AttachmentId, (u32, u32)>,
     ) {
         // A record written up to a minute before the send is not its echo.
         let after = crate::time::format_rfc3339(std::time::SystemTime::now() - Duration::from_secs(60));
@@ -3143,6 +3177,7 @@ impl AgentService {
             suffix,
             attachments,
             pasted,
+            sizes,
             after,
             at: Instant::now(),
             item: None,
@@ -3203,8 +3238,8 @@ impl AgentService {
 /// (`paths_echo`, `taken_images_echo`). Images pasted on
 /// their own are matched to the recorded ones by path (an agent that
 /// records the path it was given), else in order (one that records a copy);
-/// each is shown by its attachment block (id, name, size), never by what
-/// the record carries.
+/// each is shown by its attachment block (id, name, size, an image's width
+/// and height from its file), never by what the record carries.
 fn echo_blocks(blocks: &[Block], s: &SentAttachments) -> Option<Vec<Block>> {
     if s.pasted.is_empty() {
         return paths_echo(blocks, s).or_else(|| taken_images_echo(blocks, s));
@@ -3256,8 +3291,8 @@ fn echo_blocks(blocks: &[Block], s: &SentAttachments) -> Option<Vec<Block>> {
     if !user.is_empty() {
         out.push(Block::text(user.to_owned()));
     }
-    out.extend(order.iter().map(|&j| attachment_block(&s.pasted[j])));
-    out.extend(s.attachments.iter().map(attachment_block));
+    out.extend(order.iter().map(|&j| s.block(&s.pasted[j])));
+    out.extend(s.attachments.iter().map(|a| s.block(a)));
     Some(out)
 }
 
@@ -3271,7 +3306,7 @@ fn paths_echo(blocks: &[Block], s: &SentAttachments) -> Option<Vec<Block>> {
     if !user.is_empty() {
         out.push(Block::text(user.to_owned()));
     }
-    out.extend(s.attachments.iter().map(attachment_block));
+    out.extend(s.attachments.iter().map(|a| s.block(a)));
     Some(out)
 }
 
@@ -3330,7 +3365,7 @@ fn taken_images_echo(blocks: &[Block], s: &SentAttachments) -> Option<Vec<Block>
     if !s.text.is_empty() {
         out.push(Block::text(s.text.clone()));
     }
-    out.extend(s.attachments.iter().map(attachment_block));
+    out.extend(s.attachments.iter().map(|a| s.block(a)));
     Some(out)
 }
 
@@ -3398,6 +3433,7 @@ mod echo_tests {
         SentAttachments {
             text: String::new(),
             suffix: suffix.into(),
+            sizes: image_sizes(&[pasted.as_slice(), files.as_slice()].concat()),
             attachments: files,
             pasted,
             after: String::new(),
@@ -3505,10 +3541,12 @@ mod echo_tests {
         let def = agents::find("claude").unwrap().input.unwrap();
         let paths: Vec<String> = files.iter().map(|a| a.path.clone()).collect();
         let (_, suffix) = yahui_agents::input::compose_attachments(def, text, &paths);
+        let attachments: Vec<AttachmentInfo> = files.iter().map(|a| (*a).clone()).collect();
         SentAttachments {
             text: normalised_prompt(text),
             suffix,
-            attachments: files.iter().map(|a| (*a).clone()).collect(),
+            sizes: image_sizes(&attachments),
+            attachments,
             pasted: Vec::new(),
             after: String::new(),
             at: Instant::now(),
@@ -3561,6 +3599,58 @@ mod echo_tests {
         assert!(echo("Compare them.\nAttached files:\n/s/att_n/n.txt", 0).is_none());
         let doc = Block::File(FileBlock { name: "document".into(), mime: None, size: None, content: None, path: None, attachment_id: None });
         assert!(echo_blocks(&[Block::text("[Image #1]Compare them.\nAttached files:\n/s/att_n/n.txt"), img(), doc], &s).is_none());
+    }
+
+    /// The width and height of each image block, in order.
+    fn image_sizes_of(blocks: &[Block]) -> Vec<Option<(u32, u32)>> {
+        blocks
+            .iter()
+            .filter_map(|b| match b {
+                Block::Image(i) => Some(i.width.zip(i.height)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// An image Yahui sent shows with the size its file's header states,
+    /// however the agent recorded it: pasted on its own, taken out of the
+    /// text, or left a path in the text. Images made in the test: a PNG,
+    /// and a JPEG whose frame header comes after 128 KiB of metadata.
+    #[test]
+    fn an_image_yahui_sent_shows_with_the_size_its_file_states() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        png.extend(3u32.to_be_bytes());
+        png.extend(2u32.to_be_bytes());
+        png.extend([8, 6, 0, 0, 0, 0, 0, 0, 0]);
+        let mut jpeg = vec![0xff, 0xd8];
+        for _ in 0..2 {
+            jpeg.extend([0xff, 0xe2, 0xff, 0xff]);
+            jpeg.extend(std::iter::repeat_n(0u8, 0xffff - 2));
+        }
+        jpeg.extend([0xff, 0xc0, 0x00, 0x11, 0x08, 0x01, 0x2c, 0x01, 0x90, 0x03]);
+        jpeg.extend([0u8; 9]);
+        let file = |name: &str, bytes: &[u8], mime: &str| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, bytes).unwrap();
+            AttachmentInfo { path: path.to_string_lossy().into_owned(), ..info(&format!("att_{name}"), name, mime) }
+        };
+        let (a, j) = (file("a.png", &png, "image/png"), file("j.jpg", &jpeg, "image/jpeg"));
+        let n = info("att_n", "n.txt", "text/plain");
+
+        // Pasted on its own (the record holds a copy without a size).
+        let s = sent(vec![a.clone()], vec![], "");
+        assert_eq!(image_sizes_of(&echo_blocks(&[recorded("/x/1.png")], &s).unwrap()), [Some((3, 2))]);
+        // Taken out of the text as an image.
+        let s = sent_as_paths("Compare them.", &[&a, &n, &j]);
+        let t = Block::text("[Image #1][Image #2]Compare them.\nAttached files:\n/s/att_n/n.txt");
+        let echo = echo_blocks(&[t, recorded("/x/1.png"), recorded("/x/2.jpg")], &s).unwrap();
+        assert_eq!(image_sizes_of(&echo), [Some((3, 2)), Some((400, 300))]);
+        // Left a path in the text; an image whose file is gone has no size.
+        let gone = info("att_g", "g.png", "image/png");
+        let s = sent_as_paths("Look.", &[&j, &gone]);
+        let echo = echo_blocks(&[Block::text(format!("Look.{}", s.suffix))], &s).unwrap();
+        assert_eq!(image_sizes_of(&echo), [Some((400, 300)), None]);
     }
 
     /// Claude Code's records of a prompt with an image (invented text),

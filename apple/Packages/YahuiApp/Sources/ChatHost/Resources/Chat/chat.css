@@ -106,7 +106,7 @@ body.sa-beside .col, .wk-roll, .ans.wmsg { --md-tbl-max: 100%; }
 .yx-thumb:has(> img[data-fit="hug"]) { min-width: 0; min-height: 0; }
 .yx-thumb > img { max-height: 160px; border-radius: 0; }
 /* While an image is read: the box it will take, with the design's skeleton shimmer (light and dark: the
-   neutral hover token; still under Reduce Motion). The image's size, when the record says it (render.js
+   neutral hover token; still under Reduce Motion). The image's size, when the record or the read says it (render.js
    `--iw`, `--ih`), gives the box the shape the thumbnail will have (above), else it is the square. A failed
    read or an image no longer there replaces it. */
 .yx-thumb > .img-l { background: linear-gradient(90deg, var(--neutral-hover), color-mix(in srgb, var(--neutral-hover) 40%, transparent), var(--neutral-hover));

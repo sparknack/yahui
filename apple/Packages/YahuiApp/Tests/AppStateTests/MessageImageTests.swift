@@ -10,6 +10,8 @@ final class FakeImageFiles: FilesAPI, @unchecked Sendable {
     var files: [String: Data] = [:]
     var links: [String: String] = [:]
     var viewOnly = false
+    /// Absolute path → the size its header states, on the chunk at offset 0 (as the source answers).
+    var sizes: [String: (Int, Int)] = [:]
     var reads: [(FileScope, String)] = []
     var resolves: [String] = []
 
@@ -50,8 +52,10 @@ final class FakeImageFiles: FilesAPI, @unchecked Sendable {
                              size: UInt64(d.count), revision: "r", offset: offset, nextOffset: UInt64(end), eof: end == d.count,
                              text: String(decoding: d.subdata(in: Int(offset)..<end), as: UTF8.self))
         }
+        let wh = offset == 0 ? sizes[links[abs] ?? abs] : nil
         return FileChunk(root: FileRoot(scope: scope, dir: nil), path: path, kind: "image", mime: "image/png", size: UInt64(d.count),
-                         revision: "r", offset: offset, nextOffset: UInt64(end), eof: end == d.count, data: d.subdata(in: Int(offset)..<end))
+                         revision: "r", offset: offset, nextOffset: UInt64(end), eof: end == d.count, data: d.subdata(in: Int(offset)..<end),
+                         width: wh?.0, height: wh?.1)
     }
 }
 
@@ -65,9 +69,54 @@ struct MessageImageTests {
         return m
     }
 
-    func read(_ m: AppModel, _ path: String, attachment: Bool = false, workspace: String? = "w1", cap: Int? = 4 << 20) async -> MessageImage {
+    func read(_ m: AppModel, _ path: String, attachment: Bool = false, workspace: String? = "w1", cap: Int? = 4 << 20,
+              sized: ((Int, Int) -> Void)? = nil) async -> MessageImage {
         await m.readMessageImage(machineId: "m", path: path, attachment: attachment, workspaceId: workspace, terminalId: "t1",
-                                 conversationId: "c1", cap: cap)
+                                 conversationId: "c1", cap: cap, sized: sized)
+    }
+
+    /// An image read in more than one chunk whose first chunk states its size: that size is passed
+    /// on once, right after the first chunk and before the next is read; the image still comes whole.
+    @Test func aMultiChunkImagesSizeIsPassedOnAfterItsFirstChunk() async {
+        let f = FakeImageFiles()
+        let big = png + Data(repeating: 7, count: 300_000)
+        f.files["/Users/example/proj/docs/plot.png"] = big
+        f.sizes["/Users/example/proj/docs/plot.png"] = (1600, 900)
+        // (width, height, chunks read when it came)
+        var calls: [[Int]] = []
+        let r = await read(model(f), "/Users/example/proj/docs/plot.png", sized: { w, h in calls.append([w, h, f.reads.count]) })
+        #expect(calls == [[1600, 900, 1]])
+        #expect(r == .image(big, mime: "image/png"))
+        #expect(f.reads.count == 2)
+        // An attachment read the same way.
+        calls = []
+        f.files["/Users/example/Desktop/shot.png"] = big
+        f.sizes["/Users/example/Desktop/shot.png"] = (900, 1600)
+        let a = await read(model(f), "/Users/example/Desktop/shot.png", attachment: true, cap: nil,
+                           sized: { w, h in calls.append([w, h, f.reads.count]) })
+        #expect(calls == [[900, 1600, 3]])
+        #expect(a == .image(big, mime: "image/png"))
+    }
+
+    /// An image whose one chunk is its last: its bytes come with the size, so nothing is passed on.
+    @Test func aOneChunkImagesSizeIsNotPassedOn() async {
+        let f = FakeImageFiles()
+        f.files["/Users/example/proj/docs/small.png"] = png
+        f.sizes["/Users/example/proj/docs/small.png"] = (1600, 900)
+        var calls = 0
+        #expect(await read(model(f), "/Users/example/proj/docs/small.png", sized: { _, _ in calls += 1 }) == .image(png, mime: "image/png"))
+        #expect(calls == 0)
+    }
+
+    /// A first chunk that states no size (another format, a header that does not read): nothing passed on.
+    @Test func aFirstChunkWithoutASizePassesNothingOn() async {
+        let f = FakeImageFiles()
+        let big = png + Data(repeating: 7, count: 300_000)
+        f.files["/Users/example/proj/docs/plot.png"] = big
+        var calls = 0
+        #expect(await read(model(f), "/Users/example/proj/docs/plot.png", sized: { _, _ in calls += 1 }) == .image(big, mime: "image/png"))
+        #expect(f.reads.count == 2)
+        #expect(calls == 0)
     }
 
     /// A Markdown image inside the workspace that no message attached: read in the workspace's scope.

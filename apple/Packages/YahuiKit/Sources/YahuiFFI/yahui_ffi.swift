@@ -8636,6 +8636,12 @@ public struct FileChunkRecord: Equatable, Hashable {
      * The commit a `head` / `merge_base` / `commit` version resolved to.
      */
     public var commit: String?
+    /**
+     * Image, on the chunk at offset 0: the size its header states, in
+     * pixels (both or neither; absent on later chunks).
+     */
+    public var width: UInt32?
+    public var height: UInt32?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -8654,7 +8660,11 @@ public struct FileChunkRecord: Equatable, Hashable {
          */version: FileVersionRecord?, 
         /**
          * The commit a `head` / `merge_base` / `commit` version resolved to.
-         */commit: String?) {
+         */commit: String?, 
+        /**
+         * Image, on the chunk at offset 0: the size its header states, in
+         * pixels (both or neither; absent on later chunks).
+         */width: UInt32?, height: UInt32?) {
         self.root = root
         self.path = path
         self.kind = kind
@@ -8671,6 +8681,8 @@ public struct FileChunkRecord: Equatable, Hashable {
         self.data = data
         self.version = version
         self.commit = commit
+        self.width = width
+        self.height = height
     }
 
     
@@ -8704,7 +8716,9 @@ public struct FfiConverterTypeFileChunkRecord: FfiConverterRustBuffer {
                 replaced: FfiConverterBool.read(from: &buf), 
                 data: FfiConverterOptionData.read(from: &buf), 
                 version: FfiConverterOptionTypeFileVersionRecord.read(from: &buf), 
-                commit: FfiConverterOptionString.read(from: &buf)
+                commit: FfiConverterOptionString.read(from: &buf), 
+                width: FfiConverterOptionUInt32.read(from: &buf), 
+                height: FfiConverterOptionUInt32.read(from: &buf)
         )
     }
 
@@ -8725,6 +8739,8 @@ public struct FfiConverterTypeFileChunkRecord: FfiConverterRustBuffer {
         FfiConverterOptionData.write(value.data, into: &buf)
         FfiConverterOptionTypeFileVersionRecord.write(value.version, into: &buf)
         FfiConverterOptionString.write(value.commit, into: &buf)
+        FfiConverterOptionUInt32.write(value.width, into: &buf)
+        FfiConverterOptionUInt32.write(value.height, into: &buf)
     }
 }
 

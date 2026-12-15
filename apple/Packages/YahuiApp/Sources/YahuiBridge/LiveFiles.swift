@@ -69,7 +69,7 @@ extension LiveClient: FilesAPI {
                                                maxBytes: maxBytes, revision: revision)
             return FileChunk(root: Self.root(c.root), path: c.path, kind: c.kind, mime: c.mime, size: c.size, mtimeMs: c.mtimeMs,
                              revision: c.revision, offset: c.offset, nextOffset: c.nextOffset, eof: c.eof, text: c.text,
-                             data: c.data.map { Data($0) })
+                             data: c.data.map { Data($0) }, width: c.width.map(Int.init), height: c.height.map(Int.init))
         } catch { throw Self.error(error) }
     }
 

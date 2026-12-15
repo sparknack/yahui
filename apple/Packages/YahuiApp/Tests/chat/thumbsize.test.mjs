@@ -175,3 +175,90 @@ for (const engine of ['chromium', 'webkit']) {
     } finally { await t.browser.close(); }
   });
 }
+
+// An image named only by its file has no size in the record, so its loading box starts as the square. The host's
+// read states the size with the image's first chunk (`contentSize`, before the rest of the image comes), and the box
+// takes the image's shape: a message's image and a Markdown image alike. The image, once read, takes that same box,
+// so nothing moves. A block's own size wins over the read's; a size said after the image came changes nothing.
+// CONSTRUCTED data, the host faked; Chromium and WebKit.
+const SIZED = [
+  {n: 'a', w: 400, h: 100}, {n: 'b', w: 100, h: 400},
+  // Its block says 400×100; the read says another size.
+  {n: 'c', w: 400, h: 100, own: true, said: [100, 400]},
+];
+function pathImages() {
+  let p = 0;
+  const at = x => Object.assign({position: String(++p * 256), revision: '1', turn_id: 'T1', created_at: '2026-01-01T10:00:00Z'}, x);
+  return {
+    info: {cwd: '/work/app'},
+    items: [
+      at({id: 'u1', kind: 'user_message', blocks: [{type: 'text', body: {text: 'Look at these'}},
+        ...SIZED.map(x => Object.assign({type: 'image', path: `/work/app/${x.n}.png`, name: x.n + '.png'}, x.own ? {width: x.w, height: x.h} : {}))]}),
+      at({id: 'a1', kind: 'assistant_message', phase: 'answer', final: true, blocks: [{type: 'text', body: {text: 'The plot:\n\n![plot](out/plot.png)'}}]}),
+    ],
+    turns: [{id: 'T1', position: '1', revision: '1', state: 'ended', outcome: 'completed', duration_ms: 1000}],
+  };
+}
+/** Every thumbnail (the user's three, then the answer's Markdown image): its rect, whether it is being read, whether
+ *  it holds the image. */
+const rects = page => page.evaluate(() => [...document.querySelectorAll('.yx-thumb[data-act="img"]')].map(el => {
+  const r = el.getBoundingClientRect();
+  return {rect: [r.left, r.top, r.width, r.height].map(Math.round), busy: el.getAttribute('aria-busy') === 'true', img: !!el.querySelector('img')};
+}));
+const boxOf = s => s.rect.slice(2);
+/** Until the rows stand still: the list slides the rows a change moved, a frame or two after it drew them, so the
+ *  thumbnails' rects the same for three frames with nothing sliding (the loading shimmer runs on); at most 2 s. */
+const still = t => t.page.evaluate(() => new Promise(done => {
+  let last = null, same = 0, n = 0;
+  const tick = () => {
+    const now = JSON.stringify([...document.querySelectorAll('.yx-thumb[data-act="img"]')].map(el => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }));
+    const sliding = document.getAnimations().some(a => a.animationName !== 'skel' && a.playState === 'running');
+    same = !sliding && now === last ? same + 1 : 0; last = now;
+    if (same >= 3 || ++n > 120) done(); else requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}));
+
+for (const engine of ['chromium', 'webkit']) {
+  const sk = engine === 'webkit' ? skipWebKit : skip;
+
+  test(`${engine}: an image named only by its file takes its shape when its read states the size, before the image comes; the image keeps that box`, {skip: sk}, async () => {
+    const t = await openPage({engine, width: 900, height: 900});
+    try {
+      await load(t.page, pathImages());
+      await t.page.waitForFunction(() => document.querySelectorAll('.yx-thumb .img-l').length === 4);
+      await still(t);
+      // Asked, no answer yet: the 72 px square and its 1 px border, but for the block that says its own size.
+      assert.deepEqual((await rects(t.page)).map(boxOf), [[74, 74], [74, 74], [402, 102], [74, 74]], 'before the size');
+      const reads = t.posted.filter(m => m.type === 'readContent');
+      const req = path => { const m = reads.find(r => r.id === 'att:' + path); assert.ok(m, `${path} is read`); return m.req; };
+      const all = [...SIZED.map(x => ({path: `/work/app/${x.n}.png`, w: x.w, h: x.h, said: x.said || [x.w, x.h]})),
+        {path: '/work/app/out/plot.png', w: 300, h: 200, said: [300, 200]}];
+      // The first chunks state the sizes.
+      for (const x of all) await t.page.evaluate(([req, w, h]) => yahuiChat.contentSize(req, {width: w, height: h}), [req(x.path), ...x.said]);
+      await still(t);
+      const sized = await rects(t.page);
+      // The image's shape (at most 160 px high) and the border; the block's own size stays.
+      assert.deepEqual(sized.map(boxOf), [[402, 102], [42, 162], [402, 102], [242, 162]], 'the size the read stated');
+      assert.ok(sized.every(s => s.busy && !s.img), `still being read: ${JSON.stringify(sized)}`);
+      // The rest of each image comes: it takes the box it had.
+      for (const x of all) {
+        await t.page.evaluate(([req, w, h]) => {
+          const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+          cv.getContext('2d').fillRect(0, 0, w, h);
+          yahuiChat.content(req, {eof: true, size: 900, dataUrl: cv.toDataURL('image/png')});
+        }, [req(x.path), x.w, x.h]);
+      }
+      await t.page.waitForFunction(() => document.querySelectorAll('.yx-thumb img[data-fit]').length === 4 && !document.querySelector('.img-l'));
+      await still(t);
+      const loaded = await rects(t.page);
+      assert.ok(loaded.every(s => !s.busy && s.img), JSON.stringify(loaded));
+      assert.deepEqual(loaded.map(s => s.rect), sized.map(s => s.rect), 'the same rect once the image came');
+      // A size said after the image came changes nothing.
+      await t.page.evaluate(req => yahuiChat.contentSize(req, {width: 100, height: 400}), req('/work/app/a.png'));
+      await still(t);
+      assert.deepEqual((await rects(t.page)).map(s => s.rect), loaded.map(s => s.rect), 'a size after the image');
+      assert.deepEqual(t.errors, []);
+    } finally { await t.browser.close(); }
+  });
+}

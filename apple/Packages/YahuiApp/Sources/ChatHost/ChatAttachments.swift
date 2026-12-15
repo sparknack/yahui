@@ -324,7 +324,8 @@ extension ChatWebController {
     /// An image a message names, as a data URL for the page (`AppModel.readMessageImage`): a file
     /// attached to this conversation's items (link scope, wherever it is), else a path a message names
     /// (a Markdown image), resolved as its link and read where it lands, under the link's permission.
-    /// `cap` (a Markdown image's thumbnail): larger answers `tooLarge` instead.
+    /// `cap` (a Markdown image's thumbnail): larger answers `tooLarge` instead. An image read in more
+    /// than one chunk whose first chunk states its size passes that size first (`contentSize`).
     func readAttachmentImage(req: String, path: String, mime: String?, cap: Int? = nil) {
         guard let model else {
             call("yahuiChat.content(\(Self.js(req)), \(Self.jsonAny(["error": "unavailable"])))")
@@ -341,7 +342,9 @@ extension ChatWebController {
         let mid = machineId
         Task { @MainActor [weak self] in
             let r = await model.readMessageImage(machineId: mid, path: path, attachment: attachment, workspaceId: pane?.workspaceId,
-                                                 terminalId: pane?.terminalId, conversationId: conversation, cap: cap)
+                                                 terminalId: pane?.terminalId, conversationId: conversation, cap: cap) { w, h in
+                self?.call("yahuiChat.contentSize(\(Self.js(req)), \(Self.jsonAny(["width": w, "height": h])))")
+            }
             let out: [String: Any]
             switch r {
             case .image(let data, let m):

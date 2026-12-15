@@ -68,6 +68,10 @@ pub struct Codex {
     /// The last `!` command's row (command, call id, made from the history
     /// message): its paginated item and its history message are one row.
     shell_pending: Option<(String, String, bool)>,
+    /// The header sizes of the `input_image` items, in order, of the last
+    /// user `response_item` message: the model's copy of the user's images,
+    /// written just before the user message that names them by path.
+    user_images: Option<Vec<Option<(u32, u32)>>>,
     /// Between `EnteredReviewMode` and `ExitedReviewMode` (or the turn's end).
     in_review: bool,
 }
@@ -746,6 +750,7 @@ impl Codex {
             stdin_session: HashMap::new(),
             limit_type: None,
             shell_pending: None,
+            user_images: None,
             in_review: false,
         }
     }
@@ -1115,6 +1120,19 @@ impl Codex {
                 if rec.str("/payload/role") != Some("user") {
                     return Outcome::Hidden("model_history");
                 }
+                // The user's images as the model got them (`input_image`, a
+                // data URL each, in input order), just before the user message
+                // that names them by path: that message takes their sizes. Each
+                // user message replaces them; one without images clears them.
+                let sizes: Vec<Option<(u32, u32)>> = rec
+                    .get("/payload/content")
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|c| c.get("type").and_then(Value::as_str) == Some("input_image"))
+                    .map(|c| c.get("image_url").and_then(crate::content::image_size))
+                    .collect();
+                self.user_images = (!sizes.is_empty()).then_some(sizes);
                 if let Some(sh) = user_shell(text) {
                     return self.user_shell_message(p, rec, sh);
                 }
@@ -1505,19 +1523,29 @@ impl Codex {
         }
     }
 
+    /// The sizes of a user message's `n` path images, in order: those of the
+    /// user response item before it when it has exactly `n` images (the
+    /// message's URL images, or a local image Codex could not read, make the
+    /// counts differ: then none). Taken, so a later message does not get them.
+    fn user_image_sizes(&mut self, n: usize) -> Vec<Option<(u32, u32)>> {
+        self.user_images.take().filter(|s| s.len() == n).unwrap_or_else(|| vec![None; n])
+    }
+
     fn user_message(&mut self, p: &mut Projection, rec: &Rec, id: String, text_ptr: &str, images: &[(String, Option<String>)]) -> Outcome {
         let ts = rec.str("/timestamp");
         let mut blocks = Vec::new();
         if let Some(body) = p.body(rec, text_ptr, Render::Text) {
             blocks.push(Block::Text { body });
         }
-        for (path, mime) in images {
+        let sizes = self.user_image_sizes(images.len());
+        for ((path, mime), size) in images.iter().zip(sizes) {
+            let (width, height) = size.unzip();
             blocks.push(Block::Image(MediaBlock {
                 content: None,
                 mime: mime.clone(),
                 name: None,
-                width: None,
-                height: None,
+                width,
+                height,
                 path: Some(path.clone()),
                 size: None,
                 attachment_id: None,
@@ -2009,6 +2037,7 @@ impl Codex {
                     .flatten()
                     .filter_map(|c| c.get("path").and_then(Value::as_str).map(|p| (p.to_owned(), None)))
                     .collect();
+                let sizes = self.user_image_sizes(images.len());
                 let id = format!("u:{iid}");
                 let pos = rec.pos();
                 let running = p.current_turn().is_some_and(|t| t.state == TurnState::Running);
@@ -2044,8 +2073,9 @@ impl Codex {
                 if !joined.is_empty() {
                     blocks.push(Block::Text { body: p.body_text(rec, "/payload/item/content", Render::Text, &joined, None) });
                 }
-                for (path, mime) in images {
-                    blocks.push(Block::Image(MediaBlock { content: None, mime, name: None, width: None, height: None, path: Some(path), size: None, attachment_id: None }));
+                for ((path, mime), size) in images.into_iter().zip(sizes) {
+                    let (width, height) = size.unzip();
+                    blocks.push(Block::Image(MediaBlock { content: None, mime, name: None, width, height, path: Some(path), size: None, attachment_id: None }));
                 }
                 // A message recorded inside a running turn was taken into it
                 // (typed while Codex worked: Codex 0.170 adds it to the turn).

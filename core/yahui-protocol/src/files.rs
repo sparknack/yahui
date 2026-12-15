@@ -387,6 +387,60 @@ pub struct FilesReadResult {
     /// The commit a `head` / `merge_base` / `commit` version resolved to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commit: Option<String>,
+    /// Image, on the chunk that starts at offset 0: the size the image is
+    /// drawn at, in pixels, as its header states it (PNG, JPEG with its EXIF
+    /// quarter turn, GIF, WebP: `yahui_agents::image`). Absent on later
+    /// chunks, for other image formats, for text (an SVG included), and when
+    /// the header does not read. Both sides are present or neither is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+}
+
+/// `files.stream` params: bytes `offset .. offset + length` (to the end when
+/// `length` is absent; clamped to the end) of a file `files.read` called
+/// `media`, at the revision it gave. The bytes come on stream `stream_id` of
+/// this connection (the forward protocol's stream frames): chosen by the
+/// sender, unused on this connection (`invalid_params`); a hub replaces it
+/// with its own on its link to the source.
+///
+/// Checked before the answer, as for `files.read`: scope, reach, symlinks,
+/// a regular file, the revision (`revision_conflict` with
+/// `details.revision`, `deleted`), then the first bytes must be media
+/// (`not_media` with `details.kind`). `offset > size` is `invalid_params`
+/// (`details.size`). More than [`FILE_STREAMS_MAX`] open on one connection
+/// is `resource_limit` (`details.max_streams`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FilesStreamParams {
+    pub machine_id: MachineId,
+    pub scope: FileScope,
+    pub path: String,
+    /// The `revision` of the `files.read` that said `media`.
+    pub revision: String,
+    #[serde(default)]
+    pub offset: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length: Option<u64>,
+    pub stream_id: u64,
+}
+
+/// `files.stream` result; the stream is open. The source sends `DATA` only
+/// after this answer, only while the window has room, and `EOF` after
+/// `length` bytes (at once when `length` is 0). A file that ends before
+/// that (it shrank) resets the stream with `changed`. The receiver ends it
+/// early with `RESET closed`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FilesStreamResult {
+    pub root: FileRoot,
+    pub path: String,
+    pub stream_id: u64,
+    pub mime: String,
+    pub size: u64,
+    pub revision: String,
+    pub offset: u64,
+    /// Bytes the stream carries before its `EOF`.
+    pub length: u64,
 }
 
 /// `files.watch` params: one open file or directory.

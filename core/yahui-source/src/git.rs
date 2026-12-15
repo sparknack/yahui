@@ -1841,6 +1841,8 @@ impl FileService {
             data_base64: None,
             version: Some(version),
             commit,
+            width: None,
+            height: None,
         };
         fill_chunk(&mut out, kind, p.max_bytes, &|buf, at| {
             let at = (at as usize).min(bytes.len());

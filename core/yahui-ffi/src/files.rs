@@ -234,6 +234,10 @@ pub struct FileChunkRecord {
     pub version: Option<crate::git::FileVersionRecord>,
     /// The commit a `head` / `merge_base` / `commit` version resolved to.
     pub commit: Option<String>,
+    /// Image, on the chunk at offset 0: the size its header states, in
+    /// pixels (both or neither; absent on later chunks).
+    pub width: Option<u32>,
+    pub height: Option<u32>,
 }
 
 pub(crate) fn chunk(r: FilesReadResult) -> Result<FileChunkRecord, FfiError> {
@@ -264,6 +268,8 @@ pub(crate) fn chunk(r: FilesReadResult) -> Result<FileChunkRecord, FfiError> {
         data,
         version: r.version.as_ref().map(Into::into),
         commit: r.commit,
+        width: r.width,
+        height: r.height,
     })
 }
 

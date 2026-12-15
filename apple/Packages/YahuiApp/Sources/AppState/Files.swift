@@ -98,10 +98,14 @@ public struct FileChunk: Equatable, Sendable {
     public var eof: Bool
     public var text: String?
     public var data: Data?
+    /// An image, on the chunk at offset 0: the size its header states, in pixels (both or neither).
+    public var width: Int?
+    public var height: Int?
     public init(root: FileRoot, path: String, kind: String, mime: String? = nil, size: UInt64, mtimeMs: Int64? = nil, revision: String,
-                offset: UInt64, nextOffset: UInt64, eof: Bool, text: String? = nil, data: Data? = nil) {
+                offset: UInt64, nextOffset: UInt64, eof: Bool, text: String? = nil, data: Data? = nil, width: Int? = nil, height: Int? = nil) {
         self.root = root; self.path = path; self.kind = kind; self.mime = mime; self.size = size; self.mtimeMs = mtimeMs
         self.revision = revision; self.offset = offset; self.nextOffset = nextOffset; self.eof = eof; self.text = text; self.data = data
+        self.width = width; self.height = height
     }
 }
 
@@ -201,8 +205,10 @@ extension AppModel {
     /// scope, where a read-only device outside every root is refused (`outside_workspace`). Only an
     /// image is read on: a file whose first chunk is neither an image nor text typed as one (an SVG,
     /// `image/svg+xml`) is `not_image`, its other chunks unread. `cap`: a larger file is `tooLarge`.
+    /// `sized`: once, right after the first chunk, with the size it states (`width` × `height`) when
+    /// it is an image and more chunks follow; never for an image read in one chunk.
     public func readMessageImage(machineId: String, path: String, attachment: Bool, workspaceId: String?, terminalId: String?,
-                                 conversationId: String?, cap: Int?) async -> MessageImage {
+                                 conversationId: String?, cap: Int?, sized: ((Int, Int) -> Void)? = nil) async -> MessageImage {
         guard let api = filesAPI else { return .failed("unavailable") }
         let limit = min(cap ?? 20 * 1024 * 1024, 20 * 1024 * 1024)
         var scope = FileScope.link(terminalId: terminalId, conversationId: conversationId)
@@ -220,6 +226,7 @@ extension AppModel {
                 let c = try await api.filesRead(machineId: machineId, scope: scope, path: target, offset: offset, maxBytes: 1024 * 1024,
                                                 revision: revision)
                 if revision == nil, c.kind != "image" && c.mime?.hasPrefix("image/") != true { return .failed("not_image") }
+                if revision == nil, !c.eof, c.kind == "image", let w = c.width, let h = c.height { sized?(w, h) }
                 revision = c.revision
                 if let m = c.mime { mime = m }
                 if let d = c.data { data.append(d) } else if let t = c.text { data.append(Data(t.utf8)) }

@@ -27,9 +27,19 @@ import WebKit
     private var watches: [String: Watch] = [:]
     /// The client's APIs the reads and watches run with (`followClient`).
     private var apis: (files: (any FilesAPI)?, git: (any GitAPI)?) = (nil, nil)
-    /// File tabs whose read has not been answered yet (tab → readId): with no client they wait for one,
-    /// the page showing them loading, and a new client reads them again (`followClient`).
-    private var fileWaiting: [String: String] = [:]
+    /// A file tab's read until its last answer: where it got to (the next offset, the revision it is
+    /// pinned to once answered, an image's bytes so far). It belongs to the client attached: an answer
+    /// from a client replaced meanwhile is not the tab's (the read was cut off, not answered), and the new
+    /// client goes on with it from there (`followClient`); with no client it waits for one, the page
+    /// showing it loading. Its own failure (the file gone, refused) is its last answer.
+    private struct FileRead {
+        var readId: String
+        var offset: UInt64 = 0
+        var revision: String?
+        var mime = "image/png"
+        var image = Data()
+    }
+    private var fileReads: [String: FileRead] = [:]
     private var lastServed: Int = -1
     /// An open asked for before the page was ready.
     private var queued: FilePanelStore.PendingOpen?
@@ -218,7 +228,7 @@ import WebKit
         case "cancelRead":
             if let tab = m["tabId"] as? String {
                 reads[tab]?.cancel(); reads[tab] = nil
-                if fileWaiting[tab] == m["readId"] as? String { fileWaiting[tab] = nil }
+                if fileReads[tab]?.readId == m["readId"] as? String { fileReads[tab] = nil }
             }
         case "tabsChanged":
             var o: [String: Any] = ["tabs": m["tabs"] ?? []]
@@ -346,25 +356,20 @@ import WebKit
         }
     }
 
+    /// The page asks for a file tab's content (`readId`): a new read of the tab.
     private func read(tab: String, readId: String) {
         reads[tab]?.cancel()
         reads[tab] = nil
+        guard let readId = fileReads[tab]?.readId else { return }
         guard let f = panel?.file(tab) else {
-            fileWaiting[tab] = nil
+            fileReads[tab] = nil
             send("fileState", ["tabId": tab, "readId": readId, "state": "error",
                                "detail": "This file is no longer known here. Open it again."])
             return
         }
-        // Waiting for its answer; with no client yet, for the client (`followClient` runs it).
-        fileWaiting[tab] = readId
         guard let api = model?.filesAPI else { return }
         watch(tab: tab, f)
         reads[tab] = Task { [weak self] in
-            var offset: UInt64 = 0
-            var revision: String?
-            var first = true
-            var image = Data()
-            var mime = "image/png"
             do {
                 while !Task.isCancelled {
                     let c = try await api.filesRead(machineId: f.machineId, scope: f.scope, path: f.path, offset: offset,
@@ -380,41 +385,40 @@ import WebKit
                         var meta: [String: Any] = ["tabId": tab, "readId": readId, "size": c.size,
                                                    "kind": c.kind == "image" ? "image" : "text"]
                         if let t = c.mtimeMs { meta["mtime"] = t }
-                        if let m = c.mime { meta["mime"] = m; mime = m }
+                        if let m = c.mime { meta["mime"] = m; r.mime = m }
                         self.send("fileMeta", meta)
                     }
                     if c.kind == "image" {
-                        if let d = c.data { image.append(d) }
+                        if let d = c.data { r.image.append(d) }
                     } else {
                         self.send("fileChunk", ["tabId": tab, "readId": readId, "offset": c.offset, "text": c.text ?? "", "done": c.eof])
                         if let at = self.openedAt, self.firstFileMs == nil { self.firstFileMs = Date().timeIntervalSince(at) * 1000 }
                     }
-                    if c.eof || c.nextOffset <= offset { break }
-                    offset = c.nextOffset
-                }
-                guard let self, !Task.isCancelled else { return }
-                if !image.isEmpty {
-                    let url: String
-                    if image.count <= 512 * 1024 {
-                        url = "data:\(mime);base64," + image.base64EncodedString()
-                    } else {
-                        url = self.images.serve(image, key: readId)
+                    let last = c.eof || c.nextOffset <= asked.offset
+                    r.offset = c.nextOffset
+                    guard last else { self.fileReads[tab] = r; continue }
+                    self.fileReads[tab] = nil
+                    self.reads[tab] = nil
+                    if !r.image.isEmpty {
+                        let url: String
+                        if r.image.count <= 512 * 1024 {
+                            url = "data:\(r.mime);base64," + r.image.base64EncodedString()
+                        } else {
+                            url = self.images.serve(r.image, key: readId)
+                        }
+                        self.send("imageSource", ["tabId": tab, "readId": readId, "url": url])
+                        if let at = self.openedAt, self.firstFileMs == nil { self.firstFileMs = Date().timeIntervalSince(at) * 1000 }
                     }
-                    self.send("imageSource", ["tabId": tab, "readId": readId, "url": url])
-                    if let at = self.openedAt, self.firstFileMs == nil { self.firstFileMs = Date().timeIntervalSince(at) * 1000 }
+                    return
                 }
-                self.reads[tab] = nil
             } catch {
-                guard let self, !Task.isCancelled else { return }
-                if first {
-                    guard self.model?.filesAPI === api else { return }
-                    self.fileWaiting[tab] = nil
-                }
+                guard let self, !Task.isCancelled, self.model?.filesAPI === api, self.fileReads[tab]?.readId == readId else { return }
+                self.fileReads[tab] = nil
+                self.reads[tab] = nil
                 let e = error as? FilesError ?? FilesError(code: "failed", message: "\(error)")
                 var s: [String: Any] = ["tabId": tab, "readId": readId, "state": Self.state(e.code)]
                 if let d = Self.detail(e) { s["detail"] = d }
                 self.send("fileState", s)
-                self.reads[tab] = nil
             }
         }
     }
@@ -660,16 +664,16 @@ import WebKit
     public func closeAll() {
         for (_, r) in reads { r.cancel() }
         reads = [:]
-        fileWaiting = [:]
+        fileReads = [:]
         for (_, w) in watches { w.task?.cancel(); w.handle?.close() }
         watches = [:]
     }
 
     /// Follows the client (`Shell.syncFiles` runs this on its attach and replacement, the phone's file
-    /// sheet too). Another one: what ran with the old one ends; the reads not answered yet run again
-    /// with the new one (with none they wait, the page showing them loading); the watched files are
-    /// watched with it from the revision last seen, so a change made meanwhile still shows; the shown
-    /// diffs follow its Changes.
+    /// sheet too). Another one: what ran with the old one ends; the reads it had not finished go on with
+    /// the new one, a file from where it got to (with none they wait, the page showing them loading); the
+    /// watched files are watched with it from the revision last seen, so a change made meanwhile still
+    /// shows; the shown diffs follow its Changes.
     public func followClient() {
         let files = model?.filesAPI, git = model?.gitAPI
         guard files !== apis.files || git !== apis.git else { return }
@@ -681,7 +685,7 @@ import WebKit
             watches[tab] = Watch(path: w.path, seen: w.seen)
             if let f = panel?.file(tab), f.path == w.path { watch(tab: tab, f) } else { watches[tab] = nil }
         }
-        for (tab, readId) in fileWaiting { read(tab: tab, readId: readId) }
+        for tab in fileReads.keys { runRead(tab) }
         for (tab, readId) in diffWaiting { readDiff(tab: tab, readId: readId) }
         for tab in diffSent.keys {
             diffSent[tab]?.reopen = true

@@ -211,6 +211,8 @@ public struct NewWorktreeForm: Equatable, Sendable, Identifiable {
         offersOpenExisting = false
     }
 
+    /// The `worktree.create` input with `folder` as `path`; the submit sets `folder` as the machine
+    /// takes it first (`AppModel.sentFolder`).
     public var input: JSONValue {
         var o: [String: JSONValue] = ["workspace_id": .string(sourceWorkspaceId), "branch": .string(branchName)]
         let b = base.trimmingCharacters(in: .whitespaces), f = folder.trimmingCharacters(in: .whitespaces)
@@ -518,8 +520,11 @@ public struct GroupSheet: Equatable, Sendable, Identifiable {
 
 /// The open dialogs of a window (at most one sheet or alert, plus an inline rename).
 @MainActor @Observable public final class DialogStore {
-    public var newWorkspace: NewWorkspaceForm?
-    public var newWorktree: NewWorktreeForm?
+    public var newWorkspace: NewWorkspaceForm? { didSet { followFolder() } }
+    public var newWorktree: NewWorktreeForm? { didSet { followFolder() } }
+    /// The folder list of the open New Workspace or New Worktree (`AppModel.pathSuggestions`, made as
+    /// either opens): it follows the form's folder and machine, and goes when the form closes.
+    public internal(set) var pathSuggestions: PathSuggestions?
     /// The agent choice of New Tab, Split and Start Agent….
     public var agentPick: AgentPickForm?
     public var openWorktree: OpenWorktreeList?
@@ -558,5 +563,16 @@ public struct GroupSheet: Equatable, Sendable, Identifiable {
     public func closed(_ reason: DialogCloseReason) {
         lastClosed = reason
         closeCount += 1
+    }
+
+    /// Every change of a form (an edit, a crumb, a Recent folder, a machine switch) reaches its folder list.
+    private func followFolder() {
+        if let f = newWorkspace {
+            pathSuggestions?.update(text: f.folder, machineId: f.machineId)
+        } else if let f = newWorktree {
+            pathSuggestions?.update(text: f.folder, machineId: f.machineId)
+        } else if pathSuggestions != nil {
+            pathSuggestions = nil
+        }
     }
 }

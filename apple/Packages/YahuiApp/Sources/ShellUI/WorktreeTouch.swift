@@ -9,7 +9,8 @@ import SwiftUI
 // `OpenWorktreeList`) and flows, drawn for touch. Both are form sheets on iPad; ✕, Esc and ⌘.
 // cancel; a swipe down cancels too unless a branch, base, folder or name was typed (then it asks).
 
-/// New Worktree: the branch (focused), the base, name and folder under Options, the agent tiles when
+/// New Worktree: the branch (focused), the base, name and folder under Options (the typed directory's
+/// folders listed under the folder, as in New Workspace), the agent tiles when
 /// Settings asks for a choice, Create in the navigation bar and at the foot with the reason it is
 /// off under it.
 struct NewWorktreeTouchSheet: View {
@@ -75,6 +76,13 @@ struct NewWorktreeTouchSheet: View {
                                   text: Binding(get: { model.dialogs.newWorktree?.folder ?? "" },
                                                 set: { model.dialogs.newWorktree?.folder = $0; model.dialogs.newWorktree?.folderError = nil }))
                             .multilineTextAlignment(.trailing)
+                            .accessibilityIdentifier("newWorktree.folder")
+                    }
+                    if let s = model.pathSuggestions {
+                        FolderRowsTouch(suggestions: s, id: "newWorktree") {
+                            model.dialogs.newWorktree?.folder = $0
+                            model.dialogs.newWorktree?.folderError = nil
+                        }
                     }
                 }
                 .textInputAutocapitalization(.never)

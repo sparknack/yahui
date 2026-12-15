@@ -7,7 +7,8 @@ import SwiftUI
 /// New Workspace on iPhone and iPad (design: New workspace › iPhone): one inset-grouped form over
 /// the Mac sheet's model (`NewWorkspaceForm`, the same validation and submit): machine (when there
 /// is more than one to choose), folder (the
-/// path's crumbs and the recent folders fill it in one tap), name, agent and YOLO, worktree; Create
+/// path's crumbs and the recent folders fill it in one tap; the typed directory's folders are listed
+/// under it, a tap enters one), name, agent and YOLO, worktree; Create
 /// in the navigation bar and at the foot, disabled with the reason under it. The iPhone shows it
 /// as its sheet, the iPad as a form sheet. ✕, Esc and ⌘. cancel; a swipe down cancels too unless
 /// something was typed (then it asks).
@@ -49,6 +50,9 @@ public struct NewWorkspaceTouchSheet: View {
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("newWorkspace.folder")
                 crumbs(f)
+                if let s = model.pathSuggestions {
+                    FolderRowsTouch(suggestions: s, id: "newWorkspace") { model.dialogs.newWorkspace?.chooseFolder($0) }
+                }
             } header: {
                 Text(L10n.t("sheet.newWorkspace.folder"))
             } footer: {
@@ -144,8 +148,8 @@ public struct NewWorkspaceTouchSheet: View {
         }
     }
 
-    /// The folder's crumbs: a tap goes up to that folder; the current one is filled in `link`. Each
-    /// takes a tap over the row's full height.
+    /// The folder's crumbs: a tap goes up to that folder, written `folder/` so the rows under them list
+    /// its folders; the current one is filled in `link`. Each takes a tap over the row's full height.
     @ViewBuilder private func crumbs(_ f: NewWorkspaceForm) -> some View {
         let crumbs = FolderCrumb.crumbs(f.folder)
         if crumbs.count > 1 {
@@ -154,7 +158,7 @@ public struct NewWorkspaceTouchSheet: View {
                     ForEach(Array(crumbs.enumerated()), id: \.element.id) { i, c in
                         if i > 0 { Text(verbatim: "›").font(.footnote).foregroundStyle(.secondary) }
                         let current = i == crumbs.count - 1
-                        Button { model.dialogs.newWorkspace?.chooseFolder(c.path) } label: {
+                        Button { model.dialogs.newWorkspace?.chooseFolder(c.path.hasSuffix("/") ? c.path : c.path + "/") } label: {
                             Text(c.label)
                                 .font(.footnote.monospaced())
                                 .lineLimit(1)
@@ -165,6 +169,7 @@ public struct NewWorkspaceTouchSheet: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("newWorkspace.crumb.\(c.label)")
                     }
                 }
             }
@@ -208,6 +213,71 @@ public struct NewWorkspaceTouchSheet: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+}
+
+/// The folder rows under a touch form's path field (New Workspace › Folder, New Worktree › Options ›
+/// Folder): the next level of the typed directory on the form's machine, filtered by the typed name
+/// (`PathSuggestions`), shown whenever the field holds a path. A tap enters the folder (`dir/name/`);
+/// the first 8, then More Folders for the rest of that directory; Show hidden folders after them when
+/// it would change the rows; the loading row once a directory not listed before takes a moment; the
+/// permission row. Each row takes a tap over its full height.
+struct FolderRowsTouch: View {
+    let suggestions: PathSuggestions
+    /// The accessibility ids' first part: `newWorkspace`, `newWorktree`.
+    let id: String
+    /// Sets the field to the text given.
+    let choose: (String) -> Void
+    /// The machine and directory whose rows are all shown (More Folders); another directory starts at 8 again.
+    @State private var expanded: String? = nil
+    @Environment(\.theme) private var theme
+
+    static let cap = 8
+
+    var body: some View {
+        let s = suggestions
+        let dir = s.query.map { s.machineId + "\n" + $0.dir }
+        let all = dir != nil && expanded == dir
+        switch s.status {
+        case .idle:
+            EmptyView()
+        case .loading:
+            HStack(spacing: 10) {
+                ProgressView()
+                Text(L10n.t("sheet.folders.loading"))
+            }
+            .foregroundStyle(theme.color(.secondary))
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("\(id).folderLoading")
+        case .failed:
+            Text(L10n.t("files.permission"))
+                .foregroundStyle(theme.color(.secondary))
+                .accessibilityIdentifier("\(id).folderPermission")
+        case .ready:
+            ForEach(all ? s.rows : Array(s.rows.prefix(Self.cap))) { row in
+                Button { choose(s.text(choosing: row)) } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "folder").foregroundStyle(theme.color(.link)).frame(width: 22)
+                        Text(row.name).font(.body.monospaced()).foregroundStyle(theme.color(.text))
+                            .lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: 4)
+                    }
+                    .opacity(row.hidden ? 0.55 : 1)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("\(id).folderRow.\(row.name)")
+            }
+            if !all && s.rows.count > Self.cap {
+                Button { expanded = dir } label: {
+                    Text(L10n.t("sheet.folders.more")).foregroundStyle(theme.color(.link))
+                }
+                .accessibilityIdentifier("\(id).moreFolders")
+            }
+            if s.offersShowHidden {
+                Toggle(L10n.t("sheet.folders.showHidden"), isOn: Binding(get: { s.showHidden }, set: { s.showHidden = $0 }))
+                    .accessibilityIdentifier("\(id).showHidden")
+            }
+        }
     }
 }
 #endif

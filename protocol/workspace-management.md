@@ -69,23 +69,7 @@ It returns:
 
 ## Directory path completion
 
-`workspace.directories` is a control-authorized read advertised by capability `workspace.directories`. It completes native directory paths on exactly the requested runtime; it does not use the worktree list or inspect Git. It accepts:
-
-```json
-{"target":{"runtime_id":"runtime-public"},"runtime_epoch":"run-epoch","path":"~/Pro","limit":40,"cursor":"optional-page-cursor"}
-```
-
-Only runtime_id is accepted in target. The runtime must be live with the given epoch. `limit` defaults to 40 and must be 1 through 100. `cursor` is optional and binds to the exact runtime, epoch and input path; changing any of them requires a new first page. This read supports `rpc.cancel`.
-
-```json
-{"runtime_id":"runtime-public","runtime_epoch":"run-epoch","normalized_path":"/example/home/Pro","entries":[{"name":"Projects","path":"/example/home/Projects"}],"next_cursor":null}
-```
-
-`normalized_path` is the normalized full input prefix, not its enumerated parent. Empty path, `~` and `~/` expand to the selected runtime's home with a trailing slash. An input ending in `/` lists that directory's immediate child directories; otherwise its final component is a literal, case-sensitive name prefix within its parent. Only absolute paths and `~/` paths are accepted; lexical `.` and `..` are normalized. Entries include hidden directories and symlinks whose target is a directory, exclude ordinary files, and are ordered by name. Entry paths are absolute without a trailing slash; selecting one and appending `/` requests the next level. The query and each path are bounded by 4096 UTF-8 bytes with no control characters.
-
-Each request reads one directory level, keeps at most limit+1 names in memory, and stops with `directory_scan_limit` if that directory contains more than 100000 entries. It never recurses. Page boundaries use the last name instead of an index, so a directory changing between pages can be refreshed from its first page; there is no directory snapshot guarantee. Response size is bounded by the page limit and path limits. `next_cursor` is always present as null or a string.
-
-Local completion uses the selected Endpoint's trusted home. Remote completion starts a separate ephemeral helper over that Endpoint's existing trusted SSH configuration; request paths travel only in framed JSON stdin and never enter shell text. This does not widen transcript Reader roots. Missing runtime, stale epoch, permission denial, missing parent, unsupported remote helper and disconnection return explicit sanitized errors (`target_stale`, `runtime_offline`, `directory_permission_denied`, `directory_not_found`, `directory_unavailable`). A missing Python 3 helper runtime returns directory_unavailable; Gateway does not install anything or fall back to its local filesystem. Authorization and runtime identity/freshness are checked again before returning a result. Clients must also discard an old request after the user changes machine or input.
+The folder lists of path fields are `files.list` in a link scope without an origin: [01.04 Path inputs](../docs/01-overview/01.04-files.md#path-inputs).
 
 ## Moving and swapping panes
 

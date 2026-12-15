@@ -627,6 +627,17 @@ struct NewWorkspaceTests {
         #expect(c.submits.last?.input == #"{"folder":"/srv/tb-home/tmp-x"}"#)
     }
 
+    /// A folder chosen from the folder list ends with `/` (`~/a/`): it goes out absolute and without it.
+    @Test func aChosenFolderGoesOutWithoutItsSlash() async {
+        let c = managedClient { $0.home = "/Users/example" }
+        c.submitResult = { _ in SubmitOutcome(commandId: "c", status: .accepted, resultJSON: #"{"workspace_id":"w9","tab_id":"t9","pane_id":"p9"}"#) }
+        let m = await startedModel(c)
+        m.openNewWorkspace(machineId: "m1")
+        m.dialogs.newWorkspace?.editFolder("~/a/")
+        await m.submitNewWorkspace()
+        #expect(c.submits.last?.input == #"{"folder":"/Users/example/a"}"#)
+    }
+
     @Test func olderSourceFallsBackToTheGuess() async {
         let c = managedClient()
         let m = await startedModel(c)
@@ -684,6 +695,19 @@ struct WorktreeFlowTests {
         #expect(c.submits.last?.input == #"{"branch":"feat-b","workspace_id":"w1"}"#)
         #expect(m.dialogs.newWorktree == nil)
         #expect(m.window.selectedWorkspace?.workspaceId == "w7")
+    }
+
+    /// Options › Folder goes out as the machine takes it, as New Workspace's folder does: `~` expanded
+    /// with the machine's home, no trailing `/`.
+    @Test func theFolderGoesOutAbsolute() async {
+        let c = managedClient { $0.home = "/Users/example" }
+        c.submitResult = { _ in SubmitOutcome(commandId: "c", status: .accepted, resultJSON: #"{"workspace_id":"w7"}"#) }
+        let m = await startedModel(c)
+        m.openNewWorktree(w1)
+        m.dialogs.newWorktree?.editBranch("feat-b")
+        m.dialogs.newWorktree?.folder = "~/wt/x"
+        await m.submitNewWorktree()
+        #expect(c.submits.last?.input == #"{"branch":"feat-b","path":"/Users/example/wt/x","workspace_id":"w1"}"#)
     }
 
     /// `details.conflict` decides the field; each message here reads the other way.

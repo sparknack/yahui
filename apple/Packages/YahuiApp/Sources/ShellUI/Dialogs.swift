@@ -87,6 +87,10 @@ struct CompactSheet<Fields: View>: View {
     /// The disabled reason is already shown under its field.
     var reasonShownAtField = false
     var width: CGFloat = DesignTokens.Layout.macSheetWidth
+    /// A list over a field holds the keys (the folder list): Esc closes it (`closeList`) and Cancel
+    /// has no Esc.
+    var keysTaken = false
+    var closeList: () -> Void = {}
     let cancel: () -> Void
     let submit: () -> Void
     @ViewBuilder let fields: () -> Fields
@@ -108,7 +112,7 @@ struct CompactSheet<Fields: View>: View {
             HStack {
                 Spacer()
                 Button(L10n.t("common.cancel"), role: .cancel, action: cancel)
-                    .keyboardShortcut(.cancelAction)
+                    .keyboardShortcut(keysTaken ? nil : .cancelAction)
                     .disabled(submitting)
                     .debugFrame("sheet-cancel")
                 PrimaryButton(title: primary, submitting: submitting, destructive: destructive, returnConfirms: returnConfirms,
@@ -119,7 +123,7 @@ struct CompactSheet<Fields: View>: View {
         .padding(Layout.macSheetPadding)
         .sheetWidth(width)
         .interactiveDismissDisabled(submitting)
-        .onEscape { if !submitting { cancel() } }
+        .onEscape { if keysTaken { closeList() } else if !submitting { cancel() } }
         .debugFrame("sheet")
     }
 }
@@ -191,9 +195,9 @@ struct LabeledField<Field: View>: View {
 /// New Workspace (design 1795615900, new-workspace › Mac): the same model as
 /// iPad and iPhone. A Location box (machines with their status, the Recent
 /// folders on the chosen machine | the folder's breadcrumbs and git state over
-/// the Folder and Name fields), then the Worktree group. Built as far as the
-/// backend goes today: the client library has no directory listing, so the
-/// folder is typed (crumbs and Recent fill it); the Agent tiles (when Settings
+/// the Folder and Name fields), then the Worktree group. The folder is typed,
+/// filled by crumbs and Recent, or picked level by level from the folder list
+/// under the field (`PathSuggestionsList`); the Agent tiles (when Settings
 /// › Agents asks for a choice) start an agent in the new workspace's terminal;
 /// a worktree is made from a git checkout open as a workspace on that machine
 /// (`worktree.create`).
@@ -211,10 +215,14 @@ struct NewWorkspaceSheet: View {
             let wt = model.newWorkspaceWorktreeAvailability(f)
             let shownAtField = reason == f.folderCaption(machineLabel: machine)
                 || (model.newWorkspaceMakesWorktree(f) && reason == f.branchCaption)
+            let folders = model.pathSuggestions
             CompactSheet(title: L10n.t("sheet.newWorkspace.title"), primary: L10n.t("sheet.newWorkspace.create"),
                          submitting: f.submitting, disabledReason: reason, formError: f.formError,
+                         returnConfirms: !PathSuggestionsList.takesReturn(folders),
                          reasonShownAtField: shownAtField, width: Layout.macNewWorkspaceWidth,
-                         cancel: { model.cancelNewWorkspace() }, submit: { Task { await model.submitNewWorkspace() } }) {
+                         keysTaken: PathSuggestionsList.shown(folders), closeList: { model.pathSuggestions?.open = false },
+                         cancel: { model.cancelNewWorkspace() },
+                         submit: { model.pathSuggestions?.open = false; Task { await model.submitNewWorkspace() } }) {
                 VStack(alignment: .leading, spacing: Layout.macFieldLabelSpacing) {
                     Text(L10n.t("sheet.newWorkspace.location")).font(.yahui(.macFieldLabel)).foregroundStyle(theme.color(.nativeSecondary))
                     location(f, machine: machine)
@@ -233,6 +241,8 @@ struct NewWorkspaceSheet: View {
                         .debugFrame("new-workspace-agents")
                 }
             }
+            .pathSuggestionsList(folders, focused: folderFocused, refocus: { folderFocused = true },
+                                 write: { model.dialogs.newWorkspace?.chooseFolder($0) })
             .onAppear { folderFocused = true }
         }
     }
@@ -266,11 +276,17 @@ struct NewWorkspaceSheet: View {
                 Rectangle().fill(theme.color(.nativeSeparator)).frame(height: Layout.macSeparator)
                 VStack(alignment: .leading, spacing: Layout.macSheetFieldSpacing) {
                     LabeledField(label: L10n.t("sheet.newWorkspace.folder"), caption: f.folderCaption(machineLabel: machine)) {
+                        // The user's edit opens the folder list; crumbs, Recent and a machine switch do not.
                         TextField(L10n.t("sheet.newWorkspace.folderPlaceholder", machine),
                                   text: Binding(get: { model.dialogs.newWorkspace?.folder ?? "" },
-                                                set: { model.dialogs.newWorkspace?.editFolder($0) }))
+                                                set: { t in
+                                                    let edited = t != model.dialogs.newWorkspace?.folder
+                                                    model.dialogs.newWorkspace?.editFolder(t)
+                                                    if edited { model.pathSuggestions?.open = true }
+                                                }))
                             .textFieldStyle(.roundedBorder)
                             .focused($folderFocused)
+                            .pathField(model.pathSuggestions) { model.dialogs.newWorkspace?.chooseFolder($0) }
                             .debugFrame("field-folder")
                     }
                     // Name stays (optional, sent only when typed).
@@ -450,14 +466,19 @@ private struct ListRowButton: View {
 struct NewWorktreeSheet: View {
     let model: AppModel
     @FocusState private var branchFocused: Bool
+    @FocusState private var folderFocused: Bool
     @Environment(\.theme) private var theme
 
     var body: some View {
         if let f = model.dialogs.newWorktree {
+            let folders = model.pathSuggestions
             CompactSheet(title: L10n.t("sheet.newWorktree.title", model.repoName(machineId: f.machineId, workspaceId: f.sourceWorkspaceId)),
                          primary: f.primaryTitle, submitting: f.submitting, disabledReason: f.disabledReason,
-                         formError: f.formError, reasonShownAtField: f.branchCaption == f.disabledReason,
-                         cancel: { model.cancelNewWorktree() }, submit: { Task { await model.submitNewWorktree() } }) {
+                         formError: f.formError, returnConfirms: !PathSuggestionsList.takesReturn(folders),
+                         reasonShownAtField: f.branchCaption == f.disabledReason,
+                         keysTaken: PathSuggestionsList.shown(folders), closeList: { model.pathSuggestions?.open = false },
+                         cancel: { model.cancelNewWorktree() },
+                         submit: { model.pathSuggestions?.open = false; Task { await model.submitNewWorktree() } }) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L10n.t("sheet.newWorktree.branch")).font(.yahui(.macFieldLabel)).foregroundStyle(theme.color(.nativeSecondary))
                     TextField(L10n.t("sheet.newWorktree.branchPlaceholder"),
@@ -481,9 +502,12 @@ struct NewWorktreeSheet: View {
                 }
                 DisclosureGroup(L10n.t("sheet.newWorktree.options"),
                                 isExpanded: Binding(get: { model.dialogs.newWorktree?.optionsExpanded ?? false },
-                                                    set: { model.dialogs.newWorktree?.optionsExpanded = $0 })) {
+                                                    set: {
+                                                        model.dialogs.newWorktree?.optionsExpanded = $0
+                                                        if !$0 { model.pathSuggestions?.open = false }
+                                                    })) {
                     VStack(alignment: .leading, spacing: 10) {
-                        // The base and folder are free text until branch and path reads exist.
+                        // The base is free text until branch reads exist; the folder has the folder list.
                         LabeledField(label: L10n.t("sheet.newWorktree.from"), caption: nil) {
                             TextField(L10n.t("sheet.newWorktree.fromPlaceholder"),
                                       text: Binding(get: { model.dialogs.newWorktree?.base ?? "" },
@@ -493,8 +517,15 @@ struct NewWorktreeSheet: View {
                         LabeledField(label: L10n.t("sheet.newWorktree.folder"), caption: f.folderError) {
                             TextField(L10n.t("sheet.newWorktree.folderPlaceholder"),
                                       text: Binding(get: { model.dialogs.newWorktree?.folder ?? "" },
-                                                    set: { model.dialogs.newWorktree?.folder = $0; model.dialogs.newWorktree?.folderError = nil }))
+                                                    set: { t in
+                                                        let edited = t != model.dialogs.newWorktree?.folder
+                                                        model.dialogs.newWorktree?.folder = t; model.dialogs.newWorktree?.folderError = nil
+                                                        if edited { model.pathSuggestions?.open = true }
+                                                    }))
                                 .textFieldStyle(.roundedBorder)
+                                .focused($folderFocused)
+                                .pathField(folders) { model.dialogs.newWorktree?.folder = $0; model.dialogs.newWorktree?.folderError = nil }
+                                .debugFrame("field-worktree-folder")
                         }
                     }
                     .padding(.top, 6)
@@ -511,6 +542,8 @@ struct NewWorktreeSheet: View {
                         .debugFrame("new-worktree-agents")
                 }
             }
+            .pathSuggestionsList(folders, focused: folderFocused, refocus: { folderFocused = true },
+                                 write: { model.dialogs.newWorktree?.folder = $0; model.dialogs.newWorktree?.folderError = nil })
             .onAppear {
                 branchFocused = true
                 DispatchQueue.main.async { Platform.selectAllInFocusedField() }

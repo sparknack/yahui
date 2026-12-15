@@ -7,9 +7,10 @@
 //!   Paths are normalized lexically (`..` may not climb above the root), then
 //!   canonicalized; a canonical path outside the root (a symlink escape) is
 //!   `outside_root`.
-//! - A link scope (absolute paths from a message link) needs a terminal or
-//!   conversation known on this machine; outside every workspace root it
-//!   needs control permission (`forbidden` for a view-only caller).
+//! - A link scope takes absolute paths on this machine: a message link (its
+//!   terminal or conversation must be known here) or a path typed into a
+//!   path field (neither id). Outside every workspace root it needs control
+//!   permission (`forbidden` for a view-only caller).
 //! - Nothing here writes, deletes or executes. Non-regular files are never
 //!   opened (FIFOs, devices: `not_regular_file`); files are opened with
 //!   `O_NONBLOCK | O_NOFOLLOW` and checked again with `fstat`.
@@ -301,16 +302,7 @@ impl FileService {
             Some(FileScope::Link {
                 terminal_id,
                 conversation_id,
-            }) => {
-                if terminal_id.is_none() && conversation_id.is_none() {
-                    return Err(err(
-                        ApiErrorCode::Unknown("invalid_params".into()),
-                        "a link scope names a terminal_id or a conversation_id",
-                        Retry::Never,
-                    ));
-                }
-                (terminal_id.as_ref(), conversation_id.as_ref())
-            }
+            }) => (terminal_id.as_ref(), conversation_id.as_ref()),
             Some(FileScope::Workspace { workspace_id }) => {
                 if !snapshot.workspaces.iter().any(|w| &w.id == workspace_id) {
                     return Err(stale(format!(
@@ -2527,14 +2519,17 @@ mod service_tests {
             .await
             .unwrap_err();
         assert_eq!(e.code, ApiErrorCode::TargetStale);
+        // Without an origin (a path typed into a path field) a control device
+        // reaches the same file.
         let none = FileScope::Link {
             terminal_id: None,
             conversation_id: None,
         };
-        assert!(t
+        let r = t
             .read(none, secret.to_str().unwrap(), 0, 100, None, false)
             .await
-            .is_err());
+            .unwrap();
+        assert_eq!(r.text.as_deref(), Some("secret"));
         let conv = FileScope::Link {
             terminal_id: None,
             conversation_id: Some("c_nope".into()),
@@ -2607,6 +2602,82 @@ mod service_tests {
             .await
             .unwrap();
         assert_eq!(r.text.as_deref(), Some("secret"));
+    }
+
+    /// A path field lists one level in a link scope that names no origin:
+    /// the same reach as a link, `~` is the machine's home, and a symlink
+    /// says what it points to.
+    #[tokio::test]
+    async fn link_scope_without_origin_reaches_like_a_link() {
+        let t = setup().await;
+        std::fs::create_dir(t.outside.join("sub")).unwrap();
+        std::fs::create_dir(t.outside.join(".cache")).unwrap();
+        symlink(t.outside.join("sub"), t.outside.join("to_sub")).unwrap();
+        symlink(t.outside.join("gone"), t.outside.join("broken")).unwrap();
+        let none = FileScope::Link {
+            terminal_id: None,
+            conversation_id: None,
+        };
+        let ls = |path: &str, view_only: bool| {
+            let p = FilesListParams {
+                machine_id: m(),
+                scope: none.clone(),
+                path: path.into(),
+                depth: Some(1),
+                cursor: None,
+                limit: None,
+            };
+            let f = t.files.clone();
+            async move { f.list(p, view_only).await }
+        };
+        let outside = t.outside.to_str().unwrap();
+        // A control device lists a directory outside every root.
+        let r = ls(outside, false).await.unwrap();
+        assert_eq!(r.root.scope, none);
+        assert_eq!(r.dirs.len(), 1);
+        let d = &r.dirs[0];
+        assert_eq!(d.path, outside);
+        assert_eq!(
+            names(d),
+            [".cache", "sub", "to_sub", "broken", "secret.txt"]
+        );
+        assert!(entry(d, ".cache").hidden);
+        assert!(!entry(d, "sub").hidden);
+        // Symlinks: to a directory, and broken.
+        let s = entry(d, "to_sub");
+        assert_eq!(
+            (&s.kind, &s.target_kind),
+            (&EntryKind::Symlink, &Some(EntryKind::Dir))
+        );
+        let b = entry(d, "broken");
+        assert_eq!(
+            (&b.kind, &b.target_kind),
+            (&EntryKind::Symlink, &Some(EntryKind::Missing))
+        );
+        // A view-only device: not outside the roots, but inside them.
+        let e = ls(outside, true).await.unwrap_err();
+        assert_eq!(e.code, ApiErrorCode::Forbidden);
+        assert_eq!(e.details.unwrap()["reason"], "outside_root");
+        let r = ls(t.root.to_str().unwrap(), true).await.unwrap();
+        assert_eq!(r.dirs[0].path, t.root.to_str().unwrap());
+        assert!(names(&r.dirs[0]).contains(&"src"));
+        // `~` and `~/` are the machine's home.
+        let home = t.outside.parent().unwrap().to_str().unwrap();
+        for typed in ["~/", "~"] {
+            let r = ls(typed, false).await.unwrap();
+            assert_eq!(r.dirs[0].path, home, "{typed}");
+            assert_eq!(names(&r.dirs[0]), ["outside", "ws"], "{typed}");
+        }
+        // files.resolve still needs an origin outside the roots.
+        let p = FilesResolveParams {
+            machine_id: m(),
+            link: t.outside.join("secret.txt").to_str().unwrap().into(),
+            workspace_id: None,
+            terminal_id: None,
+            conversation_id: None,
+        };
+        let e = t.files.resolve(p, false).await.unwrap_err();
+        assert_eq!(e.code, ApiErrorCode::OutsideRoot);
     }
 
     #[tokio::test]

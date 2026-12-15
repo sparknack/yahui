@@ -9,7 +9,8 @@ import XCTest
 // at once. Open Worktree: rows open on a tap and offer Remove… on a swipe (the question takes the
 // list's place, as on the Mac), no keyboard hints. Esc is pressed too, but the test
 // runner's Esc reaches neither the app's shortcuts nor the system's own dialogs, so only ⌘. is
-// asserted. test5 takes the screenshots (dialogs-*) of every dialog, light and dark.
+// asserted. test5 takes the screenshots (dialogs-*) of every dialog, light and dark. test6: New
+// Workspace's folder rows in the form sheet, More Folders past the first 8.
 
 final class PadDialogsTests: XCTestCase {
     let env = ProcessInfo.processInfo.environment
@@ -324,5 +325,58 @@ final class PadDialogsTests: XCTestCase {
                 take("discard", app.buttons["Discard Changes"].firstMatch) { app.buttons["Discard Changes"].firstMatch.tap() }
             }
         }
+    }
+
+    /// Scrolls the New Workspace form down (`up`: back up) until `e` shows (at most four swipes).
+    func reveal(_ e: XCUIElement, up: Bool = false) {
+        var n = 0
+        while !(e.exists && e.isHittable) && n < 4 { if up { newWorkspace.swipeDown() } else { newWorkspace.swipeUp() }; n += 1 }
+    }
+
+    // 6. New Workspace's folder rows in the form sheet (the demo's made-up home): the typed name's rows, the crumb
+    // ~ up to the home's folders (no dot folder, broken link or file), and in a folder with more than 8, the first 8
+    // and More Folders, which shows the rest in place.
+    func test6FolderRows() throws {
+        launch()
+        openNewWorkspace("rows")
+        let folder = el("newWorkspace.folder")
+        // The field's text (a row scrolled far down leaves the field out of the tree).
+        func text() -> String { folder.exists ? folder.value as? String ?? "" : "(no field)" }
+        func holds(_ want: String) -> Bool { waitFor(5) { text() == want } }
+        XCTAssertTrue(holds("~/src/meadow"), "the form starts at meadow's folder: \(text())")
+        XCTAssertTrue(waitFor(5) { self.el("newWorkspace.folderRow.meadow").exists && self.el("newWorkspace.folderRow.meadow-old-ui").exists },
+                      "the folders whose name starts with the typed one")
+        XCTAssertFalse(el("newWorkspace.folderRow.yahui").exists, "no other folder")
+        el("newWorkspace.crumb.~").tap()
+        XCTAssertTrue(holds("~/"), "the crumb ~ goes up to the home: \(text())")
+        for name in ["Documents", "notes", "Prototypes", "src"] {
+            XCTAssertTrue(el("newWorkspace.folderRow.\(name)").waitForExistence(timeout: 5), "\(name) in the home")
+        }
+        for name in [".config", "broken", "todo.txt"] { XCTAssertFalse(el("newWorkspace.folderRow.\(name)").exists, "no row \(name)") }
+        shot("dialogs-test6-folderRows")
+        let hidden = el("newWorkspace.showHidden")
+        func flip() { if hidden.switches.firstMatch.exists { hidden.switches.firstMatch.tap() } else { hidden.tap() } }
+        flip()
+        XCTAssertTrue(el("newWorkspace.folderRow..config").waitForExistence(timeout: 5), "Show hidden folders adds the dot folder")
+        shot("dialogs-test6-hiddenFolders")
+        flip()
+        XCTAssertTrue(waitFor(5) { !self.el("newWorkspace.folderRow..config").exists }, "and takes it away")
+        el("newWorkspace.folderRow.src").tap()
+        XCTAssertTrue(holds("~/src/"), "a tap enters src: \(text())")
+        XCTAssertTrue(el("newWorkspace.folderRow.carousel").waitForExistence(timeout: 5), "src's first folder")
+        let more = el("newWorkspace.moreFolders")
+        reveal(more)
+        XCTAssertTrue(more.exists, "More Folders after 8 rows")
+        XCTAssertTrue(el("newWorkspace.folderRow.tab-bar").exists, "the eighth row")
+        XCTAssertFalse(el("newWorkspace.folderRow.yahui").exists, "the ninth waits for More Folders")
+        shot("dialogs-test6-moreFolders")
+        more.tap()
+        let last = el("newWorkspace.folderRow.yahui-old-ui")
+        reveal(last)
+        XCTAssertTrue(last.exists && el("newWorkspace.folderRow.yahui").exists, "More Folders shows the rest in place")
+        XCTAssertFalse(more.exists, "and goes")
+        last.tap()
+        reveal(folder, up: true)
+        XCTAssertTrue(holds("~/src/yahui-old-ui/"), "the last row entered: \(text())")
     }
 }

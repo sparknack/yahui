@@ -11,6 +11,8 @@ import Observation
     public let catalog = CatalogStore()
     public let commands = CommandRunner()
     public let dialogs = DialogStore()
+    /// The folder list under the Folder field of the open New Workspace or New Worktree (nil: neither is open).
+    public var pathSuggestions: PathSuggestions? { dialogs.pathSuggestions }
     public let shortcuts: ShortcutStore
     public let terminalSettings: TerminalSettings
     /// The app icon chosen in Settings (Cursor by default).

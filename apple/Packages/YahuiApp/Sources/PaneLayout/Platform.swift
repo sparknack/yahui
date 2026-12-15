@@ -33,6 +33,25 @@ import SwiftUI
         #endif
     }
 
+    /// The text field being edited holds marked text (an input method is composing): the arrows,
+    /// Return, Tab and Esc belong to the input method then. iPad: false.
+    public static func focusedFieldHasMarkedText() -> Bool {
+        #if os(macOS)
+        (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() ?? false
+        #else
+        false
+        #endif
+    }
+
+    /// Where the pointer is on the screen now (to tell whether it has moved). iPad: nil.
+    public static var pointerLocation: CGPoint? {
+        #if os(macOS)
+        NSEvent.mouseLocation
+        #else
+        nil
+        #endif
+    }
+
     /// The Option key is held now (Close Pane ⌥: also end the terminal).
     /// iPad: false (a hardware keyboard's ⌥ is not readable outside an event).
     public static var optionKeyHeld: Bool {

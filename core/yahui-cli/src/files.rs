@@ -1,7 +1,7 @@
 //! `yahui files`: read-only file browsing (`files.*`).
 //!
 //! ```text
-//! yahui files ls <machine> (--workspace W | --terminal T | --conversation C) [PATH] [--depth N] [--cursor C]
+//! yahui files ls <machine> [--workspace W | --terminal T | --conversation C] [PATH] [--depth N] [--cursor C]
 //! yahui files stat <machine> <scope> PATH [--revision R]
 //! yahui files cat <machine> <scope> PATH [--offset N] [--max-bytes N] [--json]
 //! yahui files resolve <machine> LINK [--workspace W] [--terminal T] [--conversation C]
@@ -9,8 +9,9 @@
 //! yahui files stream <machine> <scope> PATH [--offset N] [--length N]
 //! ```
 //!
-//! The scope is a workspace (id or label; paths relative to its root) or a
-//! terminal / conversation (a message link: absolute paths). `ls` prints
+//! The scope is a workspace (id or label; paths relative to its root), a
+//! terminal / conversation (a message link: absolute paths), or none of the
+//! three (absolute paths on the machine, as a path field lists). `ls` prints
 //! the `files.list` answer; `cat` writes the decoded text (or image bytes)
 //! to stdout, reading 256 KiB chunks with the first chunk's revision, or
 //! with `--json` one line per chunk without the content; `watch` prints one
@@ -156,15 +157,20 @@ async fn scope(
     s: &ScopeArgs,
     timeout: Duration,
 ) -> Result<FileScope, String> {
-    match (&s.workspace, &s.terminal, &s.conversation) {
-        (Some(w), _, _) => Ok(FileScope::Workspace {
+    match &s.workspace {
+        Some(w) => Ok(FileScope::Workspace {
             workspace_id: workspace_id(client, m, w, timeout).await?,
         }),
-        (None, None, None) => Err("give --workspace, --terminal or --conversation".into()),
-        (None, t, c) => Ok(FileScope::Link {
-            terminal_id: t.as_deref().map(TerminalId::from),
-            conversation_id: c.as_deref().map(ConversationId::from),
-        }),
+        None => Ok(link_scope(s)),
+    }
+}
+
+/// Without `--workspace`: absolute paths, of a link in the terminal's or
+/// conversation's messages, or (neither given) any on the machine.
+fn link_scope(s: &ScopeArgs) -> FileScope {
+    FileScope::Link {
+        terminal_id: s.terminal.as_deref().map(TerminalId::from),
+        conversation_id: s.conversation.as_deref().map(ConversationId::from),
     }
 }
 
@@ -325,4 +331,70 @@ pub async fn run(
         }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::Parser;
+
+    #[derive(clap::Parser)]
+    struct Cli {
+        #[command(subcommand)]
+        cmd: FilesCmd,
+    }
+
+    fn ls_scope(args: &[&str]) -> ScopeArgs {
+        match Cli::try_parse_from(args).unwrap().cmd {
+            FilesCmd::Ls { scope, .. } => scope,
+            _ => panic!("not ls"),
+        }
+    }
+
+    /// `ls /abs/dir` without a scope flag lists an absolute path on the
+    /// machine: a link scope that names no origin.
+    #[test]
+    fn ls_without_a_scope_flag_lists_an_absolute_path() {
+        let s = ls_scope(&["t", "ls", "machine-a", "/Users/example/src"]);
+        assert_eq!(
+            link_scope(&s),
+            FileScope::Link {
+                terminal_id: None,
+                conversation_id: None
+            }
+        );
+        let s = ls_scope(&["t", "ls", "machine-a", "--terminal", "t_1", "/abs"]);
+        assert_eq!(
+            link_scope(&s),
+            FileScope::Link {
+                terminal_id: Some("t_1".into()),
+                conversation_id: None
+            }
+        );
+    }
+
+    /// `stream` takes a range: from the start to the end unless told.
+    #[test]
+    fn stream_takes_an_offset_and_a_length() {
+        let parse = |args: &[&str]| match Cli::try_parse_from(args).unwrap().cmd {
+            FilesCmd::Stream {
+                machine,
+                path,
+                offset,
+                length,
+                ..
+            } => (machine, path, offset, length),
+            _ => panic!("not stream"),
+        };
+        assert_eq!(
+            parse(&["t", "stream", "machine-a", "--workspace", "w", "a.mp4"]),
+            ("machine-a".into(), "a.mp4".into(), 0, None)
+        );
+        assert_eq!(
+            parse(&[
+                "t", "stream", "machine-a", "/abs/a.mp4", "--offset", "1024", "--length", "65536"
+            ]),
+            ("machine-a".into(), "/abs/a.mp4".into(), 1024, Some(65536))
+        );
+    }
 }

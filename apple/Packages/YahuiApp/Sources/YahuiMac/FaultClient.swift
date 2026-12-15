@@ -200,6 +200,66 @@ extension FaultClient: FilesAPI {
     func watchFile(machineId: String, scope: FileScope, path: String) -> (any FileWatchHandle)? {
         files?.watchFile(machineId: machineId, scope: scope, path: path)
     }
+    func filesList(machineId: String, scope: FileScope, path: String, depth: UInt32?, cursor: String?) async throws -> FileDirPage {
+        guard let files else { throw FilesError(code: "protocol_unavailable") }
+        return try await files.filesList(machineId: machineId, scope: scope, path: path, depth: depth, cursor: cursor)
+    }
+    func filesStream(machineId: String, scope: FileScope, path: String, revision: String, offset: UInt64,
+                     length: UInt64?) async throws -> any FileStreamHandle {
+        guard let files else { throw FilesError(code: "protocol_unavailable") }
+        return streams.tally(try await files.filesStream(machineId: machineId, scope: scope, path: path, revision: revision,
+                                                         offset: offset, length: length))
+    }
+}
+
+/// The media streams the client opened, how many are still open, and the bytes they delivered: the checks see how
+/// much of a file had arrived when it began to play, and that closing its tab ended its streams.
+final class StreamTally: @unchecked Sendable {
+    private let lock = NSLock()
+    private var opened = 0
+    private var open = 0
+    private var bytes: UInt64 = 0
+
+    func tally(_ s: any FileStreamHandle) -> any FileStreamHandle {
+        lock.withLock { opened += 1; open += 1 }
+        return Counted(s, self)
+    }
+
+    var snapshot: [String: Any] { lock.withLock { ["opened": opened, "open": open, "bytes": bytes] } }
+
+    fileprivate func add(_ n: Int) { lock.withLock { bytes += UInt64(n) } }
+    fileprivate func ended() { lock.withLock { open -= 1 } }
+
+    /// One stream: its bytes counted as they arrive; ended at its last byte, a failure, a cancel or its release.
+    private final class Counted: FileStreamHandle, @unchecked Sendable {
+        let base: any FileStreamHandle
+        let tally: StreamTally
+        private let lock = NSLock()
+        private var done = false
+        init(_ base: any FileStreamHandle, _ tally: StreamTally) { self.base = base; self.tally = tally }
+
+        func next() async throws -> Data? {
+            do {
+                let d = try await base.next()
+                if let d { tally.add(d.count) } else { end() }
+                return d
+            } catch {
+                end()
+                throw error
+            }
+        }
+
+        func cancel() {
+            base.cancel()
+            end()
+        }
+
+        private func end() {
+            if lock.withLock({ () -> Bool in defer { done = true }; return !done }) { tally.ended() }
+        }
+
+        deinit { end() }
+    }
 }
 
 extension FaultClient: ForwardAPI {

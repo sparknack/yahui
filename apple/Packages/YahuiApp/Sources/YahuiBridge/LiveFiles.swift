@@ -76,6 +76,33 @@ extension LiveClient: FilesAPI {
     public func watchFile(machineId: String, scope: FileScope, path: String) -> (any FileWatchHandle)? {
         LiveFileWatch(client.watchFile(machineId: machineId, scope: Self.scope(scope), path: path))
     }
+
+    public func filesList(machineId: String, scope: FileScope, path: String, depth: UInt32?,
+                          cursor: String?) async throws -> FileDirPage {
+        do {
+            let l = try await client.filesList(machineId: machineId, scope: Self.scope(scope), path: path, depth: depth, cursor: cursor)
+            return FileDirPage(root: Self.root(l.root), dirs: l.dirs.map(Self.dir))
+        } catch { throw Self.error(error) }
+    }
+
+    public func filesStream(machineId: String, scope: FileScope, path: String, revision: String, offset: UInt64,
+                            length: UInt64?) async throws -> any FileStreamHandle {
+        do {
+            return LiveFileStream(try await client.filesStream(machineId: machineId, scope: Self.scope(scope), path: path,
+                                                               revision: revision, offset: offset, length: length))
+        } catch { throw Self.error(error) }
+    }
+}
+
+/// A media file's byte range (YahuiKit's `FileStream`; the library resumes a cut itself).
+final class LiveFileStream: FileStreamHandle {
+    let stream: FileStream
+    init(_ s: FileStream) { stream = s }
+
+    func next() async throws -> Data? {
+        do { return try await stream.next() } catch { throw LiveClient.error(error) }
+    }
+    func cancel() { stream.cancel() }
 }
 
 final class LiveFileTree: FileTreeHandle, @unchecked Sendable {

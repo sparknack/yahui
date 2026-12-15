@@ -146,12 +146,18 @@ extension AppModel {
             let cwd = ref == window.selectedWorkspace ? focusedPaneId.flatMap { paneWorkingDirectory(ref.machineId, $0) } : nil
             folder = w.folder ?? w.checkoutPath ?? cwd ?? folder
         }
-        // Shown as `~/…` like the plate headers; `expandedFolder` sends it absolute again.
+        // Shown as `~/…` like the plate headers; `sentFolder` sends it absolute again.
         folder = abbreviatedFolder(folder, machineId: pick.machine.id)
         dialogs.closeSheets(.superseded)
         var form = NewWorkspaceForm(machineId: pick.machine.id, runtimeId: pick.runtime.id, folder: folder)
         form.agentPick = agentPickForCreate()
+        makePathSuggestions(pick.machine.id)
         dialogs.newWorkspace = form
+    }
+
+    /// The Folder field's list of a form about to open on `machineId`; setting the form lists its folder.
+    func makePathSuggestions(_ machineId: String) {
+        dialogs.pathSuggestions = PathSuggestions(api: filesAPI, machineId: machineId)
     }
 
     /// The Agent row of New Workspace: its tiles on the form's machine (they
@@ -202,9 +208,9 @@ extension AppModel {
     }
 
     /// The open git checkout at New Workspace's folder, as the source of
-    /// `worktree.create` (its repository's main workspace), or nil. Yahui
-    /// cannot list a machine's folders (no directory read in the client
-    /// library), so only checkouts open as workspaces are known to be git.
+    /// `worktree.create` (its repository's main workspace), or nil. A folder's
+    /// listing does not say git (Yahui scans no folder for repositories), so
+    /// only checkouts open as workspaces are known to be git.
     public func newWorkspaceRepository(_ f: NewWorkspaceForm) -> WorkspaceInfo? {
         guard let c = catalog.catalog(f.machineId) else { return nil }
         return newWorkspaceCheckout(f, in: c).flatMap { worktreeSource(WorkspaceRef(machineId: f.machineId, workspaceId: $0.id)) }
@@ -212,7 +218,7 @@ extension AppModel {
 
     /// The git workspace of the form's runtime whose checkout (or folder) is the form's folder.
     func newWorkspaceCheckout(_ f: NewWorkspaceForm, in c: CatalogSnapshot) -> WorkspaceInfo? {
-        let want = FolderCrumb.normalized(expandedFolder(f.folder, machineId: f.machineId))
+        let want = sentFolder(f.folder, machineId: f.machineId)
         guard want.hasPrefix("/") else { return nil }
         return c.workspaces.first { w in
             w.runtimeId == f.runtimeId && w.isGit
@@ -274,7 +280,7 @@ extension AppModel {
                 target: target(.workspace, source.id, f.machineId), effect: .created(.workspace, resultKey: "workspace_id"),
                 verb: .create, name: f.label ?? f.branchName, machineLabel: label, showOnSuccess: true), reportFailure: false)
         } else {
-            var input: [String: JSONValue] = ["folder": .string(expandedFolder(f.folder, machineId: f.machineId))]
+            var input: [String: JSONValue] = ["folder": .string(sentFolder(f.folder, machineId: f.machineId))]
             if let l = f.label { input["label"] = .string(l) }
             r = await commands.perform(CommandIntent(
                 machineId: f.machineId, runtimeId: f.runtimeId, kind: "workspace.create", input: .object(input),
@@ -319,6 +325,12 @@ extension AppModel {
         return home + t.dropFirst()
     }
 
+    /// A typed folder as the backends take it: `expandedFolder`, without a trailing `/` (a folder
+    /// chosen from the folder list ends with one). Empty stays empty.
+    func sentFolder(_ folder: String, machineId: String) -> String {
+        FolderCrumb.normalized(expandedFolder(folder, machineId: machineId))
+    }
+
     /// An absolute folder under the machine's home as `~/…` (the inverse of `expandedFolder`).
     public func abbreviatedFolder(_ folder: String, machineId: String) -> String {
         guard let home = machineHome(machineId) else { return folder }
@@ -340,6 +352,7 @@ extension AppModel {
         dialogs.closeSheets(.superseded)
         var form = NewWorktreeForm(machineId: ref.machineId, runtimeId: source.runtimeId, sourceWorkspaceId: source.id)
         form.agentPick = agentPickForCreate()
+        makePathSuggestions(ref.machineId)
         dialogs.newWorktree = form
     }
 
@@ -360,8 +373,11 @@ extension AppModel {
         f.submitting = true
         f.formError = nil
         dialogs.newWorktree = f
+        // Options › Folder goes out as the machine takes it, as New Workspace's folder does.
+        var sent = f
+        sent.folder = sentFolder(f.folder, machineId: f.machineId)
         let r = await commands.perform(CommandIntent(
-            machineId: f.machineId, runtimeId: f.runtimeId, kind: "worktree.create", input: f.input,
+            machineId: f.machineId, runtimeId: f.runtimeId, kind: "worktree.create", input: sent.input,
             target: target(.workspace, f.sourceWorkspaceId, f.machineId), effect: .created(.workspace, resultKey: "workspace_id"),
             verb: .create, name: f.branchName, machineLabel: machineName(f.machineId), showOnSuccess: true), reportFailure: false)
         guard var current = dialogs.newWorktree else { return }
@@ -456,6 +472,7 @@ extension AppModel {
     public func newWorktreeFromOpenList() {
         guard let l = dialogs.openWorktree else { return }
         dialogs.openWorktree = nil
+        makePathSuggestions(l.machineId)
         dialogs.newWorktree = NewWorktreeForm(machineId: l.machineId, runtimeId: l.runtimeId, sourceWorkspaceId: l.sourceWorkspaceId)
     }
 

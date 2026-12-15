@@ -1,13 +1,14 @@
 //! The files protocol: read-only browsing of a machine's files for the
-//! right-side file panel and for file links in messages
+//! right-side file panel, for file links in messages and for path fields
 //! (docs/01-overview/01.04-files.md).
 //!
 //! Every request names a machine and a [`FileScope`]: a workspace (paths are
 //! relative to its checkout directory, which the source takes from its own
-//! catalog) or a message link of a terminal/conversation on that machine
-//! (absolute paths; control devices only, unless the path lies inside a
-//! workspace root). Every answer carries the [`FileRoot`] it answered for, so
-//! a client that moved on can drop a late answer.
+//! catalog) or a link (absolute paths on that machine: a link in a message of
+//! a terminal/conversation, or a path typed into a path field; control
+//! devices only, unless the path lies inside a workspace root). Every answer
+//! carries the [`FileRoot`] it answered for, so a client that moved on can
+//! drop a late answer.
 //!
 //! Methods: `files.list` (a directory and its descendants breadth-first to
 //! a depth, within an entry budget; each level cursor-paged), `files.stat`,
@@ -118,9 +119,10 @@ pub enum FileScope {
     /// without a worktree, the cwd of its first pane's terminal). Paths are
     /// relative to it; `""` is the root itself.
     Workspace { workspace_id: WorkspaceId },
-    /// A link in a message of a terminal (or conversation) on this machine:
-    /// absolute paths. Outside every workspace root this needs control
-    /// permission (the same reach as the terminal).
+    /// Absolute paths on this machine: a link in a message of a terminal (or
+    /// conversation), whose id must then be known, or a path typed into a
+    /// path field (neither id). Outside every workspace root this needs
+    /// control permission (the same reach as the terminal).
     Link {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         terminal_id: Option<TerminalId>,
@@ -635,5 +637,162 @@ mod tests {
         );
         let k: EntryKind = serde_json::from_value(serde_json::json!("door")).unwrap();
         assert_eq!(k, EntryKind::Unknown("door".into()));
+    }
+
+    /// A path field's scope: a link with neither origin is `{"kind":"link"}`
+    /// both ways.
+    #[test]
+    fn a_link_scope_without_origin_is_just_its_kind() {
+        let none = FileScope::Link {
+            terminal_id: None,
+            conversation_id: None,
+        };
+        let wire = serde_json::json!({"kind": "link"});
+        assert_eq!(serde_json::to_value(&none).unwrap(), wire);
+        assert_eq!(serde_json::from_value::<FileScope>(wire).unwrap(), none);
+    }
+
+    /// An audio or video file: `files.read` answers `kind: "media"` with
+    /// the facts only.
+    #[test]
+    fn a_media_read_is_its_kind_and_facts_only() {
+        assert_eq!(
+            serde_json::to_value(ReadKind::Media).unwrap(),
+            serde_json::json!("media")
+        );
+        assert_eq!(
+            serde_json::from_value::<ReadKind>(serde_json::json!("media")).unwrap(),
+            ReadKind::Media
+        );
+        let wire = serde_json::json!({
+            "root": {"scope": {"kind": "workspace", "workspace_id": "w_1"}, "dir": "/Users/example/project"},
+            "path": "out/demo.mp4", "kind": "media", "mime": "video/mp4", "size": 178200482u64,
+            "mtime_ms": 1765800000000i64, "revision": "r1", "offset": 0, "next_offset": 0, "eof": true
+        });
+        let r: FilesReadResult = serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(r.kind, ReadKind::Media);
+        assert_eq!(r.mime.as_deref(), Some("video/mp4"));
+        assert_eq!((r.offset, r.next_offset, r.eof), (0, 0, true));
+        assert_eq!((r.text.as_deref(), r.data_base64.as_deref()), (None, None));
+        assert_eq!(serde_json::to_value(&r).unwrap(), wire);
+    }
+
+    /// An image's first chunk states the size its header gives; a later
+    /// chunk carries neither side.
+    #[test]
+    fn an_image_first_chunk_carries_its_size_and_later_chunks_omit_it() {
+        let first = serde_json::json!({
+            "root": {"scope": {"kind": "link", "conversation_id": "conv-1"}},
+            "path": "/Users/example/shots/plot.png", "kind": "image", "mime": "image/png",
+            "size": 921600, "revision": "r-1a2b", "offset": 0, "next_offset": 262144,
+            "eof": false, "data_base64": "iVBORw0KGgo=", "width": 1600, "height": 900
+        });
+        let r: FilesReadResult = serde_json::from_value(first.clone()).unwrap();
+        assert_eq!((r.width, r.height), (Some(1600), Some(900)));
+        assert_eq!(serde_json::to_value(&r).unwrap(), first);
+
+        let later = FilesReadResult {
+            offset: 262144,
+            next_offset: 524288,
+            width: None,
+            height: None,
+            ..r
+        };
+        let wire = serde_json::to_value(&later).unwrap();
+        assert!(wire.get("width").is_none() && wire.get("height").is_none(), "{wire}");
+        let back: FilesReadResult = serde_json::from_value(wire).unwrap();
+        assert_eq!(back, later);
+    }
+
+    #[test]
+    fn files_stream_is_a_files_method() {
+        assert_eq!(FILES_STREAM, "files.stream");
+        assert!(FILES_METHODS.contains(&"files.stream"), "{FILES_METHODS:?}");
+    }
+
+    /// `length` absent: to the end of the file; `offset` defaults to 0.
+    #[test]
+    fn stream_params_round_trip_with_and_without_length() {
+        let to_end = FilesStreamParams {
+            machine_id: "machine-a".into(),
+            scope: FileScope::Workspace {
+                workspace_id: "w_1".into(),
+            },
+            path: "out/demo.mp4".into(),
+            revision: "r1".into(),
+            offset: 65536,
+            length: None,
+            stream_id: 7,
+        };
+        let wire = serde_json::json!({
+            "machine_id": "machine-a", "scope": {"kind": "workspace", "workspace_id": "w_1"},
+            "path": "out/demo.mp4", "revision": "r1", "offset": 65536, "stream_id": 7
+        });
+        assert_eq!(serde_json::to_value(&to_end).unwrap(), wire);
+        assert_eq!(
+            serde_json::from_value::<FilesStreamParams>(wire).unwrap(),
+            to_end
+        );
+
+        let range = FilesStreamParams {
+            offset: 0,
+            length: Some(2),
+            ..to_end.clone()
+        };
+        let wire = serde_json::json!({
+            "machine_id": "machine-a", "scope": {"kind": "workspace", "workspace_id": "w_1"},
+            "path": "out/demo.mp4", "revision": "r1", "offset": 0, "length": 2, "stream_id": 7
+        });
+        assert_eq!(serde_json::to_value(&range).unwrap(), wire);
+        assert_eq!(
+            serde_json::from_value::<FilesStreamParams>(wire).unwrap(),
+            range
+        );
+
+        let from_start: FilesStreamParams = serde_json::from_value(serde_json::json!({
+            "machine_id": "machine-a", "scope": {"kind": "workspace", "workspace_id": "w_1"},
+            "path": "out/demo.mp4", "revision": "r1", "stream_id": 7
+        }))
+        .unwrap();
+        assert_eq!((from_start.offset, from_start.length), (0, None));
+    }
+
+    #[test]
+    fn stream_result_round_trips() {
+        let r = FilesStreamResult {
+            root: FileRoot {
+                scope: FileScope::Workspace {
+                    workspace_id: "w_1".into(),
+                },
+                dir: Some("/Users/example/project".into()),
+            },
+            path: "out/demo.mp4".into(),
+            stream_id: 7,
+            mime: "video/mp4".into(),
+            size: 178200482,
+            revision: "r1".into(),
+            offset: 65536,
+            length: 178134946,
+        };
+        let wire = serde_json::json!({
+            "root": {"scope": {"kind": "workspace", "workspace_id": "w_1"}, "dir": "/Users/example/project"},
+            "path": "out/demo.mp4", "stream_id": 7, "mime": "video/mp4", "size": 178200482u64,
+            "revision": "r1", "offset": 65536, "length": 178134946u64
+        });
+        assert_eq!(serde_json::to_value(&r).unwrap(), wire);
+        assert_eq!(
+            serde_json::from_value::<FilesStreamResult>(wire).unwrap(),
+            r
+        );
+    }
+
+    #[test]
+    fn not_media_is_a_reason_code() {
+        use crate::ApiErrorCode;
+        assert_eq!(
+            serde_json::to_value(ApiErrorCode::NotMedia).unwrap(),
+            serde_json::json!("not_media")
+        );
+        assert_eq!(ApiErrorCode::from("not_media"), ApiErrorCode::NotMedia);
     }
 }

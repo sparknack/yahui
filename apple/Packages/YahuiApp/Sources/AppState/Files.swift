@@ -5,8 +5,9 @@ import UniformTypeIdentifiers
 // stores and the views use, and the seam to the client library (`ClientAPI`
 // below; YahuiBridge maps YahuiKit's `files_*`, `file_tree`, `watch_file`).
 
-/// What a request is about: a workspace's root (paths relative to it), or the
-/// files a terminal's or a conversation's messages link to (absolute paths).
+/// What a request is about: a workspace's root (paths relative to it), or
+/// absolute paths on the machine: the files a terminal's or a conversation's
+/// messages link to, or (neither id) a path typed into a path field.
 public enum FileScope: Hashable, Codable, Sendable {
     case workspace(String)
     case link(terminalId: String?, conversationId: String?)
@@ -56,6 +57,13 @@ public struct FileDir: Equatable, Sendable {
         self.path = path; self.revision = revision; self.entries = entries; self.total = total ?? UInt64(entries.count)
         self.nextCursor = nextCursor
     }
+}
+
+/// One answer of `files.list`: its root and the directories listed (`depth: 1`: the directory alone).
+public struct FileDirPage: Equatable, Sendable {
+    public var root: FileRoot
+    public var dirs: [FileDir]
+    public init(root: FileRoot, dirs: [FileDir]) { self.root = root; self.dirs = dirs }
 }
 
 public struct FileStat: Equatable, Sendable {
@@ -161,6 +169,70 @@ public protocol FilesAPI: AnyObject, Sendable {
     func filesRead(machineId: String, scope: FileScope, path: String, offset: UInt64, maxBytes: UInt64?,
                    revision: String?) async throws -> FileChunk
     func watchFile(machineId: String, scope: FileScope, path: String) -> (any FileWatchHandle)?
+    /// `files.list` once: `path` and its descendants to `depth` (1: the directory alone); `cursor`:
+    /// the next page of `path` alone (`FileDir.nextCursor`).
+    func filesList(machineId: String, scope: FileScope, path: String, depth: UInt32?, cursor: String?) async throws -> FileDirPage
+    /// `files.stream`: bytes `offset ..< offset + length` (to the end when nil; clamped to the end) of a file
+    /// `filesRead` called `media`, at the revision it gave (`revision_conflict` once the file changed).
+    func filesStream(machineId: String, scope: FileScope, path: String, revision: String, offset: UInt64,
+                     length: UInt64?) async throws -> any FileStreamHandle
+}
+
+extension FilesAPI {
+    /// A files API without one-shot listings (test fakes, the demo) answers as a far side that has none.
+    public func filesList(machineId: String, scope: FileScope, path: String, depth: UInt32?, cursor: String?) async throws -> FileDirPage {
+        throw FilesError(code: "protocol_unavailable")
+    }
+}
+
+/// One byte range of an audio or video file, in order (`FilesAPI.filesStream`; YahuiKit's `FileStream`).
+public protocol FileStreamHandle: AnyObject, Sendable {
+    /// What has arrived, in order; nil after the range's last byte and after `cancel`. A failure ends it
+    /// (`revision_conflict`: the file changed; `runtime_offline`: a cut that did not heal; the machine's reason).
+    func next() async throws -> Data?
+    /// Ends the stream on the machine; a waiting `next` returns nil.
+    func cancel()
+}
+
+extension FilesAPI {
+    /// A files API without media streams (test fakes, the demo) answers as a far side that has none.
+    public func filesStream(machineId: String, scope: FileScope, path: String, revision: String, offset: UInt64,
+                            length: UInt64?) async throws -> any FileStreamHandle {
+        throw FilesError(code: "protocol_unavailable")
+    }
+}
+
+/// The content type the system player is told for an audio or video file (`files.read`'s `mime`).
+public enum MediaType {
+    /// A type this device knows as audio or video; nil: none (not playable here). An unknown MIME type
+    /// gives a dynamic type, which is none.
+    public static func uti(mime: String) -> String? {
+        // CAF's type has no MIME type in the system's registry: the one `files.read` sends for it.
+        if mime.lowercased() == "audio/x-caf" { return "com.apple.coreaudio-format" }
+        guard let t = UTType(mimeType: mime), !t.isDynamic, t.conforms(to: .audiovisualContent) else { return nil }
+        return t.identifier
+    }
+}
+
+/// The bytes one loading request of the system player is streamed (`files.stream`): from where the bytes it
+/// was given so far end, to the end of the file when it asks for everything, else to the end of its range;
+/// clamped to the file. `length` 0: nothing is left to give.
+public struct MediaRange: Equatable, Sendable {
+    public var offset: UInt64
+    /// nil: to the end of the file.
+    public var length: UInt64?
+
+    public init(offset: UInt64, length: UInt64?) { self.offset = offset; self.length = length }
+
+    /// `requestedLength` is disregarded when the request asks for everything to the end (`toEnd`), where it may
+    /// be `Int.max`; `currentOffset` is where the bytes given to the request so far end.
+    public static func plan(requestedOffset: Int64, requestedLength: Int, toEnd: Bool, currentOffset: Int64, size: UInt64) -> MediaRange {
+        let start = min(UInt64(max(0, max(requestedOffset, currentOffset))), size)
+        if toEnd { return MediaRange(offset: start, length: start < size ? nil : 0) }
+        let asked = UInt64(max(0, requestedOffset)).addingReportingOverflow(UInt64(max(0, requestedLength)))
+        let end = asked.overflow ? size : min(asked.partialValue, size)
+        return MediaRange(offset: start, length: end > start ? end - start : 0)
+    }
 }
 
 /// An image a chat message names, read for the page (`readMessageImage`).

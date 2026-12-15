@@ -5,7 +5,9 @@ import XCTest
 // DemoClient): New Workspace… from the navigation bar's "+" (Machines and Projects only) lands in the
 // new workspace; a row's long-press Rename asks in an alert filled in with the current name; a left
 // swipe's Close asks first; a repository's New Worktree… and Open Worktree… open their sheets; a
-// linked worktree swipes Remove and Close.
+// linked worktree swipes Remove and Close; Reorder puts the list in its edit state, a drag moves a workspace,
+// and Done, another tab and the background end it. New Workspace › Folder and New Worktree › Options › Folder
+// list the typed folder's folders (the demo's made-up home): a tap enters one, a crumb goes back up.
 
 final class HomeManagementTests: XCTestCase {
     var app: XCUIApplication!
@@ -128,5 +130,210 @@ final class HomeManagementTests: XCTestCase {
         wait(el("confirm.primary"), 5, "the remove confirmation")
         cancelConfirmation()
         XCTAssertTrue(tabBar.exists, "Cancel keeps the worktree")
+    }
+
+    /// The system's drag handle of a row in the list's edit state.
+    func handle(_ row: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Reorder' AND label CONTAINS %@", row)).firstMatch
+    }
+
+    /// Reorder (in place of Move Up and Move Down) puts the list in its edit state: Done in place of "+", a drag
+    /// handle on each workspace that moves; a drag carries meadow above yahui and the list at rest keeps that
+    /// order. Done, another tab and the app going to the background each end the edit state. A Workspace Group's
+    /// list has no Reorder.
+    func test4ReorderEditState() {
+        app.showHomeTab("Machines")
+        let meadow = wait(el("home.row.meadow"), 15, "the Machines list"), yahui = wait(el("home.row.yahui"), 5, "yahui")
+        XCTAssertLessThan(yahui.frame.minY, meadow.frame.minY, "yahui above meadow at first")
+        meadow.press(forDuration: 1.2)
+        let reorder = wait(label("Reorder"), 5, "Reorder in meadow's menu")
+        XCTAssertFalse(label("Move Up").exists || label("Move Down").exists, "no Move Up / Move Down")
+        reorder.tap()
+        let done = wait(el("home.reorder.done"), 5, "Done in the navigation bar")
+        XCTAssertFalse(el("home.newWorkspace").exists, "Done in place of New Workspace…")
+        let grip = handle("meadow"), row = wait(el("home.row.meadow"), 5, "meadow in the edit state")
+        let handles = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
+        let start: XCUICoordinate
+        if grip.waitForExistence(timeout: 5) {
+            XCTAssertFalse(handle("~").exists, "no handle on a workspace alone in Home")
+            XCTAssertFalse(handle("sensors").exists, "no handle on an offline machine's workspace")
+            start = grip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        } else {
+            // The handle not named by its row: where it is drawn, at the row's trailing end.
+            print("REORDER handles: \(handles.allElementsBoundByIndex.map { $0.label })")
+            XCTAssertGreaterThan(handles.count, 0, "drag handles in the edit state")
+            start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.maxX - 36, dy: row.frame.midY))
+        }
+        let target = wait(el("home.row.yahui"), 5, "yahui in the edit state")
+        start.press(forDuration: 0.6, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)),
+                    withVelocity: .slow, thenHoldForDuration: 0.4)
+        XCTAssertTrue(waitFor(5) { self.el("home.row.meadow").frame.minY < self.el("home.row.yahui").frame.minY }, "dragged above yahui")
+        done.tap()
+        XCTAssertTrue(waitFor(5) { !self.el("home.reorder.done").exists }, "Done ends the edit state")
+        wait(el("home.newWorkspace"), 5, "New Workspace… back")
+        XCTAssertTrue(waitFor(5) { self.el("home.row.meadow").frame.minY < self.el("home.row.yahui").frame.minY },
+                      "the list at rest keeps the new order")
+
+        // Another tab ends it.
+        rowMenu("meadow", "Reorder")
+        wait(el("home.reorder.done"), 5, "the edit state again")
+        app.showHomeTab("Needs you")
+        app.showHomeTab("Machines")
+        wait(el("home.newWorkspace"), 5, "New Workspace… after another tab")
+        XCTAssertFalse(el("home.reorder.done").exists, "another tab ends the edit state")
+
+        // The app going to the background ends it.
+        rowMenu("meadow", "Reorder")
+        wait(el("home.reorder.done"), 5, "the edit state again")
+        XCUIDevice.shared.press(.home)
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        app.activate()
+        wait(el("home.newWorkspace"), 10, "New Workspace… after the background")
+        XCTAssertFalse(el("home.reorder.done").exists, "the background ends the edit state")
+
+        // A Workspace Group's list: no Reorder, no Move Up / Move Down.
+        app.showHomeTab("Groups")
+        wait(el("groups.pick.Release"), 5, "the column of groups").tap()
+        wait(el("home.row.meadow"), 5, "meadow in Release").press(forDuration: 1.2)
+        wait(label("Rename"), 5, "meadow's menu in the Groups tab")
+        XCTAssertFalse(label("Reorder").exists || label("Move Up").exists || label("Move Down").exists, "nothing to reorder there")
+    }
+
+    // MARK: The folder rows under a path field (the demo's made-up home, DemoFiles)
+
+    func hasFocus(_ e: XCUIElement) -> Bool { (e.value(forKey: "hasKeyboardFocus") as? Bool) ?? false }
+
+    /// The folder rows under a form's path field, top to bottom (their names).
+    func folderRows(_ form: String) -> [String] {
+        let prefix = "\(form).folderRow."
+        var top: [String: CGFloat] = [:]
+        for e in app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", prefix)).allElementsBoundByIndex {
+            let name = String(e.identifier.dropFirst(prefix.count))
+            top[name] = min(top[name] ?? .greatestFiniteMagnitude, e.frame.minY)
+        }
+        return top.sorted { $0.value < $1.value }.map(\.key)
+    }
+
+    func expectRows(_ names: [String], _ what: String, form: String = "newWorkspace", _ t: TimeInterval = 5) {
+        XCTAssertTrue(waitFor(t) { self.folderRows(form) == names }, "\(what): \(folderRows(form)), not \(names)")
+    }
+
+    func expectText(_ field: XCUIElement, _ text: String, _ what: String) {
+        XCTAssertTrue(waitFor(5) { field.value as? String == text }, "\(what): the field holds \(field.value ?? "nothing"), not \(text)")
+    }
+
+    func flip(_ toggle: XCUIElement) {
+        if toggle.switches.firstMatch.exists { toggle.switches.firstMatch.tap() } else { toggle.tap() }
+    }
+
+    /// The field emptied, then `text` typed (focused first, the caret at the text's end).
+    func retype(_ field: XCUIElement, _ text: String) {
+        if !hasFocus(field) { field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap() }
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 40) + text)
+    }
+
+    /// New Workspace from the navigation bar's "+": the form starts at the home.
+    @discardableResult
+    func openNewWorkspaceAtHome() -> (form: XCUIElement, folder: XCUIElement) {
+        app.showHomeTab("Machines")
+        wait(el("home.row.meadow"), 15, "the Machines list")
+        wait(el("home.newWorkspace"), 5, "New Workspace… in the navigation bar").tap()
+        let form = wait(el("newWorkspace.form"), 5, "the New Workspace sheet")
+        let folder = wait(el("newWorkspace.folder"), 5, "the folder field")
+        expectText(folder, "~/", "the form starts at the home")
+        return (form, folder)
+    }
+
+    static let home = ["Documents", "notes", "Prototypes", "src"]
+
+    /// New Workspace lists the next level of the typed folder at once: folders and a symlink to one, no file, no
+    /// broken link, no dot folder until Show hidden folders is on (and off again). A tap enters a folder, the
+    /// crumb ~ goes back up, typing narrows, a dot prefix lists the dot folder with the switch off, an empty
+    /// field lists nothing; with the keyboard closed the rows stay and a tap still enters.
+    func test5NewWorkspaceFolderRows() {
+        let (_, folder) = openNewWorkspaceAtHome()
+        expectRows(Self.home, "the home's folders")
+        let hidden = wait(el("newWorkspace.showHidden"), 5, "Show hidden folders (the home has a dot folder)")
+        el("newWorkspace.folderRow.Prototypes").tap()
+        expectText(folder, "~/Prototypes/", "a tap enters Prototypes")
+        expectRows(["meadow", "orchard"], "Prototypes' folders")
+        XCTAssertFalse(el("newWorkspace.showHidden").exists, "no dot folder there: no switch")
+        wait(el("newWorkspace.crumb.~"), 5, "the crumbs").tap()
+        expectText(folder, "~/", "the crumb ~ goes back")
+        expectRows(Self.home, "the home's folders again")
+        flip(hidden)
+        expectRows([".config"] + Self.home, "Show hidden folders adds the dot folder")
+        flip(hidden)
+        expectRows(Self.home, "and takes it away")
+        retype(folder, "~/Pro")
+        expectRows(["Prototypes"], "typing narrows to one row")
+        retype(folder, "~/.c")
+        expectRows([".config"], "a dot prefix lists the dot folder with the switch off")
+        retype(folder, "")
+        expectRows([], "an empty field lists nothing")
+        XCTAssertFalse(el("newWorkspace.showHidden").exists, "nor the switch")
+        folder.typeText("~/")
+        expectRows(Self.home, "typed again")
+        // The keyboard closed with its Return key (without a software keyboard: Return in the field).
+        let enter = app.keyboards.buttons.matching(NSPredicate(format: "label ==[c] 'return'")).firstMatch
+        if enter.exists { enter.tap() } else { folder.typeText("\n") }
+        XCTAssertTrue(waitFor(5) { !self.hasFocus(folder) }, "the keyboard closed")
+        XCTAssertTrue(el("newWorkspace.form").exists, "the form stays")
+        expectRows(Self.home, "the rows with the keyboard closed")
+        el("newWorkspace.folderRow.src").tap()
+        expectText(folder, "~/src/", "a tap with the keyboard closed enters src")
+        XCTAssertFalse(hasFocus(folder), "the keyboard stays closed")
+    }
+
+    /// The folder rows' other states and depth: a folder read slowly shows the loading row, then its folders; one
+    /// that cannot be read shows the permission note and no rows; the deepest folder (a file alone) lists nothing,
+    /// and a crumb in the middle goes back to that folder's rows. Create with a chosen folder (`~/Prototypes/orchard/`)
+    /// makes the workspace there.
+    func test6FolderRowStatesAndDepth() {
+        let (form, folder) = openNewWorkspaceAtHome()
+        wait(el("newWorkspace.folderRow.notes"), 5, "notes").tap()
+        wait(el("newWorkspace.folderLoading"), 3, "the loading row while notes is read")
+        expectRows(["drafts"], "notes' folder once read", 8)
+        XCTAssertFalse(el("newWorkspace.folderLoading").exists, "the loading row gone")
+        wait(el("newWorkspace.crumb.~"), 5, "the crumb ~").tap()
+        wait(el("newWorkspace.folderRow.Documents"), 5, "Documents").tap()
+        wait(el("newWorkspace.folderPermission"), 5, "Documents can't be read: the note")
+        expectRows([], "no rows with the note")
+        el("newWorkspace.crumb.~").tap()
+        for name in ["src", "meadow", "Sources", "Meadow", "Index"] {
+            wait(el("newWorkspace.folderRow.\(name)"), 5, "the row \(name)").tap()
+        }
+        expectText(folder, "~/src/meadow/Sources/Meadow/Index/", "five taps down")
+        expectRows([], "a file alone there: no rows")
+        wait(el("newWorkspace.crumb.meadow"), 5, "the crumb meadow").tap()
+        expectText(folder, "~/src/meadow/", "the crumb goes back to meadow")
+        expectRows(["docs", "Sources", "Tests"], "meadow's folders")
+        el("newWorkspace.crumb.~").tap()
+        wait(el("newWorkspace.folderRow.Prototypes"), 5, "Prototypes").tap()
+        wait(el("newWorkspace.folderRow.orchard"), 5, "orchard").tap()
+        expectText(folder, "~/Prototypes/orchard/", "orchard chosen")
+        app.navigationBars.buttons["Create"].tap()
+        XCTAssertTrue(waitFor(10) { !form.exists }, "the sheet closed")
+        wait(el("pane.tabCapsule"), 10, "the new workspace's pane screen")
+        el("pane.back").tap()
+        wait(el("home.row.orchard"), 10, "its row, named by the chosen folder")
+    }
+
+    /// New Worktree › Options › Folder: nothing listed while it is empty (the default location); `~/` typed lists the
+    /// home's folders with Show hidden folders, and a tap enters one.
+    func test7NewWorktreeFolderRows() {
+        app.showHomeTab("Machines")
+        rowMenu("yahui", "New Worktree")
+        wait(el("newWorktree.form"), 5, "the New Worktree sheet")
+        wait(label("Options"), 5, "Options").tap()
+        let folder = wait(el("newWorktree.folder"), 5, "Options › Folder")
+        expectRows([], "the empty folder lists nothing", form: "newWorktree")
+        folder.tap()
+        folder.typeText("~/")
+        expectRows(Self.home, "the home's folders under Folder", form: "newWorktree")
+        wait(el("newWorktree.showHidden"), 5, "Show hidden folders")
+        el("newWorktree.folderRow.Prototypes").tap()
+        expectText(folder, "~/Prototypes/", "a tap enters Prototypes")
+        expectRows(["meadow", "orchard"], "Prototypes' folders", form: "newWorktree")
     }
 }

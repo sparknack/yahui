@@ -4,7 +4,8 @@ import Foundation
 
 // The demo's files and changes (PadInspectorTests: the inspector's Files and Changes): the meadow
 // workspace has a small made-up tree and an uncommitted change in each section; every other
-// workspace has neither (its Files and Changes say so, as before).
+// workspace has neither (its Files and Changes say so, as before). The create forms' folder rows
+// (HomeManagementTests, PadDialogsTests) list a made-up home.
 
 extension DemoClient: FilesAPI, GitAPI {
     /// The demo workspace with files and changes.
@@ -37,6 +38,22 @@ extension DemoClient: FilesAPI, GitAPI {
 
     func watchFile(machineId: String, scope: FileScope, path: String) -> (any FileWatchHandle)? { nil }
 
+    /// The folder rows of New Workspace and New Worktree (`files.list` in the link scope without an origin,
+    /// one level, the path as typed): the same made-up home on every machine, `~/src` holding the meadow
+    /// checkout's tree. `~/Documents` cannot be read; `~/notes` answers after a moment (the loading row).
+    func filesList(machineId: String, scope: FileScope, path: String, depth: UInt32?, cursor: String?) async throws -> FileDirPage {
+        var dir = path.hasPrefix(DemoTree.home + "/") ? "~" + path.dropFirst(DemoTree.home.count) : path
+        if !dir.hasSuffix("/") { dir += "/" }
+        if dir == "~/Documents/" { throw FilesError(code: "permission_denied") }
+        if dir == "~/notes/" { try await Task.sleep(for: .seconds(2)) }
+        let meadow = "~/src/meadow/"
+        let entries = DemoTree.homeDirs[dir]
+            ?? (dir.hasPrefix(meadow) ? DemoTree.dirs[String(dir.dropFirst(meadow.count).dropLast())] : nil)
+        guard let entries else { throw FilesError(code: "not_found") }
+        let absolute = DemoTree.home + dir.dropFirst()
+        return FileDirPage(root: FileRoot(scope: scope, dir: nil), dirs: [FileDir(path: String(absolute.dropLast()), revision: "r1", entries: entries)])
+    }
+
     func changes(machineId: String, workspaceId: String) -> (any ChangesHandle)? {
         DemoChanges(listed: demoFiles(machineId, workspaceId))
     }
@@ -53,7 +70,21 @@ extension DemoClient: FilesAPI, GitAPI {
 
 /// The meadow checkout's tree: everything listed at once, nothing changes.
 private final class DemoTree: FileTreeHandle, @unchecked Sendable {
+    static let home = "/Users/example"
     static let dir = "/Users/example/src/meadow"
+    /// The home's folders as the source lists them (folders and symlinks to folders first, then by name
+    /// ignoring case); `~/src` has more than the touch forms show at first.
+    static let homeDirs: [String: [FileEntry]] = [
+        "~/": [FileEntry(name: ".config", kind: "dir", hidden: true), FileEntry(name: "Documents", kind: "dir"),
+               FileEntry(name: "notes", kind: "symlink", targetKind: "dir"), FileEntry(name: "Prototypes", kind: "dir"),
+               FileEntry(name: "src", kind: "dir"), FileEntry(name: "broken", kind: "symlink", targetKind: "missing"),
+               FileEntry(name: "todo.txt", kind: "file", size: 120)],
+        "~/.config/": [FileEntry(name: "git", kind: "dir")],
+        "~/notes/": [FileEntry(name: "drafts", kind: "dir"), FileEntry(name: "inbox.md", kind: "file", size: 300)],
+        "~/Prototypes/": [FileEntry(name: "meadow", kind: "dir"), FileEntry(name: "orchard", kind: "dir")],
+        "~/src/": ["carousel", "carousel-old-ui", "fix-sync", "kingfish", "meadow", "meadow-old-ui", "sensors", "tab-bar",
+                   "yahui", "yahui-old-ui"].map { FileEntry(name: $0, kind: "dir") },
+    ]
     static let dirs: [String: [FileEntry]] = [
         "": [FileEntry(name: "docs", kind: "dir"), FileEntry(name: "Sources", kind: "dir"), FileEntry(name: "Tests", kind: "dir"),
              FileEntry(name: ".gitignore", kind: "file", size: 24, hidden: true), FileEntry(name: "Package.swift", kind: "file", size: 410),

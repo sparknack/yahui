@@ -185,6 +185,11 @@ public enum L10n {
         "sheet.newWorkspace.worktreeNeedsGit": "For a git checkout open on %@",
         "sheet.newWorkspace.worktreeCaption": "Creates branch %@ in a new worktree of “%@” on %@",
         "sheet.newWorkspace.create": "Create Workspace",
+        // The folders under a path field (New Workspace › Folder, New Worktree › Options › Folder)
+        "sheet.folders.showHidden": "Show hidden folders",
+        "sheet.folders.loading": "Loading folders…",
+        // Touch: the folders past the first 8
+        "sheet.folders.more": "More Folders",
 
         // New worktree
         "sheet.newWorktree.title": "New Worktree of “%@”",

@@ -981,6 +981,20 @@ extension StateDump {
         return out
     }
 
+    /// The folder list under New Workspace › Folder or New Worktree › Options › Folder (`PathSuggestions`).
+    static func folderListDump(_ s: PathSuggestions?) -> [String: Any] {
+        guard let s else { return [:] }
+        let status = switch s.status {
+        case .idle: "idle"
+        case .loading: "loading"
+        case .ready: "ready"
+        case .failed(let code): "failed:\(code)"
+        }
+        return ["open": s.open, "dir": s.query?.dir ?? "", "status": status,
+                "rows": s.rows.map { ["name": $0.name, "hidden": $0.hidden] as [String: Any] },
+                "highlighted": s.highlighted ?? "", "show_hidden": s.showHidden, "offers_show_hidden": s.offersShowHidden]
+    }
+
     static func dialogsDump(_ model: AppModel) -> [String: Any] {
         let d = model.dialogs
         var out: [String: Any] = ["presented": d.presented ?? "", "last_closed": d.lastClosed?.rawValue ?? "", "closes": d.closeCount]
@@ -1000,14 +1014,16 @@ extension StateDump {
                                         }
                                     }(model.newWorkspaceWorktreeAvailability(f)),
                                     "worktree_on": model.newWorkspaceMakesWorktree(f), "branch": f.branch,
-                                    "worktree_caption": model.newWorkspaceWorktreeCaption(f) ?? ""] as [String: Any]
+                                    "worktree_caption": model.newWorkspaceWorktreeCaption(f) ?? "",
+                                    "folder_list": folderListDump(model.pathSuggestions)] as [String: Any]
         }
         if let f = d.newWorktree {
             out["new_worktree"] = ["source": f.sourceWorkspaceId, "branch": f.branch, "submitting": f.submitting,
                                    "title": L10n.t("sheet.newWorktree.title", model.repoName(machineId: f.machineId, workspaceId: f.sourceWorkspaceId)),
                                    "caption": f.branchCaption ?? f.info ?? "", "disabled_reason": f.disabledReason ?? "",
                                    "offers_open": f.offersOpenExisting, "form_error": f.formError ?? "", "primary": f.primaryTitle,
-                                   "folder_error": f.folderError ?? ""] as [String: Any]
+                                   "folder_error": f.folderError ?? "", "folder": f.folder, "options_expanded": f.optionsExpanded,
+                                   "folder_list": folderListDump(model.pathSuggestions)] as [String: Any]
         }
         if let l = d.openWorktree {
             out["open_worktree"] = ["source": l.sourceWorkspaceId, "loading": l.loading, "filter": l.filter,

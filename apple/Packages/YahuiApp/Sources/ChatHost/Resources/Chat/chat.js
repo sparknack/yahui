@@ -947,7 +947,8 @@
       paintWait.older = null;
       painted('history.older', { items: n });
     }
-    const cards = [...dockEl.querySelectorAll('.yx-card.req:not(.lc-ask)')].map(c => c.dataset.req);
+    // The conversation's cards: in the dock, or in the middle before its first message (a launch's ask is not one).
+    const cards = [...dockEl.querySelectorAll('.yx-card.req:not(.lc-ask)'), ...(launch ? [] : $('#launch').querySelectorAll('.yx-card.req'))].map(c => c.dataset.req);
     if (paintWait.cards) {
       const pending = new Set(((store.header.live && store.header.live.requests) || []).map(r => r.id));
       for (const id of paintWait.cards) if (!cards.includes(id) && !pending.has(id)) painted('request.answer', { requestId: id });
@@ -1036,6 +1037,10 @@
       const out = launch ? { rows: [], dock: NO_DOCK, hidden: 0 } : P.project({ memo: projMemo, noticeKeys, items: store.items, turns: store.turns, live: store.header.live, info: store.header.info,
         agentName: meta.agentName, hasMore: !!store.header.has_more, loadingEarlier, showUnrenderable: !!meta.showUnrenderable, showHooks: !!meta.showHooks,
         dismissedTasks: [...(meta.dismissedTasks || []), ...dismissedHere], loaded, loadError, sent: sentNow() });
+      // Before the first message its pending requests are drawn in the middle of the pane (renderLaunch), with no
+      // empty row and none in the dock.
+      centred = centredRequests(out.rows);
+      if (centred) { out.rows = []; out.dock = Object.assign({}, out.dock, { requests: [] }); }
       stats.lastProjectMs = performance.now() - t0;
       stats.work.projected += projMemo.projected || 0;
       hiddenItems = out.hidden || 0;
@@ -1304,7 +1309,7 @@
     const o = r && (r.options || []).find(x => x.id === optionId);
     if (!r || !o) return;
     const c = Q.card(r, cardEnv(r));
-    const co = c.options.find(x => x.id === optionId);
+    const co = [...c.options, ...c.opens].find(x => x.id === optionId);
     if (!co) return;
     if (co.terminal) { post({ type: 'openTerminal' }); return; }
     if (co.disabled) return;
@@ -1394,7 +1399,9 @@
   // request card (the options as the agent words them, in its order; the decline in the danger tone);
   // needs_terminal the reason in one sentence under a red dot and the agent's name, the screen's line, and
   // Open terminal, or for signed_out the sign-in card.
+  // Without a launch, a conversation's requests before its first message (`centred`) are drawn here the same way.
   function launchHtml() {
+    if (!launch && centred) return `<div class="lc-center">${centred.map((r, i) => requestHtml(r, i, centred.length, true)).join('')}</div>`;
     const v = Q.launchView(launch, meta.agentName);
     if (!v) return '';
     const e = R.esc, n = meta.agentName;
@@ -1416,15 +1423,27 @@
   function renderLaunch() {
     const el = $('#launch'), html = launchHtml();
     if (html === lastLaunch) return;
-    lastLaunch = html;
     const a = document.activeElement, mine = !!(a && el.contains(a));
+    // A card's text entry in the middle of an input method's composition: drawn once it ends (renderDock).
+    if (mine && entryComposing && isEntry(a)) return;
+    lastLaunch = html;
     const fk = mine && a.dataset ? a.dataset.fk : null;
+    const rq = mine && a.closest('[data-req]'), rid = rq ? rq.dataset.req : null;
     el.innerHTML = html;
     el.hidden = !html;
     tickElapsed(el);
+    fillEntries();
     if (!mine) return;
-    const t = fk && el.querySelector(`[data-fk="${CSS.escape(fk)}"]:not([disabled])`);
+    const scope = (rid && el.querySelector(`[data-req="${CSS.escape(rid)}"]`)) || el;
+    const t = fk && scope.querySelector(`[data-fk="${CSS.escape(fk)}"]:not([disabled])`);
     if (t) t.focus(); else focusComposer();
+  }
+  // A conversation's pending requests while it shows nothing yet (03.03 §6, before the first message), drawn in
+  // the middle of the pane by renderLaunch; null otherwise (a launch, an item or a message drawn, no request).
+  let centred = null;
+  function centredRequests(rows) {
+    const rs = (store.header.live && store.header.live.requests) || [];
+    return !launch && rs.length && rows.length === 1 && rows[0].type === 'empty' ? rs : null;
   }
   // The goal pin (design `goalchip`, one line; drawn above the dock's strips): what the
   // agent's goal is and its state. A stopped goal (blocked, failed, a budget or usage
@@ -1675,8 +1694,8 @@
     return '';
   }
   /** A pending request: the real card, its options exactly as the source gives them (requests.js decides what is enabled).
-   *  `ln`: a launch's ask, drawn alone in the middle of the pane: the agent's mark and name before the kicker, its
-   *  title on a line of its own, no "live" mark (nothing of a launch is in a history). */
+   *  `ln`: a launch's ask, or a conversation's request before its first message, drawn in the middle of the pane:
+   *  the agent's mark and name before the kicker, its title on a line of its own, no "live" mark. */
   function requestHtml(r, i, n, ln) {
     const e = R.esc;
     const c = Q.card(r, cardEnv(r));
@@ -1698,8 +1717,12 @@
       // Dashed, without answer buttons: view only, or a dialog Yahui answers only in the terminal. Its choices stay readable.
       const opts = c.read ? '' : (c.options.length ? `<div class="why">${c.options.map(o => e(o.label) + (o.scope ? ` (${e(o.scope)})` : '')).join(' · ')}</div>` : '');
       const code = c.code ? `<small class="code" title="Reason code: ${e(c.code)}">${e(c.code)}</small>` : '';
-      return `<div class="yx-card ro req${ln ? ' lc-ask' : ''}" data-req="${e(r.id)}" role="group" aria-label="${e(label)}">${kicker}${body}${opts}<div class="ronote"><span class="ki g-term"></span><span class="tx">${e(c.why)}${code}</span><span class="sp"></span>${c.terminal ? termBtn : ''}</div></div>`;
+      // Its `open` options: the list as text, nothing that looks like a control.
+      const ro = c.opens.length ? `<ul class="yx-ro-opts rq-opens">${c.opens.map(o => `<li>${e(o.label)}${o.description ? `<small>${e(o.description)}</small>` : ''}</li>`).join('')}</ul>` : '';
+      return `<div class="yx-card ro req${ln ? ' lc-ask' : ''}" data-req="${e(r.id)}" role="group" aria-label="${e(label)}">${kicker}${body}${ro}${opts}<div class="ronote"><span class="ki g-term"></span><span class="tx">${e(c.why)}${code}</span><span class="sp"></span>${c.terminal ? termBtn : ''}</div></div>`;
     }
+    // Its `open` options (another view of the same dialog): rows of a list after the message, before the buttons.
+    const opens = c.opens.length ? `<div class="rq-opens">${c.opens.map(o => openRow(r, o)).join('')}</div>` : '';
     let actions = '';
     if (c.questions) {
       // Every question together: the source's other options in the foot (a decline: answered alone, with
@@ -1724,7 +1747,13 @@
     }
     const why = !c.status && c.why ? `<div class="ronote quiet"><span>${e(c.why)}</span><span class="sp"></span>${c.terminal ? termBtn : ''}</div>` : '';
     const cls = (r.kind === 'plan_approval' || r.kind === 'mode_exit' ? 'yx-card req planreq' : r.kind === 'question' ? 'yx-card req yq-card' : 'yx-card req') + (ln ? ' lc-ask' : '');
-    return `<div class="${cls}" data-req="${e(r.id)}"${c.questions ? ' data-by="questions"' : ''} role="group" aria-label="${e(label)}">${kicker}${body}${actions}${status}${why}</div>`;
+    return `<div class="${cls}" data-req="${e(r.id)}"${c.questions ? ' data-by="questions"' : ''} role="group" aria-label="${e(label)}">${kicker}${body}${opens}${actions}${status}${why}</div>`;
+  }
+  /** An `open` option as a row of the card's list: its label, its description, a chevron; answered as any option. */
+  function openRow(r, o) {
+    const e = R.esc;
+    return `<button type="button" class="yx-choice rq-open${o.busy ? ' busy' : ''}" data-act="answer" data-target="${e(r.id)}" data-opt="${e(o.id)}" data-fk="o:${e(o.id)}"${o.disabled ? ' disabled' : ''} title="${e(o.why || '')}">` +
+      `<span class="lb">${o.busy ? '<span class="yx-spin" style="width:10px;height:10px"></span>' : ''}${e(o.label)}</span>${o.description ? `<small>${e(o.description)}</small>` : ''}<span class="ki g-right" aria-hidden="true"></span></button>`;
   }
   /** The time left until `deadline` (it counts down in place, chat.js tickElapsed); `then`: the option chosen at it. */
   function deadlineHtml(deadline, then) {
@@ -1859,7 +1888,7 @@
     return (ptexts.get(rid) || {})[ta.dataset.opt] || '';
   }
   function fitEntry(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + ta.offsetHeight - ta.clientHeight + 'px'; }
-  function fillEntries() { for (const ta of document.querySelectorAll('#dock-activity .yq-text')) { ta.value = entryText(ta); fitEntry(ta); } }
+  function fillEntries() { for (const ta of document.querySelectorAll(':is(#dock-activity, #launch) .yq-text')) { ta.value = entryText(ta); fitEntry(ta); } }
   /** What a card shows that typing can change: whether each question is answered and its entry chosen, and Submit. */
   function entryLook(r) {
     const c = Q.card(r, cardEnv(r));
@@ -1880,7 +1909,7 @@
     } else ptexts.set(rid, Object.assign({}, ptexts.get(rid), { [ta.dataset.opt]: ta.value }));
     if (!composing && entryLook(r) !== before) schedule(true);
   }
-  const isEntry = t => !!(t && t.matches && t.matches('#dock-activity .yq-text'));
+  const isEntry = t => !!(t && t.matches && t.matches(':is(#dock-activity, #launch) .yq-text'));
   document.addEventListener('input', ev => { if (isEntry(ev.target)) takeEntry(ev.target, ev.isComposing || entryComposing); });
   document.addEventListener('compositionstart', ev => { if (isEntry(ev.target)) entryComposing = true; });
   document.addEventListener('compositionend', ev => { if (!isEntry(ev.target)) return; entryComposing = false; takeEntry(ev.target, false); schedule(true); });
@@ -3244,7 +3273,10 @@
       keepDraftNow(); renderOutbox();
       post({ type: 'launchSend', launch_id: launch.id, text: next.text, id: next.sendId });
     } else if (launchCarried) {
-      // Handed over: as the held message's own Send (the outbox follows it), after any send still open.
+      // Handed over: as the held message's own Send (the outbox follows it), after any send still open, and only
+      // while the conversation's capabilities list prompt.submit (a request pending: `request_pending`, it waits;
+      // its state not come yet: the composer may still be another conversation's).
+      if (!((store.header.capabilities || {}).available || []).includes('prompt.submit')) return;
       if (outbox.some(o => o.kind === 'prompt.submit' && !o.unconfirmed && (o.receipt === 'pending' || (o.receipt === 'unknown' && !o.resolved)))) return;
       sendHeld(next.id);
     }
@@ -4484,11 +4516,12 @@
     if (dir && !ev.metaKey && !ev.altKey && items.length) {
       ev.preventDefault();
       const next = items[i < 0 ? 0 : (i + dir + items.length) % items.length];
-      if (next.classList.contains('yx-choice')) act('pick', next.dataset.target, next);
+      // A row of the list of `open` options is a button: focused, never chosen (Enter or Space answers it).
+      if (next.classList.contains('yx-choice') && !next.classList.contains('rq-open')) act('pick', next.dataset.target, next);
       else next.focus();
       return true;
     }
-    if (ev.key === 'Enter' && document.activeElement && document.activeElement.classList.contains('yx-choice')) {
+    if (ev.key === 'Enter' && document.activeElement && document.activeElement.classList.contains('yx-choice') && !document.activeElement.classList.contains('rq-open')) {
       ev.preventDefault();
       act('submit', card.dataset.req, document.activeElement);
       return true;
@@ -4569,7 +4602,7 @@
     }
     const fk = oid != null ? 'q:' + qid + ':' + oid : 't:' + qid;
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      const card = $('#dock-activity .yx-card.req[data-req="' + CSS.escape(target) + '"]');
+      const card = $(':is(#dock-activity, #launch) .yx-card.req[data-req="' + CSS.escape(target) + '"]');
       if (!card) return;
       let t = card.querySelector('[data-fk="' + CSS.escape(fk) + '"]');
       if (how === 'enter') t = goOn(card, qid) || t;
@@ -4807,7 +4840,7 @@
         picks.set(target, el.dataset.opt); lastDock = null; schedule(true);
         // Keep the keyboard on the chosen row once the dock is drawn again; a choice typed on the card: in its text entry.
         requestAnimationFrame(() => requestAnimationFrame(() => {
-          const c2 = $('#dock-activity .yx-card.req[data-req="' + CSS.escape(target) + '"]');
+          const c2 = $(':is(#dock-activity, #launch) .yx-card.req[data-req="' + CSS.escape(target) + '"]');
           const x = c2 && (c2.querySelector('[data-fk="' + CSS.escape('t:o:' + el.dataset.opt) + '"]:not([disabled])') || c2.querySelector('[data-fk="' + CSS.escape('o:' + el.dataset.opt) + '"]'));
           if (x && x !== document.activeElement) x.focus();
         }));
@@ -5209,6 +5242,8 @@
       }
       schedule(true);
       if (p.header && ('live' in p.header || 'capabilities' in p.header || 'info' in p.header)) renderComposer();
+      // Messages handed over from a launch go once the capabilities allow it (pump).
+      if (p.header && 'capabilities' in p.header) pump();
       if (child.open && p.header && 'live' in p.header) renderChild();
       if (p.header && 'live' in p.header) syncSheetChild();
       if (p.header && 'live' in p.header) autoDismiss();

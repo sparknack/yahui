@@ -6,7 +6,7 @@
 // Constructed protocol data. Chromium and WebKit.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {openPage, load, skip, skipWebKit} from './pagekit.mjs';
+import {openPage, load, firstMessage, skip, skipWebKit} from './pagekit.mjs';
 
 const caps = {available: ['request.answer'], unavailable: {'prompt.submit': 'request_pending'}};
 const live = (...requests) => ({activity: {state: 'idle'}, requests, queue: [], schedules: [], settings: [], tasks: []});
@@ -22,7 +22,7 @@ for (const engine of ['chromium', 'webkit']) {
   test(`${engine}: a permission's reason sits between its command and its buttons, its lines kept`, {skip: sk}, async () => {
     const t = await openPage({engine});
     try {
-      await load(t.page, {items: [], turns: [], live: live(permission("Quoted text in this command can't be checked\nbefore it runs\n\nDo you want to proceed?")), capabilities: caps});
+      await load(t.page, {...firstMessage(), live: live(permission("Quoted text in this command can't be checked\nbefore it runs\n\nDo you want to proceed?")), capabilities: caps});
       await t.frame();
       const card = t.page.locator('#dock-activity .yx-card.req');
       const msg = card.locator('.rq-msg');

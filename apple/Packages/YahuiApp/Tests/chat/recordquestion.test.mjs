@@ -10,7 +10,7 @@
 // of several questions in each scheme and the page of the long question at each size. Constructed protocol data. Chromium and WebKit.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {openPage, load, skip, skipWebKit} from './pagekit.mjs';
+import {openPage, load, firstMessage, skip, skipWebKit} from './pagekit.mjs';
 
 const question = (i, header, text, options, multi = false) => ({id: `q${i}`, header, text, multi_select: multi, allows_text: true,
   options: options.map(([label, description], j) => ({id: `q${i}o${j}`, label, description}))});
@@ -31,7 +31,7 @@ const long = fromRecord([
 ], []);
 const live = r => ({activity: {state: 'waiting'}, requests: [r], queue: [], schedules: [], settings: [], tasks: []});
 const caps = {available: [], unavailable: {'prompt.submit': 'at_terminal_prompt', 'request.answer': 'answer_in_terminal'}};
-const conv = r => ({items: [], turns: [], live: live(r), capabilities: caps, agentName: 'Claude Code', provider: 'claude'});
+const conv = r => ({...firstMessage(), live: live(r), capabilities: caps, agentName: 'Claude Code', provider: 'claude'});
 const posts = t => t.posted.map(m => typeof m === 'string' ? JSON.parse(m) : m);
 const answers = t => posts(t).filter(m => m.type === 'answer');
 const SENDS = '[role="radio"], [role="checkbox"], .yx-choice, textarea, input, [data-act="pick"], [data-act="qpick"], [data-act="submit"], [data-act="answer"]';

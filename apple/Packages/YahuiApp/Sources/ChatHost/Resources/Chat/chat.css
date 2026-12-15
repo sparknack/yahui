@@ -283,6 +283,17 @@ body:not(.sa-beside) #child .sa-panel:not([data-input="touch"] .kf-pane *) { bac
 .yx-card.req .plan .bd :is(h1, h2, h3, h4) { margin: 4px 0 2px; font-size: 12.5px; }
 .yx-card.req .plan.open .bd { max-height: 40vh; overflow: auto; }
 .yx-card.req .plan.open .bd::after { display: none; }
+/* A request's `open` options (another view of the same dialog, chat.js openRow): rows of a list after the message,
+ * from the choice rows' metrics: the label over its description, a chevron on the right. Hover only with a pointer. */
+.yx-card.req .rq-opens { display: flex; flex-direction: column; margin-top: 8px; }
+.yx-card.req .rq-open { appearance: none; -webkit-appearance: none; border: 0; background: none; font: inherit; color: inherit; text-align: left;
+  grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.yx-card.req .rq-open > .lb { grid-column: 1; display: inline-flex; align-items: center; gap: 6px; }
+.yx-card.req .rq-open > small { grid-column: 1; }
+.yx-card.req .rq-open > .ki { grid-column: 2; grid-row: 1 / span 2; width: 12px; height: 12px; }
+.yx-card.req .rq-open:disabled { opacity: .42; cursor: not-allowed; }
+.yx-card.req .rq-open:disabled:hover, [data-input="touch"] .kf-pane .yx-card.req .rq-open:hover { background: none; }
+.ki.g-right { --k: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3.5 10.5 8 6 12.5'/%3E%3C/svg%3E"); }
 .st-ic.st-ask { background: var(--attention); }
 /* A status circle's symbol (✓ ✕ ■ ▸) is a mask the circle centres, not a font glyph: the symbols come
  * from fallback fonts whose ink sits off the middle of the line. */
@@ -676,6 +687,8 @@ html[data-input="touch"] #pane.drop-no::after { content: attr(data-drop-reason);
 .lc-mk > img, .lc-mk > .mk, .lc-mk > .agm { width: 13px !important; height: 13px !important; font-size: 8px; border-radius: 3px; }
 .lc-center { width: min(400px, 100%); }
 .lc-center .yx-card { margin: 0; }
+/* Several requests of a conversation before its first message: one card under the other. */
+.lc-center .yx-card + .yx-card { margin-top: 8px; }
 .lc-center .yx-title { margin: 2px 0 6px; overflow-wrap: anywhere; }
 .yx-card.lc-term .lc-detail { margin: 2px 0 0; font: 11.5px/1.45 var(--font-mono); color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .yx-card.lc-term .yx-actions, .yx-card.lc-ask .yx-actions { margin-top: 10px; }

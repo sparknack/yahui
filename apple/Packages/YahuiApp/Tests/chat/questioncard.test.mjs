@@ -10,7 +10,7 @@
 // text (Chromium and WebKit).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {openPage, load, skip, skipWebKit} from './pagekit.mjs';
+import {openPage, load, firstMessage, skip, skipWebKit} from './pagekit.mjs';
 
 const q = (extra) => Object.assign({
   id: 'rq_q', kind: 'question', title: 'Question',
@@ -25,7 +25,7 @@ const answers = t => t.posted.map(m => typeof m === 'string' ? JSON.parse(m) : m
 test('answered in the terminal: a read-only list, the reason in words, nothing chosen or sent', {skip}, async () => {
   const t = await openPage();
   try {
-    await load(t.page, {items: [], turns: [], live: live(q({unavailable: 'answer_in_terminal', unavailable_detail: 'question_not_in_record'})), capabilities: inTerminal});
+    await load(t.page, {...firstMessage(), live: live(q({unavailable: 'answer_in_terminal', unavailable_detail: 'question_not_in_record'})), capabilities: inTerminal});
     await t.frame();
     const card = t.page.locator('#dock-activity .yx-card.req');
     assert.equal(await card.count(), 1);
@@ -49,7 +49,7 @@ test('answered in the terminal: a read-only list, the reason in words, nothing c
 test('answered from here: choose, then Submit or Return sends the choice', {skip}, async () => {
   const t = await openPage();
   try {
-    await load(t.page, {items: [], turns: [], live: live(q()), capabilities: answerable});
+    await load(t.page, {...firstMessage(), live: live(q()), capabilities: answerable});
     await t.frame();
     const card = t.page.locator('#dock-activity .yx-card.req');
     const submit = card.locator('[data-act="submit"]');
@@ -109,7 +109,7 @@ for (const engine of ['chromium', 'webkit']) {
   test(`${engine}: types_text: "Other" chosen opens a text entry in its row; Submit waits for text and sends the option with it`, opts, async () => {
     const t = await openPage({engine});
     try {
-      await load(t.page, {items: [], turns: [], live: live(q({types_text: true})), capabilities: answerable});
+      await load(t.page, {...firstMessage(), live: live(q({types_text: true})), capabilities: answerable});
       await t.frame();
       const card = t.page.locator('#dock-activity .yx-card.req');
       const submit = card.locator('[data-act="submit"]');
@@ -153,7 +153,7 @@ for (const engine of ['chromium', 'webkit']) {
   test(`${engine}: types_text: blank text sends nothing; arrows leave the entry only at its ends; another choice sends without text`, opts, async () => {
     const t = await openPage({engine});
     try {
-      await load(t.page, {items: [], turns: [], live: live(q({types_text: true})), capabilities: answerable});
+      await load(t.page, {...firstMessage(), live: live(q({types_text: true})), capabilities: answerable});
       await t.frame();
       const card = t.page.locator('#dock-activity .yx-card.req');
       const submit = card.locator('[data-act="submit"]');
@@ -179,7 +179,7 @@ for (const engine of ['chromium', 'webkit']) {
   test(`${engine}: types_text on a card answered in the terminal: the choices as text, "Other" typed in the terminal`, opts, async () => {
     const t = await openPage({engine});
     try {
-      await load(t.page, {items: [], turns: [], live: live(q({types_text: true, unavailable: 'answer_in_terminal', unavailable_detail: 'question_not_in_record'})), capabilities: inTerminal});
+      await load(t.page, {...firstMessage(), live: live(q({types_text: true, unavailable: 'answer_in_terminal', unavailable_detail: 'question_not_in_record'})), capabilities: inTerminal});
       await t.frame();
       const card = t.page.locator('#dock-activity .yx-card.req');
       assert.equal(await card.locator('textarea, [role="radio"], [data-act="submit"]').count(), 0);

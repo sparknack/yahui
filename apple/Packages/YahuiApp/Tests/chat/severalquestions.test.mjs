@@ -16,7 +16,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {openPage, load, skip, skipWebKit} from './pagekit.mjs';
+import {openPage, load, firstMessage, skip, skipWebKit} from './pagekit.mjs';
 
 const require = createRequire(import.meta.url);
 const Q = require('../../Sources/ChatHost/Resources/Chat/requests.js');
@@ -62,7 +62,7 @@ async function setUp(engine, {width = 800, height = 800, phone = false, request 
       r();
     }));
   }
-  await load(t.page, {items: [], turns: [], agentName: 'Claude Code', provider: 'claude', live: live(request), capabilities: ANSWERABLE});
+  await load(t.page, {...firstMessage(), agentName: 'Claude Code', provider: 'claude', live: live(request), capabilities: ANSWERABLE});
   if (readOnly) await t.page.evaluate(() => yahuiChat.setMeta({agentName: 'Claude Code', agentKind: 'claude', provider: 'claude', machine: 'm', readOnly: true}));
   await t.frame();
   const card = t.page.locator('#dock-activity .yx-card.req');

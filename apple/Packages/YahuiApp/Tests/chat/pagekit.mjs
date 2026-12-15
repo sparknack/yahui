@@ -55,6 +55,13 @@ export async function load(page, c) {
   }, c);
 }
 
+/** A conversation's first message, a prompt and its turn ({items, turns}): from it on, the conversation's requests
+ *  are cards in the dock; before it they are drawn in the middle of the pane, as a launch's ask is. */
+export function firstMessage() {
+  return {items: [{id: 'u1', kind: 'user_message', turn_id: 'T1', position: '256', revision: '1', created_at: '2026-01-01T10:00:00Z', blocks: [{type: 'text', body: {text: 'hi'}}]}],
+    turns: [{id: 'T1', position: '256', revision: '1', state: 'ended', outcome: 'completed'}]};
+}
+
 /** A long ended conversation (n turns of prompt, tool, answer). */
 export function longConversation(n = 30) {
   const items = [], turns = [];

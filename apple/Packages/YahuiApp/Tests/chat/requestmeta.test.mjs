@@ -11,7 +11,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {openPage, load, skip, skipWebKit} from './pagekit.mjs';
+import {openPage, load, firstMessage, skip, skipWebKit} from './pagekit.mjs';
 
 const require = createRequire(import.meta.url);
 const Q = require('../../Sources/ChatHost/Resources/Chat/requests.js');
@@ -61,7 +61,7 @@ for (const engine of ['chromium', 'webkit']) {
   test(`${engine}: a deadline counts down on the option chosen at it, else in the kicker`, {skip: sk}, async () => {
     const t = await openPage({engine});
     try {
-      await load(t.page, {items: [], turns: [], live: live(question({deadline: soon(95), default_option: 'small'})), capabilities: caps});
+      await load(t.page, {...firstMessage(), live: live(question({deadline: soon(95), default_option: 'small'})), capabilities: caps});
       await t.frame();
       const card = t.page.locator('#dock-activity .yx-card.req');
       const due = card.locator('.yx-choice[data-opt="small"] .rq-due');
@@ -128,7 +128,7 @@ for (const engine of ['chromium', 'webkit']) {
   test(`${engine}: an "always" option says what it saves and where`, {skip: sk}, async () => {
     const t = await openPage({engine});
     try {
-      await load(t.page, {items: [], turns: [], live: live(permission()), capabilities: caps});
+      await load(t.page, {...firstMessage(), live: live(permission()), capabilities: caps});
       await t.frame();
       const card = t.page.locator('#dock-activity .yx-card.req');
       const small = card.locator('[data-act="answer"][data-opt="ya"] small');
@@ -137,7 +137,7 @@ for (const engine of ['chromium', 'webkit']) {
       assert.equal(await card.locator('[data-act="answer"][data-opt="y"] small').count(), 0, 'nothing under an option without them');
 
       // Answered in the terminal: the scope after the option's label.
-      await load(t.page, {items: [], turns: [], live: live(permission({unavailable: 'answer_in_terminal'})), capabilities: inTerminal});
+      await load(t.page, {...firstMessage(), live: live(permission({unavailable: 'answer_in_terminal'})), capabilities: inTerminal});
       await t.frame();
       assert.equal(await card.locator('.why').first().textContent(), "Yes · Yes, and don't ask again (This project) · No");
       assert.deepEqual(t.errors, []);

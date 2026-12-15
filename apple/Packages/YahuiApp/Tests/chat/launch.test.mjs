@@ -4,11 +4,12 @@
 // <agent>…"; a message sent waits ("Sends when ready") and goes by itself, one at a time: with launchSend
 // while the launch is ready, with send (prompt.submit) once the conversation the agent started is shown.
 // asking: the ask as a request card in the middle (kicker words per kind, paths and message, the agent's
-// options in its order, decline in the danger tone), answered with launchAnswer. needs_terminal: one
-// sentence per reason, the screen's line, Open terminal (signed_out: the sign-in card); the waiting
-// messages go back into the composer. Ended without a conversation, or replaced by another launch: the
-// waiting messages are a draft again, never sent by a later launch. A send whose outcome is unknown is never
-// sent again.
+// options in its order, decline in the danger tone, `open` options as rows of a list), answered with
+// launchAnswer. needs_terminal: one sentence per reason, the screen's line, Open terminal (signed_out: the
+// sign-in card); the waiting messages go back into the composer. Ended without a conversation, or replaced by
+// another launch: the waiting messages are a draft again, never sent by a later launch. A send whose outcome is
+// unknown is never sent again. The conversation the agent started, before its first message: its pending
+// requests in the middle, as the ask was; the waiting messages go once its capabilities list prompt.submit.
 // Constructed protocol data only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,7 +22,7 @@ const SEND = {mode: 'send', canSend: true, sendReason: null};
 const L = (state, extra) => Object.assign({id: 'ln-1', agent: 'claude', state}, extra || {});
 // As the source gives them (core/yahui-protocol/tests/fixtures/agent/launch.json).
 const FOLDER = {
-  id: 'rq_8f2a61', kind: 'folder_trust', title: 'Accessing workspace',
+  id: 'rq_8f2a61', kind: 'trust', title: 'Accessing workspace',
   message: {text: 'The agent will read, edit and run files in this folder.'}, subject: {paths: ['/Users/example/src/app']},
   options: [{id: 'o1', label: 'No, exit', kind: 'decline'}, {id: 'o2', label: 'Yes, I trust this folder', kind: 'allow_always'}],
 };
@@ -32,9 +33,45 @@ const YOLO = {
 };
 // An agent whose trust dialog has no way back: the source adds the decline (`exit`) after the agent's own option.
 const CODEX_FOLDER = {
-  id: 'rq_c41d07', kind: 'folder_trust', title: 'Folder access', subject: {paths: ['/Users/example/src/app']},
+  id: 'rq_c41d07', kind: 'trust', title: 'Folder access', subject: {paths: ['/Users/example/src/app']},
   options: [{id: 'o1', label: 'Trust and continue', kind: 'allow_always'}, {id: 'exit', label: 'No, exit', kind: 'decline'}],
 };
+// Codex's folder trust whose key legend offers its own quit (`ctrl+c`): that is the decline.
+const CODEX_QUIT = {
+  id: 'rq_c41d08', kind: 'trust', title: 'Folder access', subject: {paths: ['/Users/example/src/app']},
+  message: {text: 'Trust this folder? The agent can read, edit, and run files here, subject to your permission settings.'},
+  options: [{id: 'o1', label: 'Trust and continue', kind: 'allow_always'}, {id: 'ctrl+c', label: 'Quit', kind: 'decline'}],
+};
+// Codex's hook review (core/yahui-protocol/tests/fixtures/agent/launch.json `terminal_asking_hooks`): no decline;
+// "Review hooks" opens the hooks panel (`open`).
+const HOOKS = {
+  id: 'rq_5b0e2c', kind: 'trust', title: 'Hooks need review',
+  message: {text: '3 hooks are new or changed.\nHooks can run outside the sandbox after you trust them.'},
+  options: [{id: 'o1', label: 'Review hooks', kind: 'open'}, {id: 'o2', label: 'Trust all and continue', kind: 'allow_always'},
+    {id: 'o3', label: "Continue without trusting (hooks won't run)", kind: 'skip'}],
+};
+// Its hooks panel, a request of the conversation the agent started: the list of events, then one event's hooks.
+const HOOKS_LIST = {
+  id: 'rq_91d0aa', kind: 'trust', title: 'Hooks', created_at: '2026-12-01T09:00:00Z', blocking: true,
+  message: {text: 'Lifecycle hooks from config and enabled plugins.\n\n3 hooks need review before they can run.'},
+  options: [{id: 'o6', label: 'SessionStart', kind: 'open', description: 'When a new session starts'},
+    {id: 'o8', label: 'UserPromptSubmit', kind: 'open', description: 'When the user submits a prompt'},
+    {id: 'more', label: 'Show more', kind: 'open'}, {id: 't', label: 'Trust all', kind: 'allow_always'}, {id: 'esc', label: 'Close', kind: 'skip'}],
+};
+const HOOK_VIEW = {
+  id: 'rq_44c1e0', kind: 'trust', title: 'SessionStart hooks', created_at: '2026-12-01T09:00:02Z', blocking: true,
+  message: {text: '1 hook needs review before it can run.\n\nEvent SessionStart\nSource User config\nMode Sync\nTimeout 10s\nTrust New hook - review required'},
+  subject: {command: '/Users/example/bin/notify session-start', paths: ['/Users/example/.codex/hooks.json']},
+  options: [{id: 't', label: 'Trust', kind: 'allow_always'}, {id: 'esc', label: 'Back', kind: 'cancel'}],
+};
+// An event holding several hooks, the first selected: the others as rows.
+const HOOK_VIEW_MANY = Object.assign({}, HOOK_VIEW, {
+  id: 'rq_44c1e1', options: [...[2, 3, 4, 5, 6].map(n => ({id: `o${n}`, label: `Unnamed hook ${n} · new`, kind: 'open'})), ...HOOK_VIEW.options],
+});
+// The capabilities of a conversation while a dialog is open, and once it is closed.
+const PENDING = {available: ['request.answer'], unavailable: {'prompt.submit': 'request_pending'}};
+const OPEN = {available: ['prompt.submit'], unavailable: {}};
+const ASKING = {mode: 'send', canSend: false, sendReason: 'request_pending'};
 const TEXT = 'Summarise the README', SECOND = 'Then list the open issues', THIRD = 'And the failing tests';
 // One sentence per reason (requests.js REASONS).
 const WORDS = {
@@ -82,7 +119,16 @@ async function start(t, {phone, zoom, readOnly, launch, meta, native}) {
     await t.frame();
   };
   const composer = async c => { await t.page.evaluate(c => yahuiChat.setComposer(c), c); await t.frame(); };
-  Object.assign(t, {posts, text, setLaunch, call, type, rows, input, bind, composer});
+  // The hand-over alone: the host shows the conversation the agent started, before its state has come.
+  const handOver = async () => { await t.page.evaluate(k => yahuiChat.reset({draftKey: k, draft: ''}), CONV); await t.frame(); };
+  // The conversation's state: its pending requests, its capabilities and (`c`) what its record holds (none: nothing yet).
+  const state = async (requests, caps, c) => {
+    await t.page.evaluate(([rs, caps, c]) => yahuiChat.apply({header: {turns: c ? c.turns : [], info: {},
+      live: {activity: {state: 'idle', observed_at: '2026-12-03T10:00:00Z', freshness: 'live'}, requests: rs}, capabilities: caps, has_more: false},
+      upserts: c ? c.items.map(i => JSON.stringify(i)) : []}), [requests, caps, c || null]);
+    await t.frame();
+  };
+  Object.assign(t, {posts, text, setLaunch, call, type, rows, input, bind, composer, handOver, state});
 }
 
 for (const engine of ['chromium', 'webkit']) {
@@ -295,7 +341,7 @@ for (const engine of ['chromium', 'webkit']) {
       const card = '#launch .yx-card.req.lc-ask';
       assert.equal(await t.page.locator(card).count(), 1);
       assert.equal(await t.page.locator('#dock-activity .yx-card.req').count(), 0, 'not in the dock');
-      assert.equal(await t.text(`${card} .yx-kicker`), 'Claude Code · Folder trust');
+      assert.equal(await t.text(`${card} .yx-kicker`), 'Claude Code · Trust');
       assert.equal(await t.page.locator(`${card} .yx-kicker .lc-mk .mk`).count(), 1, "the agent's mark");
       assert.equal(await t.text(`${card} .yx-title`), 'Accessing workspace');
       assert.match(await t.text(`${card} .yx-cmd`), /src\/app/);
@@ -346,7 +392,7 @@ for (const engine of ['chromium', 'webkit']) {
     const t = await setUp(engine, {meta: CODEX, launch: {id: 'ln-2', agent: 'codex', state: 'asking', ask: CODEX_FOLDER}});
     try {
       const card = '#launch .yx-card.req.lc-ask';
-      assert.equal(await t.text(`${card} .yx-kicker`), 'Codex · Folder trust');
+      assert.equal(await t.text(`${card} .yx-kicker`), 'Codex · Trust');
       const btns = await t.page.$$eval(`${card} .yx-actions button`, bs => bs.map(b => [b.dataset.opt, b.classList.contains('danger')]));
       assert.deepEqual(btns, [['o1', false], ['exit', true]], 'the added decline last, in the danger tone');
       await t.type(TEXT);
@@ -356,6 +402,164 @@ for (const engine of ['chromium', 'webkit']) {
       assert.equal(await t.page.locator('#launch').isVisible(), false);
       assert.equal(t.posts('launchSend').length + t.posts('send').length, 0, 'nothing sent');
       assert.deepEqual([t.posts('draft').at(-1).key, t.posts('draft').at(-1).text], [PANE, TEXT]);
+      assert.deepEqual(t.errors, []);
+    } finally { await t.browser.close(); }
+  });
+
+  test(`${engine}: Codex folder trust: its Quit is the decline`, opts, async () => {
+    const t = await setUp(engine, {meta: CODEX, launch: {id: 'ln-8', agent: 'codex', state: 'asking', ask: CODEX_QUIT}});
+    try {
+      const card = '#launch .yx-card.req.lc-ask';
+      assert.equal(await t.text(`${card} .yx-kicker`), 'Codex · Trust');
+      assert.equal(await t.text(`${card} .yx-title`), 'Folder access');
+      assert.equal(await t.text(`${card} .yx-cmd`), '~/src/app', 'the folder, the home as ~');
+      assert.match(await t.text(card), /Trust this folder\?/);
+      const btns = await t.page.$$eval(`${card} .yx-actions button`, bs => bs.map(b => [b.innerText.trim(), b.classList.contains('primary'), b.classList.contains('danger')]));
+      assert.deepEqual(btns, [['Trust and continue', true, false], ['Quit', false, true]]);
+      assert.equal(await t.page.locator(`${card} .rq-open`).count(), 0);
+      await t.type(TEXT);
+      await t.page.click(`${card} button[data-opt="ctrl+c"]`);
+      assert.deepEqual(t.posts('launchAnswer').map(m => [m.launch_id, m.request_id, m.option_id]), [['ln-8', 'rq_c41d08', 'ctrl+c']]);
+      // Codex ended: the launch is gone; what waited is a draft again, nothing sent.
+      await t.setLaunch(null);
+      assert.equal(t.posts('launchSend').length + t.posts('send').length, 0);
+      assert.equal(await t.input(), TEXT);
+      assert.deepEqual(t.errors, []);
+    } finally { await t.browser.close(); }
+  });
+
+  test(`${engine}: hooks need review: the Review row, Trust all and continue primary, Continue without trusting quiet; each answered with launchAnswer`, opts, async () => {
+    const t = await setUp(engine, {meta: CODEX, launch: {id: 'ln-7', agent: 'codex', state: 'asking', ask: HOOKS}});
+    try {
+      const card = '#launch .yx-card.req.lc-ask';
+      const ask = n => t.setLaunch({id: 'ln-7', agent: 'codex', state: 'asking', ask: Object.assign({}, HOOKS, {id: `rq_5b0e2c${n}`})});
+      assert.equal(await t.text(`${card} .yx-kicker`), 'Codex · Trust');
+      assert.equal(await t.text(`${card} .yx-title`), 'Hooks need review');
+      // The count and the risk note, each on its own line.
+      assert.equal(await t.page.$eval(`${card} .rq-msg`, e => e.innerText.trim()), '3 hooks are new or changed.\nHooks can run outside the sandbox after you trust them.');
+      // "Review hooks": a row of the card's list (its label, a chevron) after the message and before the buttons,
+      // in neither the primary nor the danger tone.
+      const rows = await t.page.$$eval(`${card} .rq-opens button.yx-choice.rq-open`, bs => bs.map(b => [b.querySelector('.lb').innerText.trim(), !!b.querySelector('.ki.g-right'), b.classList.contains('primary') || b.classList.contains('danger')]));
+      assert.deepEqual(rows, [['Review hooks', true, false]]);
+      const order = await t.page.$eval(card, c => { const r = s => c.querySelector(s).getBoundingClientRect(); return [r('.rq-msg').bottom <= r('.rq-open').top + 0.5, r('.rq-open').bottom <= r('.yx-actions').top + 0.5]; });
+      assert.deepEqual(order, [true, true]);
+      const btns = await t.page.$$eval(`${card} .yx-actions button`, bs => bs.map(b => [b.innerText.trim(), b.classList.contains('primary'), b.classList.contains('quiet')]));
+      assert.deepEqual(btns, [['Trust all and continue', true, false], ["Continue without trusting (hooks won't run)", false, true]]);
+      // The row clicked: launch.answer; it turns, nothing can be pressed until the answer's end.
+      await t.page.click(`${card} .rq-open[data-opt="o1"]`);
+      await t.frame();
+      assert.match(await t.text(card), /Answering · Review hooks…/);
+      assert.equal(await t.page.locator(`${card} .rq-open.busy[disabled] .yx-spin`).count(), 1);
+      assert.equal(await t.page.locator(`${card} button:not([disabled])`).count(), 0, 'one answer at a time');
+      // The keyboard (a new prompt each time): Enter on the row answers it; an arrow goes to the next control
+      // without answering, and Enter there answers that one.
+      await ask(1);
+      await t.page.focus(`${card} .rq-open`);
+      await t.page.keyboard.press('Enter');
+      await t.frame();
+      await ask(2);
+      await t.page.focus(`${card} .rq-open`);
+      await t.page.keyboard.press('ArrowDown');
+      assert.equal(await t.page.evaluate(() => document.activeElement.dataset.opt), 'o2');
+      assert.equal(t.posts('launchAnswer').length, 2, 'an arrow answers nothing');
+      await t.page.keyboard.press('Enter');
+      await t.frame();
+      await ask(3);
+      await t.page.click(`${card} button[data-opt="o3"]`);
+      await t.frame();
+      assert.deepEqual(t.posts('launchAnswer').map(m => [m.launch_id, m.request_id, m.option_id]),
+        [['ln-7', 'rq_5b0e2c', 'o1'], ['ln-7', 'rq_5b0e2c1', 'o1'], ['ln-7', 'rq_5b0e2c2', 'o2'], ['ln-7', 'rq_5b0e2c3', 'o3']]);
+      assert.equal(t.posts('answer').length, 0);
+      assert.deepEqual(t.errors, []);
+    } finally { await t.browser.close(); }
+  });
+
+  test(`${engine}: before the first message a pending request is in the middle; the first item puts it in the dock`, opts, async () => {
+    const t = await setUp(engine, {meta: CODEX, launch: null});
+    try {
+      // The conversation the agent started, nothing recorded yet, its hooks panel pending.
+      await t.handOver();
+      await t.state([HOOKS_LIST], PENDING);
+      await t.composer(ASKING);
+      const card = '#launch .yx-card.req.lc-ask[data-req="rq_91d0aa"]';
+      assert.equal(await t.page.locator('#launch').isVisible(), true);
+      assert.equal(await t.page.locator(card).count(), 1);
+      assert.equal(await t.page.locator('#dock-activity .yx-card.req').count(), 0, 'none in the dock');
+      assert.equal(await t.page.locator('#rows .empty').count(), 0, 'no empty row');
+      assert.equal(await t.text(`${card} .yx-kicker`), 'Codex · Trust');
+      assert.equal(await t.page.locator(`${card} .yx-kicker .lc-mk .mk`).count(), 1, "the agent's mark");
+      assert.equal(await t.text(`${card} .yx-title`), 'Hooks');
+      assert.equal(await t.page.$eval(`${card} .rq-msg`, e => e.innerText.trim()), 'Lifecycle hooks from config and enabled plugins.\n\n3 hooks need review before they can run.');
+      const rows = await t.page.$$eval(`${card} .rq-open`, bs => bs.map(b => [b.dataset.opt, b.querySelector('.lb').innerText.trim(), b.querySelector('small') ? b.querySelector('small').innerText.trim() : null, !!b.querySelector('.ki.g-right')]));
+      assert.deepEqual(rows, [['o6', 'SessionStart', 'When a new session starts', true], ['o8', 'UserPromptSubmit', 'When the user submits a prompt', true], ['more', 'Show more', null, true]]);
+      const btns = await t.page.$$eval(`${card} .yx-actions button`, bs => bs.map(b => [b.innerText.trim(), b.classList.contains('primary'), b.classList.contains('quiet')]));
+      assert.deepEqual(btns, [['Trust all', true, false], ['Close', false, true]]);
+      // Keys: an arrow goes from row to row (nothing chosen), Enter answers the row with request.answer.
+      await t.page.focus(`${card} [data-opt="o6"]`);
+      await t.page.keyboard.press('ArrowDown');
+      assert.equal(await t.page.evaluate(() => document.activeElement.dataset.opt), 'o8');
+      assert.equal(t.posts('answer').length, 0);
+      await t.page.keyboard.press('Enter');
+      await t.frame();
+      assert.deepEqual(t.posts('answer').map(m => [m.requestId, m.optionId]), [['rq_91d0aa', 'o8']]);
+      assert.equal(t.posts('launchAnswer').length, 0);
+      assert.match(await t.text(card), /Answering · UserPromptSubmit…/);
+      // The panel's next view, one event's hooks, in the same place: the command, the file, the hook's lines.
+      await t.state([HOOK_VIEW], PENDING);
+      const view = '#launch .yx-card.req.lc-ask[data-req="rq_44c1e0"]';
+      assert.equal(await t.text(`${view} .yx-title`), 'SessionStart hooks');
+      assert.deepEqual(await t.page.$$eval(`${view} .yx-cmd`, es => es.map(e => e.innerText.trim())), ['/Users/example/bin/notify session-start', '~/.codex/hooks.json']);
+      assert.match(await t.text(view), /1 hook needs review before it can run\. Event SessionStart Source User config Mode Sync Timeout 10s Trust New hook - review required/);
+      assert.deepEqual(await t.page.$$eval(`${view} .yx-actions button`, bs => bs.map(b => [b.innerText.trim(), b.classList.contains('primary'), b.classList.contains('quiet')])),
+        [['Trust', true, false], ['Back', false, true]]);
+      assert.equal(await t.page.locator(`${view} .rq-open`).count(), 0);
+      // No request left, nothing recorded: the empty conversation.
+      await t.state([], OPEN);
+      assert.equal(await t.page.locator('#launch').isVisible(), false);
+      assert.match(await t.text('#rows .empty'), /No messages yet\./);
+      // A request again: in the middle; with the first item, the usual layout (the card in the dock).
+      await t.state([HOOK_VIEW], PENDING);
+      assert.equal(await t.page.locator(view).count(), 1);
+      await t.state([HOOK_VIEW], PENDING, longConversation(1));
+      assert.equal(await t.page.locator('#launch').isVisible(), false);
+      assert.equal(await t.page.locator('#dock-activity .yx-card.req[data-req="rq_44c1e0"]').count(), 1);
+      assert.ok(await t.page.locator('#rows .row').count() > 0);
+      assert.equal((await t.dbg()).launch, null);
+      assert.deepEqual(t.errors, []);
+    } finally { await t.browser.close(); }
+  });
+
+  test(`${engine}: handed-over messages wait while a request is pending and go after`, opts, async () => {
+    const t = await setUp(engine, {meta: CODEX, launch: {id: 'ln-7', agent: 'codex', state: 'asking', ask: HOOKS}});
+    try {
+      // The composer the host last set for this pane (a conversation it showed before) says Send; the launch's
+      // own is used while the launch is shown.
+      await t.composer(SEND);
+      await t.type(TEXT);
+      assert.deepEqual(await t.rows(), ['waiting']);
+      await t.page.click('#launch .yx-card.req.lc-ask [data-opt="o1"]');
+      // Review hooks: the agent starts its thread, the host shows that conversation (the hand-over) and its outbox
+      // before its state has come: nothing goes on a composer that is not this conversation's.
+      await t.handOver();
+      await t.call('setOutbox', []);
+      assert.equal(t.posts('send').length, 0, 'not before the conversation says it takes a message');
+      // Its state: the hooks panel pending, prompt.submit unavailable for request_pending: it waits.
+      await t.state([HOOKS_LIST], PENDING);
+      await t.composer(ASKING);
+      assert.equal(t.posts('send').length, 0, 'not while a request is pending');
+      assert.deepEqual(await t.rows(), ['waiting']);
+      assert.match(await t.text('#tray'), new RegExp(`Sends when ready ${TEXT}`));
+      assert.equal(await t.page.locator('#launch .yx-card.req[data-req="rq_91d0aa"]').count(), 1, 'the panel in the middle');
+      // Closed from the card: the request goes and prompt.submit is available: the message goes, once.
+      await t.page.click('#launch .yx-card.req [data-opt="esc"]');
+      assert.deepEqual(t.posts('answer').map(m => [m.requestId, m.optionId]), [['rq_91d0aa', 'esc']]);
+      await t.state([], OPEN);
+      await t.composer(SEND);
+      assert.deepEqual(t.posts('send').map(m => m.text), [TEXT]);
+      await t.call('sendResult', {receipt: 'delivered'});
+      assert.deepEqual(await t.rows(), []);
+      assert.deepEqual(t.posts('send').map(m => m.text), [TEXT], 'once');
+      assert.equal(t.posts('launchSend').length, 0);
       assert.deepEqual(t.errors, []);
     } finally { await t.browser.close(); }
   });
@@ -495,6 +699,11 @@ for (const engine of ['chromium', 'webkit']) {
       assert.match(await t.text(card), /View only on this device/);
       assert.equal(await t.page.locator('#composer-input').count(), 0);
       assert.equal(await t.text('#composer-reason'), 'View only on this device');
+      // The hook review: its "Review hooks" row as text, no control, no chevron.
+      await t.setLaunch(L('asking', {ask: HOOKS}));
+      assert.deepEqual(await t.page.$$eval(`${card} .rq-opens li`, ls => ls.map(l => l.innerText.trim())), ['Review hooks']);
+      assert.equal(await t.page.locator(`${card} button, ${card} .ki.g-right`).count(), 0);
+      assert.match(await t.text(card), /Trust all and continue · Continue without trusting \(hooks won't run\)/);
       await t.setLaunch(L('needs_terminal', {reason: 'command_not_found', detail: 'zsh: command not found: claude'}));
       assert.equal(await t.page.locator('#launch .yx-card.lc-term').count(), 1);
       assert.equal(await t.page.locator('#launch button').count(), 0);
@@ -543,6 +752,22 @@ for (const engine of ['chromium', 'webkit']) {
         await check('#launch .yx-card button, #tray .yx-qi.held button', 4);
         await t.setLaunch(L('needs_terminal', {reason: 'command_not_found', detail: 'zsh: command not found: claude --dangerously-skip-permissions --and-a-long-tail'}));
         await check('#launch .yx-card button', 1);
+        // A hook view with the event's other hooks as rows: rows and buttons 44 pt, nothing off screen sideways, no
+        // hover; taller than the pane, the card scrolls inside it to its last button.
+        await t.setLaunch({id: 'ln-1', agent: 'codex', state: 'asking', ask: HOOK_VIEW_MANY});
+        await check('#launch .yx-card button', 7);
+        await t.page.hover('#launch .rq-open');
+        assert.equal(await t.page.$eval('#launch .rq-open', b => getComputedStyle(b).backgroundColor), 'rgba(0, 0, 0, 0)', 'no hover on touch');
+        const s = await t.page.evaluate(() => {
+          const l = document.getElementById('launch');
+          const tall = l.scrollHeight > l.clientHeight + 1;
+          l.scrollTop = l.scrollHeight;
+          const lr = l.getBoundingClientRect(), last = [...l.querySelectorAll('.yx-card button')].at(-1).getBoundingClientRect();
+          return {tall, top: l.scrollTop, end: last.bottom <= lr.bottom + 1 && last.top >= lr.top - 1};
+        });
+        if (zoom === 1.5) assert.ok(s.tall, `taller than the pane ${JSON.stringify(s)}`);
+        if (s.tall) assert.ok(s.top > 0, JSON.stringify(s));
+        assert.ok(s.end, `the last button reached ${JSON.stringify(s)}`);
         assert.deepEqual(t.errors, []);
       } finally { await t.browser.close(); }
     });

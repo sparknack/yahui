@@ -8,7 +8,7 @@
 // Constructed protocol data. Chromium and WebKit.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {openPage, load, skip, skipWebKit} from './pagekit.mjs';
+import {openPage, load, firstMessage, skip, skipWebKit} from './pagekit.mjs';
 
 const text = s => [{type: 'text', body: {text: s}}];
 let p = 0;
@@ -88,7 +88,7 @@ for (const engine of ['chromium', 'webkit']) {
       const live = r => ({activity: {state: 'idle'}, requests: [r], queue: [], schedules: [], settings: [], tasks: []});
       const caps = {available: ['request.answer'], unavailable: {'prompt.submit': 'request_pending'}};
       const choices = () => t.page.$$eval('#dock-activity .yx-choice', cs => cs.map(c => c.textContent.trim()));
-      await load(t.page, {items: [], turns: [], live: live(q(true)), capabilities: caps});
+      await load(t.page, {...firstMessage(), live: live(q(true)), capabilities: caps});
       await t.frame();
       assert.deepEqual(await choices(), ['Red', 'Green', 'Other · type it in the terminal'], 'allows_text: as today');
       await t.page.evaluate(l => yahuiChat.apply({header: {live: l}}), live(q(false)));

@@ -399,7 +399,7 @@ test('a question answered in the terminal: its choices cannot be chosen, a pick 
 // A launch (03.03 §2.2; protocol/agent-launch.md): what the page draws for `Terminal.launch`, from its state alone.
 const LAUNCH_REASONS = ['signed_out', 'first_run_setup', 'screen_unknown', 'launch_timeout', 'command_not_found', 'agent_exited'];
 const folderTrust = {
-  id: 'rq_8f2a61', kind: 'folder_trust', title: 'Accessing workspace',
+  id: 'rq_8f2a61', kind: 'trust', title: 'Accessing workspace',
   message: {text: 'The agent will read, edit and run files in this folder.'}, subject: {paths: ['/Users/example/src/app']},
   options: [{id: 'o1', label: 'No, exit', kind: 'decline'}, {id: 'o2', label: 'Yes, I trust this folder', kind: 'allow_always'}],
 };
@@ -461,7 +461,7 @@ test('an answer or a message for a launch that ended has its own words', () => {
 
 test("a launch's asks: kicker words, the agent's options in its order, decline in the danger tone", () => {
   const c = Q.card(folderTrust, launchEnv());
-  assert.equal(c.kicker, 'Folder trust');
+  assert.equal(c.kicker, 'Trust');
   assert.equal(c.title, 'Accessing workspace');
   assert.deepEqual(c.options.map(o => [o.id, o.label, o.tone, o.disabled]), [
     ['o1', 'No, exit', 'danger', false], ['o2', 'Yes, I trust this folder', 'primary', false]]);
@@ -474,6 +474,50 @@ test("a launch's asks: kicker words, the agent's options in its order, decline i
   // View only: readable, not answerable.
   const ro = Q.card(folderTrust, launchEnv({readOnly: true}));
   assert.ok(ro.flat && ro.options.every(o => o.disabled));
+});
+
+// Trust prompts (03.03 §2.2, §6): one kind for a folder and for hooks; `open` options show another view of the
+// same dialog (the hook review's "Review hooks", the hooks panel's rows).
+const hooksPrompt = {
+  id: 'rq_5b0e2c', kind: 'trust', title: 'Hooks need review',
+  message: {text: '3 hooks are new or changed.\nHooks can run outside the sandbox after you trust them.'},
+  options: [{id: 'o1', label: 'Review hooks', kind: 'open'}, {id: 'o2', label: 'Trust all and continue', kind: 'allow_always'},
+    {id: 'o3', label: "Continue without trusting (hooks won't run)", kind: 'skip'}],
+};
+const hooksList = {
+  id: 'rq_91d0aa', kind: 'trust', title: 'Hooks', blocking: true,
+  message: {text: 'Lifecycle hooks from config and enabled plugins.\n\n3 hooks need review before they can run.'},
+  options: [{id: 'o6', label: 'SessionStart', kind: 'open', description: 'When a new session starts'},
+    {id: 'o8', label: 'UserPromptSubmit', kind: 'open', description: 'When the user submits a prompt'},
+    {id: 'more', label: 'Show more', kind: 'open'}, {id: 't', label: 'Trust all', kind: 'allow_always'}, {id: 'esc', label: 'Close', kind: 'skip'}],
+};
+
+test('trust kicker', () => {
+  assert.equal(Q.card(folderTrust, launchEnv()).kicker, 'Trust');
+  assert.equal(Q.card(hooksPrompt, launchEnv({agentName: 'Codex'})).kicker, 'Trust');
+  assert.equal(Q.card(hooksList, env({agentName: 'Codex'})).kicker, 'Trust');
+});
+
+test('open never primary: a list apart from the buttons, plain; the first option that grants is primary', () => {
+  let c = Q.card(hooksPrompt, launchEnv({agentName: 'Codex'}));
+  assert.deepEqual(c.opens.map(o => [o.id, o.label, o.kind, o.tone, o.disabled]), [['o1', 'Review hooks', 'open', '', false]]);
+  assert.deepEqual(c.options.map(o => [o.id, o.tone]), [['o2', 'primary'], ['o3', 'quiet']]);
+  c = Q.card(hooksList, env({agentName: 'Codex'}));
+  assert.deepEqual(c.opens.map(o => [o.id, o.label, o.description, o.tone]), [
+    ['o6', 'SessionStart', 'When a new session starts', ''], ['o8', 'UserPromptSubmit', 'When the user submits a prompt', ''], ['more', 'Show more', null, '']]);
+  assert.deepEqual(c.options.map(o => [o.id, o.tone]), [['t', 'primary'], ['esc', 'quiet']]);
+  // Only views to open: none is primary.
+  const views = Object.assign({}, hooksList, {options: hooksList.options.filter(o => o.kind === 'open')});
+  assert.ok(Q.card(views, env()).opens.every(o => o.tone === ''));
+  assert.deepEqual(Q.card(views, env()).options, []);
+  // An answer in flight: busy and disabled as the other options.
+  const s = Q.reduce({}, {type: 'send', requestId: hooksList.id, optionId: 'o6', label: 'SessionStart', now: 0});
+  c = Q.card(hooksList, env({answer: s, now: 10}));
+  assert.ok(c.opens[0].busy && [...c.opens, ...c.options].every(o => o.disabled));
+  assert.equal(c.status.text, 'Answering · SessionStart…');
+  // Not answered here: flat, the rows kept to read.
+  c = Q.card(hooksList, env({readOnly: true}));
+  assert.ok(c.flat && c.opens.length === 3 && c.opens.every(o => o.disabled));
 });
 
 test('send anyway: the refusal names the agent version when given, the question says what is typed, a launch says whether it may be forced', () => {

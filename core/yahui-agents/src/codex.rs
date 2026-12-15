@@ -96,19 +96,31 @@ pub mod clock {
     use std::cell::Cell;
     use std::time::{Duration, Instant};
     thread_local!(static AHEAD: Cell<Duration> = const { Cell::new(Duration::ZERO) });
+    thread_local!(static AT_MS: Cell<Option<i64>> = const { Cell::new(None) });
     pub fn now() -> Instant {
         Instant::now() + AHEAD.with(Cell::get)
     }
     /// Wall-clock milliseconds since the epoch, moved forward with `advance`
-    /// (when a usage limit resets).
+    /// (when a usage limit resets); the time `set_unix_ms` gave, if any.
     pub fn unix_ms() -> i64 {
-        let t = std::time::SystemTime::now() + AHEAD.with(Cell::get);
-        t.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+        let ahead = AHEAD.with(Cell::get);
+        match AT_MS.with(Cell::get) {
+            Some(at) => at + ahead.as_millis() as i64,
+            None => (std::time::SystemTime::now() + ahead).duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0),
+        }
     }
     /// Tests only: this thread's clock runs `d` ahead from now on.
     #[doc(hidden)]
     pub fn advance(d: Duration) {
         AHEAD.with(|a| a.set(a.get() + d));
+    }
+    /// Tests only: this thread's wall clock stands at `ms` (milliseconds
+    /// since the epoch) until `advance` moves it or it is set again: a
+    /// recording read at its own time.
+    #[doc(hidden)]
+    pub fn set_unix_ms(ms: i64) {
+        let ahead = AHEAD.with(Cell::get).as_millis() as i64;
+        AT_MS.with(|a| a.set(Some(ms - ahead)));
     }
 }
 const CHILD_RETRY: std::time::Duration = std::time::Duration::from_secs(2);

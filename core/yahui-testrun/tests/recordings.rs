@@ -98,6 +98,14 @@ fn read_once(rec: &Recording, home: &Path) -> Follower {
     f
 }
 
+/// Readers judge times against the clock (a usage limit's reset, a
+/// schedule's next time); this thread's readers read on the recording's own
+/// clock where `run` stands, so what they make of a recording does not
+/// depend on when the test runs.
+fn clock_at(run: &Run) {
+    yahui_agents::codex::clock::set_unix_ms(run.player.clock_ms());
+}
+
 fn without_revision(mut v: Value) -> Value {
     if let Some(o) = v.as_object_mut() {
         o.remove("revision");
@@ -336,6 +344,7 @@ fn replay_equals_one_read_and_the_followed_read() {
         let mut live = start(&r);
         live.player.seek(0, &mut live.term).unwrap();
         let mut followed = follower(&r, &live.home);
+        clock_at(&live);
         drain(&mut followed);
         let mut at_k = Vec::new();
         for k in 0..=n {
@@ -346,7 +355,9 @@ fn replay_equals_one_read_and_the_followed_read() {
             // Replayed to k on a fresh player (a rebuild).
             let mut fresh = start(&r);
             fresh.player.seek(k, &mut fresh.term).unwrap();
+            clock_at(&fresh);
             let once = state(&read_once(&r, &fresh.home), d);
+            clock_at(&live);
             drain(&mut followed);
             assert_eq!(state(&followed, d), once, "{}: followed read and replay differ at point {k}", r.id);
             assert_eq!((&live.term.screen, &live.term.status), (&fresh.term.screen, &fresh.term.status), "{}: terminal differs at point {k}", r.id);
@@ -355,9 +366,11 @@ fn replay_equals_one_read_and_the_followed_read() {
         // Back and forward again, followed by the same reader.
         for (back, fwd) in [(n / 2, n), (0, n / 3), (n.saturating_sub(1), n)] {
             live.player.seek(back, &mut live.term).unwrap();
+            clock_at(&live);
             drain(&mut followed);
             assert_eq!(state(&followed, d), at_k[back], "{}: after seeking back to {back}", r.id);
             live.player.seek(fwd, &mut live.term).unwrap();
+            clock_at(&live);
             drain(&mut followed);
             assert_eq!(state(&followed, d), at_k[fwd], "{}: after seeking forward to {fwd}", r.id);
         }
@@ -402,6 +415,7 @@ fn act(run: &mut Run, f: &mut Follower, d: &AgentDef, rec: &Recording, path: &Pa
             last
         }
         Action::Answers(choices) => {
+            clock_at(run);
             drain(f);
             let questions = pages::asked_questions(f.projection()).unwrap_or_else(|| panic!("{ctx}: the record holds no questions"));
             let st = screen_state(d, &run.term.screen).unwrap_or_else(|| panic!("{ctx}: the agent's screen is not read"));
@@ -476,12 +490,14 @@ fn walk(rec: &std::sync::Arc<Recording>, path: &PathSpec) -> Vec<String> {
     let from = rec.index_of(&path.from).unwrap();
     run.player.seek(from + 1, &mut run.term).unwrap();
     let mut f = follower(rec, &run.home);
+    clock_at(&run);
     drain(&mut f);
     let mut log = Vec::new();
     for (i, step) in path.steps.iter().enumerate() {
         let ctx = format!("{}: path {}: step {}", rec.id, path.name, i + 1);
         let r = act(&mut run, &mut f, d, rec, path, &step.action);
         run.player.settle(&mut run.term).unwrap();
+        clock_at(&run);
         drain(&mut f);
         let st = run.player.state();
         if let Some(want) = &step.reaction {
@@ -521,6 +537,7 @@ fn interaction_paths_and_the_expected_conversations() {
         let mut text = vec![format!("# {}: the whole timeline ({} points)", r.id, r.timeline.len())];
         let mut run = start(&r);
         run.player.seek(r.timeline.len(), &mut run.term).unwrap();
+        clock_at(&run);
         text.extend(account(&read_once(&r, &run.home), d, "", 240));
         for p in &r.paths {
             text.push(String::new());
@@ -583,6 +600,38 @@ fn a_recorded_usage_limit_holds_in_the_window() {
     let ahead = recorded_reset - reached;
     assert!(ahead > 0);
     assert!((before + ahead - 1000..=after + ahead).contains(&resets), "resets {resets}, expected {} ..= {}", before + ahead, after + ahead);
+}
+
+/// The tests read on the recording's own clock (`clock_at`): Claude Code's
+/// wakeup and cron keep their times after the points that set them (the
+/// wakeup until it fires), and its usage limit holds after the point that
+/// reaches it, with its window and reset time. Read on the wall clock, days
+/// later, all were past at once.
+#[test]
+fn claude_times_are_judged_on_the_recorded_clock() {
+    if !only("claude") {
+        return;
+    }
+    let rec = bundle::recording("claude").unwrap();
+    let mut run = start(&rec);
+    let schedules = |run: &Run| {
+        clock_at(run);
+        let f = read_once(&rec, &run.home);
+        f.projection().facts().schedules.iter().map(|x| (x.kind.as_str().to_owned(), x.next_at.clone())).collect::<Vec<_>>()
+    };
+    let cron = ("cron".to_owned(), Some("2026-11-23T09:00:00.000Z".to_owned()));
+    run.player.seek(rec.index_of("cron").unwrap() + 1, &mut run.term).unwrap();
+    let s = schedules(&run);
+    assert_eq!(s.len(), 2, "{s:?}");
+    assert!(s[0].0 == "wakeup" && s[0].1.is_some(), "the wakeup is pending: {s:?}");
+    assert_eq!(s[1], cron, "the cron's next time");
+    run.player.seek(rec.index_of("wakeup-fire").unwrap() + 1, &mut run.term).unwrap();
+    assert_eq!(schedules(&run), [cron], "the wakeup fired");
+    run.player.seek(rec.index_of("limit").unwrap() + 1, &mut run.term).unwrap();
+    clock_at(&run);
+    let f = read_once(&rec, &run.home);
+    let l = f.projection().facts().limit.clone().expect("the usage limit holds");
+    assert_eq!((l.window.as_deref(), l.resets_at.as_deref()), (Some("five_hour"), Some("2026-11-20T15:00:00Z")));
 }
 
 fn now_ms() -> i64 {

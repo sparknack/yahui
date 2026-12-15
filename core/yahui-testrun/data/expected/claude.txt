@@ -14,7 +14,7 @@ facts.tasks "toolu_agent": Task { id: TaskId("toolu_agent"), kind: Subagent, sta
 facts.tasks "toolu_bgagent": Task { id: TaskId("toolu_bgagent"), kind: BackgroundAgent, state: Completed, title: Some("Draft a changelog entry"), agent: Some(AgentRef { task_id: Some(TaskId("toolu_bgagent")), agent_type: Some("general-purpose") }), launched_by: Some(ItemId("t:toolu_bgagent")), background: Some(true), started_at: Some("2026-11-20T09:00:43.500Z"), ended_at: Some("2026-11-20T09:00:48.400Z") }
 facts.tasks "toolu_watch": Task { id: TaskId("bash_7"), kind: BackgroundShell, state: Stopped, title: Some("make watch-tests"), launched_by: Some(ItemId("t:toolu_watch")), background: Some(true), started_at: Some("2026-11-20T09:00:42.100Z"), ended_at: Some("2026-11-20T09:00:49.100Z") }
 facts.goal Some(Goal { status: Met, objective: Some("A pull request with the flag changes is open"), tokens_used: Some(4100), set_at: Some("2026-11-20T09:01:28.400Z") })
-facts.schedules Schedule { id: "cron_4b1", kind: Cron, label: Some("Every Monday at 09:00"), recurring: Some(true), expression: Some("0 9 * * 1") }
+facts.schedules Schedule { id: "cron_4b1", kind: Cron, label: Some("Every Monday at 09:00"), next_at: Some("2026-11-23T09:00:00.000Z"), recurring: Some(true), expression: Some("0 9 * * 1") }
 turn turn:u-hello "ended" "completed"
 turn turn:s-model "ended" "completed"
 turn turn:s-effort "ended" "completed"
@@ -142,13 +142,13 @@ peer_message p:u-peer {"body":{"text":"Please add a test that -q wins over -v"},
 tool_call t:toolu_peer_edit {"call_id":"toolu_peer_edit","display":{"files":[{"added":4,"diff":{"text":"--- a/Users/example/demo/tests/cli.rs\n+++ b/Users/example/demo/tests/cli.rs\n@@ -1,1 +1,5 @@\n // tests\n+#[test]\n+fn quiet_conflicts_with_verbose() {\n+    asser…
 tool_call t:toolu_send {"call_id":"toolu_send","ended_at":"2026-11-20T09:01:04.300Z","input":{"text":"{\n  \"message\": \"Added quiet_conflicts_with_verbose in tests/cli.rs.\",\n  \"summary\": \"Test added\",\n  \"to\": \"reviewer\"\n}"},"name":"SendMessage","out…
 assistant_message m:msg-61 {"blocks":[{"body":{"text":"Added quiet_conflicts_with_verbose and told the reviewer."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
-user_message u:u-wakeup {"blocks":[{"body":{"text":"Check again in half an hour whether the nightly build passed"},"type":"text"}]}
-tool_call t:toolu_wakeup {"call_id":"toolu_wakeup","ended_at":"2026-11-20T09:01:05.000Z","input":{"text":"{\n  \"delaySeconds\": 1800,\n  \"prompt\": \"Check whether the nightly build passed\",\n  \"reason\": \"Check the nightly build\"\n}"},"name":"ScheduleWakeup"…
-assistant_message m:msg-63 {"blocks":[{"body":{"text":"I'll check the nightly build in 30 minutes."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
+user_message u:u-wakeup {"blocks":[{"body":{"text":"Check again in a minute whether the nightly build passed"},"type":"text"}]}
+tool_call t:toolu_wakeup {"call_id":"toolu_wakeup","ended_at":"2026-11-20T09:01:05.000Z","input":{"text":"{\n  \"delaySeconds\": 60,\n  \"prompt\": \"Check whether the nightly build passed\",\n  \"reason\": \"Check the nightly build\"\n}"},"name":"ScheduleWakeup","…
+assistant_message m:msg-63 {"blocks":[{"body":{"text":"I'll check the nightly build in a minute."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
 user_message u:u-cron {"blocks":[{"body":{"text":"Every Monday at 9, summarize the open issues"},"type":"text"}]}
 tool_call t:toolu_cron {"call_id":"toolu_cron","ended_at":"2026-11-20T09:01:05.700Z","input":{"text":"{\n  \"cron\": \"0 9 * * 1\",\n  \"prompt\": \"Summarize the open issues in the tracker\",\n  \"recurring\": true\n}"},"name":"CronCreate","output":{"text":"Sche…
 assistant_message m:msg-65 {"blocks":[{"body":{"text":"Scheduled: every Monday at 09:00."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
-unsupported u98817 {"label":"system:scheduled_task_fire","preview":"{\n  \"content\": \"Check whether the nightly build passed\",\n  \"cwd\": \"/Users/example/demo\",\n  \"gitBranch\": \"main\",\n  \"isSidechain\": false,\n  \"level\": \"info\",","size":357}
+unsupported u98805 {"label":"system:scheduled_task_fire","preview":"{\n  \"content\": \"Check whether the nightly build passed\",\n  \"cwd\": \"/Users/example/demo\",\n  \"gitBranch\": \"main\",\n  \"isSidechain\": false,\n  \"level\": \"info\",","size":357}
 tool_call t:toolu_nightly {"call_id":"toolu_nightly","display":{"server":"tracker","tool":"get_build","type":"mcp"},"ended_at":"2026-11-20T09:01:09.700Z","input":{"text":"{\n  \"name\": \"nightly\"\n}"},"name":"mcp__tracker__get_build","output":{"text":"nightly #311…
 assistant_message m:msg-67 {"blocks":[{"body":{"text":"Nightly build: passed (build 311)."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
 user_message u:u-retry {"blocks":[{"body":{"text":"Run the full test suite once more"},"type":"text"}]}
@@ -2380,7 +2380,7 @@ facts.plan Some(Plan { kind: Todo, entries: [PlanEntry { content: "Find every pr
 facts.tasks "toolu_agent": Task { id: TaskId("toolu_agent"), kind: Subagent, state: Completed, title: Some("Find print calls"), agent: Some(AgentRef { task_id: Some(TaskId("toolu_agent")), agent_type: Some("Explore") }), launched_by: Some(ItemId("t:toolu_agent")), started_at: Some("2026-11-20T09:00:40.700Z"), ended_at: Some("2026-11-20T09:00:41.400Z") }
 facts.tasks "toolu_bgagent": Task { id: TaskId("toolu_bgagent"), kind: BackgroundAgent, state: Completed, title: Some("Draft a changelog entry"), agent: Some(AgentRef { task_id: Some(TaskId("toolu_bgagent")), agent_type: Some("general-purpose") }), launched_by: Some(ItemId("t:toolu_bgagent")), background: Some(true), started_at: Some("2026-11-20T09:00:43.500Z"), ended_at: Some("2026-11-20T09:00:48.400Z") }
 facts.tasks "toolu_watch": Task { id: TaskId("bash_7"), kind: BackgroundShell, state: Stopped, title: Some("make watch-tests"), launched_by: Some(ItemId("t:toolu_watch")), background: Some(true), started_at: Some("2026-11-20T09:00:42.100Z"), ended_at: Some("2026-11-20T09:00:49.100Z") }
-facts.schedules Schedule { id: "cron_4b1", kind: Cron, label: Some("Every Monday at 09:00"), recurring: Some(true), expression: Some("0 9 * * 1") }
+facts.schedules Schedule { id: "cron_4b1", kind: Cron, label: Some("Every Monday at 09:00"), next_at: Some("2026-11-23T09:00:00.000Z"), recurring: Some(true), expression: Some("0 9 * * 1") }
 turn turn:u-hello "ended" "completed"
 turn turn:s-model "ended" "completed"
 turn turn:s-effort "ended" "completed"
@@ -2498,13 +2498,13 @@ peer_message p:u-peer {"body":{"text":"Please add a test that -q wins over -v"},
 tool_call t:toolu_peer_edit {"call_id":"toolu_peer_edit","display":{"files":[{"added":4,"diff":{"text":"--- a/Users/example/demo/tests/cli.rs\n+++ b/Users/example/demo/tests/cli.rs\n@@ -1,1 +1,5 @@\n // tests\n+#[test]\n+fn quiet_conflicts_with_verbose() {\n+    asser…
 tool_call t:toolu_send {"call_id":"toolu_send","ended_at":"2026-11-20T09:01:04.300Z","input":{"text":"{\n  \"message\": \"Added quiet_conflicts_with_verbose in tests/cli.rs.\",\n  \"summary\": \"Test added\",\n  \"to\": \"reviewer\"\n}"},"name":"SendMessage","out…
 assistant_message m:msg-61 {"blocks":[{"body":{"text":"Added quiet_conflicts_with_verbose and told the reviewer."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
-user_message u:u-wakeup {"blocks":[{"body":{"text":"Check again in half an hour whether the nightly build passed"},"type":"text"}]}
-tool_call t:toolu_wakeup {"call_id":"toolu_wakeup","ended_at":"2026-11-20T09:01:05.000Z","input":{"text":"{\n  \"delaySeconds\": 1800,\n  \"prompt\": \"Check whether the nightly build passed\",\n  \"reason\": \"Check the nightly build\"\n}"},"name":"ScheduleWakeup"…
-assistant_message m:msg-63 {"blocks":[{"body":{"text":"I'll check the nightly build in 30 minutes."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
+user_message u:u-wakeup {"blocks":[{"body":{"text":"Check again in a minute whether the nightly build passed"},"type":"text"}]}
+tool_call t:toolu_wakeup {"call_id":"toolu_wakeup","ended_at":"2026-11-20T09:01:05.000Z","input":{"text":"{\n  \"delaySeconds\": 60,\n  \"prompt\": \"Check whether the nightly build passed\",\n  \"reason\": \"Check the nightly build\"\n}"},"name":"ScheduleWakeup","…
+assistant_message m:msg-63 {"blocks":[{"body":{"text":"I'll check the nightly build in a minute."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
 user_message u:u-cron {"blocks":[{"body":{"text":"Every Monday at 9, summarize the open issues"},"type":"text"}]}
 tool_call t:toolu_cron {"call_id":"toolu_cron","ended_at":"2026-11-20T09:01:05.700Z","input":{"text":"{\n  \"cron\": \"0 9 * * 1\",\n  \"prompt\": \"Summarize the open issues in the tracker\",\n  \"recurring\": true\n}"},"name":"CronCreate","output":{"text":"Sche…
 assistant_message m:msg-65 {"blocks":[{"body":{"text":"Scheduled: every Monday at 09:00."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
-unsupported u98817 {"label":"system:scheduled_task_fire","preview":"{\n  \"content\": \"Check whether the nightly build passed\",\n  \"cwd\": \"/Users/example/demo\",\n  \"gitBranch\": \"main\",\n  \"isSidechain\": false,\n  \"level\": \"info\",","size":357}
+unsupported u98805 {"label":"system:scheduled_task_fire","preview":"{\n  \"content\": \"Check whether the nightly build passed\",\n  \"cwd\": \"/Users/example/demo\",\n  \"gitBranch\": \"main\",\n  \"isSidechain\": false,\n  \"level\": \"info\",","size":357}
 tool_call t:toolu_nightly {"call_id":"toolu_nightly","display":{"server":"tracker","tool":"get_build","type":"mcp"},"ended_at":"2026-11-20T09:01:09.700Z","input":{"text":"{\n  \"name\": \"nightly\"\n}"},"name":"mcp__tracker__get_build","output":{"text":"nightly #311…
 assistant_message m:msg-67 {"blocks":[{"body":{"text":"Nightly build: passed (build 311)."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
 child a3f9e1
@@ -2542,7 +2542,7 @@ facts.plan Some(Plan { kind: Todo, entries: [PlanEntry { content: "Find every pr
 facts.tasks "toolu_agent": Task { id: TaskId("toolu_agent"), kind: Subagent, state: Completed, title: Some("Find print calls"), agent: Some(AgentRef { task_id: Some(TaskId("toolu_agent")), agent_type: Some("Explore") }), launched_by: Some(ItemId("t:toolu_agent")), started_at: Some("2026-11-20T09:00:40.700Z"), ended_at: Some("2026-11-20T09:00:41.400Z") }
 facts.tasks "toolu_bgagent": Task { id: TaskId("toolu_bgagent"), kind: BackgroundAgent, state: Completed, title: Some("Draft a changelog entry"), agent: Some(AgentRef { task_id: Some(TaskId("toolu_bgagent")), agent_type: Some("general-purpose") }), launched_by: Some(ItemId("t:toolu_bgagent")), background: Some(true), started_at: Some("2026-11-20T09:00:43.500Z"), ended_at: Some("2026-11-20T09:00:48.400Z") }
 facts.tasks "toolu_watch": Task { id: TaskId("bash_7"), kind: BackgroundShell, state: Stopped, title: Some("make watch-tests"), launched_by: Some(ItemId("t:toolu_watch")), background: Some(true), started_at: Some("2026-11-20T09:00:42.100Z"), ended_at: Some("2026-11-20T09:00:49.100Z") }
-facts.schedules Schedule { id: "cron_4b1", kind: Cron, label: Some("Every Monday at 09:00"), recurring: Some(true), expression: Some("0 9 * * 1") }
+facts.schedules Schedule { id: "cron_4b1", kind: Cron, label: Some("Every Monday at 09:00"), next_at: Some("2026-11-23T09:00:00.000Z"), recurring: Some(true), expression: Some("0 9 * * 1") }
 turn turn:u-hello "ended" "completed"
 turn turn:s-model "ended" "completed"
 turn turn:s-effort "ended" "completed"
@@ -2660,13 +2660,13 @@ peer_message p:u-peer {"body":{"text":"Please add a test that -q wins over -v"},
 tool_call t:toolu_peer_edit {"call_id":"toolu_peer_edit","display":{"files":[{"added":4,"diff":{"text":"--- a/Users/example/demo/tests/cli.rs\n+++ b/Users/example/demo/tests/cli.rs\n@@ -1,1 +1,5 @@\n // tests\n+#[test]\n+fn quiet_conflicts_with_verbose() {\n+    asser…
 tool_call t:toolu_send {"call_id":"toolu_send","ended_at":"2026-11-20T09:01:04.300Z","input":{"text":"{\n  \"message\": \"Added quiet_conflicts_with_verbose in tests/cli.rs.\",\n  \"summary\": \"Test added\",\n  \"to\": \"reviewer\"\n}"},"name":"SendMessage","out…
 assistant_message m:msg-61 {"blocks":[{"body":{"text":"Added quiet_conflicts_with_verbose and told the reviewer."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
-user_message u:u-wakeup {"blocks":[{"body":{"text":"Check again in half an hour whether the nightly build passed"},"type":"text"}]}
-tool_call t:toolu_wakeup {"call_id":"toolu_wakeup","ended_at":"2026-11-20T09:01:05.000Z","input":{"text":"{\n  \"delaySeconds\": 1800,\n  \"prompt\": \"Check whether the nightly build passed\",\n  \"reason\": \"Check the nightly build\"\n}"},"name":"ScheduleWakeup"…
-assistant_message m:msg-63 {"blocks":[{"body":{"text":"I'll check the nightly build in 30 minutes."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
+user_message u:u-wakeup {"blocks":[{"body":{"text":"Check again in a minute whether the nightly build passed"},"type":"text"}]}
+tool_call t:toolu_wakeup {"call_id":"toolu_wakeup","ended_at":"2026-11-20T09:01:05.000Z","input":{"text":"{\n  \"delaySeconds\": 60,\n  \"prompt\": \"Check whether the nightly build passed\",\n  \"reason\": \"Check the nightly build\"\n}"},"name":"ScheduleWakeup","…
+assistant_message m:msg-63 {"blocks":[{"body":{"text":"I'll check the nightly build in a minute."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
 user_message u:u-cron {"blocks":[{"body":{"text":"Every Monday at 9, summarize the open issues"},"type":"text"}]}
 tool_call t:toolu_cron {"call_id":"toolu_cron","ended_at":"2026-11-20T09:01:05.700Z","input":{"text":"{\n  \"cron\": \"0 9 * * 1\",\n  \"prompt\": \"Summarize the open issues in the tracker\",\n  \"recurring\": true\n}"},"name":"CronCreate","output":{"text":"Sche…
 assistant_message m:msg-65 {"blocks":[{"body":{"text":"Scheduled: every Monday at 09:00."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
-unsupported u98817 {"label":"system:scheduled_task_fire","preview":"{\n  \"content\": \"Check whether the nightly build passed\",\n  \"cwd\": \"/Users/example/demo\",\n  \"gitBranch\": \"main\",\n  \"isSidechain\": false,\n  \"level\": \"info\",","size":357}
+unsupported u98805 {"label":"system:scheduled_task_fire","preview":"{\n  \"content\": \"Check whether the nightly build passed\",\n  \"cwd\": \"/Users/example/demo\",\n  \"gitBranch\": \"main\",\n  \"isSidechain\": false,\n  \"level\": \"info\",","size":357}
 tool_call t:toolu_nightly {"call_id":"toolu_nightly","display":{"server":"tracker","tool":"get_build","type":"mcp"},"ended_at":"2026-11-20T09:01:09.700Z","input":{"text":"{\n  \"name\": \"nightly\"\n}"},"name":"mcp__tracker__get_build","output":{"text":"nightly #311…
 assistant_message m:msg-67 {"blocks":[{"body":{"text":"Nightly build: passed (build 311)."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
 child a3f9e1
@@ -2837,7 +2837,7 @@ facts.plan Some(Plan { kind: Todo, entries: [PlanEntry { content: "Find every pr
 facts.tasks "toolu_agent": Task { id: TaskId("toolu_agent"), kind: Subagent, state: Completed, title: Some("Find print calls"), agent: Some(AgentRef { task_id: Some(TaskId("toolu_agent")), agent_type: Some("Explore") }), launched_by: Some(ItemId("t:toolu_agent")), started_at: Some("2026-11-20T09:00:40.700Z"), ended_at: Some("2026-11-20T09:00:41.400Z") }
 facts.tasks "toolu_bgagent": Task { id: TaskId("toolu_bgagent"), kind: BackgroundAgent, state: Completed, title: Some("Draft a changelog entry"), agent: Some(AgentRef { task_id: Some(TaskId("toolu_bgagent")), agent_type: Some("general-purpose") }), launched_by: Some(ItemId("t:toolu_bgagent")), background: Some(true), started_at: Some("2026-11-20T09:00:43.500Z"), ended_at: Some("2026-11-20T09:00:48.400Z") }
 facts.tasks "toolu_watch": Task { id: TaskId("bash_7"), kind: BackgroundShell, state: Stopped, title: Some("make watch-tests"), launched_by: Some(ItemId("t:toolu_watch")), background: Some(true), started_at: Some("2026-11-20T09:00:42.100Z"), ended_at: Some("2026-11-20T09:00:49.100Z") }
-facts.schedules Schedule { id: "cron_4b1", kind: Cron, label: Some("Every Monday at 09:00"), recurring: Some(true), expression: Some("0 9 * * 1") }
+facts.schedules Schedule { id: "cron_4b1", kind: Cron, label: Some("Every Monday at 09:00"), next_at: Some("2026-11-23T09:00:00.000Z"), recurring: Some(true), expression: Some("0 9 * * 1") }
 turn turn:u-hello "ended" "completed"
 turn turn:s-model "ended" "completed"
 turn turn:s-effort "ended" "completed"
@@ -2958,13 +2958,13 @@ peer_message p:u-peer {"body":{"text":"Please add a test that -q wins over -v"},
 tool_call t:toolu_peer_edit {"call_id":"toolu_peer_edit","display":{"files":[{"added":4,"diff":{"text":"--- a/Users/example/demo/tests/cli.rs\n+++ b/Users/example/demo/tests/cli.rs\n@@ -1,1 +1,5 @@\n // tests\n+#[test]\n+fn quiet_conflicts_with_verbose() {\n+    asser…
 tool_call t:toolu_send {"call_id":"toolu_send","ended_at":"2026-11-20T09:01:05.700Z","input":{"text":"{\n  \"message\": \"Added quiet_conflicts_with_verbose in tests/cli.rs.\",\n  \"summary\": \"Test added\",\n  \"to\": \"reviewer\"\n}"},"name":"SendMessage","out…
 assistant_message m:msg-61 {"blocks":[{"body":{"text":"Added quiet_conflicts_with_verbose and told the reviewer."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
-user_message u:u-wakeup {"blocks":[{"body":{"text":"Check again in half an hour whether the nightly build passed"},"type":"text"}]}
-tool_call t:toolu_wakeup {"call_id":"toolu_wakeup","ended_at":"2026-11-20T09:01:06.400Z","input":{"text":"{\n  \"delaySeconds\": 1800,\n  \"prompt\": \"Check whether the nightly build passed\",\n  \"reason\": \"Check the nightly build\"\n}"},"name":"ScheduleWakeup"…
-assistant_message m:msg-63 {"blocks":[{"body":{"text":"I'll check the nightly build in 30 minutes."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
+user_message u:u-wakeup {"blocks":[{"body":{"text":"Check again in a minute whether the nightly build passed"},"type":"text"}]}
+tool_call t:toolu_wakeup {"call_id":"toolu_wakeup","ended_at":"2026-11-20T09:01:06.400Z","input":{"text":"{\n  \"delaySeconds\": 60,\n  \"prompt\": \"Check whether the nightly build passed\",\n  \"reason\": \"Check the nightly build\"\n}"},"name":"ScheduleWakeup","…
+assistant_message m:msg-63 {"blocks":[{"body":{"text":"I'll check the nightly build in a minute."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
 user_message u:u-cron {"blocks":[{"body":{"text":"Every Monday at 9, summarize the open issues"},"type":"text"}]}
 tool_call t:toolu_cron {"call_id":"toolu_cron","ended_at":"2026-11-20T09:01:07.100Z","input":{"text":"{\n  \"cron\": \"0 9 * * 1\",\n  \"prompt\": \"Summarize the open issues in the tracker\",\n  \"recurring\": true\n}"},"name":"CronCreate","output":{"text":"Sche…
 assistant_message m:msg-65 {"blocks":[{"body":{"text":"Scheduled: every Monday at 09:00."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
-unsupported u100085 {"label":"system:scheduled_task_fire","preview":"{\n  \"content\": \"Check whether the nightly build passed\",\n  \"cwd\": \"/Users/example/demo\",\n  \"gitBranch\": \"main\",\n  \"isSidechain\": false,\n  \"level\": \"info\",","size":357}
+unsupported u100073 {"label":"system:scheduled_task_fire","preview":"{\n  \"content\": \"Check whether the nightly build passed\",\n  \"cwd\": \"/Users/example/demo\",\n  \"gitBranch\": \"main\",\n  \"isSidechain\": false,\n  \"level\": \"info\",","size":357}
 tool_call t:toolu_nightly {"call_id":"toolu_nightly","display":{"server":"tracker","tool":"get_build","type":"mcp"},"ended_at":"2026-11-20T09:01:11.100Z","input":{"text":"{\n  \"name\": \"nightly\"\n}"},"name":"mcp__tracker__get_build","output":{"text":"nightly #311…
 assistant_message m:msg-67 {"blocks":[{"body":{"text":"Nightly build: passed (build 311)."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
 child a3f9e1
@@ -3003,8 +3003,10 @@ facts.plan Some(Plan { kind: Todo, entries: [PlanEntry { content: "Find every pr
 facts.tasks "toolu_agent": Task { id: TaskId("toolu_agent"), kind: Subagent, state: Completed, title: Some("Find print calls"), agent: Some(AgentRef { task_id: Some(TaskId("toolu_agent")), agent_type: Some("Explore") }), launched_by: Some(ItemId("t:toolu_agent")), started_at: Some("2026-11-20T09:00:40.700Z"), ended_at: Some("2026-11-20T09:00:41.400Z") }
 facts.tasks "toolu_bgagent": Task { id: TaskId("toolu_bgagent"), kind: BackgroundAgent, state: Completed, title: Some("Draft a changelog entry"), agent: Some(AgentRef { task_id: Some(TaskId("toolu_bgagent")), agent_type: Some("general-purpose") }), launched_by: Some(ItemId("t:toolu_bgagent")), background: Some(true), started_at: Some("2026-11-20T09:00:43.500Z"), ended_at: Some("2026-11-20T09:00:48.400Z") }
 facts.tasks "toolu_watch": Task { id: TaskId("bash_7"), kind: BackgroundShell, state: Stopped, title: Some("make watch-tests"), launched_by: Some(ItemId("t:toolu_watch")), background: Some(true), started_at: Some("2026-11-20T09:00:42.100Z"), ended_at: Some("2026-11-20T09:00:49.100Z") }
+facts.limit Some(LimitState { window: Some("five_hour"), resets_at: Some("2026-11-20T15:00:00Z"), auto_continue: Some(Indeterminate), message: Some("Usage limit reached ∙ resets 3pm") })
 facts.auth Some(AuthState { state: SignedOut, detail: Some("Please run /login · API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"OAuth token has expired.\"}}") })
-facts.schedules Schedule { id: "cron_4b1", kind: Cron, label: Some("Every Monday at 09:00"), recurring: Some(true), expression: Some("0 9 * * 1") }
+facts.schedules Schedule { id: "cron_4b1", kind: Cron, label: Some("Every Monday at 09:00"), next_at: Some("2026-11-23T09:00:00.000Z"), recurring: Some(true), expression: Some("0 9 * * 1") }
+facts.schedules Schedule { id: "toolu_wakeup_1", kind: Wakeup, label: Some("Check the nightly build again"), next_at: Some("2026-11-20T09:31:11.100Z"), recurring: Some(false) }
 turn turn:u-hello "ended" "completed"
 turn turn:s-model "ended" "completed"
 turn turn:s-effort "ended" "completed"
@@ -3127,13 +3129,13 @@ peer_message p:u-peer {"body":{"text":"Please add a test that -q wins over -v"},
 tool_call t:toolu_peer_edit {"call_id":"toolu_peer_edit","display":{"files":[{"added":4,"diff":{"text":"--- a/Users/example/demo/tests/cli.rs\n+++ b/Users/example/demo/tests/cli.rs\n@@ -1,1 +1,5 @@\n // tests\n+#[test]\n+fn quiet_conflicts_with_verbose() {\n+    asser…
 tool_call t:toolu_send {"call_id":"toolu_send","ended_at":"2026-11-20T09:01:04.300Z","input":{"text":"{\n  \"message\": \"Added quiet_conflicts_with_verbose in tests/cli.rs.\",\n  \"summary\": \"Test added\",\n  \"to\": \"reviewer\"\n}"},"name":"SendMessage","out…
 assistant_message m:msg-61 {"blocks":[{"body":{"text":"Added quiet_conflicts_with_verbose and told the reviewer."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
-user_message u:u-wakeup {"blocks":[{"body":{"text":"Check again in half an hour whether the nightly build passed"},"type":"text"}]}
-tool_call t:toolu_wakeup {"call_id":"toolu_wakeup","ended_at":"2026-11-20T09:01:05.000Z","input":{"text":"{\n  \"delaySeconds\": 1800,\n  \"prompt\": \"Check whether the nightly build passed\",\n  \"reason\": \"Check the nightly build\"\n}"},"name":"ScheduleWakeup"…
-assistant_message m:msg-63 {"blocks":[{"body":{"text":"I'll check the nightly build in 30 minutes."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
+user_message u:u-wakeup {"blocks":[{"body":{"text":"Check again in a minute whether the nightly build passed"},"type":"text"}]}
+tool_call t:toolu_wakeup {"call_id":"toolu_wakeup","ended_at":"2026-11-20T09:01:05.000Z","input":{"text":"{\n  \"delaySeconds\": 60,\n  \"prompt\": \"Check whether the nightly build passed\",\n  \"reason\": \"Check the nightly build\"\n}"},"name":"ScheduleWakeup","…
+assistant_message m:msg-63 {"blocks":[{"body":{"text":"I'll check the nightly build in a minute."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
 user_message u:u-cron {"blocks":[{"body":{"text":"Every Monday at 9, summarize the open issues"},"type":"text"}]}
 tool_call t:toolu_cron {"call_id":"toolu_cron","ended_at":"2026-11-20T09:01:05.700Z","input":{"text":"{\n  \"cron\": \"0 9 * * 1\",\n  \"prompt\": \"Summarize the open issues in the tracker\",\n  \"recurring\": true\n}"},"name":"CronCreate","output":{"text":"Sche…
 assistant_message m:msg-65 {"blocks":[{"body":{"text":"Scheduled: every Monday at 09:00."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
-unsupported u98817 {"label":"system:scheduled_task_fire","preview":"{\n  \"content\": \"Check whether the nightly build passed\",\n  \"cwd\": \"/Users/example/demo\",\n  \"gitBranch\": \"main\",\n  \"isSidechain\": false,\n  \"level\": \"info\",","size":357}
+unsupported u98805 {"label":"system:scheduled_task_fire","preview":"{\n  \"content\": \"Check whether the nightly build passed\",\n  \"cwd\": \"/Users/example/demo\",\n  \"gitBranch\": \"main\",\n  \"isSidechain\": false,\n  \"level\": \"info\",","size":357}
 tool_call t:toolu_nightly {"call_id":"toolu_nightly","display":{"server":"tracker","tool":"get_build","type":"mcp"},"ended_at":"2026-11-20T09:01:09.700Z","input":{"text":"{\n  \"name\": \"nightly\"\n}"},"name":"mcp__tracker__get_build","output":{"text":"nightly #311…
 assistant_message m:msg-67 {"blocks":[{"body":{"text":"Nightly build: passed (build 311)."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
 user_message u:u-again-1 {"blocks":[{"body":{"text":"Try again"},"type":"text"}]}
@@ -3184,7 +3186,7 @@ facts.plan Some(Plan { kind: Todo, entries: [PlanEntry { content: "Find every pr
 facts.tasks "toolu_agent": Task { id: TaskId("toolu_agent"), kind: Subagent, state: Completed, title: Some("Find print calls"), agent: Some(AgentRef { task_id: Some(TaskId("toolu_agent")), agent_type: Some("Explore") }), launched_by: Some(ItemId("t:toolu_agent")), started_at: Some("2026-11-20T09:00:40.700Z"), ended_at: Some("2026-11-20T09:00:41.400Z") }
 facts.tasks "toolu_bgagent": Task { id: TaskId("toolu_bgagent"), kind: BackgroundAgent, state: Completed, title: Some("Draft a changelog entry"), agent: Some(AgentRef { task_id: Some(TaskId("toolu_bgagent")), agent_type: Some("general-purpose") }), launched_by: Some(ItemId("t:toolu_bgagent")), background: Some(true), started_at: Some("2026-11-20T09:00:43.500Z"), ended_at: Some("2026-11-20T09:00:48.400Z") }
 facts.tasks "toolu_watch": Task { id: TaskId("bash_7"), kind: BackgroundShell, state: Stopped, title: Some("make watch-tests"), launched_by: Some(ItemId("t:toolu_watch")), background: Some(true), started_at: Some("2026-11-20T09:00:42.100Z"), ended_at: Some("2026-11-20T09:00:49.100Z") }
-facts.schedules Schedule { id: "cron_4b1", kind: Cron, label: Some("Every Monday at 09:00"), recurring: Some(true), expression: Some("0 9 * * 1") }
+facts.schedules Schedule { id: "cron_4b1", kind: Cron, label: Some("Every Monday at 09:00"), next_at: Some("2026-11-23T09:00:00.000Z"), recurring: Some(true), expression: Some("0 9 * * 1") }
 turn turn:u-hello "ended" "completed"
 turn turn:s-model "ended" "completed"
 turn turn:s-effort "ended" "completed"
@@ -3303,13 +3305,13 @@ peer_message p:u-peer {"body":{"text":"Please add a test that -q wins over -v"},
 tool_call t:toolu_peer_edit {"call_id":"toolu_peer_edit","display":{"files":[{"added":4,"diff":{"text":"--- a/Users/example/demo/tests/cli.rs\n+++ b/Users/example/demo/tests/cli.rs\n@@ -1,1 +1,5 @@\n // tests\n+#[test]\n+fn quiet_conflicts_with_verbose() {\n+    asser…
 tool_call t:toolu_send {"call_id":"toolu_send","ended_at":"2026-11-20T09:01:04.300Z","input":{"text":"{\n  \"message\": \"Added quiet_conflicts_with_verbose in tests/cli.rs.\",\n  \"summary\": \"Test added\",\n  \"to\": \"reviewer\"\n}"},"name":"SendMessage","out…
 assistant_message m:msg-61 {"blocks":[{"body":{"text":"Added quiet_conflicts_with_verbose and told the reviewer."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
-user_message u:u-wakeup {"blocks":[{"body":{"text":"Check again in half an hour whether the nightly build passed"},"type":"text"}]}
-tool_call t:toolu_wakeup {"call_id":"toolu_wakeup","ended_at":"2026-11-20T09:01:05.000Z","input":{"text":"{\n  \"delaySeconds\": 1800,\n  \"prompt\": \"Check whether the nightly build passed\",\n  \"reason\": \"Check the nightly build\"\n}"},"name":"ScheduleWakeup"…
-assistant_message m:msg-63 {"blocks":[{"body":{"text":"I'll check the nightly build in 30 minutes."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
+user_message u:u-wakeup {"blocks":[{"body":{"text":"Check again in a minute whether the nightly build passed"},"type":"text"}]}
+tool_call t:toolu_wakeup {"call_id":"toolu_wakeup","ended_at":"2026-11-20T09:01:05.000Z","input":{"text":"{\n  \"delaySeconds\": 60,\n  \"prompt\": \"Check whether the nightly build passed\",\n  \"reason\": \"Check the nightly build\"\n}"},"name":"ScheduleWakeup","…
+assistant_message m:msg-63 {"blocks":[{"body":{"text":"I'll check the nightly build in a minute."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
 user_message u:u-cron {"blocks":[{"body":{"text":"Every Monday at 9, summarize the open issues"},"type":"text"}]}
 tool_call t:toolu_cron {"call_id":"toolu_cron","ended_at":"2026-11-20T09:01:05.700Z","input":{"text":"{\n  \"cron\": \"0 9 * * 1\",\n  \"prompt\": \"Summarize the open issues in the tracker\",\n  \"recurring\": true\n}"},"name":"CronCreate","output":{"text":"Sche…
 assistant_message m:msg-65 {"blocks":[{"body":{"text":"Scheduled: every Monday at 09:00."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
-unsupported u98817 {"label":"system:scheduled_task_fire","preview":"{\n  \"content\": \"Check whether the nightly build passed\",\n  \"cwd\": \"/Users/example/demo\",\n  \"gitBranch\": \"main\",\n  \"isSidechain\": false,\n  \"level\": \"info\",","size":357}
+unsupported u98805 {"label":"system:scheduled_task_fire","preview":"{\n  \"content\": \"Check whether the nightly build passed\",\n  \"cwd\": \"/Users/example/demo\",\n  \"gitBranch\": \"main\",\n  \"isSidechain\": false,\n  \"level\": \"info\",","size":357}
 tool_call t:toolu_nightly {"call_id":"toolu_nightly","display":{"server":"tracker","tool":"get_build","type":"mcp"},"ended_at":"2026-11-20T09:01:09.700Z","input":{"text":"{\n  \"name\": \"nightly\"\n}"},"name":"mcp__tracker__get_build","output":{"text":"nightly #311…
 assistant_message m:msg-67 {"blocks":[{"body":{"text":"Nightly build: passed (build 311)."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
 user_message u:u-free-1 {"blocks":[{"body":{"text":"Is the cron still set?"},"type":"text"}]}
@@ -3485,7 +3487,7 @@ facts.tasks "toolu_agent": Task { id: TaskId("toolu_agent"), kind: Subagent, sta
 facts.tasks "toolu_bgagent": Task { id: TaskId("toolu_bgagent"), kind: BackgroundAgent, state: Completed, title: Some("Draft a changelog entry"), agent: Some(AgentRef { task_id: Some(TaskId("toolu_bgagent")), agent_type: Some("general-purpose") }), launched_by: Some(ItemId("t:toolu_bgagent")), background: Some(true), started_at: Some("2026-11-20T09:00:43.500Z"), ended_at: Some("2026-11-20T09:00:48.400Z") }
 facts.tasks "toolu_watch": Task { id: TaskId("bash_7"), kind: BackgroundShell, state: Stopped, title: Some("make watch-tests"), launched_by: Some(ItemId("t:toolu_watch")), background: Some(true), started_at: Some("2026-11-20T09:00:42.100Z"), ended_at: Some("2026-11-20T09:00:49.100Z") }
 facts.goal Some(Goal { status: Met, objective: Some("A pull request with the flag changes is open"), tokens_used: Some(4100), set_at: Some("2026-11-20T09:01:28.400Z") })
-facts.schedules Schedule { id: "cron_4b1", kind: Cron, label: Some("Every Monday at 09:00"), recurring: Some(true), expression: Some("0 9 * * 1") }
+facts.schedules Schedule { id: "cron_4b1", kind: Cron, label: Some("Every Monday at 09:00"), next_at: Some("2026-11-23T09:00:00.000Z"), recurring: Some(true), expression: Some("0 9 * * 1") }
 turn turn:u-hello "ended" "completed"
 turn turn:s-model "ended" "completed"
 turn turn:s-effort "ended" "completed"
@@ -3613,13 +3615,13 @@ peer_message p:u-peer {"body":{"text":"Please add a test that -q wins over -v"},
 tool_call t:toolu_peer_edit {"call_id":"toolu_peer_edit","display":{"files":[{"added":4,"diff":{"text":"--- a/Users/example/demo/tests/cli.rs\n+++ b/Users/example/demo/tests/cli.rs\n@@ -1,1 +1,5 @@\n // tests\n+#[test]\n+fn quiet_conflicts_with_verbose() {\n+    asser…
 tool_call t:toolu_send {"call_id":"toolu_send","ended_at":"2026-11-20T09:01:04.300Z","input":{"text":"{\n  \"message\": \"Added quiet_conflicts_with_verbose in tests/cli.rs.\",\n  \"summary\": \"Test added\",\n  \"to\": \"reviewer\"\n}"},"name":"SendMessage","out…
 assistant_message m:msg-61 {"blocks":[{"body":{"text":"Added quiet_conflicts_with_verbose and told the reviewer."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
-user_message u:u-wakeup {"blocks":[{"body":{"text":"Check again in half an hour whether the nightly build passed"},"type":"text"}]}
-tool_call t:toolu_wakeup {"call_id":"toolu_wakeup","ended_at":"2026-11-20T09:01:05.000Z","input":{"text":"{\n  \"delaySeconds\": 1800,\n  \"prompt\": \"Check whether the nightly build passed\",\n  \"reason\": \"Check the nightly build\"\n}"},"name":"ScheduleWakeup"…
-assistant_message m:msg-63 {"blocks":[{"body":{"text":"I'll check the nightly build in 30 minutes."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
+user_message u:u-wakeup {"blocks":[{"body":{"text":"Check again in a minute whether the nightly build passed"},"type":"text"}]}
+tool_call t:toolu_wakeup {"call_id":"toolu_wakeup","ended_at":"2026-11-20T09:01:05.000Z","input":{"text":"{\n  \"delaySeconds\": 60,\n  \"prompt\": \"Check whether the nightly build passed\",\n  \"reason\": \"Check the nightly build\"\n}"},"name":"ScheduleWakeup","…
+assistant_message m:msg-63 {"blocks":[{"body":{"text":"I'll check the nightly build in a minute."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
 user_message u:u-cron {"blocks":[{"body":{"text":"Every Monday at 9, summarize the open issues"},"type":"text"}]}
 tool_call t:toolu_cron {"call_id":"toolu_cron","ended_at":"2026-11-20T09:01:05.700Z","input":{"text":"{\n  \"cron\": \"0 9 * * 1\",\n  \"prompt\": \"Summarize the open issues in the tracker\",\n  \"recurring\": true\n}"},"name":"CronCreate","output":{"text":"Sche…
 assistant_message m:msg-65 {"blocks":[{"body":{"text":"Scheduled: every Monday at 09:00."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
-unsupported u98817 {"label":"system:scheduled_task_fire","preview":"{\n  \"content\": \"Check whether the nightly build passed\",\n  \"cwd\": \"/Users/example/demo\",\n  \"gitBranch\": \"main\",\n  \"isSidechain\": false,\n  \"level\": \"info\",","size":357}
+unsupported u98805 {"label":"system:scheduled_task_fire","preview":"{\n  \"content\": \"Check whether the nightly build passed\",\n  \"cwd\": \"/Users/example/demo\",\n  \"gitBranch\": \"main\",\n  \"isSidechain\": false,\n  \"level\": \"info\",","size":357}
 tool_call t:toolu_nightly {"call_id":"toolu_nightly","display":{"server":"tracker","tool":"get_build","type":"mcp"},"ended_at":"2026-11-20T09:01:09.700Z","input":{"text":"{\n  \"name\": \"nightly\"\n}"},"name":"mcp__tracker__get_build","output":{"text":"nightly #311…
 assistant_message m:msg-67 {"blocks":[{"body":{"text":"Nightly build: passed (build 311)."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
 user_message u:u-retry {"blocks":[{"body":{"text":"Run the full test suite once more"},"type":"text"}]}
@@ -3681,8 +3683,9 @@ facts.plan Some(Plan { kind: Todo, entries: [PlanEntry { content: "Find every pr
 facts.tasks "toolu_agent": Task { id: TaskId("toolu_agent"), kind: Subagent, state: Completed, title: Some("Find print calls"), agent: Some(AgentRef { task_id: Some(TaskId("toolu_agent")), agent_type: Some("Explore") }), launched_by: Some(ItemId("t:toolu_agent")), started_at: Some("2026-11-20T09:00:40.700Z"), ended_at: Some("2026-11-20T09:00:41.400Z") }
 facts.tasks "toolu_bgagent": Task { id: TaskId("toolu_bgagent"), kind: BackgroundAgent, state: Completed, title: Some("Draft a changelog entry"), agent: Some(AgentRef { task_id: Some(TaskId("toolu_bgagent")), agent_type: Some("general-purpose") }), launched_by: Some(ItemId("t:toolu_bgagent")), background: Some(true), started_at: Some("2026-11-20T09:00:43.500Z"), ended_at: Some("2026-11-20T09:00:48.400Z") }
 facts.tasks "toolu_watch": Task { id: TaskId("bash_7"), kind: BackgroundShell, state: Stopped, title: Some("make watch-tests"), launched_by: Some(ItemId("t:toolu_watch")), background: Some(true), started_at: Some("2026-11-20T09:00:42.100Z"), ended_at: Some("2026-11-20T09:00:49.100Z") }
+facts.limit Some(LimitState { window: Some("five_hour"), resets_at: Some("2026-11-20T15:00:00Z"), auto_continue: Some(Indeterminate), message: Some("Usage limit reached ∙ resets 3pm") })
 facts.auth Some(AuthState { state: SignedOut, detail: Some("Please run /login · API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"OAuth token has expired.\"}}") })
-facts.schedules Schedule { id: "cron_4b1", kind: Cron, label: Some("Every Monday at 09:00"), recurring: Some(true), expression: Some("0 9 * * 1") }
+facts.schedules Schedule { id: "cron_4b1", kind: Cron, label: Some("Every Monday at 09:00"), next_at: Some("2026-11-23T09:00:00.000Z"), recurring: Some(true), expression: Some("0 9 * * 1") }
 turn turn:u-hello "ended" "completed"
 turn turn:s-model "ended" "completed"
 turn turn:s-effort "ended" "completed"
@@ -3805,13 +3808,13 @@ peer_message p:u-peer {"body":{"text":"Please add a test that -q wins over -v"},
 tool_call t:toolu_peer_edit {"call_id":"toolu_peer_edit","display":{"files":[{"added":4,"diff":{"text":"--- a/Users/example/demo/tests/cli.rs\n+++ b/Users/example/demo/tests/cli.rs\n@@ -1,1 +1,5 @@\n // tests\n+#[test]\n+fn quiet_conflicts_with_verbose() {\n+    asser…
 tool_call t:toolu_send {"call_id":"toolu_send","ended_at":"2026-11-20T09:01:04.300Z","input":{"text":"{\n  \"message\": \"Added quiet_conflicts_with_verbose in tests/cli.rs.\",\n  \"summary\": \"Test added\",\n  \"to\": \"reviewer\"\n}"},"name":"SendMessage","out…
 assistant_message m:msg-61 {"blocks":[{"body":{"text":"Added quiet_conflicts_with_verbose and told the reviewer."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
-user_message u:u-wakeup {"blocks":[{"body":{"text":"Check again in half an hour whether the nightly build passed"},"type":"text"}]}
-tool_call t:toolu_wakeup {"call_id":"toolu_wakeup","ended_at":"2026-11-20T09:01:05.000Z","input":{"text":"{\n  \"delaySeconds\": 1800,\n  \"prompt\": \"Check whether the nightly build passed\",\n  \"reason\": \"Check the nightly build\"\n}"},"name":"ScheduleWakeup"…
-assistant_message m:msg-63 {"blocks":[{"body":{"text":"I'll check the nightly build in 30 minutes."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
+user_message u:u-wakeup {"blocks":[{"body":{"text":"Check again in a minute whether the nightly build passed"},"type":"text"}]}
+tool_call t:toolu_wakeup {"call_id":"toolu_wakeup","ended_at":"2026-11-20T09:01:05.000Z","input":{"text":"{\n  \"delaySeconds\": 60,\n  \"prompt\": \"Check whether the nightly build passed\",\n  \"reason\": \"Check the nightly build\"\n}"},"name":"ScheduleWakeup","…
+assistant_message m:msg-63 {"blocks":[{"body":{"text":"I'll check the nightly build in a minute."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
 user_message u:u-cron {"blocks":[{"body":{"text":"Every Monday at 9, summarize the open issues"},"type":"text"}]}
 tool_call t:toolu_cron {"call_id":"toolu_cron","ended_at":"2026-11-20T09:01:05.700Z","input":{"text":"{\n  \"cron\": \"0 9 * * 1\",\n  \"prompt\": \"Summarize the open issues in the tracker\",\n  \"recurring\": true\n}"},"name":"CronCreate","output":{"text":"Sche…
 assistant_message m:msg-65 {"blocks":[{"body":{"text":"Scheduled: every Monday at 09:00."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
-unsupported u98817 {"label":"system:scheduled_task_fire","preview":"{\n  \"content\": \"Check whether the nightly build passed\",\n  \"cwd\": \"/Users/example/demo\",\n  \"gitBranch\": \"main\",\n  \"isSidechain\": false,\n  \"level\": \"info\",","size":357}
+unsupported u98805 {"label":"system:scheduled_task_fire","preview":"{\n  \"content\": \"Check whether the nightly build passed\",\n  \"cwd\": \"/Users/example/demo\",\n  \"gitBranch\": \"main\",\n  \"isSidechain\": false,\n  \"level\": \"info\",","size":357}
 tool_call t:toolu_nightly {"call_id":"toolu_nightly","display":{"server":"tracker","tool":"get_build","type":"mcp"},"ended_at":"2026-11-20T09:01:09.700Z","input":{"text":"{\n  \"name\": \"nightly\"\n}"},"name":"mcp__tracker__get_build","output":{"text":"nightly #311…
 assistant_message m:msg-67 {"blocks":[{"body":{"text":"Nightly build: passed (build 311)."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
 user_message u:u-retry {"blocks":[{"body":{"text":"Run the full test suite once more"},"type":"text"}]}
@@ -3863,7 +3866,7 @@ facts.tasks "toolu_agent": Task { id: TaskId("toolu_agent"), kind: Subagent, sta
 facts.tasks "toolu_bgagent": Task { id: TaskId("toolu_bgagent"), kind: BackgroundAgent, state: Completed, title: Some("Draft a changelog entry"), agent: Some(AgentRef { task_id: Some(TaskId("toolu_bgagent")), agent_type: Some("general-purpose") }), launched_by: Some(ItemId("t:toolu_bgagent")), background: Some(true), started_at: Some("2026-11-20T09:00:43.500Z"), ended_at: Some("2026-11-20T09:00:48.400Z") }
 facts.tasks "toolu_watch": Task { id: TaskId("bash_7"), kind: BackgroundShell, state: Stopped, title: Some("make watch-tests"), launched_by: Some(ItemId("t:toolu_watch")), background: Some(true), started_at: Some("2026-11-20T09:00:42.100Z"), ended_at: Some("2026-11-20T09:00:49.100Z") }
 facts.goal Some(Goal { status: Met, objective: Some("A pull request with the flag changes is open"), tokens_used: Some(4100), set_at: Some("2026-11-20T09:01:28.400Z") })
-facts.schedules Schedule { id: "cron_4b1", kind: Cron, label: Some("Every Monday at 09:00"), recurring: Some(true), expression: Some("0 9 * * 1") }
+facts.schedules Schedule { id: "cron_4b1", kind: Cron, label: Some("Every Monday at 09:00"), next_at: Some("2026-11-23T09:00:00.000Z"), recurring: Some(true), expression: Some("0 9 * * 1") }
 turn turn:u-hello "ended" "completed"
 turn turn:s-model "ended" "completed"
 turn turn:s-effort "ended" "completed"
@@ -3992,13 +3995,13 @@ peer_message p:u-peer {"body":{"text":"Please add a test that -q wins over -v"},
 tool_call t:toolu_peer_edit {"call_id":"toolu_peer_edit","display":{"files":[{"added":4,"diff":{"text":"--- a/Users/example/demo/tests/cli.rs\n+++ b/Users/example/demo/tests/cli.rs\n@@ -1,1 +1,5 @@\n // tests\n+#[test]\n+fn quiet_conflicts_with_verbose() {\n+    asser…
 tool_call t:toolu_send {"call_id":"toolu_send","ended_at":"2026-11-20T09:01:04.300Z","input":{"text":"{\n  \"message\": \"Added quiet_conflicts_with_verbose in tests/cli.rs.\",\n  \"summary\": \"Test added\",\n  \"to\": \"reviewer\"\n}"},"name":"SendMessage","out…
 assistant_message m:msg-61 {"blocks":[{"body":{"text":"Added quiet_conflicts_with_verbose and told the reviewer."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
-user_message u:u-wakeup {"blocks":[{"body":{"text":"Check again in half an hour whether the nightly build passed"},"type":"text"}]}
-tool_call t:toolu_wakeup {"call_id":"toolu_wakeup","ended_at":"2026-11-20T09:01:05.000Z","input":{"text":"{\n  \"delaySeconds\": 1800,\n  \"prompt\": \"Check whether the nightly build passed\",\n  \"reason\": \"Check the nightly build\"\n}"},"name":"ScheduleWakeup"…
-assistant_message m:msg-63 {"blocks":[{"body":{"text":"I'll check the nightly build in 30 minutes."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
+user_message u:u-wakeup {"blocks":[{"body":{"text":"Check again in a minute whether the nightly build passed"},"type":"text"}]}
+tool_call t:toolu_wakeup {"call_id":"toolu_wakeup","ended_at":"2026-11-20T09:01:05.000Z","input":{"text":"{\n  \"delaySeconds\": 60,\n  \"prompt\": \"Check whether the nightly build passed\",\n  \"reason\": \"Check the nightly build\"\n}"},"name":"ScheduleWakeup","…
+assistant_message m:msg-63 {"blocks":[{"body":{"text":"I'll check the nightly build in a minute."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
 user_message u:u-cron {"blocks":[{"body":{"text":"Every Monday at 9, summarize the open issues"},"type":"text"}]}
 tool_call t:toolu_cron {"call_id":"toolu_cron","ended_at":"2026-11-20T09:01:05.700Z","input":{"text":"{\n  \"cron\": \"0 9 * * 1\",\n  \"prompt\": \"Summarize the open issues in the tracker\",\n  \"recurring\": true\n}"},"name":"CronCreate","output":{"text":"Sche…
 assistant_message m:msg-65 {"blocks":[{"body":{"text":"Scheduled: every Monday at 09:00."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
-unsupported u98817 {"label":"system:scheduled_task_fire","preview":"{\n  \"content\": \"Check whether the nightly build passed\",\n  \"cwd\": \"/Users/example/demo\",\n  \"gitBranch\": \"main\",\n  \"isSidechain\": false,\n  \"level\": \"info\",","size":357}
+unsupported u98805 {"label":"system:scheduled_task_fire","preview":"{\n  \"content\": \"Check whether the nightly build passed\",\n  \"cwd\": \"/Users/example/demo\",\n  \"gitBranch\": \"main\",\n  \"isSidechain\": false,\n  \"level\": \"info\",","size":357}
 tool_call t:toolu_nightly {"call_id":"toolu_nightly","display":{"server":"tracker","tool":"get_build","type":"mcp"},"ended_at":"2026-11-20T09:01:09.700Z","input":{"text":"{\n  \"name\": \"nightly\"\n}"},"name":"mcp__tracker__get_build","output":{"text":"nightly #311…
 assistant_message m:msg-67 {"blocks":[{"body":{"text":"Nightly build: passed (build 311)."},"type":"text"}],"final":true,"model":"model-y","phase":"answer"}
 user_message u:u-retry {"blocks":[{"body":{"text":"Run the full test suite once more"},"type":"text"}]}

@@ -11,9 +11,10 @@ description = "Herdr's client protocol (wire.rs, endpoint.rs, surface codecs) an
 [lib]
 # Upstream files carry their own `#[cfg(test)] mod tests` that reach into the
 # herdr binary (ghostty, PTY, app state). Unit-test and bench builds of this
-# crate (both compile with cfg(test), e.g. under `--all-targets`) would compile
-# them, so the lib has no test or bench target and the tests live in tests/
-# (which build the lib without cfg(test)).
+# crate compile with cfg(test), so the lib has no test or bench target and the
+# tests live in tests/ (which build the lib without cfg(test)). `--lib` and
+# `--all-targets` select the unit-test build whatever `test` says; under
+# cfg(test) the lib is empty (src/lib.rs).
 test = false
 bench = false
 doctest = false

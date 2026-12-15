@@ -11,6 +11,12 @@
 //!
 //! Nothing in this crate is a copy of upstream code.
 
+// The upstream files carry their own `#[cfg(test)] mod tests`, which reach
+// into the herdr binary (ghostty, PTY, app state) and cannot build here. A
+// unit-test build of this library is therefore empty: `test = false` keeps
+// it out of a plain `cargo test`, but `--lib` and `--all-targets` select it
+// anyway. The crate's tests are in tests/, which build it without cfg(test).
+#![cfg(not(test))]
 #![allow(
     dead_code,
     unused_imports,

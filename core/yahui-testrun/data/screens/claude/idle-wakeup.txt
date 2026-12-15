@@ -3,12 +3,12 @@
 ▝▜█████▛▘  Model Y · Example plan
   ▘▘ ▝▝    ~/demo
 
-❯ Check again in half an hour whether the nightly build passed
+❯ Check again in a minute whether the nightly build passed
 
-⏺ ScheduleWakeup(30m)
+⏺ ScheduleWakeup(1m)
   ⎿  Wakeup scheduled
 
-⏺ I'll check the nightly build in 30 minutes.
+⏺ I'll check the nightly build in a minute.
 
 ❯ Every Monday at 9, summarize the open issues
 

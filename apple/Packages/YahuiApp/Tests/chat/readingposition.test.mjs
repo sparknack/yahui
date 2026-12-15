@@ -92,6 +92,35 @@ const earlier = (page, j, n, more, long) => page.evaluate(([c, more]) => {
 }, [turns(BASE - (j + 1) * 100000, n, 'o' + j, long), more]);
 const asked = t => t.posted.map(m => typeof m === 'string' ? JSON.parse(m) : m).filter(m => m.type === 'loadEarlier').length;
 const close = (a, b, what) => assert.ok(a != null && b != null && Math.abs(a - b) <= 1, `${what}: ${b} → ${a}`);
+/** From now on every animation the page starts on a row is kept (`window.__slides`), so a slide can be read
+ *  after it ended, however few frames the engine drew while it ran. */
+const recordSlides = page => page.evaluate(() => {
+  window.__slides = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (...args) {
+    const anim = animate.apply(this, args);
+    if (this.matches('.row')) window.__slides.push({key: this.dataset.key, anim});
+    return anim;
+  };
+});
+/** Waits until the page has drawn what changed and no row slides. */
+async function atRest(t) {
+  await t.frame();
+  await t.page.waitForFunction(() => ![...document.querySelectorAll('#rows > .row')].some(r => r.getAnimations().length), null, {timeout: 5000});
+}
+/** Row `key`'s last slide (once at rest), read at fractions `at` of its own time: it is paused, set to each, and
+ *  finished again. Its duration and the row's top on the screen at each fraction; null: it never slid. What is
+ *  drawn at each moment of the slide, whatever the frames the engine happened to draw. */
+const slideOf = (page, key, at = [0, 0.25, 0.5, 0.75, 1]) => page.evaluate(([key, at]) => {
+  const s = window.__slides.filter(x => x.key === key && x.anim.playState !== 'idle').pop();
+  if (!s) return null;
+  const a = s.anim, el = a.effect.target, sc = document.getElementById('scroller');
+  const dur = a.effect.getComputedTiming().duration;
+  a.pause();
+  const tops = at.map(f => { a.currentTime = f * dur; return el.getBoundingClientRect().top - sc.getBoundingClientRect().top; });
+  a.finish();
+  return {dur, tops, slides: window.__slides.filter(x => x.key === key).length};
+}, [key, at]);
 
 for (const engine of ['chromium', 'webkit']) {
   const sk = engine === 'webkit' ? skipWebKit : skip;
@@ -327,25 +356,20 @@ for (const engine of ['chromium', 'webkit']) {
       let d = await t.dbg();
       assert.ok(d.following && d.scrollHeight - d.scrollTop - d.clientHeight < 2);
       const y0 = await topOf(t.page, 'na29');
-      // Sampled every frame from the frame the message is drawn in.
-      const ys = await t.page.evaluate(() => new Promise(done => {
-        const sc = document.getElementById('scroller'), ys = [];
-        yahuiChat.apply({header: {turns: [{id: 'G', position: '8000000', revision: '1', state: 'ended', outcome: 'completed', duration_ms: 1}]},
-          upserts: [JSON.stringify({id: 'g', kind: 'assistant_message', turn_id: 'G', phase: 'answer', position: '8000256', revision: '1', blocks: [{type: 'text', body: {text: 'New '.repeat(120)}}]})]});
-        let n = 0;
-        const tick = () => {
-          const row = document.querySelector('.row[data-key="na29"]');
-          ys.push(row ? row.getBoundingClientRect().top - sc.getBoundingClientRect().top : NaN);
-          if (++n < 30) requestAnimationFrame(tick); else done(ys);
-        };
-        requestAnimationFrame(() => requestAnimationFrame(tick));
-      }));
-      const end = ys[ys.length - 1];
+      await recordSlides(t.page);
+      await t.page.evaluate(() => yahuiChat.apply({header: {turns: [{id: 'G', position: '8000000', revision: '1', state: 'ended', outcome: 'completed', duration_ms: 1}]},
+        upserts: [JSON.stringify({id: 'g', kind: 'assistant_message', turn_id: 'G', phase: 'answer', position: '8000256', revision: '1', blocks: [{type: 'text', body: {text: 'New '.repeat(120)}}]})]}));
+      await atRest(t);
+      // Not in one frame: na29 slides from where it was, through the places between, only up, to where it ends.
+      const s = await slideOf(t.page, 'na29');
+      assert.ok(s, 'na29 slides');
+      const ys = s.tops, end = ys[ys.length - 1], seen = `${ys.map(Math.round).join(' ')} over ${s.dur} ms (${s.slides} slides)`;
+      assert.ok(s.dur >= 100, `over several frames: ${seen}`);
+      close(ys[0], y0, `starts where it was: ${seen}`);
       assert.ok(end < y0 - 40, `moved up: ${y0} → ${end}`);
-      // Not in one frame: some frames show it between where it was and where it ends, moving only up.
-      const between = ys.filter(y => y < y0 - 1 && y > end + 1).length;
-      assert.ok(between >= 3, `slid over frames: ${ys.map(Math.round).join(' ')}`);
-      for (let i = 1; i < ys.length; i++) assert.ok(ys[i] <= ys[i - 1] + 0.5, `only up: ${ys.map(Math.round).join(' ')}`);
+      assert.ok(ys.slice(1, -1).every(y => y < y0 - 1 && y > end + 1), `between: ${seen}`);
+      for (let i = 1; i < ys.length; i++) assert.ok(ys[i] <= ys[i - 1] + 0.5, `only up: ${seen}`);
+      close(await topOf(t.page, 'na29'), end, 'na29 where the slide ended');
       d = await t.dbg();
       assert.ok(d.following && d.scrollHeight - d.scrollTop - d.clientHeight < 2, 'at the bottom');
       // Settled: no transform left on any row.
@@ -385,34 +409,29 @@ for (const engine of ['chromium', 'webkit']) {
       try {
         await readAt(t, 'np10');
         const y0 = await topOf(t.page, 'np10'), below0 = await topOf(t.page, 'na10');
-        const r = await t.page.evaluate(() => new Promise(done => {
-          const sc = document.getElementById('scroller'), ys = [];
-          document.querySelector('.row[data-key="fold:nc10"] .wk-h[data-act="fold"]').click();
-          let n = 0, anims = 0;
-          const tick = () => {
-            const row = document.querySelector('.row[data-key="na10"]');
-            ys.push(row.getBoundingClientRect().top - sc.getBoundingClientRect().top);
-            anims = Math.max(anims, [...document.querySelectorAll('#rows > .row')].filter(x => x.getAnimations().length).length);
-            if (++n < 30) requestAnimationFrame(tick); else done({ys, anims});
-          };
-          requestAnimationFrame(() => requestAnimationFrame(tick));
-        }));
-        const end = r.ys[r.ys.length - 1];
+        await recordSlides(t.page);
+        await t.page.evaluate(() => document.querySelector('.row[data-key="fold:nc10"] .wk-h[data-act="fold"]').click());
+        await atRest(t);
+        const end = await topOf(t.page, 'na10');
         assert.ok(end > below0 + 20, `the answer below moved down: ${below0} → ${end}`);
         close(await topOf(t.page, 'np10'), y0, 'np10 on the screen');
+        const slid = await t.page.evaluate(() => window.__slides.map(x => x.key));
         if (reduce) {
-          assert.equal(r.anims, 0, 'nothing animated');
-          assert.ok(r.ys.every(y => Math.abs(y - end) <= 0.5), `in place at once: ${r.ys.map(Math.round).join(' ')}`);
+          assert.deepEqual(slid, [], 'nothing animated: in place at once');
         } else {
-          assert.ok(r.anims > 0, 'rows slide');
-          const between = r.ys.filter(y => y > below0 + 1 && y < end - 1).length;
-          assert.ok(between >= 3, `slid over frames: ${r.ys.map(Math.round).join(' ')}`);
-          for (let i = 1; i < r.ys.length; i++) assert.ok(r.ys[i] >= r.ys[i - 1] - 0.5, `only down: ${r.ys.map(Math.round).join(' ')}`);
+          // Not in one frame: na10 slides from where it was, through the places between, only down.
+          const s = await slideOf(t.page, 'na10');
+          assert.ok(s, `na10 slides (rows that slid: ${slid.join(' ')})`);
+          const ys = s.tops, seen = `${ys.map(Math.round).join(' ')} over ${s.dur} ms (${s.slides} slides)`;
+          assert.ok(s.dur >= 100, `over several frames: ${seen}`);
+          close(ys[0], below0, `starts where it was: ${seen}`);
+          close(ys[ys.length - 1], end, `ends where it is: ${seen}`);
+          assert.ok(ys.slice(1, -1).every(y => y > below0 + 1 && y < end - 1), `between: ${seen}`);
+          for (let i = 1; i < ys.length; i++) assert.ok(ys[i] >= ys[i - 1] - 0.5, `only down: ${seen}`);
         }
         // Closed again: back where it was.
         await t.page.evaluate(() => document.querySelector('.row[data-key="fold:nc10"] .wk-h[data-act="fold"]').click());
-        await t.page.waitForTimeout(400);
-        await t.frame();
+        await atRest(t);
         close(await topOf(t.page, 'na10'), below0, 'closed: na10 back');
         close(await topOf(t.page, 'np10'), y0, 'closed: np10 on the screen');
         assert.deepEqual(t.errors, []);

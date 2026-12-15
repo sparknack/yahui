@@ -85,7 +85,7 @@
  },
  "claude-22": {
   "result": "renders",
-  "note": "ScheduleWakeup and CronCreate are generic rows and fill the schedule panel (claude:wakeup, claude:cron). The reader compares with the wall clock: the recorded wakeup is past and dropped, the cron has no next time. A wakeup requested at claude:wakeup-fire gets the current time in the app and stays pending. scheduled_task_fire is an unsupported row (claude:wakeup-fire)."
+  "note": "ScheduleWakeup and CronCreate are generic rows and fill the schedule panel (claude:wakeup, claude:cron): the wakeup until it fires (claude:wakeup-fire), the cron with its next time. A wakeup requested at claude:wakeup-fire stays pending. scheduled_task_fire is an unsupported row (claude:wakeup-fire)."
  },
  "claude-23": {
   "result": "renders",

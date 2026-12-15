@@ -126,7 +126,10 @@ opencode's database), and may set the terminal's screen and status.
   stays as far from its record as recorded (a reader judges a turn's
   duration or a reset time against the wall clock). Every time a record
   holds must be one of those (`every_recorded_time_moves_with_the_clock`);
-  raw lines are written as they are. The tests keep the recorded clock.
+  raw lines are written as they are. The tests keep the recorded clock,
+  and the readers there judge times against it (`clock_at` in
+  `core/yahui-testrun/tests/recordings.rs`), so what they make of a
+  recording does not depend on when the tests run.
 
 ### Rules
 

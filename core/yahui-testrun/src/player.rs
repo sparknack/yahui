@@ -326,6 +326,12 @@ impl Player {
         self.version
     }
 
+    /// The time it writes into records now (milliseconds since the epoch):
+    /// the recording's clock, or near the wall clock when it plays now.
+    pub fn clock_ms(&self) -> i64 {
+        self.clock_ms
+    }
+
     pub fn position(&self) -> usize {
         self.pos
     }

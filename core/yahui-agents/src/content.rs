@@ -217,6 +217,13 @@ fn base64_of(s: &str) -> &str {
     }
 }
 
+/// The pixel size an image value (base64, or a `data:` URL holding it)
+/// states in its header: [`crate::image::base64_size`], which decodes a few
+/// bytes where the header lies, never the image.
+pub fn image_size(v: &Value) -> Option<(u32, u32)> {
+    crate::image::base64_size(base64_of(v.as_str()?))
+}
+
 /// The media type a `data:` URL names (`data:image/png;base64,…` →
 /// `image/png`); none for any other string or an empty type.
 pub fn data_url_mime(s: &str) -> Option<&str> {

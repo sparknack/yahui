@@ -534,6 +534,9 @@ fn merge_one(images: &mut Vec<MediaBlock>, img: MediaBlock) {
             first.content = first.content.take().or(img.content);
             first.mime = first.mime.take().or(img.mime);
             first.path = first.path.take().or(img.path);
+            if first.width.is_none() || first.height.is_none() {
+                (first.width, first.height) = (img.width, img.height);
+            }
         }
     }
 }

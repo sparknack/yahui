@@ -228,7 +228,7 @@ user_message u:b465fb0c {"blocks":[{"body":{"text":"Run only the list tests"},"t
 reasoning r:0ceb4519:0 {"body":{"text":"Only the json and list test targets."},"visibility":"full"}
 tool_call t:call_96b532565e4f {"call_id":"call_96b532565e4f","display":{"command":"make test T='json list'","type":"shell"},"ended_at":"2026-11-21T09:00:25.000Z","input":{"text":"{\n  \"command\": \"make test T='json list'\"\n}"},"name":"bash","output":{"text":"running …
 assistant_message m:4e0defcd {"blocks":[{"body":{"text":"`notes list --json` prints the notes as a JSON array; the table stays the default. tests/json.rs covers an empty list. The full run was stopped; the json and list tests pass."},"type":"text"}],"final":true,"model…
-user_message u:92bb7472-0 {"blocks":[{"content":{"id":"c14725-18a152e5","mime":"image/png","size":70,"version":"testrun-gen.0"},"mime":"image/png","type":"image"}]}
+user_message u:92bb7472-0 {"blocks":[{"content":{"id":"c14725-18a152e5","mime":"image/png","size":70,"version":"testrun-gen.0"},"height":1,"mime":"image/png","type":"image","width":1}]}
 assistant_message m:d97b0f85-0 {"blocks":[{"body":{"text":"The image shows the table layout; the JSON output keeps the same field order."},"type":"text"}],"final":true,"model":"model-x","phase":"answer"}
 command c:f3c10369 {"args":"git diff --stat","name":"!","output":{"text":" src/list.rs   |  9 +++++++--\n src/main.rs   |  4 +++-\n tests/json.rs | 13 +++++++++++++\n 3 files changed, 23 insertions(+), 3 deletions(-)"},"shell":true}
 
@@ -270,7 +270,7 @@ user_message u:b465fb0c {"blocks":[{"body":{"text":"Run only the list tests"},"t
 reasoning r:0ceb4519:0 {"body":{"text":"Only the json and list test targets."},"visibility":"full"}
 tool_call t:call_96b532565e4f {"call_id":"call_96b532565e4f","display":{"command":"make test T='json list'","type":"shell"},"ended_at":"2026-11-21T09:00:25.000Z","input":{"text":"{\n  \"command\": \"make test T='json list'\"\n}"},"name":"bash","output":{"text":"running …
 assistant_message m:4e0defcd {"blocks":[{"body":{"text":"`notes list --json` prints the notes as a JSON array; the table stays the default. tests/json.rs covers an empty list. The full run was stopped; the json and list tests pass."},"type":"text"}],"final":true,"model…
-user_message u:de8cb08e-1 {"blocks":[{"body":{"text":"Same layout for the JSON?"},"type":"text"},{"content":{"id":"c14725-b3b08524","mime":"image/png","size":70,"version":"testrun-gen.0"},"mime":"image/png","type":"image"}]}
+user_message u:de8cb08e-1 {"blocks":[{"body":{"text":"Same layout for the JSON?"},"type":"text"},{"content":{"id":"c14725-b3b08524","mime":"image/png","size":70,"version":"testrun-gen.0"},"height":1,"mime":"image/png","type":"image","width":1}]}
 assistant_message m:d97b0f85-1 {"blocks":[{"body":{"text":"The image shows the table layout; the JSON output keeps the same field order."},"type":"text"}],"final":true,"model":"model-x","phase":"answer"}
 
 # path a message while the second run goes on [off the script] (from tests-2)

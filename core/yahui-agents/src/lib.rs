@@ -1,6 +1,7 @@
 //! Native agent readers and the process-to-session binding (source side).
 //!
 //! - [`content`]: bodies by reference (record locators, rendering, tiers).
+//! - [`image`]: an image's pixel size from its header.
 //! - [`projection`]: the brand-free conversation projection readers build.
 //! - [`tail`]: following a growing file (append, truncate, rewrite).
 //! - [`follower`]: one conversation = tail + format + projection; patches,
@@ -34,6 +35,7 @@ pub mod codex;
 pub mod commands;
 pub mod content;
 pub mod follower;
+pub mod image;
 pub mod input;
 pub mod launch;
 pub mod opencode;

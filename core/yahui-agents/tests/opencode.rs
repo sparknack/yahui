@@ -3,6 +3,9 @@
 //! (the columns the reader does not use are left out) and placeholder
 //! rows; no real session's content is used.
 
+mod common;
+
+use base64::Engine as _;
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -746,6 +749,35 @@ fn image_files_as_recorded() {
         other => panic!("{other:?}"),
     }
     assert!(matches!(&u.blocks[2], Block::Mention { path, .. } if path == "file:///Users/example/demo/notes.md"), "{:?}", u.blocks[2]);
+}
+
+/// An image file whose bytes the row holds carries the width and height
+/// its header states: a prompt's `data`, a tool result's `data:` URL. One
+/// named only by its file has none. Before: none had a size.
+#[test]
+fn image_files_carry_their_size() {
+    let b64 = |w, h| base64::engine::general_purpose::STANDARD.encode(common::png(w, h));
+    let db = Db::new();
+    assistant_with(&db, &[("call_rd3", json!({"type": "tool", "id": "call_rd3", "name": "read",
+        "state": {"status": "completed", "input": {"filePath": "/Users/example/demo/tall.png"},
+                  "content": [{"type": "file", "uri": format!("data:image/png;base64,{}", b64(2, 3)), "mime": "image/png", "name": "tall.png"}],
+                  "metadata": {}},
+        "time": {"created": T0 + 8, "completed": T0 + 9}}))]);
+    db.msg("msg_u1", 4, "user", json!({"text": "[Image 1] and the other", "files": [
+        {"data": b64(6, 4), "mime": "image/png", "source": {"type": "uri", "uri": "file:///Users/example/demo/wide.png"},
+         "name": "wide.png", "mention": {"start": 0, "end": 9, "text": "[Image 1]"}},
+        {"uri": "file:///Users/example/demo/other.png", "mime": "image/png", "name": "other.png"}],
+        "agents": [], "time": {"created": T0}}));
+    let mut f = db.follower();
+    drain(&mut f);
+    let ItemBody::UserMessage(u) = &item(&f, "u:msg_u1").body else { panic!() };
+    let sizes: Vec<_> = u.blocks.iter().filter_map(|b| match b {
+        Block::Image(m) => Some((m.width, m.height)),
+        _ => None,
+    }).collect();
+    assert_eq!(sizes, [(Some(6), Some(4)), (None, None)]);
+    let t = tool(&f, "t:call_rd3");
+    assert_eq!(t.images.iter().map(|i| (i.width, i.height)).collect::<Vec<_>>(), [(Some(2), Some(3))]);
 }
 
 /// The skill tool as written (observed 2.4.2): `input {id}`, the loaded

@@ -394,14 +394,16 @@ impl Projection {
     }
 
     /// An image block for the image data at `pointer` ([`Self::media`]):
-    /// without `content` when there is nothing to read.
+    /// without `content` when there is nothing to read; with the `width`
+    /// and `height` the image's header states when there is
+    /// ([`content::image_size`]: a few bytes decoded, not the image).
     pub fn image(&mut self, rec: &Rec, pointer: &str, mime: Option<&str>) -> MediaBlock {
         MediaBlock {
-            content: self.media(rec, pointer, mime),
+            content,
             mime: mime.map(str::to_owned),
             name: None,
-            width: None,
-            height: None,
+            width: size.map(|(w, _)| w),
+            height: size.map(|(_, h)| h),
             path: None,
             size: None,
             attachment_id: None,
@@ -410,6 +412,8 @@ impl Projection {
 
     fn locate(&mut self, rec: &Rec, pointer: &str, how: Render, mime: Option<String>) -> ContentId {
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        let content = self.media(rec, pointer, mime);
+        let size = content.as_ref().and_then(|_| content::image_size(content::at(rec.value, pointer)));
         for b in pointer.bytes() {
             h ^= b as u64;
             h = h.wrapping_mul(0x1000_0000_01b3);

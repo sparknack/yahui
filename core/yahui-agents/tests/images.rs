@@ -2,7 +2,9 @@
 //! Claude Code (an `image` block with a base64 `source`), pi
 //! (`{type: "image", data, mimeType}`) and Codex
 //! (`image_generation_call.result`); the images are invented (a 1×1 PNG,
-//! a PNG signature followed by zero bytes).
+//! a PNG signature followed by zero bytes, PNGs made in the test).
+
+mod common;
 
 use base64::Engine as _;
 use serde_json::{json, Value};
@@ -80,6 +82,46 @@ fn user_image_reads_back_its_bytes_and_a_huge_one_travels_by_reference() {
     assert_eq!(c.size, huge.len() as u64);
     assert!(serde_json::to_vec(f.projection().item("u:u2").unwrap()).unwrap().len() < 1024);
     assert_eq!(read_whole(&mut f, &c), huge);
+}
+
+/// A user's image carries the width and height its header states (neither
+/// record states them): Claude Code's `image` block and pi's. One whose
+/// header does not read has neither. Before: no image had a size.
+#[test]
+fn user_images_carry_the_size_their_header_states() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut headless = b"\x89PNG\r\n\x1a\n".to_vec();
+    headless.resize(64, 0);
+
+    let path = dir.path().join("s1.jsonl");
+    std::fs::write(
+        &path,
+        lines(&[claude_prompt(
+            "u1",
+            json!([{"type": "text", "text": "two shots"}, claude_image(json!(b64(&common::png(3, 2)))), claude_image(json!(b64(&headless)))]),
+        )]),
+    )
+    .unwrap();
+    let f = read_all(&path, claude::factory).unwrap();
+    let b = blocks(&f, "u:u1");
+    assert!(matches!(&b[1], Block::Image(m) if (m.width, m.height) == (Some(3), Some(2)) && m.content.is_some()), "{:?}", b[1]);
+    assert!(matches!(&b[2], Block::Image(m) if (m.width, m.height) == (None, None) && m.content.is_some()), "{:?}", b[2]);
+
+    let path = dir.path().join("2026-01-01T00-00-00-000Z_abc.jsonl");
+    std::fs::write(
+        &path,
+        lines(&[
+            json!({"type": "session", "version": 3, "id": "abc", "timestamp": "2026-01-01T00:00:00.000Z", "cwd": "/w"}),
+            json!({"type": "message", "id": "m1", "parentId": null, "timestamp": "2026-01-01T00:00:00.000Z",
+                   "message": {"role": "user", "timestamp": 1, "content": [
+                       {"type": "text", "text": "and this"},
+                       {"type": "image", "data": b64(&common::png(2, 5)), "mimeType": "image/png"}]}}),
+        ]),
+    )
+    .unwrap();
+    let f = read_all(&path, pi::factory).unwrap();
+    let b = blocks(&f, "u:m1");
+    assert!(matches!(&b[1], Block::Image(m) if (m.width, m.height) == (Some(2), Some(5))), "{b:?}");
 }
 
 /// Image data that does not decode keeps its block (type known, nothing to

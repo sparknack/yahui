@@ -1,7 +1,9 @@
 //! Images in tool results (`ToolCall.images`). CONSTRUCTED records in the
 //! shapes measured on real session files (structure only); the images are
 //! invented (a 1×1 PNG, and a PNG signature followed by zero bytes to
-//! 3 MiB), the texts and ids placeholders.
+//! 3 MiB, PNGs made in the test), the texts and ids placeholders.
+
+mod common;
 
 use base64::Engine as _;
 use serde_json::{json, Value};
@@ -136,8 +138,39 @@ fn claude_code_tool_result_images() {
     assert_eq!(read_whole(&mut f, &c), huge());
     assert!(matches!(&t.images[1], MediaBlock { content: None, mime: Some(m), .. } if m == "image/png"), "malformed: {:?}", t.images[1]);
     assert!(matches!(&t.images[2], MediaBlock { content: None, mime: None, path: None, .. }), "no data: {:?}", t.images[2]);
-    assert!(t.images.iter().all(|i| i.width.is_none()), "dimensions only from a Read of an image");
+    assert!(t.images.iter().all(|i| i.width.is_none()), "no header that states a size");
     small_item(&f, "t:toolu_m");
+}
+
+/// A tool result's image carries the width and height its header states;
+/// a `Read` whose record states the size keeps the record's (here unlike
+/// the header's, to show which is taken). Before: only the `Read` had one.
+#[test]
+fn claude_code_tool_result_images_carry_their_size() {
+    let dir = tempfile::tempdir().unwrap();
+    let shot = b64(&common::png(4, 3));
+    let path = write(
+        dir.path(),
+        "s1.jsonl",
+        &[
+            cc("u1", None, json!({"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "capture it"}})),
+            cc_call("a1", "u1", "toolu_m", "mcp__shots__capture", json!({})),
+            cc_result("r1", "a1", "toolu_m", json!([{"type": "text", "text": "Captured"}, cc_image("image/png", json!(shot))]), json!([{"type": "text", "text": "Captured"}])),
+            cc_call("a2", "r1", "toolu_r", "Read", json!({"file_path": "/w/shot.png"})),
+            cc_result("r2", "a2", "toolu_r", json!([cc_image("image/png", json!(shot))]),
+                json!({"type": "image", "file": {"base64": shot, "type": "image/png", "originalSize": 90,
+                       "dimensions": {"originalWidth": 8, "originalHeight": 6, "displayWidth": 8, "displayHeight": 6}}})),
+            // A record that states one side only: the header's size.
+            cc_call("a3", "r2", "toolu_r2", "Read", json!({"file_path": "/w/shot.png"})),
+            cc_result("r3", "a3", "toolu_r2", json!([cc_image("image/png", json!(shot))]),
+                json!({"type": "image", "file": {"base64": shot, "type": "image/png", "originalSize": 90, "dimensions": {"originalWidth": 8}}})),
+        ],
+    );
+    let f = read_all(&path, claude::factory).unwrap();
+    let size = |id: &str| tool(&f, id).images.iter().map(|i| (i.width, i.height)).collect::<Vec<_>>();
+    assert_eq!(size("t:toolu_m"), [(Some(4), Some(3))]);
+    assert_eq!(size("t:toolu_r"), [(Some(8), Some(6))]);
+    assert_eq!(size("t:toolu_r2"), [(Some(4), Some(3))]);
 }
 
 // ---------------------------------------------------------------------
@@ -237,6 +270,37 @@ fn omp_assistant_images_in_order() {
     assert_eq!(read_whole(&mut f, &c), png());
     assert!(matches!(&blocks[2], Block::Text { body } if body.text.as_deref() == Some("A single dot.")), "{:?}", blocks[2]);
     small_item(&f, "m:a1");
+}
+
+/// pi's and omp's images carry the width and height their header states:
+/// a tool result's (pi's `read`) and an answer's (omp); a blob, never read,
+/// has none. Before: none had a size.
+#[test]
+fn pi_and_omp_images_carry_their_size() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(
+        dir.path(),
+        "2026-01-01T00-00-00-000Z_abc.jsonl",
+        &[
+            json!({"type": "session", "version": 3, "id": "abc", "timestamp": "2026-01-01T00:00:00.000Z", "cwd": "/w"}),
+            pi_entry("u1", None, json!({"role": "user", "content": [{"type": "text", "text": "read it"}], "timestamp": 1})),
+            pi_call("a1", "u1", "tc1", "read", json!({"path": "/w/wide.png"})),
+            pi_result("r1", "a1", "tc1", "read", json!([
+                {"type": "text", "text": "Read image file [image/png]"},
+                {"type": "image", "data": b64(&common::png(5, 4)), "mimeType": "image/png"},
+                {"type": "image", "data": "blob:sha256:0000000000000000000000000000000000000000000000000000000000000000", "mimeType": "image/png"},
+            ])),
+            pi_entry("a2", Some("r1"), json!({"role": "assistant", "content": [
+                {"type": "text", "text": "Drawn:"},
+                {"type": "image", "data": b64(&common::png(6, 2)), "mimeType": "image/png"},
+            ], "api": "a", "provider": "p", "model": "m", "stopReason": "stop", "timestamp": 4})),
+        ],
+    );
+    let f = read_all(&path, pi::factory).unwrap();
+    let t = tool(&f, "t:tc1");
+    assert_eq!(t.images.iter().map(|i| (i.width, i.height)).collect::<Vec<_>>(), [(Some(5), Some(4)), (None, None)]);
+    let ItemBody::AssistantMessage(m) = &f.projection().item("m:a2").expect("the answer").body else { panic!("m:a2") };
+    assert!(matches!(&m.blocks[1], Block::Image(i) if (i.width, i.height) == (Some(6), Some(2))), "{:?}", m.blocks);
 }
 
 // ---------------------------------------------------------------------
@@ -364,4 +428,37 @@ fn codex_generated_images_are_images_not_output() {
     assert_eq!((c.size, t.images[0].path.as_deref()), (MIB3, Some("/w/.generated/ig3.png")));
     assert_eq!(read_whole(&mut f, &c), huge());
     small_item(&f, "t:ig3");
+}
+
+/// Codex's images carry the width and height their header states: a tool
+/// output's `input_image` data URL, and a generated image, also when only
+/// the second of its two records holds the bytes. An image named only by
+/// its file has none. Before: none had a size.
+#[test]
+fn codex_images_carry_their_size() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(
+        dir.path(),
+        ROLLOUT,
+        &[
+            cx_meta(),
+            cx("event_msg", json!({"type": "task_started", "turn_id": "t1"})),
+            cx("response_item", json!({"type": "function_call", "name": "view_image", "arguments": "{\"path\":\"/w/b.png\"}", "call_id": "call-1"})),
+            cx("response_item", json!({"type": "function_call_output", "call_id": "call-1", "output": [
+                {"type": "input_image", "image_url": format!("data:image/png;base64,{}", b64(&common::png(4, 3)))},
+            ]})),
+            cx("response_item", json!({"type": "image_generation_call", "id": "ig1", "status": "completed", "result": b64(&common::png(7, 5))})),
+            cx("response_item", json!({"type": "image_generation_call", "id": "ig2", "status": "completed", "file_id": "file-2"})),
+            cx_done(json!({"type": "ImageGeneration", "id": "ig2", "status": "completed", "result": b64(&common::png(3, 9)), "savedPath": "/w/.generated/ig2.png"})),
+            cx_done(json!({"type": "ImageView", "id": "iv1", "path": "shots/a.png"})),
+            cx("event_msg", json!({"type": "task_complete", "turn_id": "t1"})),
+        ],
+    );
+    let f = read_all(&path, codex::factory).unwrap();
+    let size = |id: &str| tool(&f, id).images.iter().map(|i| (i.width, i.height)).collect::<Vec<_>>();
+    assert_eq!(size("t:call-1"), [(Some(4), Some(3))]);
+    assert_eq!(size("t:ig1"), [(Some(7), Some(5))]);
+    assert_eq!(size("t:ig2"), [(Some(3), Some(9))]);
+    assert_eq!(tool(&f, "t:ig2").images[0].path.as_deref(), Some("/w/.generated/ig2.png"));
+    assert_eq!(size("t:iv1"), [(None, None)]);
 }

@@ -1421,17 +1421,7 @@ impl Claude {
                         }
                         Some("image") => {
                             let mime = b.pointer("/source/media_type").and_then(Value::as_str);
-                            let content = p.media(rec, &format!("{bp}/source/data"), mime);
-                            out.push(Block::Image(MediaBlock {
-                                content,
-                                mime: mime.map(str::to_owned),
-                                name: None,
-                                width: None,
-                                height: None,
-                                path: None,
-                                size: None,
-                                attachment_id: None,
-                            }));
+                            out.push(Block::Image(p.image(rec, &format!("{bp}/source/data"), mime)));
                         }
                         Some("document") => out.push(Block::File(FileBlock {
                             name: b.get("title").and_then(Value::as_str).unwrap_or("document").to_owned(),
@@ -3008,9 +2998,9 @@ impl Claude {
 
 /// The images of a tool result's content (`{type: "image", source:
 /// {type: "base64", media_type, data}}` blocks), in order, each by
-/// reference. A `Read` of an image states its size in
-/// `toolUseResult.file.dimensions`: the display size (the bytes the result
-/// holds), else the original.
+/// reference, with the size its header states. A `Read` of an image states
+/// its size in `toolUseResult.file.dimensions`, which is taken instead: the
+/// display size (the bytes the result holds), else the original.
 fn result_images(p: &mut Projection, rec: &Rec, out_ptr: &str, tur: &Value) -> Vec<MediaBlock> {
     let mut out = Vec::new();
     for (j, b) in rec.get(out_ptr).as_array().into_iter().flatten().enumerate() {
@@ -3021,8 +3011,9 @@ fn result_images(p: &mut Projection, rec: &Rec, out_ptr: &str, tur: &Value) -> V
     }
     if let (Some("image"), Some(img), Some(d)) = (tur.get("type").and_then(Value::as_str), out.first_mut(), tur.pointer("/file/dimensions")) {
         let px = |a: &str, b: &str| d.get(a).or_else(|| d.get(b)).and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok());
-        img.width = px("displayWidth", "originalWidth");
-        img.height = px("displayHeight", "originalHeight");
+        if let (Some(w), Some(h)) = (px("displayWidth", "originalWidth"), px("displayHeight", "originalHeight")) {
+            (img.width, img.height) = (Some(w), Some(h));
+        }
     }
     out
 }

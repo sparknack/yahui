@@ -153,3 +153,26 @@ test("efforts per model: the effort menu keeps the model's, [] offers none, abse
   assert.equal(C.effortAfter(l, 'p/d', 'medium'), null, 'not known');
   assert.equal(C.effortAfter(l, 'p/a', null), null, 'the current effort not known');
 });
+
+test('a chip menu of ten options or more takes a filter; the filter keeps the options whose label or value holds every word, in order', () => {
+  const opts = n => Array.from({length: n}, (_, i) => ({value: `provider/route/model-${i}`}));
+  const chipOf = n => C.chip('model', {settings: [{category: 'model', value: 'provider/route/model-0'}]}, null,
+    {settings: [{category: 'model', options: opts(n), switch: 'command'}]});
+  assert.equal(C.chipAction(chipOf(9), true, true).filter, undefined, 'nine read at a glance');
+  assert.equal(C.chipAction(chipOf(10), true, true).filter, true);
+  const list = [
+    {value: 'gateway/codex/gpt-6-luna', label: 'GPT-6 Luna'},
+    {value: 'gateway/codex/gpt-6-terra'},
+    {value: 'gateway/other/luna-mini', label: 'Luna Mini', description: 'not matched by its description: terra'},
+    {value: 'builtin-fast'},
+  ];
+  const kept = q => C.filterOptions(list, q).map(o => o.value);
+  assert.deepEqual(kept(''), list.map(o => o.value), 'no words: all');
+  assert.deepEqual(kept('   '), list.map(o => o.value));
+  assert.deepEqual(kept('LUNA'), ['gateway/codex/gpt-6-luna', 'gateway/other/luna-mini'], 'any case, the label or the value, in order');
+  assert.deepEqual(kept('terra'), ['gateway/codex/gpt-6-terra'], 'not the description');
+  assert.deepEqual(kept('codex luna'), ['gateway/codex/gpt-6-luna'], 'every word');
+  assert.deepEqual(kept('6 luna'), ['gateway/codex/gpt-6-luna']);
+  assert.deepEqual(kept('nothing-like-it'), []);
+  assert.deepEqual(C.filterOptions(undefined, 'x'), []);
+});

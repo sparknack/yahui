@@ -98,14 +98,15 @@ test('choosing still works, and the pointer and keys move one highlight', {skip}
   const {page, menu, openChip, openSlash, posted} = t;
   try {
     await openChip('model');
-    const on = () => page.evaluate(() => [...document.querySelectorAll('#cmdmenu .r')].map(r => r.classList.contains('on')));
+    let menuSel = '#chipmenu';
+    const on = () => page.evaluate(s => [...document.querySelectorAll(`${s} .r`)].map(r => r.classList.contains('on')), menuSel);
     assert.deepEqual(await on(), [true, false, false], 'the current value is highlighted');
     // Hover the third row: it is the one highlight.
-    const box = async i => page.evaluate(i => { const r = document.querySelectorAll('#cmdmenu .r')[i].getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + r.height / 2}; }, i);
+    const box = async i => page.evaluate(([s, i]) => { const r = document.querySelectorAll(`${s} .r`)[i].getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + r.height / 2}; }, [menuSel, i]);
     const hover = async i => { const b = await box(i); await page.mouse.move(b.x, b.y - 2); await page.mouse.move(b.x, b.y); };
     await hover(2);
     assert.deepEqual(await on(), [false, false, true], 'hover moves the highlight');
-    const bg = await page.evaluate(() => getComputedStyle(document.querySelectorAll('#cmdmenu .r')[2]).backgroundColor);
+    const bg = await page.evaluate(() => getComputedStyle(document.querySelectorAll('#chipmenu .r')[2]).backgroundColor);
     assert.notEqual(bg, 'rgba(0, 0, 0, 0)', 'the hovered row is drawn highlighted');
     // A key moves on from where the pointer left it.
     await page.focus('#composer-input');
@@ -118,6 +119,7 @@ test('choosing still works, and the pointer and keys move one highlight', {skip}
     assert.equal((await menu()).chipMenu, null);
     // The / menu: hover then click inserts the command.
     await page.evaluate(() => yahuiChat.settingResult({receipt: 'delivered'}));
+    menuSel = '#cmdmenu';
     await openSlash();
     await hover(1);
     assert.equal((await menu()).sel, 1, 'hover selects the row');

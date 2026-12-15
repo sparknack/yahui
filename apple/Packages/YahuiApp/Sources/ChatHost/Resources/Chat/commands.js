@@ -165,7 +165,8 @@
    * `fixed`: the model's effort cannot be changed). `modelEfforts` (effort
    * chips): the efforts the model takes (`efforts`), which the menu keeps.
    * A menu's `note`: the choice also becomes the agent's default for new
-   * sessions (`scope: default`).
+   * sessions (`scope: default`). `filter`: the list is too long to read at a
+   * glance (FILTER_FROM options or more): typing narrows it (`filterOptions`).
    */
   function chipAction(ch, canSet, canType, modelEfforts) {
     if (!ch || !ch.choices) return { kind: 'none' };
@@ -176,10 +177,25 @@
       if (!canSet) return { kind: 'none' };
       const a = { kind: 'menu', options, current: ch.value };
       if (c.scope === 'default') a.note = 'Also becomes the default for new sessions';
+      if (options.length >= FILTER_FROM) a.filter = true;
       return a;
     }
     if (c.terminal_command && canType) return { kind: 'terminal', command: c.terminal_command };
     return { kind: 'none' };
+  }
+
+  /** A chip's menu with this many options or more takes a filter. */
+  const FILTER_FROM = 10;
+
+  /**
+   * The options a chip menu's filter keeps: those whose label or value holds
+   * every word typed (any case), in the source's order. No words: all of them.
+   */
+  function filterOptions(options, query) {
+    const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+    const all = options || [];
+    if (!words.length) return all;
+    return all.filter(o => { const s = `${o.label || ''} ${o.value}`.toLowerCase(); return words.every(w => s.includes(w)); });
   }
 
   /** The words after a setting change, from its receipt and result. */
@@ -202,7 +218,7 @@
     return `Changing the ${category === 'effort' ? 'effort' : 'model'}…`;
   }
 
-  const api = { menu, query, insertion, typed, warning, answeredInTerminal, provenance, option, efforts, effortAfter, chip, chipAction, settingNote, settingBusyWords };
+  const api = { menu, query, insertion, typed, warning, answeredInTerminal, provenance, option, efforts, effortAfter, chip, chipAction, filterOptions, settingNote, settingBusyWords };
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.YahuiChatCommands = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

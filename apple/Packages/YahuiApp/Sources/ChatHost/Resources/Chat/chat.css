@@ -316,7 +316,7 @@ body:not(.sa-beside) #child .sa-panel:not([data-input="touch"] .kf-pane *) { bac
 .unkb:has(> .why-d) { flex-wrap: wrap; }
 .yx-card.lc-term .why-d { margin-top: 6px; }
 .yx-card.lc-term .yx-actions { display: flex; gap: 8px; }
-/* The `/` menu, a chip's menu and the command warning (P1-04, P1-02). */
+/* The `/` menu, the command warning and a setting change's note (P1-04, P1-02), in the dock. */
 #cmdmenu:empty { display: none; }
 #cmdmenu .cmdm { margin: 0 0 6px; max-width: none; max-height: 40vh; overflow: auto; }
 #cmdmenu .cmdm .r { cursor: default; }
@@ -327,7 +327,41 @@ body:not(.sa-beside) #child .sa-panel:not([data-input="touch"] .kf-pane *) { bac
  * follow under it, as the lines under sent messages do. */
 #cmdmenu .unkb { margin: 0 0 6px; flex-wrap: wrap; }
 #cmdmenu .unkb > b { min-width: 0; overflow-wrap: anywhere; }
-#cmdmenu .chipm .r small { font-family: var(--font-mono); font-size: 11px; }
+/* A chip's menu (chat.js renderChipMenu, placeChipMenu): a popup over the list, outside the dock, so it never
+ * moves the list or the composer. It hangs from its chip over the composer's top, its right edge at the chip's
+ * (further right, up to the column's edge, when it needs the room); it is as wide as its options, no wider than
+ * the composer's column, and as high as the room above the composer. A long list scrolls inside it; the
+ * heading, the filter, the default line and the footer stay. Over Jump to latest (5), under the sub-agent
+ * panel (15). */
+#chipmenu { position: absolute; z-index: 10; }
+#chipmenu:empty { display: none; }
+#chipmenu .chipm { display: flex; flex-direction: column; box-sizing: border-box; margin: 0 0 6px; width: max-content;
+  min-width: min(220px, var(--chipm-room-w, 220px)); max-width: min(460px, var(--chipm-room-w, 460px));
+  max-height: min(50vh, calc(var(--chipm-room-h, 50vh) - 14px)); }
+#chipmenu .chipm > :not(.chipm-l) { flex: none; }
+#chipmenu .chipm-l { flex: 0 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; }
+/* A row narrower than its text: the name gives way (a model's at its start, keeping the end that tells it from
+ * the next one, as on its chip), then the description; never a sideways scroll. A check before the current
+ * value, nothing before the others. */
+#chipmenu .chipm .r { grid-template-columns: 16px minmax(0, auto) minmax(0, 1fr); }
+#chipmenu .chipm .r b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#chipmenu .chipm[data-cat="model"] .r b { direction: rtl; text-align: left; }
+#chipmenu .chipm[data-cat="model"] .r b::before, #chipmenu .chipm[data-cat="model"] .r b::after { content: '\200E'; }
+#chipmenu .chipm .r small { font-family: var(--font-mono); font-size: 11px; }
+#chipmenu .chipm .r .ki:not(.g-check) { visibility: hidden; }
+#chipmenu .chipm .r .ki.g-check { --k: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E"); }
+#chipmenu .chipm .ft > span { white-space: nowrap; }
+#chipmenu .chipm .ft > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#chipmenu .chipm .ft .sp { flex: 1; }
+/* A long list's filter: under the rows, where the menu meets its chip, so it stays put while the rows narrow. */
+#chipmenu .chipf { display: block; box-sizing: border-box; height: 26px; margin: 4px 3px 0; padding: 0 8px; border-radius: var(--radius-option);
+  border: 1px solid var(--neutral-border); background: transparent; color: var(--text); font: 12.5px var(--font-sans); outline: none; }
+#chipmenu .chipf:focus { border-color: color-mix(in srgb, var(--link) 60%, transparent); }
+[data-input="touch"] .kf-pane #chipmenu .chipf { height: 34px; font-size: 16px; }
+/* `scope: default`: a choice also becomes the agent's default for new sessions. In words of its own, in the
+ * attention colour, by the footer, where the choice is made. */
+#chipmenu .dflt { padding: 5px 8px 1px; font-size: 12px; color: var(--attention); }
+#chipmenu .dflt[hidden] { display: none; }
 #composer button.chip { border: 0; background: transparent; font: inherit; cursor: pointer; }
 #composer button.chip:hover:not(:disabled) { background: var(--neutral-hover); }
 #composer button.chip:disabled { cursor: default; }
@@ -365,7 +399,7 @@ body:not(.sa-beside) #child .sa-panel:not([data-input="touch"] .kf-pane *) { bac
 
 /* Menus (the `/` menu, a chip's menu): one highlight for the keyboard and the pointer.
    The pointer moves the selection (chat.js), so hover and keys never show two rows. */
-#cmdmenu .cmdm .r[data-cmd], #cmdmenu .cmdm .r[data-setting] { cursor: default; }
+#cmdmenu .cmdm .r[data-cmd], #chipmenu .r[data-setting] { cursor: default; }
 
 /* Jump to latest: the glyph is laid over the whole circle, centred on its box, not on a text line. */
 /* Centred on whole pixels (no fractional translate: crisp at 1x). */

@@ -1238,9 +1238,10 @@
   const HANDOFF_MS = 2000;
   // The composer's `/` menu and chips (commands.js): the source's list
   // (`agent.commands`, read once per conversation), the selected row, the
-  // draft the menu was closed for (Esc), the chip whose menu is open, a
-  // setting change in flight and the words after it.
-  const cmd = { list: null, asked: false, sel: 0, closedFor: null, chipMenu: null, chipSel: 0, busy: null, note: null, failed: null, unconfirmed: null };
+  // draft the menu was closed for (Esc), the chip whose menu is open (its
+  // highlighted row and what its filter holds), a setting change in flight
+  // and the words after it.
+  const cmd = { list: null, asked: false, sel: 0, closedFor: null, chipMenu: null, chipSel: 0, chipQuery: '', busy: null, note: null, failed: null, unconfirmed: null };
   // The open dock card, and each other conversation's (by its draftKey, the key reset tells conversations
   // apart by): a reset of the same conversation keeps the card; another one shows its own, none if never seen.
   // In memory only, the most recent DOCK_KEEP.
@@ -3709,8 +3710,12 @@
     if (cmd.busy) return;
     const act = chipAct(cat, canSet() && composer.mode === 'send');
     if (act.kind === 'menu') {
-      cmd.chipMenu = cmd.chipMenu === cat ? null : cat;
+      const open = cmd.chipMenu !== cat;
+      cmd.chipMenu = open ? cat : null;
+      cmd.chipQuery = '';
       cmd.chipSel = Math.max(0, act.options.findIndex(o => o.value === act.current));
+      // One popup at a time: the `/` menu closes for its word, as Esc closes it.
+      if (open && menuState()) cmd.closedFor = draft;
       renderMenu();
     } else if (act.kind === 'terminal') {
       // The agent's own picker: its command is typed and the terminal shown.
@@ -3752,8 +3757,7 @@
   function menuKey(ev) {
     if (imeKey(ev)) return false;
     if (cmd.chipMenu) {
-      const act = chipAct(cmd.chipMenu, canSet());
-      const opts = act.options || [];
+      const opts = chipRows(chipAct(cmd.chipMenu, canSet()));
       if ((ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && !ev.metaKey && !ev.altKey && !ev.ctrlKey) { ev.preventDefault(); cmd.chipSel = (cmd.chipSel + (ev.key === 'ArrowDown' ? 1 : opts.length - 1)) % Math.max(1, opts.length); renderMenu(); return true; }
       if (ev.key === 'Enter' && opts[cmd.chipSel]) { ev.preventDefault(); chooseSetting(cmd.chipMenu, opts[cmd.chipSel].value); return true; }
       return false;
@@ -3767,48 +3771,33 @@
     return false;
   }
   function renderMenu() {
+    renderChipMenu();
     const el = $('#cmdmenu');
     if (!el) return;
     const e = R.esc;
     let h = '';
-    if (cmd.chipMenu) {
-      const act = chipAct(cmd.chipMenu, canSet());
-      const ch = chipFor(cmd.chipMenu);
-      const src = ch && ch.choices && ch.choices.source;
-      const name = cmd.chipMenu === 'model' ? 'Model' : 'Effort';
-      // `scope: default`: the choice also becomes the agent's default for new sessions.
-      h += `<div class="cmdm chipm" role="menu" aria-label="${name}"><h6>${act.note ? `${name} · ${e(act.note.toLowerCase())}` : `${name} for this session`}</h6>`;
-      (act.options || []).forEach((o, i) => {
-        const cur = o.value === act.current;
-        h += `<div class="r${i === cmd.chipSel ? ' on' : ''}" role="menuitemradio" aria-checked="${cur}" data-setting="${e(o.value)}"><span class="ki ${cur ? 'g-check' : ''}"></span>` +
-          `<b>${e(o.label || o.value)}</b><small>${e(o.description || (o.label ? o.value : ''))}</small></div>`;
-      });
-      const note = ch && ch.choices && ch.choices.unknown;
-      h += `<div class="ft"><span>${e(src ? 'From ' + src : '')}${note ? ' · ' + e(note) : ''}</span><span class="sp" style="flex:1"></span><span>↩ choose</span><span>esc close</span></div></div>`;
-    } else {
-      const m = menuState();
-      if (m) {
-        if (m.loading) h += `<div class="cmdm"><div class="empty2"><span class="yx-spin" style="width:9px;height:9px;display:inline-block;vertical-align:-1px"></span> Loading commands from ${e(meta.agentName)}…</div></div>`;
-        else if (m.unlisted) h += `<div class="cmdm"><div class="empty2">${e(meta.agentName)}'s commands aren't listed here. Type it and press ↩; it's sent as typed.</div></div>`;
-        else if (m.empty) h += `<div class="cmdm"><div class="empty2">No commands match "${e(draft.trim())}". It's sent as typed.</div></div>`;
-        else {
-          h += `<div class="cmdm" role="listbox" aria-label="Commands">`;
-          m.rows.forEach((r, i) => {
-            const c = r.c, name = c.text;
-            const sig = name[0], body = name.slice(1);
-            const b = r.at >= 0 && r.len ? `${e(sig + body.slice(0, r.at))}<mark>${e(body.slice(r.at, r.at + r.len))}</mark>${e(body.slice(r.at + r.len))}` : e(name);
-            const kind = c.origin === 'skill' ? 'k-skill' : 'k-slash';
-            const tag = c.behavior === 'session_change' ? 'new session' : c.behavior === 'picker' || c.behavior === 'terminal_answer' ? 'terminal' : '';
-            h += `<div class="r${i === Math.min(cmd.sel, m.rows.length - 1) ? ' on' : ''}" role="option" data-cmd="${i}" title="${e(C.provenance(c))}"><span class="ki ${kind}"></span><b>${b}</b>` +
-              `<small>${c.argument_hint ? `<i>${e(c.argument_hint)}</i> · ` : ''}${e(c.description || '')}</small><span class="src">${e(tag)}</span></div>`;
-          });
-          h += `<div class="ft"><span>↑↓ choose</span><span class="sp" style="flex:1"></span><span>↩ insert</span><span>esc close</span></div></div>`;
-        }
-      } else {
-        // A command in the box: what it will do that the chat cannot show.
-        const w = canType() ? C.warning(draft, cmd.list, meta.agentName) : null;
-        if (w) h += `<div class="tb warn hint cmdwarn" role="status" data-kind="${w.kind}"><span class="ki g-term"></span><b>${e(w.text)}</b><span class="sp"></span>${w.terminal ? '<a class="lnk" data-act="open-terminal">Open terminal</a>' : ''}</div>`;
+    const m = menuState();
+    if (m) {
+      if (m.loading) h += `<div class="cmdm"><div class="empty2"><span class="yx-spin" style="width:9px;height:9px;display:inline-block;vertical-align:-1px"></span> Loading commands from ${e(meta.agentName)}…</div></div>`;
+      else if (m.unlisted) h += `<div class="cmdm"><div class="empty2">${e(meta.agentName)}'s commands aren't listed here. Type it and press ↩; it's sent as typed.</div></div>`;
+      else if (m.empty) h += `<div class="cmdm"><div class="empty2">No commands match "${e(draft.trim())}". It's sent as typed.</div></div>`;
+      else {
+        h += `<div class="cmdm" role="listbox" aria-label="Commands">`;
+        m.rows.forEach((r, i) => {
+          const c = r.c, name = c.text;
+          const sig = name[0], body = name.slice(1);
+          const b = r.at >= 0 && r.len ? `${e(sig + body.slice(0, r.at))}<mark>${e(body.slice(r.at, r.at + r.len))}</mark>${e(body.slice(r.at + r.len))}` : e(name);
+          const kind = c.origin === 'skill' ? 'k-skill' : 'k-slash';
+          const tag = c.behavior === 'session_change' ? 'new session' : c.behavior === 'picker' || c.behavior === 'terminal_answer' ? 'terminal' : '';
+          h += `<div class="r${i === Math.min(cmd.sel, m.rows.length - 1) ? ' on' : ''}" role="option" data-cmd="${i}" title="${e(C.provenance(c))}"><span class="ki ${kind}"></span><b>${b}</b>` +
+            `<small>${c.argument_hint ? `<i>${e(c.argument_hint)}</i> · ` : ''}${e(c.description || '')}</small><span class="src">${e(tag)}</span></div>`;
+        });
+        h += `<div class="ft"><span>↑↓ choose</span><span class="sp" style="flex:1"></span><span>↩ insert</span><span>esc close</span></div></div>`;
       }
+    } else {
+      // A command in the box: what it will do that the chat cannot show (it stays while a chip's menu is open).
+      const w = canType() ? C.warning(draft, cmd.list, meta.agentName) : null;
+      if (w) h += `<div class="tb warn hint cmdwarn" role="status" data-kind="${w.kind}"><span class="ki g-term"></span><b>${e(w.text)}</b><span class="sp"></span>${w.terminal ? '<a class="lnk" data-act="open-terminal">Open terminal</a>' : ''}</div>`;
     }
     if (cmd.note) h += `<div class="unkb bad" role="status"><b>${e(cmd.note.text)}</b>${cmd.note.terminal ? '<a class="lnk" data-act="open-terminal">Open terminal</a>' : ''}<a class="lnk" data-act="dismiss-setting">Dismiss</a></div>`;
     // Drawn on every composer update (patches while paging): touch the DOM only when it changed.
@@ -3819,14 +3808,108 @@
       if (on) on.scrollIntoView({ block: 'nearest' });
     }
   }
+  // A chip's menu is a popup over the list, not a part of the dock: opening, filtering and closing it leave the
+  // list, its reading position and the composer where they are. It hangs from its chip, above the composer
+  // (placeChipMenu, chat.css). Drawn in its parts, so its filter keeps its caret while the rows change.
+  const chipEl = $('#chipmenu');
+  /** The options a chip's menu shows: those its filter keeps (a list long enough to take one), else all. */
+  function chipRows(act) { return act.filter ? C.filterOptions(act.options, cmd.chipQuery) : (act.options || []); }
+  /** The row highlighted after the filter changed: the first one kept, or the current value with no filter. */
+  function chipSelFor(act) {
+    const rows = chipRows(act);
+    return cmd.chipQuery.trim() ? 0 : Math.max(0, rows.findIndex(o => o.value === act.current));
+  }
+  function renderChipMenu() {
+    const had = chipEl.contains(document.activeElement);
+    const cat = cmd.chipMenu, act = cat ? chipAct(cat, canSet()) : null;
+    if (!act || act.kind !== 'menu') {
+      // Closed, or nothing can be chosen now: no menu; the keyboard back to the composer if it was in it.
+      cmd.chipMenu = null;
+      if (chipEl.firstChild) { chipEl.innerHTML = ''; if (had) focusComposer(); }
+      return;
+    }
+    const e = R.esc, ch = chipFor(cat), name = cat === 'model' ? 'Model' : 'Effort';
+    const rows = chipRows(act);
+    cmd.chipSel = Math.min(cmd.chipSel, Math.max(0, rows.length - 1));
+    let m = chipEl.firstElementChild;
+    const fresh = !m || m.dataset.cat !== cat || m.dataset.filter !== String(!!act.filter);
+    if (fresh) {
+      chipEl.innerHTML = `<div class="cmdm chipm" data-cat="${cat}" data-filter="${!!act.filter}"><h6></h6>` +
+        `<div class="chipm-l" id="chipmenu-list" role="menu" aria-label="${name}"></div>` +
+        (act.filter ? '<input class="chipf" id="chipmenu-filter" type="text" placeholder="Filter" aria-label="Filter" aria-controls="chipmenu-list" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">' : '') +
+        '<div class="dflt" hidden></div><div class="ft"></div></div>';
+      m = chipEl.firstElementChild;
+      const f = m.querySelector('.chipf');
+      if (f) {
+        f.addEventListener('input', () => { cmd.chipQuery = f.value; cmd.chipSel = chipSelFor(chipAct(cmd.chipMenu, canSet())); renderChipMenu(); });
+        // Arrows, Enter (menuKey) and Esc (dismissPopups) as from the composer; Tab stays in the filter.
+        f.addEventListener('keydown', ev => { if (!menuKey(ev) && ev.key === 'Tab') ev.preventDefault(); });
+      }
+    }
+    const put = (el, html) => { if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } };
+    const list = m.querySelector('.chipm-l'), f = m.querySelector('.chipf'), d = m.querySelector('.dflt');
+    // `scope: default`: a choice also becomes the agent's default for new sessions. Said in a line of its own
+    // next to where the choice is made (by the filter and the footer), not in the heading.
+    put(m.querySelector('h6'), act.note ? name : `${name} for this session`);
+    d.hidden = !act.note; d.textContent = act.note || '';
+    put(list, rows.length ? rows.map((o, i) => {
+      const cur = o.value === act.current;
+      return `<div class="r${i === cmd.chipSel ? ' on' : ''}" id="chipmenu-r${i}" role="menuitemradio" aria-checked="${cur}" data-setting="${e(o.value)}" data-i="${i}"><span class="ki ${cur ? 'g-check' : ''}"></span>` +
+        `<b>${e(o.label || o.value)}</b><small>${e(o.description || (o.label ? o.value : ''))}</small></div>`;
+    }).join('') : `<div class="empty2">No ${name.toLowerCase()} matches "${e(cmd.chipQuery.trim())}"</div>`);
+    const src = ch && ch.choices && ch.choices.source, unknown = ch && ch.choices && ch.choices.unknown;
+    put(m.querySelector('.ft'), `<span>${e(src ? 'From ' + src : '')}${unknown ? ' · ' + e(unknown) : ''}</span><span class="sp"></span><span>↩ choose</span><span>esc close</span>`);
+    const on = list.querySelector('.r.on');
+    if (f) { if (on) f.setAttribute('aria-activedescendant', on.id); else f.removeAttribute('aria-activedescendant'); }
+    if (!placeChipMenu(fresh)) return;
+    // The highlighted row in view: the list scrolls, nothing else does.
+    if (on) {
+      const lb = list.getBoundingClientRect(), rb = on.getBoundingClientRect();
+      if (rb.top < lb.top) list.scrollTop -= css(lb.top - rb.top);
+      else if (rb.bottom > lb.bottom) list.scrollTop += css(rb.bottom - lb.bottom);
+    }
+    // The keyboard: into the filter when a menu with one opens (on touch only when it is tapped, as a search field);
+    // back to the composer when it was in the menu and has nowhere to be now.
+    if (fresh && f && !touch()) f.focus({ preventScroll: true });
+    else if (had && !chipEl.contains(document.activeElement)) focusComposer();
+  }
+  /** Hangs the open chip's menu from its chip, over the composer's top: its right edge at the chip's, or further
+   *  right (up to the composer's) where it would otherwise pass the composer's left edge; no wider than the
+   *  composer, no higher than the room above it. `lock` (opened): its width stays what all its options take
+   *  while the filter narrows them. Its chip gone (the composer read-only): closed, and false. */
+  function placeChipMenu(lock) {
+    const m = chipEl.firstElementChild, box = $('#composer');
+    const chip = m && box && box.querySelector(`[data-chip="${cmd.chipMenu}"]`);
+    if (!chip) { if (m) { cmd.chipMenu = null; renderChipMenu(); } return false; }
+    const pr = $('#pane').getBoundingClientRect(), cb = box.getBoundingClientRect(), hb = chip.getBoundingClientRect();
+    const s = chipEl.style;
+    // Measured against the whole pane's width, then moved to its place.
+    s.right = '0px';
+    s.bottom = css(pr.bottom - cb.top) + 'px';
+    s.setProperty('--chipm-room-w', Math.max(0, css(cb.width)) + 'px');
+    s.setProperty('--chipm-room-h', Math.max(0, css(cb.top - pr.top)) + 'px');
+    if (lock) { m.style.width = ''; m.style.width = css(m.getBoundingClientRect().width) + 'px'; }
+    const w = m.getBoundingClientRect().width;
+    s.right = css(pr.right - Math.min(cb.right, Math.max(hb.right, cb.left + w))) + 'px';
+    return true;
+  }
+  window.addEventListener('resize', () => { if (cmd.chipMenu) placeChipMenu(); });
+  // The pointer moves a chip menu's highlight too; a press on a row chooses it. A press anywhere in the menu but
+  // its filter leaves the keyboard where it is.
+  chipEl.addEventListener('mousemove', ev => {
+    const r = ev.target.closest('[data-setting]');
+    if (r && cmd.chipMenu && +r.dataset.i !== cmd.chipSel) { cmd.chipSel = +r.dataset.i; renderChipMenu(); }
+  });
+  chipEl.addEventListener('mousedown', ev => {
+    if (ev.target.closest('.chipf')) return;
+    ev.preventDefault();
+    const r = ev.target.closest('[data-setting]');
+    if (r && cmd.chipMenu) chooseSetting(cmd.chipMenu, r.dataset.setting);
+  });
   // The pointer moves the menu's selection: one highlight for the keyboard and the mouse.
   $('#cmdmenu').addEventListener('mousemove', ev => {
-    const r = ev.target.closest('[data-cmd], [data-setting]');
-    if (!r) return;
-    if (r.dataset.setting != null && cmd.chipMenu) {
-      const i = [...$('#cmdmenu').querySelectorAll('[data-setting]')].indexOf(r);
-      if (i >= 0 && i !== cmd.chipSel) { cmd.chipSel = i; renderMenu(); }
-    } else if (r.dataset.cmd != null && +r.dataset.cmd !== cmd.sel) { cmd.sel = +r.dataset.cmd; renderMenu(); }
+    const r = ev.target.closest('[data-cmd]');
+    if (r && +r.dataset.cmd !== cmd.sel) { cmd.sel = +r.dataset.cmd; renderMenu(); }
   });
   // Esc closes a popup wherever the keyboard is in the page; a press outside a popup closes it
   // (a chip's own press toggles its menu, so chips are not "outside").
@@ -3837,17 +3920,16 @@
   const outsidePress = ev => {
     if (!popupOpen()) return;
     const t = ev.target;
-    if (t.closest && (t.closest('#cmdmenu .cmdm') || t.closest('[data-chip]'))) return;
+    if (t.closest && (t.closest('#cmdmenu .cmdm') || t.closest('#chipmenu') || t.closest('[data-chip]'))) return;
     dismissPopups();
   };
   document.addEventListener('pointerdown', outsidePress, true);
   document.addEventListener('click', outsidePress, true);
   window.addEventListener('blur', () => { dismissPopups(); });
   $('#cmdmenu').addEventListener('mousedown', ev => {
-    const r = ev.target.closest('[data-cmd], [data-setting]');
+    const r = ev.target.closest('[data-cmd]');
     if (!r) return;
     ev.preventDefault();
-    if (r.dataset.setting != null && cmd.chipMenu) { chooseSetting(cmd.chipMenu, r.dataset.setting); return; }
     const m = menuState();
     if (m && m.rows[+r.dataset.cmd]) insertCommand(m.rows[+r.dataset.cmd].c);
   });
@@ -4332,13 +4414,16 @@
   });
   // The keyboard handoff (a pane switched from its terminal to this chat while the terminal had the
   // keyboard): a character typed before the composer took the focus, with nothing focused in the page,
-  // goes into the composer (it lands there: the focus moves during the key's keydown). Never a key with a
-  // modifier, never while the viewer, the image viewer or the sub-agent panel is open.
+  // goes into the composer (it lands there: the focus moves during the key's keydown), or into the filter of a
+  // chip's menu that is open. Never a key with a modifier, never while the viewer, the image viewer or the
+  // sub-agent panel is open.
   document.addEventListener('keydown', ev => {
     if (ev.metaKey || ev.ctrlKey || ev.altKey || ev.isComposing || !ev.key || ev.key.length !== 1) return;
     const a = document.activeElement;
     if (a && a !== document.body && a !== document.documentElement) return;
     if (viewer || iv.open || child.open) return;
+    const f = $('#chipmenu-filter');
+    if (f) { f.focus({ preventScroll: true }); return; }
     const ta = $('#composer-input');
     if (ta && !ta.disabled && composer.mode === 'send') ta.focus();
   }, true);
@@ -5458,7 +5543,8 @@
         answer: { inflight: answerState.inflight ? answerState.inflight.optionId : null, note: answerState.note ? answerState.note.reason : null, held: !!(answerState.holdUntil && Date.now() < answerState.holdUntil) },
         hint: ($('#tray .hint') || {}).textContent || null,
         menu: (() => { const m = menuState(); return { open: !!m, rows: m ? m.rows.map(r => r.c.text) : [], total: m ? m.total : 0, loading: !!(m && m.loading), sel: cmd.sel,
-          chipMenu: cmd.chipMenu, warning: ($('#cmdmenu .cmdwarn') || {}).dataset ? ($('#cmdmenu .cmdwarn') || { dataset: {} }).dataset.kind || null : null,
+          chipMenu: cmd.chipMenu, chipFilter: $('#chipmenu-filter') ? cmd.chipQuery : null, chipRows: [...chipEl.querySelectorAll('[data-setting]')].map(r => r.dataset.setting), chipSel: cmd.chipSel,
+          warning: ($('#cmdmenu .cmdwarn') || {}).dataset ? ($('#cmdmenu .cmdwarn') || { dataset: {} }).dataset.kind || null : null,
           commands: cmd.list ? (cmd.list.commands || []).length : null, busy: cmd.busy ? cmd.busy.value : null, unconfirmed: cmd.unconfirmed ? cmd.unconfirmed.value : null, note: cmd.note ? cmd.note.text : null }; })(),
         chips: [...document.querySelectorAll('#composer [data-chip]')].map(b => ({ cat: b.dataset.chip, label: b.textContent, enabled: !b.disabled, busy: b.classList.contains('pend') })), focus: document.activeElement ? (document.activeElement.dataset.fk || document.activeElement.id || document.activeElement.tagName) : null,
         composer: { mode: composer.mode, reason: composer.reason, canSend: !!composer.canSend, sendReason: composer.sendReason || null, draftLength: draft.length,
@@ -5512,8 +5598,9 @@
   // `/` menu, else the composer) to the pane's bottom: the list, and so its scroll bar, ends there.
   // Strips and cards that leave the list no height (taller than the pane) lie over it instead, the list
   // ending at the composer: a list of no height reads as hidden, and frame() then draws nothing, the dock
-  // included.
+  // included. A chip's menu is not the dock's: it lies over the list, and follows the composer's top here.
   new ResizeObserver(() => requestAnimationFrame(() => {
+    if (cmd.chipMenu) placeChipMenu();
     const root = document.documentElement.style, pane = $('#pane');
     root.setProperty('--dock-h', css(dockEl.getBoundingClientRect().height) + 'px');
     const topOf = s => { const x = $(s), b = x && x.getBoundingClientRect(); return b && b.height ? b.top : null; };

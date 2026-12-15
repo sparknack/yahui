@@ -509,7 +509,7 @@
     "SettingChoices.source": {"use": "shown", "note": "Where the list was read."},
     "SettingChoices.unknown": {"use": "shown", "note": "Why the list is incomplete."},
     "SettingChoices.switch": {"use": "control", "note": "Menu vs open the terminal picker."},
-    "SettingChoices.scope": {"use": "shown", "note": "`default`: the chip menu's heading and the chip's tooltip say the choice also becomes the default for new sessions (the phone's sheet too); `session` or absent: nothing extra."},
+    "SettingChoices.scope": {"use": "shown", "note": "`default`: a line of its own in the chip menu, by its footer, and the chip's tooltip say the choice also becomes the default for new sessions (the phone's sheet too, under the model list); `session` or absent: nothing extra."},
     "SettingChoices.terminal_command": {"use": "shown", "note": "The agent's own picker command."},
     "SettingOption.value": {"use": "control", "note": "setting.set value."},
     "SettingOption.label": {"use": "shown", "note": "Menu row."},

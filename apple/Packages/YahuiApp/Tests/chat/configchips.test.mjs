@@ -46,14 +46,15 @@ async function setUp(engine, list = commands, model = 'a', size = {}) {
   const chip = cat => t.page.evaluate(cat => { const b = document.querySelector(`#composer [data-chip="${cat}"]`); return {text: b.textContent, cls: b.className, title: b.title}; }, cat);
   const pick = async (cat, i) => {
     await t.page.click(`#composer [data-chip="${cat}"]`);
-    await t.page.click(`#cmdmenu [data-setting]:nth-of-type(${i + 1})`);
+    await t.page.click(`#chipmenu [data-setting]:nth-of-type(${i + 1})`);
     await t.frame();
   };
   const rows = async cat => {
     await t.page.click(`#composer [data-chip="${cat}"]`);
     await t.frame();
-    const r = await t.page.evaluate(() => ({head: document.querySelector('#cmdmenu .chipm h6').textContent,
-      values: [...document.querySelectorAll('#cmdmenu [data-setting]')].map(x => x.dataset.setting)}));
+    const r = await t.page.evaluate(() => ({head: document.querySelector('#chipmenu .chipm h6').textContent,
+      dflt: (d => d && !d.hidden ? d.textContent : null)(document.querySelector('#chipmenu .chipm .dflt')),
+      values: [...document.querySelectorAll('#chipmenu [data-setting]')].map(x => x.dataset.setting)}));
     await t.page.keyboard.press('Escape');
     await t.frame();
     return r;
@@ -187,18 +188,20 @@ for (const engine of ['chromium', 'webkit']) {
     } finally { await t.browser.close(); }
   });
 
-  test(`${engine}: scope default says in the menu that the choice also becomes the default; session or absent says nothing more`, {skip: sk}, async () => {
-    for (const [scope, head, title] of [
-      ['default', 'Model · also becomes the default for new sessions', 'Change the model · also becomes the default for new sessions'],
-      ['session', 'Model for this session', 'Change the model for this session'],
-      [undefined, 'Model for this session', 'Change the model for this session'],
+  test(`${engine}: scope default says in the menu, in a line of its own, that the choice also becomes the default; session or absent says nothing more`, {skip: sk}, async () => {
+    for (const [scope, head, dflt, title] of [
+      ['default', 'Model', 'Also becomes the default for new sessions', 'Change the model · also becomes the default for new sessions'],
+      ['session', 'Model for this session', null, 'Change the model for this session'],
+      [undefined, 'Model for this session', null, 'Change the model for this session'],
     ]) {
       const list = {...commands, settings: [{...commands.settings[0], scope}, commands.settings[1]]};
       const t = await setUp(engine, list);
       try {
-        assert.equal((await t.rows('model')).head, head, String(scope));
+        const r = await t.rows('model');
+        assert.deepEqual([r.head, r.dflt], [head, dflt], String(scope));
         assert.equal((await t.chip('model')).title, title, String(scope));
-        assert.equal((await t.rows('effort')).head, 'Effort for this session', 'the effort choices have no scope');
+        const e = await t.rows('effort');
+        assert.deepEqual([e.head, e.dflt], ['Effort for this session', null], 'the effort choices have no scope');
         assert.deepEqual(t.errors, []);
       } finally { await t.browser.close(); }
     }

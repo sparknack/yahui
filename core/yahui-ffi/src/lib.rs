@@ -35,6 +35,8 @@
 //!   order in which watches ask for their snapshots.
 //! - Files (read-only, docs/01-overview/01.04-files.md): `files_list`,
 //!   `files_stat`, `files_resolve`, `files_read` (one chunk),
+//!   [`YahuiClient::files_stream`] ([`FileStream`]: a byte range of an
+//!   audio or video file for the system player),
 //!   [`YahuiClient::watch_file`] ([`FileWatch`]: change notices) and
 //!   [`YahuiClient::file_tree`] ([`FileTree`]: a tree cache per root).
 //! - Git changes (read-only, docs/01-overview/01.05-changes.md):
@@ -155,7 +157,7 @@ pub use client::{CatalogEvents, ClientEvents, YahuiClient};
 pub use error::{FfiError, NotReadyReason};
 pub use files::{
     DirListingRecord, DirRecord, FileChunkRecord, FileEntryRecord, FileRootRecord, FileScopeRecord,
-    FileStatRecord, FileStatResultRecord, FileTree, FileTreeEventRecord, FileWatch,
+    FileStatRecord, FileStatResultRecord, FileStream, FileTree, FileTreeEventRecord, FileWatch,
     FileWatchEventRecord, ResolvedLinkRecord,
 };
 pub use git::{

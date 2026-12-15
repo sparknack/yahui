@@ -665,6 +665,8 @@ pub(crate) struct Inner {
     agent_order: crate::agent::WatchOrder,
     /// Port forwards (their listeners live as long as the client).
     forwards: crate::forward::Forwards,
+    /// Media streams open now (at most `crate::media::MEDIA_STREAMS_MAX`).
+    media_streams: std::sync::atomic::AtomicUsize,
     /// The newest rate-limit reading of each provider.
     usage: Mutex<crate::usage::UsageBook>,
     /// Held while the groups cache file is written (the last writer reads
@@ -1283,6 +1285,7 @@ impl Client {
             agent_routes: Mutex::new(crate::agent::AgentRoutes::default()),
             agent_order: crate::agent::WatchOrder::default(),
             forwards: crate::forward::Forwards::default(),
+            media_streams: std::sync::atomic::AtomicUsize::new(0),
             usage: Mutex::new(crate::usage::UsageBook::default()),
         });
         let n = inner.st.lock().unwrap().hubs.len();
@@ -2147,6 +2150,10 @@ impl Client {
 
     pub(crate) fn forwards_state(&self) -> &crate::forward::Forwards {
         &self.inner.forwards
+    }
+
+    pub(crate) fn media_streams(&self) -> &std::sync::atomic::AtomicUsize {
+        &self.inner.media_streams
     }
 
     pub(crate) fn downgrade(&self) -> WeakClient {

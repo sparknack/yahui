@@ -1,4 +1,4 @@
-//! `yahui files ls|stat|cat|resolve` against a machine behind a hub.
+//! `yahui files ls|stat|cat|resolve|stream` against a machine behind a hub.
 
 #[path = "../../yahui-hub/tests/common/mod.rs"]
 mod common;
@@ -119,6 +119,73 @@ fn files_ls_stat_cat_and_resolve() {
     assert!(!o.status.success());
     assert!(
         String::from_utf8_lossy(&o.stderr).contains("outside_root"),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+}
+
+/// A video: an MP4 file type box, then bytes that repeat nowhere.
+fn video(len: usize) -> Vec<u8> {
+    let mut v = b"\0\0\0\x18ftypisom\0\0\x02\0isomiso2".to_vec();
+    let mut x: u32 = 0x2545_f491;
+    while v.len() < len {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        v.push(x as u8);
+    }
+    v
+}
+
+#[test]
+fn files_stream_writes_a_range() {
+    let w = World::new();
+    let proj = std::fs::canonicalize(w.root()).unwrap().join("proj");
+    std::fs::create_dir_all(&proj).unwrap();
+    let body = video(700 * 1024);
+    std::fs::write(proj.join("a.mp4"), &body).unwrap();
+    let a = w.source("A").start();
+    let b = w.source("B").start();
+    let ha = w.hub("HA", &a, &[&b]).start();
+    b.apply("workspace.create", json!({"folder": proj.to_str().unwrap()}));
+    let t0 = std::time::Instant::now();
+    while !b.catalog().workspaces().any(|w| w.label == "proj") {
+        assert!(
+            t0.elapsed() < std::time::Duration::from_secs(20),
+            "the workspace never appeared"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let hubs = w.root().join("invites.json");
+    std::fs::write(
+        &hubs,
+        serde_json::to_string(&vec![ha.device("cli", "read")]).unwrap(),
+    )
+    .unwrap();
+    let _ = yahui(&hubs, &["machines", "--wait-count", "2"]);
+
+    let range = |extra: &[&str]| {
+        let mut args = vec!["files", "stream", "B", "--workspace", "proj", "a.mp4"];
+        args.extend_from_slice(extra);
+        let o = yahui(&hubs, &args);
+        assert!(
+            o.status.success(),
+            "yahui failed ({}): {}",
+            o.status,
+            String::from_utf8_lossy(&o.stderr)
+        );
+        o.stdout
+    };
+    // A range across several frames and the client's pipe; the rest to
+    // the end.
+    assert!(range(&["--offset", "1000", "--length", "300000"]) == body[1000..301_000]);
+    assert!(range(&["--offset", "500000"]) == body[500_000..]);
+    // A text file is not media.
+    std::fs::write(proj.join("n.txt"), "notes\n").unwrap();
+    let o = yahui(&hubs, &["files", "stream", "B", "--workspace", "proj", "n.txt"]);
+    assert!(!o.status.success());
+    assert!(
+        String::from_utf8_lossy(&o.stderr).contains("not_media"),
         "{}",
         String::from_utf8_lossy(&o.stderr)
     );

@@ -6,6 +6,7 @@
 //! yahui files cat <machine> <scope> PATH [--offset N] [--max-bytes N] [--json]
 //! yahui files resolve <machine> LINK [--workspace W] [--terminal T] [--conversation C]
 //! yahui files watch <machine> <scope> PATH
+//! yahui files stream <machine> <scope> PATH [--offset N] [--length N]
 //! ```
 //!
 //! The scope is a workspace (id or label; paths relative to its root) or a
@@ -13,8 +14,10 @@
 //! the `files.list` answer; `cat` writes the decoded text (or image bytes)
 //! to stdout, reading 256 KiB chunks with the first chunk's revision, or
 //! with `--json` one line per chunk without the content; `watch` prints one
-//! JSON line per change until `--timeout` (0: forever). Errors print the
-//! business code (`yahui: not_found: …`) and exit 1.
+//! JSON line per change until `--timeout` (0: forever); `stream` writes a
+//! byte range of an audio or video file to stdout as `files.stream`
+//! carries it (the revision from a `files.read` first), for measuring a
+//! route. Errors print the business code (`yahui: not_found: …`) and exit 1.
 
 use crate::print;
 use base64::Engine as _;
@@ -97,6 +100,18 @@ pub enum FilesCmd {
         #[arg(default_value = "")]
         path: String,
     },
+    /// Write a byte range of an audio or video file (files.stream).
+    Stream {
+        machine: String,
+        #[command(flatten)]
+        scope: ScopeArgs,
+        path: String,
+        #[arg(long, default_value_t = 0)]
+        offset: u64,
+        /// Bytes to write (default: to the end).
+        #[arg(long)]
+        length: Option<u64>,
+    },
 }
 
 impl FilesCmd {
@@ -106,7 +121,8 @@ impl FilesCmd {
             | FilesCmd::Stat { machine, .. }
             | FilesCmd::Cat { machine, .. }
             | FilesCmd::Resolve { machine, .. }
-            | FilesCmd::Watch { machine, .. } => machine,
+            | FilesCmd::Watch { machine, .. }
+            | FilesCmd::Stream { machine, .. } => machine,
         }
     }
 }
@@ -282,6 +298,30 @@ pub async fn run(
                     Err(_) => break,
                 }
             }
+        }
+        FilesCmd::Stream {
+            scope: s,
+            path,
+            offset,
+            length,
+            ..
+        } => {
+            let sc = scope(client, m, &s, timeout).await?;
+            // The revision the stream is pinned to (a media file's read
+            // carries no bytes).
+            let meta = client
+                .files_read(m, &sc, &path, 0, None, None)
+                .await
+                .map_err(fail)?;
+            let st = client
+                .files_stream(m, &sc, &path, &meta.revision, offset, length)
+                .await
+                .map_err(fail)?;
+            let mut out = std::io::stdout().lock();
+            while let Some(b) = st.next().await.map_err(fail)? {
+                out.write_all(&b).map_err(|e| e.to_string())?;
+            }
+            out.flush().map_err(|e| e.to_string())?;
         }
     }
     Ok(ExitCode::SUCCESS)

@@ -1797,7 +1797,8 @@ impl FileService {
             self.blob(&dir, &blob.oid)?
         };
         let kind = sniff(&bytes[..bytes.len().min(SNIFF_BYTES)]);
-        if let Sniffed::Binary = kind {
+        // A version is never streamed: audio or video in Git is binary.
+        if let Sniffed::Binary | Sniffed::Media(_) = kind {
             return Err(with(
                 err(
                     ApiErrorCode::Binary,

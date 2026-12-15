@@ -2368,6 +2368,174 @@ public func FfiConverterTypeConversationWatch_lower(_ value: ConversationWatch) 
 
 
 /**
+ * One byte range of an audio or video file (`files_stream`), for the
+ * system player. `next()` gives the bytes in order as they arrive; a route
+ * that is cut or moves is followed by the library from the first byte not
+ * given out yet. `cancel()` (or releasing it) ends the stream on the
+ * machine. Nothing is kept on disk.
+ */
+public protocol FileStreamProtocol: AnyObject, Sendable {
+    
+    /**
+     * Ends the stream; a waiting `next` returns `None`.
+     */
+    func cancel() 
+    
+    /**
+     * What has arrived, in order, at most 256 KiB, waiting until something
+     * has; `None` once the whole range was given out, and after `cancel`.
+     * An error ends the stream: `Refused { code }` with
+     * `revision_conflict` (the file changed), `runtime_offline` (a cut
+     * that did not heal) or the machine's reason; `NoRoute`.
+     */
+    func next() async throws  -> Data?
+    
+}
+/**
+ * One byte range of an audio or video file (`files_stream`), for the
+ * system player. `next()` gives the bytes in order as they arrive; a route
+ * that is cut or moves is followed by the library from the first byte not
+ * given out yet. `cancel()` (or releasing it) ends the stream on the
+ * machine. Nothing is kept on disk.
+ */
+open class FileStream: FileStreamProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_yahui_ffi_fn_clone_filestream(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_yahui_ffi_fn_free_filestream(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Ends the stream; a waiting `next` returns `None`.
+     */
+open func cancel()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_yahui_ffi_fn_method_filestream_cancel(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * What has arrived, in order, at most 256 KiB, waiting until something
+     * has; `None` once the whole range was given out, and after `cancel`.
+     * An error ends the stream: `Refused { code }` with
+     * `revision_conflict` (the file changed), `runtime_offline` (a cut
+     * that did not heal) or the machine's reason; `NoRoute`.
+     */
+open func next()async throws  -> Data?  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_yahui_ffi_fn_method_filestream_next(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_yahui_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_yahui_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_yahui_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterOptionData.lift,
+            errorHandler: FfiConverterTypeFfiError_lift
+        )
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFileStream: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = FileStream
+
+    public static func lift(_ handle: UInt64) throws -> FileStream {
+        return FileStream(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: FileStream) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FileStream {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: FileStream, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFileStream_lift(_ handle: UInt64) throws -> FileStream {
+    return try FfiConverterTypeFileStream.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFileStream_lower(_ value: FileStream) -> UInt64 {
+    return FfiConverterTypeFileStream.lower(value)
+}
+
+
+
+
+
+
+/**
  * A tree cache of one root: directories known so far, `expand` answers
  * from the cache at once and prefetches the levels below, expanded
  * directories are watched and reloaded on change. Make a new one when
@@ -4679,6 +4847,17 @@ public protocol YahuiClientProtocol: AnyObject, Sendable {
     func filesStat(machineId: String, scope: FileScopeRecord, path: String, revision: String?) async throws  -> FileStatResultRecord
     
     /**
+     * A byte range of a file `files_read` called `media`, at the
+     * `revision` that read gave: `offset` to `offset + length` (to the end
+     * without `length`; a length past the end stops at it). Returns once
+     * the machine has opened it. Errors: `Refused { code }` (`not_media`,
+     * `revision_conflict`, `forbidden`, `resource_limit` past 16 open
+     * streams of this client, `runtime_offline`, …) or `NoRoute` (no route
+     * within 10 s).
+     */
+    func filesStream(machineId: String, scope: FileScopeRecord, path: String, revision: String, offset: UInt64, length: UInt64?) async throws  -> FileStream
+    
+    /**
      * Watches one open file or directory (change notices).
      */
     func watchFile(machineId: String, scope: FileScopeRecord, path: String)  -> FileWatch
@@ -5599,6 +5778,31 @@ open func filesStat(machineId: String, scope: FileScopeRecord, path: String, rev
             completeFunc: ffi_yahui_ffi_rust_future_complete_rust_buffer,
             freeFunc: ffi_yahui_ffi_rust_future_free_rust_buffer,
             liftFunc: FfiConverterTypeFileStatResultRecord_lift,
+            errorHandler: FfiConverterTypeFfiError_lift
+        )
+}
+    
+    /**
+     * A byte range of a file `files_read` called `media`, at the
+     * `revision` that read gave: `offset` to `offset + length` (to the end
+     * without `length`; a length past the end stops at it). Returns once
+     * the machine has opened it. Errors: `Refused { code }` (`not_media`,
+     * `revision_conflict`, `forbidden`, `resource_limit` past 16 open
+     * streams of this client, `runtime_offline`, …) or `NoRoute` (no route
+     * within 10 s).
+     */
+open func filesStream(machineId: String, scope: FileScopeRecord, path: String, revision: String, offset: UInt64, length: UInt64?)async throws  -> FileStream  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_yahui_ffi_fn_method_yahuiclient_files_stream(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(machineId),FfiConverterTypeFileScopeRecord_lower(scope),FfiConverterString.lower(path),FfiConverterString.lower(revision),FfiConverterUInt64.lower(offset),FfiConverterOptionUInt64.lower(length)
+                )
+            },
+            pollFunc: ffi_yahui_ffi_rust_future_poll_u64,
+            completeFunc: ffi_yahui_ffi_rust_future_complete_u64,
+            freeFunc: ffi_yahui_ffi_rust_future_free_u64,
+            liftFunc: FfiConverterTypeFileStream_lift,
             errorHandler: FfiConverterTypeFfiError_lift
         )
 }
@@ -8396,8 +8600,9 @@ public func FfiConverterTypeEditQueuedRecord_lower(_ value: EditQueuedRecord) ->
 
 
 /**
- * One chunk of a file. `kind`: `text` (decoded, in `text`) or `image`
- * (bytes in `data`, `mime`).
+ * One chunk of a file. `kind`: `text` (decoded, in `text`), `image`
+ * (bytes in `data`, `mime`) or `media` (audio or video: `mime` and `size`
+ * only, `eof`; the bytes come through `files_stream`).
  */
 public struct FileChunkRecord: Equatable, Hashable {
     public var root: FileRootRecord
@@ -22194,6 +22399,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_yahui_ffi_checksum_method_yahuiclient_files_stat() != 50660) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_yahui_ffi_checksum_method_yahuiclient_files_stream() != 5807) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_yahui_ffi_checksum_method_yahuiclient_watch_file() != 39545) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -22285,6 +22493,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_yahui_ffi_checksum_method_yahuiclient_trace_event() != 46275) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_yahui_ffi_checksum_method_filestream_cancel() != 10762) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_yahui_ffi_checksum_method_filestream_next() != 60466) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_yahui_ffi_checksum_method_filetree_close() != 32005) {

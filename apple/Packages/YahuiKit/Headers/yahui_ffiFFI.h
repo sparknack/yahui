@@ -724,6 +724,11 @@ uint64_t uniffi_yahui_ffi_fn_method_yahuiclient_files_resolve(uint64_t ptr, Rust
 uint64_t uniffi_yahui_ffi_fn_method_yahuiclient_files_stat(uint64_t ptr, RustBuffer machine_id, RustBuffer scope, RustBuffer path, RustBuffer revision
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_FILES_STREAM
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_FILES_STREAM
+uint64_t uniffi_yahui_ffi_fn_method_yahuiclient_files_stream(uint64_t ptr, RustBuffer machine_id, RustBuffer scope, RustBuffer path, RustBuffer revision, uint64_t offset, RustBuffer length
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_WATCH_FILE
 #define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_WATCH_FILE
 uint64_t uniffi_yahui_ffi_fn_method_yahuiclient_watch_file(uint64_t ptr, RustBuffer machine_id, RustBuffer scope, RustBuffer path, RustCallStatus *_Nonnull out_status
@@ -877,6 +882,26 @@ void uniffi_yahui_ffi_fn_method_yahuiclient_trace_end(uint64_t ptr, RustBuffer t
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_TRACE_EVENT
 #define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_TRACE_EVENT
 void uniffi_yahui_ffi_fn_method_yahuiclient_trace_event(uint64_t ptr, RustBuffer trace, RustBuffer what, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_CLONE_FILESTREAM
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_CLONE_FILESTREAM
+uint64_t uniffi_yahui_ffi_fn_clone_filestream(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FREE_FILESTREAM
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FREE_FILESTREAM
+void uniffi_yahui_ffi_fn_free_filestream(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_FILESTREAM_CANCEL
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_FILESTREAM_CANCEL
+void uniffi_yahui_ffi_fn_method_filestream_cancel(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_FILESTREAM_NEXT
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_FILESTREAM_NEXT
+uint64_t uniffi_yahui_ffi_fn_method_filestream_next(uint64_t ptr
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_CLONE_FILETREE
@@ -2156,6 +2181,12 @@ uint16_t uniffi_yahui_ffi_checksum_method_yahuiclient_files_stat(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_FILES_STREAM
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_FILES_STREAM
+uint16_t uniffi_yahui_ffi_checksum_method_yahuiclient_files_stream(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_WATCH_FILE
 #define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_WATCH_FILE
 uint16_t uniffi_yahui_ffi_checksum_method_yahuiclient_watch_file(void
@@ -2339,6 +2370,18 @@ uint16_t uniffi_yahui_ffi_checksum_method_yahuiclient_trace_end(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_TRACE_EVENT
 #define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_TRACE_EVENT
 uint16_t uniffi_yahui_ffi_checksum_method_yahuiclient_trace_event(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_FILESTREAM_CANCEL
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_FILESTREAM_CANCEL
+uint16_t uniffi_yahui_ffi_checksum_method_filestream_cancel(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_FILESTREAM_NEXT
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_FILESTREAM_NEXT
+uint16_t uniffi_yahui_ffi_checksum_method_filestream_next(void
     
 );
 #endif

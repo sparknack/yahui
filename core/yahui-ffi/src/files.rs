@@ -8,6 +8,9 @@
 //! chunk's `revision`, shows progress as `next_offset / size` and cancels
 //! by not asking for the next chunk. Errors are `FfiError::Refused` with
 //! the protocol's reason code (`not_found`, `deleted`, `binary`, …).
+//!
+//! An audio or video file (`kind: "media"`) is not read in chunks: the
+//! player asks for byte ranges with `files_stream` ([`FileStream`]).
 
 use crate::client::{Stop, YahuiClient};
 use crate::error::FfiError;
@@ -16,7 +19,8 @@ use base64::Engine as _;
 use std::sync::Arc;
 use tokio::sync::broadcast;
 use yahui_client::{
-    FileTree as ClientTree, FileWatch as ClientWatch, FileWatchEvent, FilesError, TreeEvent,
+    FileStream as ClientStream, FileTree as ClientTree, FileWatch as ClientWatch, FileWatchEvent,
+    FilesError, TreeEvent,
 };
 use yahui_protocol::files::{
     DirEntry, DirListing, FileRoot, FileScope, FileStat, FilesListResult, FilesReadResult,
@@ -204,8 +208,9 @@ pub struct ResolvedLinkRecord {
     pub stat: FileStatRecord,
 }
 
-/// One chunk of a file. `kind`: `text` (decoded, in `text`) or `image`
-/// (bytes in `data`, `mime`).
+/// One chunk of a file. `kind`: `text` (decoded, in `text`), `image`
+/// (bytes in `data`, `mime`) or `media` (audio or video: `mime` and `size`
+/// only, `eof`; the bytes come through `files_stream`).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FileChunkRecord {
     pub root: FileRootRecord,
@@ -468,6 +473,53 @@ impl FileTree {
     }
 }
 
+/// One byte range of an audio or video file (`files_stream`), for the
+/// system player. `next()` gives the bytes in order as they arrive; a route
+/// that is cut or moves is followed by the library from the first byte not
+/// given out yet. `cancel()` (or releasing it) ends the stream on the
+/// machine. Nothing is kept on disk.
+#[derive(uniffi::Object)]
+pub struct FileStream {
+    rt: Arc<Rt>,
+    stream: ClientStream,
+    client_stop: Arc<Stop>,
+}
+
+impl Drop for FileStream {
+    fn drop(&mut self) {
+        let _g = self.rt.handle().enter();
+        self.stream.cancel();
+    }
+}
+
+#[uniffi::export]
+impl FileStream {
+    /// What has arrived, in order, at most 256 KiB, waiting until something
+    /// has; `None` once the whole range was given out, and after `cancel`.
+    /// An error ends the stream: `Refused { code }` with
+    /// `revision_conflict` (the file changed), `runtime_offline` (a cut
+    /// that did not heal) or the machine's reason; `NoRoute`.
+    pub async fn next(self: Arc<Self>) -> Result<Option<Vec<u8>>, FfiError> {
+        let rt = self.rt.clone();
+        rt.run(async move {
+            if self.client_stop.is_set() {
+                return Ok(None);
+            }
+            tokio::select! {
+                _ = self.client_stop.wait() => Ok(None),
+                r = self.stream.next() => r.map_err(FfiError::from),
+            }
+        })
+        .await?
+    }
+
+    /// Ends the stream; a waiting `next` returns `None`.
+    pub fn cancel(&self) {
+        let _g = self.rt.handle().enter();
+        self.stream.cancel();
+    }
+}
+
 #[uniffi::export]
 impl YahuiClient {
     /// `files.list`: `path` and its descendants to `depth` (default 3, 1:
@@ -589,6 +641,45 @@ impl YahuiClient {
             })
             .await??;
         chunk(r)
+    }
+
+    /// A byte range of a file `files_read` called `media`, at the
+    /// `revision` that read gave: `offset` to `offset + length` (to the end
+    /// without `length`; a length past the end stops at it). Returns once
+    /// the machine has opened it. Errors: `Refused { code }` (`not_media`,
+    /// `revision_conflict`, `forbidden`, `resource_limit` past 16 open
+    /// streams of this client, `runtime_offline`, …) or `NoRoute` (no route
+    /// within 10 s).
+    pub async fn files_stream(
+        self: Arc<Self>,
+        machine_id: String,
+        scope: FileScopeRecord,
+        path: String,
+        revision: String,
+        offset: u64,
+        length: Option<u64>,
+    ) -> Result<Arc<FileStream>, FfiError> {
+        let m = MachineId::from(machine_id);
+        let c = self.inner_client().clone();
+        let rt = self.rt().clone();
+        let stream = rt
+            .run(async move {
+                c.files_stream(
+                    &m,
+                    &FileScope::from(&scope),
+                    &path,
+                    &revision,
+                    offset,
+                    length,
+                )
+                .await
+            })
+            .await??;
+        Ok(Arc::new(FileStream {
+            rt: self.rt().clone(),
+            stream,
+            client_stop: self.stop_latch(),
+        }))
     }
 
     /// Watches one open file or directory (change notices).

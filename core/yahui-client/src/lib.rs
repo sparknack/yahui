@@ -11,6 +11,8 @@
 //!   references, resumable uploads over stream frames).
 //! - [`files`]: read-only file browsing: one-shot calls, change notices and
 //!   a tree cache per root.
+//! - [`media`]: byte ranges of audio and video files for the system player
+//!   (`files.stream` over stream frames, resumed after a cut).
 //! - [`git`]: read-only Git changes: status, patches, both sides of a file,
 //!   change notices and the Changes cache per workspace.
 //! - [`forward`]: port forwards for `localhost` links (local listeners,
@@ -45,6 +47,7 @@ pub mod forward;
 pub mod git;
 pub mod groups;
 pub mod invite;
+pub mod media;
 pub mod network;
 pub mod pair;
 pub mod route;
@@ -78,6 +81,7 @@ pub use git::{
     Changes, ChangesEvent, FileDiff, FileLoad, GitWatch, GitWatchEvent, SideContent, SideState,
 };
 pub use invite::{load_invites, parse_invites, Invite};
+pub use media::FileStream;
 pub use pair::{
     pair, pair_observed, pair_with_key, pair_with_key_observed, PairError, PairProgress,
     NOT_DIRECT, NOT_REACHABLE,

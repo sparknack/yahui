@@ -13,7 +13,7 @@
 //! yahui --hubs invites.json agent attach <machine> <terminal|conversation> FILE...
 //! yahui --hubs invites.json agent stop <machine> <terminal|conversation> [--wait]
 //! yahui --hubs invites.json agent check|resolve <machine> <command_id>
-//! yahui --hubs invites.json files ls|stat|cat|resolve|watch <machine> ...
+//! yahui --hubs invites.json files ls|stat|cat|resolve|watch|stream <machine> ...
 //! yahui --hubs invites.json git status|diff|show-side|watch <machine> --workspace W ...
 //! yahui --hubs invites.json forward <machine> <remote_port> [--local N] [--for SECS]
 //! yahui --hubs invites.json sidebar [--watch] [--order M1,M2] [--collapsed ID]...
@@ -187,7 +187,7 @@ enum Sub {
         #[arg(long)]
         limit: Option<u32>,
     },
-    /// Read-only files: ls, stat, cat, resolve, watch.
+    /// Read-only files: ls, stat, cat, resolve, watch, stream.
     Files {
         #[command(subcommand)]
         cmd: files::FilesCmd,

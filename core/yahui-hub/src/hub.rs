@@ -274,6 +274,7 @@ fn is_write(method: &str) -> bool {
 fn opens_stream(method: &str) -> bool {
     method == yahui_protocol::forward::FORWARD_CONNECT
         || method == yahui_protocol::attachment::ATTACHMENT_WRITE
+        || method == yahui_protocol::files::FILES_STREAM
 }
 
 /// Per-machine versions for one client (arch §5.6): the link speaks one

@@ -75,6 +75,9 @@ open_enum! {
         OutsideRoot => "outside_root",
         /// The workspace's directory no longer exists (worktree removed).
         RootGone => "root_gone",
+        /// `files.stream` of a file whose first bytes are not audio or video
+        /// (`details.kind`: `text`, `image` or `binary`).
+        NotMedia => "not_media",
         // Git changes (crate::git, docs/01-overview/01.05-changes.md).
         /// The root is not inside a Git work tree; `details.reason`:
         /// `no_repository`, `bare`, `no_work_tree`, `unsafe_directory`.

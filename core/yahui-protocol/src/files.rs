@@ -12,13 +12,15 @@
 //! Methods: `files.list` (a directory and its descendants breadth-first to
 //! a depth, within an entry budget; each level cursor-paged), `files.stat`,
 //! `files.resolve` (a link as written in a message), `files.read` (ranged
-//! chunks, text decoded on the source) and `files.watch` (a change notice
-//! for one open file or directory, polled on the source).
+//! chunks, text decoded on the source), `files.watch` (a change notice
+//! for one open file or directory, polled on the source) and `files.stream`
+//! (a byte range of an audio or video file, carried as the forward
+//! protocol's stream frames).
 //!
 //! Errors are [`crate::ApiError`]s: the files codes (`not_found`, `deleted`,
 //! `permission_denied`, `too_large`, `binary`, `not_regular_file`,
-//! `not_directory`, `outside_root`, `root_gone`) and the shared ones
-//! (`forbidden`, `target_stale`, `runtime_offline`, `revision_conflict`,
+//! `not_directory`, `outside_root`, `root_gone`, `not_media`) and the shared
+//! ones (`forbidden`, `target_stale`, `runtime_offline`, `revision_conflict`,
 //! `resource_limit`, `protocol_unavailable`).
 
 use crate::ids::{ConversationId, MachineId, Seq, TerminalId, WatchId, WorkspaceId};
@@ -32,16 +34,18 @@ pub const FILES_STAT: &str = "files.stat";
 pub const FILES_RESOLVE: &str = "files.resolve";
 pub const FILES_READ: &str = "files.read";
 pub const FILES_WATCH: &str = "files.watch";
+pub const FILES_STREAM: &str = "files.stream";
 /// `watch.event` type of a change notice (data: [`FileChanged`]).
 pub const FILES_CHANGED: &str = "files.changed";
 
 /// Every request method of the protocol.
-pub const FILES_METHODS: [&str; 5] = [
+pub const FILES_METHODS: [&str; 6] = [
     FILES_LIST,
     FILES_STAT,
     FILES_RESOLVE,
     FILES_READ,
     FILES_WATCH,
+    FILES_STREAM,
 ];
 
 /// Largest file the text (or image) view reads; larger: `too_large`.
@@ -98,9 +102,12 @@ pub fn is_heavy_dir(name: &str) -> bool {
 }
 /// Watches one connection may hold.
 pub const WATCHES_MAX: usize = 64;
+/// `files.stream` streams one source connection may hold open (each holds the
+/// file open; a hub's link carries all of its clients').
+pub const FILE_STREAMS_MAX: usize = 64;
 /// How often the source checks the watched paths.
 pub const WATCH_POLL_MS: u64 = 2000;
-/// Bytes the source inspects to tell text, image and binary apart.
+/// Bytes the source inspects to tell text, image, media and binary apart.
 pub const SNIFF_BYTES: usize = 8192;
 
 /// Where a path lives.
@@ -312,6 +319,12 @@ open_enum! {
         Text => "text",
         /// Bytes in `data_base64`, with `mime`.
         Image => "image",
+        /// Audio or video (`mime`). The answer carries the facts only, with no
+        /// `text` and no `data_base64`, `next_offset == offset` and `eof: true`.
+        /// The bytes come only through `files.stream`. [`VIEW_MAX_BYTES`] does
+        /// not apply. A read of a Git version never answers it (a media blob
+        /// stays `binary`).
+        Media => "media",
     }
 }
 
@@ -351,6 +364,7 @@ pub struct FilesReadResult {
     pub encoding: Option<String>,
     /// Image: `image/png`, …. Text: `image/svg+xml` when the text is an
     /// SVG document (the file stays text; a client may draw it as an image).
+    /// Media: `video/mp4`, `audio/mpeg`, … (always present).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mime: Option<String>,
     pub size: u64,

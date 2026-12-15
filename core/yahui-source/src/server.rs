@@ -61,9 +61,9 @@ use yahui_protocol::agent::{
     AGENT_COMMANDS, AGENT_CONTENT_READ, AGENT_HISTORY, AGENT_ITEMS, AGENT_REREAD, AGENT_SCREEN, AGENT_WATCH, REFUSAL_REASON, AgentCommandsParams, AgentScreenParams,
 };
 use yahui_protocol::files::{
-    FilesListParams, FilesReadParams, FilesResolveParams, FilesStatParams, FilesWatchParams, FILES,
-    FILES_LIST, FILES_METHODS, FILES_READ, FILES_RESOLVE, FILES_STAT, FILES_VERSION, FILES_WATCH,
-    WATCHES_MAX,
+    FilesListParams, FilesReadParams, FilesResolveParams, FilesStatParams, FilesStreamParams,
+    FilesWatchParams, FILES, FILES_LIST, FILES_METHODS, FILES_READ, FILES_RESOLVE, FILES_STAT,
+    FILES_STREAM, FILES_VERSION, FILES_WATCH, FILE_STREAMS_MAX, WATCHES_MAX,
 };
 use yahui_protocol::git::{
     GitDiffParams, GitStatusParams, GitWatchParams, GIT, GIT_DIFF, GIT_METHODS, GIT_STATUS,
@@ -470,6 +470,8 @@ struct Conn {
     opened: Instant,
     /// Forwarded connections by stream id (`forward.connect`).
     streams: Mutex<std::collections::HashMap<u64, Pump>>,
+    /// `files.stream` streams open on this connection ([`FileStreamSlot`]).
+    file_streams: Arc<AtomicUsize>,
     /// Stream frames to write (bounded by the streams' windows).
     stream_out: Mutex<VecDeque<Vec<u8>>>,
     /// Latency traces: what each catalog or agent watch and each view
@@ -493,6 +495,27 @@ impl FrameSink for ConnSink {
         c.stream_out.lock().unwrap().push_back(frame);
         c.notify.notify_one();
         true
+    }
+}
+
+/// One of a connection's [`FILE_STREAMS_MAX`] `files.stream` places, taken
+/// before the file is opened and given back when dropped (the stream ended,
+/// or the request failed).
+struct FileStreamSlot(Arc<AtomicUsize>);
+
+impl FileStreamSlot {
+    fn take(open: &Arc<AtomicUsize>) -> Option<FileStreamSlot> {
+        open.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
+            (n < FILE_STREAMS_MAX).then_some(n + 1)
+        })
+        .ok()?;
+        Some(FileStreamSlot(open.clone()))
+    }
+}
+
+impl Drop for FileStreamSlot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -700,6 +723,7 @@ impl Source {
             meter: Arc::new(Meter::new(LatencyKind::Handling)),
             opened: Instant::now(),
             streams: Mutex::new(std::collections::HashMap::new()),
+            file_streams: Arc::default(),
             stream_out: Mutex::new(VecDeque::new()),
             concerns: Mutex::new(std::collections::HashMap::new()),
             traces: self.traces.clone(),
@@ -1189,6 +1213,7 @@ impl Source {
             .await
             .into(),
             FILES_WATCH => self.files_watch(conn, &req).await,
+            FILES_STREAM => self.files_stream(conn, &req).await,
             FORWARD_PROBE => async {
                 let p: ForwardProbeParams = req.parse_params().map_err(invalid_params)?;
                 self.check_machine(&p.machine_id)?;
@@ -1691,6 +1716,94 @@ impl Source {
                 }),
                 pump,
             ))
+        }
+        .await;
+        match r {
+            Ok((v, pump)) => Reply {
+                result: Ok(v),
+                activate: Some(Activate::Stream(pump)),
+            },
+            Err(e) => Err(e).into(),
+        }
+    }
+
+    /// `files.stream`: bytes of an audio or video file as stream
+    /// `stream_id` of this connection. This end sends the range and its
+    /// `EOF` (a file that ends sooner: `RESET changed`); the peer sends
+    /// nothing but `ACK`s, its `EOF` or a `RESET`. The file is read only
+    /// once the answer is written, and only while the window has room.
+    async fn files_stream(&self, conn: &Arc<Conn>, req: &Request<Value>) -> Reply {
+        let r = async {
+            let p: FilesStreamParams = req.parse_params().map_err(invalid_params)?;
+            self.check_machine(&p.machine_id)?;
+            {
+                let st = conn.streams.lock().unwrap();
+                if st.contains_key(&p.stream_id) {
+                    return Err(invalid_params(format!(
+                        "stream {} is in use on this connection",
+                        p.stream_id
+                    )));
+                }
+                if st.len() >= STREAMS_PER_CONNECTION_MAX {
+                    return Err(biz(
+                        ApiErrorCode::ResourceLimit,
+                        format!("a connection may carry at most {STREAMS_PER_CONNECTION_MAX} streams"),
+                        Retry::Safe,
+                    ));
+                }
+            }
+            let slot = FileStreamSlot::take(&conn.file_streams).ok_or_else(|| {
+                let mut d = serde_json::Map::new();
+                d.insert("max_streams".into(), json!(FILE_STREAMS_MAX));
+                RpcError::business(
+                    &ApiError::new(
+                        ApiErrorCode::ResourceLimit,
+                        format!("a connection may hold at most {FILE_STREAMS_MAX} media streams"),
+                        Retry::Safe,
+                    )
+                    .with_details(d),
+                )
+            })?;
+            let (result, file) = self
+                .files
+                .stream_open(p, view_only(req))
+                .await
+                .map_err(|e| RpcError::business(&e))?;
+            let id = result.stream_id;
+            let weak = Arc::downgrade(conn);
+            let shrank = weak.clone();
+            let range = crate::files::StreamRange::new(file, result.length, move || {
+                let Some(c) = shrank.upgrade() else { return };
+                let pump = c.streams.lock().unwrap().get(&id).cloned();
+                if let Some(p) = pump {
+                    p.reset("changed");
+                }
+            });
+            let pump = Pump::with_io(
+                id,
+                range,
+                tokio::io::sink(),
+                Arc::new(ConnSink(weak.clone())),
+                PumpOptions::default(),
+                Arc::default(),
+                move |end| {
+                    debug!(stream = id, ?end, "media stream ended");
+                    drop(slot);
+                    if let Some(c) = weak.upgrade() {
+                        c.streams.lock().unwrap().remove(&id);
+                    }
+                },
+            );
+            {
+                let mut st = conn.streams.lock().unwrap();
+                if conn.reader_done.load(Ordering::SeqCst) || st.contains_key(&id) {
+                    drop(st);
+                    pump.peer_gone("connection_lost");
+                    return Err(invalid_params(format!("stream {id} is in use on this connection")));
+                }
+                st.insert(id, pump.clone());
+            }
+            Ok((to_value(result), pump))
         }
         .await;
         match r {
@@ -2976,6 +3089,9 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod files_stream_tests;
 
 #[cfg(test)]
 mod trace_tests {

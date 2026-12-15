@@ -142,6 +142,63 @@ pub(crate) struct Target {
     pub(crate) wire: String,
 }
 
+/// A file opened for a read or a stream ([`FileService::open_checked`]).
+struct Opened {
+    r: Resolved,
+    t: Target,
+    f: std::fs::File,
+    /// `fstat` of the open file.
+    m: std::fs::Metadata,
+    rev: String,
+    /// The first [`SNIFF_BYTES`] (fewer for a shorter file).
+    head: Vec<u8>,
+}
+
+/// The bytes a `files.stream` sends: `length` bytes of a file from where it
+/// was positioned. A file that ends sooner (it shrank) calls `short` once
+/// and fails the read, so the stream is reset (`changed`) rather than
+/// ended. Its reads are asynchronous file reads, outside the service's
+/// blocking slots.
+pub(crate) struct StreamRange {
+    file: tokio::io::Take<tokio::fs::File>,
+    short: Option<Box<dyn FnOnce() + Send>>,
+}
+
+impl StreamRange {
+    pub(crate) fn new(
+        file: std::fs::File,
+        length: u64,
+        short: impl FnOnce() + Send + 'static,
+    ) -> StreamRange {
+        StreamRange {
+            file: tokio::io::AsyncReadExt::take(tokio::fs::File::from_std(file), length),
+            short: Some(Box::new(short)),
+        }
+    }
+}
+
+impl tokio::io::AsyncRead for StreamRange {
+    fn poll_read(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &mut tokio::io::ReadBuf<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        let this = self.get_mut();
+        let before = buf.filled().len();
+        std::task::ready!(std::pin::Pin::new(&mut this.file).poll_read(cx, buf))?;
+        if buf.filled().len() == before && buf.remaining() > 0 && this.file.limit() > 0 {
+            if let Some(short) = this.short.take() {
+                short();
+            }
+            return std::task::Poll::Ready(Err(std::io::Error::new(
+                ErrorKind::UnexpectedEof,
+                "the file ended before the range",
+            )));
+        }
+        std::task::Poll::Ready(Ok(()))
+    }
+}
+
 /// Lexical normalization: `.` and empty components dropped, `..` pops.
 /// `None` when `..` climbs above the start.
 fn normalize(rel: &str) -> Option<Vec<String>> {
@@ -904,8 +961,6 @@ impl FileService {
         p: &FilesReadParams,
         view_only: bool,
     ) -> Result<FilesReadResult, ApiError> {
-        let r = self.resolve_scope(ctx, &p.scope)?;
-        let t = self.target(ctx, &r, &p.path, view_only)?;
         let seen = p.revision.is_some();
         let canon = self.canonical(&r, &t, seen)?;
         let m = std::fs::metadata(&canon).map_err(|e| io_error(&e, &t.wire, seen))?;
@@ -934,8 +989,8 @@ impl FileService {
             ));
         }
         let rev = revision(&m);
-        if let Some(want) = &p.revision {
-            if want != &rev {
+        if let Some(want) = want {
+            if want != rev {
                 return Err(with(
                     err(
                         ApiErrorCode::RevisionConflict,
@@ -947,52 +1002,95 @@ impl FileService {
                 ));
             }
         }
-        let size = m.len();
-        let mut head = vec![0u8; SNIFF_BYTES.min(size as usize)];
+        let mut head = vec![0u8; SNIFF_BYTES.min(m.len() as usize)];
         let n = read_at(&f, &mut head, 0).map_err(|e| io_error(&e, &t.wire, seen))?;
         head.truncate(n);
-        let kind = sniff(&head);
-        let sized =
-            |e: ApiError| with(with(e, "size", json!(size)), "limit", json!(VIEW_MAX_BYTES));
-        if let Sniffed::Binary = kind {
+        Ok(Opened {
+            r,
+            t,
+            f,
+            m,
+            rev,
+            head,
+        })
+    }
+
+    /// `files.stream`'s checks in one blocking slot: those of a read
+    /// ([`FileService::open_checked`]), then media by the first bytes
+    /// (`not_media`), then the range. The answer, and the file positioned
+    /// at `offset`.
+    pub async fn stream_open(
+        self: &Arc<Self>,
+        p: FilesStreamParams,
+        view_only: bool,
+    ) -> Result<(FilesStreamResult, std::fs::File), ApiError> {
+        let ctx = self.ctx(Some(&p.scope), None, None)?;
+        self.blocking(move |s| s.stream_open_blocking(&ctx, &p, view_only))
+            .await
+    }
+
+    fn stream_open_blocking(
+        &self,
+        ctx: &Ctx,
+        p: &FilesStreamParams,
+        view_only: bool,
+    ) -> Result<(FilesStreamResult, std::fs::File), ApiError> {
+        let Opened {
+            r,
+            t,
+            mut f,
+            m,
+            rev,
+            head,
+        } = self.open_checked(ctx, &p.scope, &p.path, Some(&p.revision), view_only)?;
+        let mime = match sniff(&head) {
+            Sniffed::Media(mime) => mime,
+            other => {
+                let kind = match other {
+                    Sniffed::Text(..) => "text",
+                    Sniffed::Image(_) => "image",
+                    _ => "binary",
+                };
+                return Err(with(
+                    err(
+                        ApiErrorCode::NotMedia,
+                        format!("{} is not audio or video", t.wire),
+                        Retry::Never,
+                    ),
+                    "kind",
+                    json!(kind),
+                ));
+            }
+        };
+        let size = m.len();
+        if p.offset > size {
             return Err(with(
                 err(
-                    ApiErrorCode::Binary,
-                    format!("{} is a binary file", t.wire),
+                    ApiErrorCode::Unknown("invalid_params".into()),
+                    format!("offset {} is past the end of {}", p.offset, t.wire),
                     Retry::Never,
                 ),
                 "size",
                 json!(size),
             ));
         }
-        if size > VIEW_MAX_BYTES {
-            return Err(sized(err(
-                ApiErrorCode::TooLarge,
-                format!("{} is larger than {VIEW_MAX_BYTES} bytes", t.wire),
-                Retry::Never,
-            )));
-        }
-        let mut out = FilesReadResult {
-            root: r.root,
-            path: t.wire.clone(),
-            kind: ReadKind::Text,
-            encoding: None,
-            mime: text_mime(kind, &head),
-            size,
-            mtime_ms: mtime_ms(&m),
-            revision: rev,
-            offset: p.offset,
-            next_offset: p.offset,
-            eof: p.offset >= size,
-            text: None,
-            replaced: false,
-            data_base64: None,
-            version: None,
-            commit: None,
-        };
-        fill_chunk(&mut out, kind, p.max_bytes, &|buf, at| read_at(&f, buf, at))
-            .map_err(|e| io_error(&e, &t.wire, seen))?;
-        Ok(out)
+        let rest = size - p.offset;
+        let length = p.length.map_or(rest, |l| l.min(rest));
+        std::io::Seek::seek(&mut f, std::io::SeekFrom::Start(p.offset))
+            .map_err(|e| io_error(&e, &t.wire, true))?;
+        Ok((
+            FilesStreamResult {
+                root: r.root,
+                path: t.wire,
+                stream_id: p.stream_id,
+                mime: mime.into(),
+                size,
+                revision: rev,
+                offset: p.offset,
+                length,
+            },
+            f,
+        ))
     }
 
     fn resolve_blocking(
@@ -1217,7 +1315,7 @@ pub(crate) fn fill_chunk(
         .clamp(1, CHUNK_MAX_BYTES);
     let size = out.size;
     match kind {
-        Sniffed::Binary => unreachable!("refused before"),
+        Sniffed::Binary | Sniffed::Media(_) => unreachable!("refused before"),
         Sniffed::Image(mime) => {
             let start = out.offset.min(size);
             let mut buf = vec![0u8; max.min(size - start) as usize];
@@ -1283,10 +1381,79 @@ pub enum Sniffed {
     /// Encoding and BOM length.
     Text(Encoding, usize),
     Image(&'static str),
+    /// Audio or video the system player streams, with its MIME type.
+    Media(&'static str),
     Binary,
 }
 
-/// Text (by BOM, else UTF-8 without NUL bytes), a known image, or binary.
+/// `ftyp` major brands of MP4 video: ISO base media, MPEG-4, AVC, AV1,
+/// DASH and cameras' own.
+const MEDIA_BRANDS: [&[u8; 4]; 21] = [
+    b"isom", b"iso2", b"iso3", b"iso4", b"iso5", b"iso6", b"iso7", b"iso8", b"iso9", b"mp41",
+    b"mp42", b"mp71", b"avc1", b"av01", b"M4V ", b"M4VH", b"M4VP", b"dash", b"MSNV", b"mmp4",
+    b"XAVC",
+];
+
+/// The MIME type of audio or video by its first bytes (01.04, "Media
+/// streams"). Only a head with a NUL byte qualifies: text never has one, so
+/// a text file that happens to begin with these letters stays text.
+fn media_mime(head: &[u8]) -> Option<&'static str> {
+    if !head.contains(&0) {
+        return None;
+    }
+    let at = |i: usize, sig: &[u8]| head.get(i..i + sig.len()) == Some(sig);
+    if at(4, b"ftyp") {
+        return match head.get(8..12)? {
+            b"M4A " | b"M4B " | b"M4P " => Some("audio/mp4"),
+            b"qt  " => Some("video/quicktime"),
+            b"3gp4" | b"3gp5" | b"3gp6" | b"3gp7" | b"3gp8" | b"3gp9" | b"3gr6" | b"3gs6"
+            | b"3gs7" | b"3gs8" | b"3gs9" => Some("video/3gpp"),
+            b"3g2a" | b"3g2b" | b"3g2c" => Some("video/3gpp2"),
+            b if MEDIA_BRANDS.iter().any(|m| m.as_slice() == b) => Some("video/mp4"),
+            _ => None,
+        };
+    }
+    // QuickTime without a file type box: its first atom, whose size is 0
+    // (to the end), 1 (a 64-bit size follows) or at least its 8-byte header.
+    if head.len() >= 8
+        && matches!(&head[4..8], b"moov" | b"mdat" | b"wide" | b"free" | b"skip" | b"pnot")
+        && !(2..8).contains(&u32::from_be_bytes([head[0], head[1], head[2], head[3]]))
+    {
+        return Some("video/quicktime");
+    }
+    if at(0, b"ID3") {
+        return Some("audio/mpeg");
+    }
+    if at(0, b"RIFF") && at(8, b"WAVE") {
+        return Some("audio/wav");
+    }
+    if at(0, b"FORM") && (at(8, b"AIFF") || at(8, b"AIFC")) {
+        return Some("audio/aiff");
+    }
+    if at(0, b"caff") {
+        return Some("audio/x-caf");
+    }
+    if at(0, b"fLaC") {
+        return Some("audio/flac");
+    }
+    if at(0, b"#!AMR\n") {
+        return Some("audio/amr");
+    }
+    if at(0, &[0xFF, 0xF1]) || at(0, &[0xFF, 0xF9]) {
+        return Some("audio/aac");
+    }
+    // An MPEG audio frame header: 11 sync bits, a layer, a bit rate index
+    // that is not 15 and a sample rate index that is not 3.
+    if let [0xFF, b1, b2, ..] = *head {
+        if b1 & 0xE0 == 0xE0 && (b1 >> 1) & 3 != 0 && b2 >> 4 != 15 && (b2 >> 2) & 3 != 3 {
+            return Some("audio/mpeg");
+        }
+    }
+    None
+}
+
+/// Text (by BOM, else UTF-8 without NUL bytes), a known image, audio or
+/// video, or binary.
 pub fn sniff(head: &[u8]) -> Sniffed {
     if head.starts_with(&[0xEF, 0xBB, 0xBF]) {
         return Sniffed::Text(Encoding::Utf8, 3);
@@ -1325,6 +1492,9 @@ pub fn sniff(head: &[u8]) -> Sniffed {
     };
     if let Some(m) = image {
         return Sniffed::Image(m);
+    }
+    if let Some(m) = media_mime(head) {
+        return Sniffed::Media(m);
     }
     if head.contains(&0) {
         return Sniffed::Binary;
@@ -1493,6 +1663,106 @@ mod tests {
         assert_eq!(sniff(b"plain"), Sniffed::Text(Encoding::Utf8, 0));
         assert_eq!(sniff(b"\x7fELF\x02\x01\x01\0\0"), Sniffed::Binary);
         assert_eq!(sniff(b""), Sniffed::Text(Encoding::Utf8, 0));
+    }
+
+    /// The first bytes of an `ftyp` file with major brand `brand`.
+    fn ftyp(brand: &[u8; 4]) -> Vec<u8> {
+        [
+            &[0, 0, 0, 0x18][..],
+            b"ftyp",
+            brand,
+            &[0, 0, 2, 0],
+            b"isommp41",
+            &[0, 0, 0, 8],
+            b"free",
+        ]
+        .concat()
+    }
+
+    /// Audio and video by their first bytes; everything else is what it
+    /// was.
+    #[test]
+    fn media_signatures() {
+        let media = |h: &[u8]| match sniff(h) {
+            Sniffed::Media(m) => m,
+            other => panic!("{h:?}: {other:?}"),
+        };
+        for b in MEDIA_BRANDS {
+            assert_eq!(media(&ftyp(b)), "video/mp4", "{b:?}");
+        }
+        for b in [b"M4A ", b"M4B ", b"M4P "] {
+            assert_eq!(media(&ftyp(b)), "audio/mp4", "{b:?}");
+        }
+        assert_eq!(media(&ftyp(b"qt  ")), "video/quicktime");
+        for b in [
+            b"3gp4", b"3gp5", b"3gp6", b"3gp7", b"3gp8", b"3gp9", b"3gr6", b"3gs6", b"3gs7",
+            b"3gs8", b"3gs9",
+        ] {
+            assert_eq!(media(&ftyp(b)), "video/3gpp", "{b:?}");
+        }
+        for b in [b"3g2a", b"3g2b", b"3g2c"] {
+            assert_eq!(media(&ftyp(b)), "video/3gpp2", "{b:?}");
+        }
+        // Image brands stay images; an unknown brand stays binary.
+        assert_eq!(sniff(&ftyp(b"heic")), Sniffed::Image("image/heic"));
+        assert_eq!(sniff(&ftyp(b"avif")), Sniffed::Image("image/avif"));
+        assert_eq!(sniff(&ftyp(b"crx ")), Sniffed::Binary);
+        // QuickTime without a file type box.
+        let qt = [&[0, 0, 0, 8][..], b"wide", &[0, 0x10, 0, 0], b"mdat", &[0, 0, 1]].concat();
+        assert_eq!(media(&qt), "video/quicktime");
+        for atom in [b"moov", b"mdat", b"free", b"skip", b"pnot"] {
+            let h = [&[0, 0, 1, 0x20][..], atom, &[0; 8]].concat();
+            assert_eq!(media(&h), "video/quicktime", "{atom:?}");
+        }
+        let h = [&[0, 0, 0, 5][..], b"moov", &[0; 8]].concat();
+        assert_eq!(sniff(&h), Sniffed::Binary, "no atom is 5 bytes long");
+        // Audio.
+        assert_eq!(media(b"ID3\x04\x00\x00\x00\x00\x02\x01TIT2"), "audio/mpeg");
+        // MPEG-1 and MPEG-2 layer III frames.
+        assert_eq!(media(&[0xFF, 0xFB, 0x90, 0x64, 0, 0]), "audio/mpeg");
+        assert_eq!(media(&[0xFF, 0xF3, 0x48, 0xC4, 0, 0]), "audio/mpeg");
+        // Not frames: bit rate index 15, sample rate index 3, layer 0.
+        for h in [
+            [0xFF, 0xFB, 0xF0, 0x64, 0, 0],
+            [0xFF, 0xFB, 0x9C, 0x64, 0, 0],
+            [0xFF, 0xE1, 0x90, 0x64, 0, 0],
+        ] {
+            assert_eq!(sniff(&h), Sniffed::Binary, "{h:?}");
+        }
+        for h in [[0xFF, 0xF1, 0x50, 0x80, 0x02, 0x1F, 0xFC, 0], [0xFF, 0xF9, 0x50, 0x80, 0x02, 0x1F, 0xFC, 0]] {
+            assert_eq!(media(&h), "audio/aac", "{h:?}");
+        }
+        let riff = |form: &[u8]| [&b"RIFF"[..], &[0x24, 0x08, 0, 0], form, &[16, 0, 0, 0, 1, 0]].concat();
+        assert_eq!(media(&riff(b"WAVEfmt ")), "audio/wav");
+        assert_eq!(sniff(&riff(b"WEBPVP8 ")), Sniffed::Image("image/webp"));
+        assert_eq!(sniff(&riff(b"AVI LIST")), Sniffed::Binary);
+        for form in [b"AIFF", b"AIFC"] {
+            let h = [&b"FORM"[..], &[0, 0, 8, 0x24], form, b"COMM", &[0, 0, 0, 0x12]].concat();
+            assert_eq!(media(&h), "audio/aiff", "{form:?}");
+        }
+        assert_eq!(media(b"caff\x00\x01\x00\x00desc"), "audio/x-caf");
+        assert_eq!(media(b"fLaC\x00\x00\x00\x22\x10\x00"), "audio/flac");
+        assert_eq!(media(b"#!AMR\n\x3c\x48\xf5\x1f\x00"), "audio/amr");
+        // What the system player does not play stays binary: WebM and
+        // Matroska, Ogg, MPEG-TS.
+        for h in [
+            &[0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x86, 0x81, 0x01, 0x00][..],
+            b"OggS\x00\x02\x00\x00\x00\x00",
+            &[0x47, 0x40, 0x00, 0x10, 0x00, 0x00, 0xB0],
+        ] {
+            assert_eq!(sniff(h), Sniffed::Binary, "{h:?}");
+        }
+        // Text that begins with these letters stays text.
+        for t in [
+            "Get free stuff\n",
+            "caffeine notes\n",
+            "ID3 tags are read here\n",
+            "fLaC is a format\n",
+            "RIFF....WAVE is the header\n",
+            "#!AMR\nnot a recording\n",
+        ] {
+            assert_eq!(sniff(t.as_bytes()), Sniffed::Text(Encoding::Utf8, 0), "{t}");
+        }
     }
 
     #[test]

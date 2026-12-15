@@ -321,7 +321,7 @@ impl Hub {
         let gate = Arc::new(crate::tls::KeyGate::default());
         let acceptor = crate::tls::acceptor(&store, gate.clone())?;
         let machine_cache = store.load_machine_cache();
-        let owner = crate::owner::OwnerState::new(store.load_activity());
+        let owner = crate::owner::OwnerState::default();
         let forward_budget = crate::budget::Budget::new(cfg.forward_hub_bytes, None);
         let hub = Arc::new(Hub {
             owner,
@@ -1362,7 +1362,7 @@ impl LinkSink for Hub {
         self.with_link(key, incarnation, |l, cache| {
             if cache.get(key).map(String::as_str) != Some(conn.machine_id.as_str()) {
                 cache.insert(key.to_owned(), conn.machine_id.as_str().to_owned());
-                persist = Some(cache.clone());
+                persist = Some(conn.machine_id.as_str().to_owned());
             }
             l.machine_id = Some(conn.machine_id.clone());
             l.state = ConnectionState::Online;
@@ -1375,7 +1375,10 @@ impl LinkSink for Hub {
             old.close();
         }
         if let Some(m) = persist {
-            if let Err(e) = self.store.save_machine_cache(&m) {
+            if let Err(e) = self
+                .store
+                .change_machine_cache(|c| c.insert(key.to_owned(), m))
+            {
                 warn!(error = %e, "could not save the machine cache");
             }
         }

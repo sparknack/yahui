@@ -128,16 +128,6 @@ pub(crate) struct OwnerState {
     listener: Mutex<Listener>,
     addresses: Mutex<Vec<String>>,
     tailscale: Mutex<Option<String>>,
-    activity: Mutex<BTreeMap<String, DeviceActivity>>,
-}
-
-impl OwnerState {
-    pub(crate) fn new(activity: BTreeMap<String, DeviceActivity>) -> OwnerState {
-        OwnerState {
-            activity: Mutex::new(activity),
-            ..OwnerState::default()
-        }
-    }
 }
 
 fn forbidden() -> RpcError {
@@ -622,18 +612,14 @@ impl Hub {
     }
 
     fn note_activity(&self, device: &str, via: SocketAddr) {
-        let snapshot = {
-            let mut a = self.owner.activity.lock().unwrap();
-            a.insert(
-                device.to_owned(),
-                DeviceActivity {
-                    last_seen_unix: now_unix(),
-                    via: shown_addr(via),
-                },
-            );
-            a.clone()
+        let seen = DeviceActivity {
+            last_seen_unix: now_unix(),
+            via: shown_addr(via),
         };
-        if let Err(e) = self.store().save_activity(&snapshot) {
+        if let Err(e) = self
+            .store()
+            .change_activity(|a| a.insert(device.to_owned(), seen))
+        {
             warn!(error = %e, "could not save device activity");
         }
     }
@@ -959,7 +945,7 @@ impl Hub {
 
     fn devices_list(&self) -> Result<Value, RpcError> {
         let f = self.store().load_devices().map_err(store_err)?;
-        let activity = self.owner.activity.lock().unwrap().clone();
+        let activity = self.store().load_activity();
         let clients = self.clients_snapshot();
         let devices: Vec<Value> = f
             .devices
@@ -1062,19 +1048,28 @@ impl Hub {
                         Retry::Never,
                     ));
                 }
-                let mut s = self.store().load_listen();
-                let before = s.clone();
-                s.enabled = enabled;
-                if let Some(port) = p["port"].as_u64() {
-                    s.port = u16::try_from(port).map_err(|_| bad_params("port"))?;
-                }
+                let port = p["port"]
+                    .as_u64()
+                    .map(u16::try_from)
+                    .transpose()
+                    .map_err(|_| bad_params("port"))?;
+                let (s, changed) = self
+                    .store()
+                    .change_listen(|s| {
+                        let before = s.clone();
+                        s.enabled = enabled;
+                        if let Some(port) = port {
+                            s.port = port;
+                        }
+                        (s.clone(), *s != before)
+                    })
+                    .map_err(store_err)?;
                 // Asked again for what already runs (a manager's periodic
                 // sync): nothing changes and no device is dropped.
                 let running = !self.bound().is_empty();
-                if s == before && enabled == running {
+                if !changed && enabled == running {
                     return Ok(self.status());
                 }
-                self.store().save_listen(&s).map_err(store_err)?;
                 if let Err(e) = self.apply_listen(&s) {
                     return Err(biz_error(ApiErrorCode::ResourceLimit, e, Retry::UserAction));
                 }

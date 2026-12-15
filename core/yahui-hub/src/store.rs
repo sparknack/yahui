@@ -16,12 +16,23 @@
 //! - `replicas/<manager>.json`: the registry of each hub that manages this machine.
 //! - `machines.json`: a cache of discovered machine identities (key → machine_id),
 //!   so a machine the hub has seen stays listed while its link is down.
+//!
+//! An exclusive lock on the directory orders whatever reads a file to write
+//! it: the first open (identity and certificate), a replica's apply, and
+//! every change of `devices.json`, `device-activity.json`, `listen.json` and
+//! `machines.json`, which reads the file, changes it and writes it back under
+//! the lock (`HubStore::change_json`; the store has no other way to write
+//! them). Of two changes at once, by two threads or two processes, neither
+//! overwrites the other. A thread holds the lock once at a time: asking for
+//! it again while holding it fails at once instead of waiting for itself.
 
 use base64::Engine;
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::io::Write;
+use std::marker::PhantomData;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -99,15 +110,44 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// An exclusive `flock` on `dir`, held until the returned file is dropped.
-/// The lock belongs to this open descriptor, so it excludes other threads of
-/// this process as well as other processes.
-fn lock_dir(dir: &Path) -> Result<std::fs::File, StoreError> {
+thread_local! {
+    /// Whether this thread holds a [`DirLock`].
+    static HOLDS_LOCK: Cell<bool> = const { Cell::new(false) };
+}
+
+/// An exclusive `flock` on a store directory, released when dropped. Not
+/// `Send`: it is released by the thread that took it.
+struct DirLock {
+    _file: std::fs::File,
+    _thread: PhantomData<*const ()>,
+}
+
+impl Drop for DirLock {
+    fn drop(&mut self) {
+        HOLDS_LOCK.set(false);
+    }
+}
+
+/// Locks `dir` exclusively. The lock belongs to the open descriptor, so it
+/// excludes other threads of this process as well as other processes, and
+/// a second descriptor of the thread that holds it would wait for itself
+/// forever: a thread that holds one gets an error instead.
+fn lock_dir(dir: &Path) -> Result<DirLock, StoreError> {
+    if HOLDS_LOCK.get() {
+        return Err(StoreError::Other(format!(
+            "{}: this thread already holds the store's lock",
+            dir.display()
+        )));
+    }
     let f = std::fs::File::open(dir).map_err(io_err(dir))?;
     loop {
         // SAFETY: a valid descriptor owned by `f`.
         if unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX) } == 0 {
-            return Ok(f);
+            HOLDS_LOCK.set(true);
+            return Ok(DirLock {
+                _file: f,
+                _thread: PhantomData,
+            });
         }
         let e = std::io::Error::last_os_error();
         if e.kind() != std::io::ErrorKind::Interrupted {
@@ -116,7 +156,7 @@ fn lock_dir(dir: &Path) -> Result<std::fs::File, StoreError> {
     }
 }
 
-fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<Option<T>, StoreError> {
+fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, StoreError> {
     match std::fs::read(path) {
         Ok(b) => serde_json::from_slice(&b)
             .map(Some)
@@ -124,6 +164,18 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<Option<T>, Sto
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(StoreError::Io(path.to_owned(), e)),
     }
+}
+
+/// A missing file is the default; one that cannot be read is an error (the
+/// registry is never replaced by an empty one).
+fn read_or_default<T: DeserializeOwned + Default>(path: &Path) -> Result<T, StoreError> {
+    Ok(read_json(path)?.unwrap_or_default())
+}
+
+/// A missing file, or one that cannot be read, is the default: local facts
+/// and settings, where the next change replaces a damaged file.
+fn read_or_reset<T: DeserializeOwned + Default>(path: &Path) -> T {
+    read_json(path).ok().flatten().unwrap_or_default()
 }
 
 fn write_json<T: Serialize>(path: &Path, v: &T) -> Result<(), StoreError> {
@@ -175,7 +227,7 @@ pub enum KeyRefusal {
 
 /// `devices.json`: the registry. `revision` grows with every change (step 2
 /// replicates the registry by revision).
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct DeviceFile {
     #[serde(default)]
     pub revision: u64,
@@ -287,6 +339,11 @@ impl Default for ListenSettings {
     }
 }
 
+const DEVICES: &str = "devices.json";
+const ACTIVITY: &str = "device-activity.json";
+const LISTEN: &str = "listen.json";
+const MACHINES: &str = "machines.json";
+
 /// The opened state directory.
 #[derive(Debug, Clone)]
 pub struct HubStore {
@@ -366,11 +423,11 @@ impl HubStore {
     }
 
     pub fn devices_path(&self) -> PathBuf {
-        self.dir.join("devices.json")
+        self.dir.join(DEVICES)
     }
 
     pub fn load_devices(&self) -> Result<DeviceFile, StoreError> {
-        Ok(read_json(&self.devices_path())?.unwrap_or_default())
+        read_or_default(&self.devices_path())
     }
 
     /// Registries copied from the hubs that manage this machine (step 2:
@@ -554,20 +611,42 @@ impl HubStore {
         }
     }
 
-    /// Reads, changes and writes the registry under the directory's lock,
-    /// so a change made at the same time by another thread or process (the
-    /// running hub recording a pairing while a command revokes a device)
-    /// is read before this one is written, never overwritten by it.
+    /// Reads the file `name` with `read`, lets `f` change the value and
+    /// writes it back when it changed, all under the directory's lock: a
+    /// change made at the same time by another thread or process (the
+    /// running hub recording a pairing while a command revokes a device) is
+    /// read before this one is written, never overwritten by it. `f` runs
+    /// under the lock, so a store call in it that takes the lock fails.
+    fn change_json<T, R>(
+        &self,
+        name: &str,
+        read: impl FnOnce(&Path) -> Result<T, StoreError>,
+        f: impl FnOnce(&mut T) -> Result<R, StoreError>,
+    ) -> Result<R, StoreError>
+    where
+        T: Serialize + Clone + PartialEq,
+    {
+        let _lock = lock_dir(&self.dir)?;
+        let path = self.dir.join(name);
+        let mut value = read(&path)?;
+        let before = value.clone();
+        let out = f(&mut value)?;
+        if value != before {
+            write_json(&path, &value)?;
+        }
+        Ok(out)
+    }
+
+    /// Reads, changes and writes the registry under the lock (a new revision).
     fn change_devices<T>(
         &self,
         f: impl FnOnce(&mut DeviceFile) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
-        let _lock = lock_dir(&self.dir)?;
-        let mut file = self.load_devices()?;
-        let out = f(&mut file)?;
-        file.revision += 1;
-        write_json(&self.devices_path(), &file)?;
-        Ok(out)
+        self.change_json(DEVICES, read_or_default, |file: &mut DeviceFile| {
+            let out = f(file)?;
+            file.revision += 1;
+            Ok(out)
+        })
     }
 
     /// Records a device's public key (DER SubjectPublicKeyInfo). The same
@@ -640,26 +719,29 @@ impl HubStore {
         })
     }
 
+    /// When each device was last connected, by device id.
     pub fn load_activity(&self) -> BTreeMap<String, DeviceActivity> {
-        read_json(&self.dir.join("device-activity.json"))
-            .ok()
-            .flatten()
-            .unwrap_or_default()
+        read_or_reset(&self.dir.join(ACTIVITY))
     }
 
-    pub fn save_activity(&self, a: &BTreeMap<String, DeviceActivity>) -> Result<(), StoreError> {
-        write_json(&self.dir.join("device-activity.json"), a)
+    /// Reads, changes and writes `device-activity.json` under the lock.
+    pub fn change_activity<R>(
+        &self,
+        f: impl FnOnce(&mut BTreeMap<String, DeviceActivity>) -> R,
+    ) -> Result<R, StoreError> {
+        self.change_json(ACTIVITY, |p| Ok(read_or_reset(p)), |a| Ok(f(a)))
     }
 
     pub fn load_listen(&self) -> ListenSettings {
-        read_json(&self.dir.join("listen.json"))
-            .ok()
-            .flatten()
-            .unwrap_or_default()
+        read_or_reset(&self.dir.join(LISTEN))
     }
 
-    pub fn save_listen(&self, l: &ListenSettings) -> Result<(), StoreError> {
-        write_json(&self.dir.join("listen.json"), l)
+    /// Reads, changes and writes `listen.json` under the lock.
+    pub fn change_listen<R>(
+        &self,
+        f: impl FnOnce(&mut ListenSettings) -> R,
+    ) -> Result<R, StoreError> {
+        self.change_json(LISTEN, |p| Ok(read_or_reset(p)), |l| Ok(f(l)))
     }
 
     pub fn load_relay(&self) -> Option<RelaySettings> {
@@ -679,14 +761,15 @@ impl HubStore {
     }
 
     pub fn load_machine_cache(&self) -> BTreeMap<String, String> {
-        read_json(&self.dir.join("machines.json"))
-            .ok()
-            .flatten()
-            .unwrap_or_default()
+        read_or_reset(&self.dir.join(MACHINES))
     }
 
-    pub fn save_machine_cache(&self, m: &BTreeMap<String, String>) -> Result<(), StoreError> {
-        write_json(&self.dir.join("machines.json"), m)
+    /// Reads, changes and writes `machines.json` under the lock.
+    pub fn change_machine_cache<R>(
+        &self,
+        f: impl FnOnce(&mut BTreeMap<String, String>) -> R,
+    ) -> Result<R, StoreError> {
+        self.change_json(MACHINES, |p| Ok(read_or_reset(p)), |m| Ok(f(m)))
     }
 }
 
@@ -845,17 +928,144 @@ mod tests {
     }
 
     #[test]
+    fn a_change_that_takes_the_lock_again_fails_at_once() {
+        // A second `flock` from the thread that holds one would wait for
+        // itself forever; it fails instead, and the lock is free afterwards.
+        let t = tempfile::tempdir().unwrap();
+        let s = HubStore::open(&t.path().join("hub")).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let nested = s.change_devices(|_| {
+                Ok([
+                    s.add_device("nested", "cli", Permission::Read, b"key")
+                        .is_err(),
+                    HubStore::open(s.dir()).is_err(),
+                ])
+            });
+            let after = s.add_device("after", "cli", Permission::Read, b"key");
+            let _ = tx.send((nested.map_err(|e| e.to_string()), after.is_ok()));
+        });
+        let (nested, after) = rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the nested call waited for the lock its own thread holds");
+        assert_eq!(nested.unwrap(), [true, true]);
+        assert!(after);
+    }
+
+    const THREADS: usize = 16;
+
+    /// Makes `change(handle, i)` in each of [`THREADS`] threads at the same
+    /// moment, each on its own handle as the running hub and a command
+    /// would in two processes; returns a handle opened afterwards.
+    fn changed_at_once(dir: &Path, change: impl Fn(&HubStore, usize) + Sync) -> HubStore {
+        HubStore::open(dir).unwrap();
+        let start = std::sync::Barrier::new(THREADS);
+        std::thread::scope(|s| {
+            for i in 0..THREADS {
+                let (change, start) = (&change, &start);
+                s.spawn(move || {
+                    let store = HubStore::open(dir).unwrap();
+                    start.wait();
+                    change(&store, i);
+                });
+            }
+        });
+        HubStore::open(dir).unwrap()
+    }
+
+    #[test]
+    fn concurrent_activity_changes_keep_every_device() {
+        for round in 0..20 {
+            let t = tempfile::tempdir().unwrap();
+            let s = changed_at_once(&t.path().join("hub"), |store, i| {
+                let seen = DeviceActivity {
+                    last_seen_unix: i as u64,
+                    via: format!("192.0.2.{i}:7443"),
+                };
+                store
+                    .change_activity(|a| a.insert(format!("dev_{i}"), seen))
+                    .unwrap();
+            });
+            let a = s.load_activity();
+            assert_eq!(a.len(), THREADS, "round {round}");
+            for i in 0..THREADS {
+                assert_eq!(
+                    a[&format!("dev_{i}")].last_seen_unix,
+                    i as u64,
+                    "round {round}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn concurrent_listen_changes_keep_every_change() {
+        // Each change moves the port up by one: a lost one leaves it lower.
+        for round in 0..20 {
+            let t = tempfile::tempdir().unwrap();
+            let s = changed_at_once(&t.path().join("hub"), |store, _| {
+                store.change_listen(|l| l.port += 1).unwrap();
+            });
+            assert_eq!(
+                s.load_listen().port,
+                DEFAULT_PORT + THREADS as u16,
+                "round {round}"
+            );
+        }
+    }
+
+    #[test]
+    fn concurrent_machine_cache_changes_keep_every_machine() {
+        for round in 0..20 {
+            let t = tempfile::tempdir().unwrap();
+            let s = changed_at_once(&t.path().join("hub"), |store, i| {
+                store
+                    .change_machine_cache(|m| m.insert(format!("machine-{i}"), format!("m_{i}")))
+                    .unwrap();
+            });
+            let m = s.load_machine_cache();
+            assert_eq!(m.len(), THREADS, "round {round}");
+            for i in 0..THREADS {
+                assert_eq!(
+                    m[&format!("machine-{i}")],
+                    format!("m_{i}"),
+                    "round {round}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn listening_is_off_until_the_owner_turns_it_on() {
         let t = tempfile::tempdir().unwrap();
         let s = HubStore::open(t.path()).unwrap();
         assert_eq!(s.load_listen(), ListenSettings::default());
         assert!(!s.load_listen().enabled);
-        s.save_listen(&ListenSettings {
-            enabled: true,
-            port: 9,
+        // A change to what is already there writes nothing.
+        s.change_listen(|l| l.enabled = false).unwrap();
+        assert!(!t.path().join(LISTEN).exists());
+        s.change_listen(|l| {
+            l.enabled = true;
+            l.port = 9;
         })
         .unwrap();
         assert!(s.load_listen().enabled);
+    }
+
+    #[test]
+    fn a_damaged_setting_is_replaced_by_a_change_and_a_damaged_registry_is_not() {
+        let t = tempfile::tempdir().unwrap();
+        let s = HubStore::open(t.path()).unwrap();
+        std::fs::write(t.path().join(LISTEN), "{").unwrap();
+        std::fs::write(s.devices_path(), "{").unwrap();
+        assert_eq!(s.load_listen(), ListenSettings::default());
+        s.change_listen(|l| l.enabled = true).unwrap();
+        assert!(s.load_listen().enabled);
+        assert!(matches!(
+            s.add_device("phone", "iPhone", Permission::Read, b"key"),
+            Err(StoreError::Invalid(..))
+        ));
+        assert_eq!(std::fs::read(s.devices_path()).unwrap(), b"{");
     }
 
     fn dev(id: &str, key: &str, p: Permission, revoked: bool) -> Device {

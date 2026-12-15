@@ -7,7 +7,10 @@
 //! - agy: a `RUNNING` result with "task id: …" (observed 1.5.18); the
 //!   task's report as a `SYSTEM_MESSAGE` without a `sender` field whose
 //!   text carries a `[Message] … sender=<task id> … content=…` header
-//!   (observed 1.5.21 on one real session, structure only). Invented text.
+//!   (observed 1.5.21 on one real session, structure only); `schedule`
+//!   timers with `TimerCondition`, `manage_task` results saying a task is
+//!   not running, and the notice after a restart (observed 1.5.30 in test
+//!   sessions). Invented text.
 //! - Codex: `exec_command` returning "Process running with session ID N",
 //!   then `write_stdin` on that session or `exec_command_end`.
 //! - Claude Code: `Bash` with `run_in_background`, its result carrying
@@ -237,41 +240,98 @@ fn agy_still_running_ends_nothing_and_a_kill_stops_the_task() {
     assert_eq!(task(&f, "t:1.0").state, TaskState::Stopped);
 }
 
-/// A `schedule` timer is a task too (measured: `DurationSeconds`, `Prompt`,
-/// `TimerCondition`; `RUNNING` with "task id: …"). When it fires, its one
-/// message is the timer's prompt, which may name another task: the timer
-/// ends, the task it names does not. A timer the model kills sends no
-/// report: the kill ends it.
+/// An RFC 3339 time `secs` seconds from now (negative: ago): a timer's
+/// time is judged against the clock.
+fn from_now(secs: i64) -> String {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+    yahui_agents::agents::rfc3339_from_unix(now + secs)
+}
+
+/// The pending timers (`live.schedules`), by agy's task id.
+fn timers(f: &Follower) -> Vec<String> {
+    f.projection().facts().schedules.iter().map(|s| s.id.clone()).collect()
+}
+
+/// Whether agy's task `id` is listed as a task.
+fn is_task(f: &Follower, id: &str) -> bool {
+    f.projection().facts().tasks.values().any(|t| t.id.as_str() == id)
+}
+
+/// The task notices of the conversation, by task id.
+fn notices(f: &Follower) -> Vec<String> {
+    f.projection()
+        .items_in_order()
+        .iter()
+        .filter_map(|i| match &i.body {
+            ItemBody::TaskNotice(n) => Some(n.task_id.as_str().to_owned()),
+            _ => None,
+        })
+        .collect()
+}
+
+const T4: &str = "11111111-2222-4333-8444-555555555555/task-4";
+
+/// A command left running (`T2`, launched by `t:1.0`), then a ten-minute
+/// `schedule` timer (`T4`, set by `t:3.0` a minute ago) with `condition`
+/// (observed 1.5.30 shapes: `TimerCondition` absent, `never`, `any` or a
+/// task id; the call's result `RUNNING` with "task id: …"), then the
+/// turn's answer.
+fn agy_timer_head(condition: Option<&str>) -> Vec<Value> {
+    let mut args = json!({"DurationSeconds": 600, "Prompt": "Look at the build.\nThen say how it went."});
+    if let Some(c) = condition {
+        args["TimerCondition"] = json!(c);
+    }
+    vec![
+        agy_prompt(0, "build, look again later"),
+        agy_rec(1, "PLANNER_RESPONSE", "DONE", json!({"tool_calls": [{"name": "run_command", "args": {"CommandLine": "make all", "WaitMsBeforeAsync": 500}}]})),
+        agy_rec(2, "GENERIC", "RUNNING", json!({"content": format!("Tool is running as a background task with task id: {T2}\nTask Description: make all")})),
+        agy_rec(3, "PLANNER_RESPONSE", "DONE", json!({"tool_calls": [{"name": "schedule", "args": args}]})),
+        agy_rec(4, "GENERIC", "RUNNING", json!({"created_at": from_now(-60), "content": format!("Tool is running as a background task with task id: {T4}\nTask Description: Timer: 10m, Prompt: Look at the build.")})),
+        agy_rec(5, "PLANNER_RESPONSE", "DONE", json!({"content": "Waiting for the build."})),
+    ]
+}
+
+/// A `schedule` timer is a schedule, not a task (measured: `DurationSeconds`,
+/// `Prompt`, `TimerCondition`; `RUNNING` with "task id: …"; the call
+/// returns at once). When it fires, its one message is the timer's prompt,
+/// which may name another task: the timer ends, the task it names does not.
+/// A timer the model kills sends no report: the kill ends it. A kill that
+/// fails for another reason ends nothing.
 #[test]
 fn agy_timer_ends_when_it_fires_or_is_killed() {
-    let t4 = "11111111-2222-4333-8444-555555555555/task-4";
+    let set = from_now(-10);
     let (_home, path) = agy_file(&[
         agy_prompt(0, "build, check back later"),
         agy_rec(1, "PLANNER_RESPONSE", "DONE", json!({"tool_calls": [
             {"name": "run_command", "args": {"CommandLine": "make all", "WaitMsBeforeAsync": 1000}},
-            {"name": "schedule", "args": {"DurationSeconds": 180, "Prompt": "Check on the build.", "TimerCondition": "invented"}},
-            {"name": "schedule", "args": {"DurationSeconds": 300, "Prompt": "Check again.", "TimerCondition": "invented"}}]})),
+            {"name": "schedule", "args": {"DurationSeconds": 180, "Prompt": "Check on the build."}},
+            {"name": "schedule", "args": {"DurationSeconds": 300, "Prompt": "Check again.", "TimerCondition": "never"}}]})),
         agy_rec(2, "GENERIC", "RUNNING", json!({"content": format!("Tool is running as a background task with task id: {T2}\nTask Description: make all")})),
-        agy_rec(3, "GENERIC", "RUNNING", json!({"content": format!("Tool is running as a background task with task id: {T3}\nTask Description: Timer: 180 seconds")})),
-        agy_rec(4, "GENERIC", "RUNNING", json!({"content": format!("Tool is running as a background task with task id: {t4}\nTask Description: Timer: 300 seconds")})),
+        agy_rec(3, "GENERIC", "RUNNING", json!({"created_at": set, "content": format!("Tool is running as a background task with task id: {T3}\nTask Description: Timer: 3m, Prompt: Check on the build.")})),
+        agy_rec(4, "GENERIC", "RUNNING", json!({"created_at": set, "content": format!("Tool is running as a background task with task id: {T4}\nTask Description: Timer: 5m, Prompt: Check again.")})),
         agy_rec(5, "PLANNER_RESPONSE", "DONE", json!({"content": "Waiting."})),
     ]);
     let mut f = Follower::new(&path, agy::factory);
     f.poll().unwrap();
-    assert_eq!(task(&f, "t:1.1").state, TaskState::Running);
+    assert_eq!(timers(&f), [T3, T4]);
+    assert!(!is_task(&f, T3) && !is_task(&f, T4), "a timer is no background task");
+    for call in ["t:1.1", "t:1.2"] {
+        assert_eq!(tool(&f, call).state, ToolState::Succeeded, "{call} returned: its timer is set");
+    }
+    assert_eq!(task(&f, "t:1.0").state, TaskState::Running);
 
     append(&path, &[agy_report(6, T3, &format!("Check on the build, background task {T2}.")), agy_rec(7, "PLANNER_RESPONSE", "DONE", json!({"content": "Still going."}))]);
     f.poll().unwrap();
-    assert_eq!(task(&f, "t:1.1").state, TaskState::Completed, "the timer fired");
+    assert_eq!(timers(&f), [T4], "the timer fired");
     assert_eq!(task(&f, "t:1.0").state, TaskState::Running, "the command its prompt names still runs");
 
     append(&path, &[
-        agy_rec(8, "PLANNER_RESPONSE", "DONE", json!({"tool_calls": [{"name": "manage_task", "args": {"Action": "kill", "TaskId": t4}}]})),
-        agy_rec(9, "GENERIC", "DONE", json!({"content": format!("Task \"{t4}\" cancelled.")})),
+        agy_rec(8, "PLANNER_RESPONSE", "DONE", json!({"tool_calls": [{"name": "manage_task", "args": {"Action": "kill", "TaskId": T4}}]})),
+        agy_rec(9, "GENERIC", "DONE", json!({"content": format!("Task \"{T4}\" cancelled.")})),
         agy_rec(10, "PLANNER_RESPONSE", "DONE", json!({"content": "Timer cancelled."})),
     ]);
     f.poll().unwrap();
-    assert_eq!(task(&f, "t:1.2").state, TaskState::Stopped);
+    assert!(timers(&f).is_empty(), "killed");
     // A kill that fails ends nothing.
     append(&path, &[
         agy_rec(11, "PLANNER_RESPONSE", "DONE", json!({"tool_calls": [{"name": "manage_task", "args": {"Action": "kill", "TaskId": T2}}]})),
@@ -280,6 +340,196 @@ fn agy_timer_ends_when_it_fires_or_is_killed() {
     f.poll().unwrap();
     assert_eq!(task(&f, "t:1.0").state, TaskState::Running);
     assert!(tasks_run(&f));
+    assert_eq!(notices(&f), Vec::<String>::new(), "a timer's message is no task notice");
+}
+
+/// `TimerCondition` names a task (observed 1.5.30): that task's message
+/// cancels the timer early, with no message of the timer's own ("the
+/// message that satisfied the condition is itself your wakeup"). The task's
+/// own report is still its notice; the timer gets none.
+#[test]
+fn agy_timer_with_a_task_condition_ends_with_that_tasks_message() {
+    let (_home, path) = agy_file(&agy_timer_head(Some(T2)));
+    let mut f = Follower::new(&path, agy::factory);
+    f.poll().unwrap();
+    assert_eq!(timers(&f), [T4]);
+    append(&path, &[agy_report(6, T2, &agy_finished(T2, 0)), agy_rec(7, "PLANNER_RESPONSE", "DONE", json!({"content": "Built."}))]);
+    f.poll().unwrap();
+    assert!(timers(&f).is_empty(), "cancelled by the message of the task it waits for");
+    assert_eq!(task(&f, "t:1.0").state, TaskState::Completed);
+    assert_eq!(notices(&f), [T2], "the task's report only");
+    assert!(!is_task(&f, T4));
+}
+
+/// `TimerCondition: "any"`: a message from any sender cancels the timer,
+/// a "still running" message too; the command goes on.
+#[test]
+fn agy_timer_with_any_condition_ends_with_any_message() {
+    let (_home, path) = agy_file(&agy_timer_head(Some("any")));
+    let mut f = Follower::new(&path, agy::factory);
+    f.poll().unwrap();
+    assert_eq!(timers(&f), [T4]);
+    append(&path, &[agy_report(6, T2, "Background command is still running after 60 seconds: make all"), agy_rec(7, "PLANNER_RESPONSE", "DONE", json!({"content": "Still building."}))]);
+    f.poll().unwrap();
+    assert!(timers(&f).is_empty(), "any message cancels it");
+    assert_eq!(task(&f, "t:1.0").state, TaskState::Running);
+    assert!(notices(&f).is_empty());
+    assert!(!is_task(&f, T4));
+}
+
+/// A timer waiting for task T2 stays pending through a message from
+/// another sender.
+#[test]
+fn agy_timer_with_a_task_condition_stays_for_another_senders_message() {
+    let (_home, path) = agy_file(&agy_timer_head(Some(T2)));
+    let mut f = Follower::new(&path, agy::factory);
+    f.poll().unwrap();
+    append(&path, &[agy_report(6, T3, &agy_finished(T3, 0)), agy_rec(7, "PLANNER_RESPONSE", "DONE", json!({"content": "Noted."}))]);
+    f.poll().unwrap();
+    assert_eq!(timers(&f), [T4], "the message is not from the task it waits for");
+    assert!(!is_task(&f, T4));
+    assert_eq!(task(&f, "t:1.0").state, TaskState::Running);
+}
+
+/// Without a condition (absent or `never`) a timer stays pending through
+/// every other message until its own comes; when that opens a turn, the
+/// turn's origin is the schedule, labelled with the timer's prompt.
+#[test]
+fn agy_timer_without_a_condition_stays_until_it_fires() {
+    for condition in [None, Some("never")] {
+        let (_home, path) = agy_file(&agy_timer_head(condition));
+        let mut f = Follower::new(&path, agy::factory);
+        f.poll().unwrap();
+        append(&path, &[agy_report(6, T2, &agy_finished(T2, 0)), agy_rec(7, "PLANNER_RESPONSE", "DONE", json!({"content": "Built."}))]);
+        f.poll().unwrap();
+        assert_eq!(timers(&f), [T4], "{condition:?}: the command's end leaves the timer");
+        append(&path, &[agy_report(8, T4, "Look at the build.\nThen say how it went."), agy_rec(9, "PLANNER_RESPONSE", "DONE", json!({"content": "It went well."}))]);
+        f.poll().unwrap();
+        assert!(timers(&f).is_empty(), "{condition:?}: fired");
+        assert_eq!(notices(&f), [T2], "{condition:?}: the timer's message is no task notice");
+        let turn = f.projection().turns_in_order().last().map(|t| (*t).clone()).unwrap();
+        let origin = turn.origin.clone().unwrap();
+        assert_eq!((origin.kind, origin.label.as_deref(), origin.task_id), (TurnOriginKind::Schedule, Some("Look at the build."), None), "{condition:?}");
+        assert_eq!((turn.state, turn.outcome), (TurnState::Ended, Some(TurnOutcome::Completed)), "{condition:?}: the model's answer is in it");
+        assert_eq!(f.projection().item("m:9").and_then(|i| i.turn_id.clone()).map(|t| t.as_str().to_owned()), Some(turn.id.as_str().to_owned()));
+    }
+}
+
+/// The kill of a task that no longer runs, as an older agy writes it:
+/// `ERROR` with `error` `cannot kill task "<id>": task is not running
+/// (status: <word>)`, `content` `Encountered error in step execution: …`.
+fn agy_kill_error_not_running(step: u64, id: &str) -> [Value; 2] {
+    let err = format!("cannot kill task \"{id}\": task is not running (status: DONE)");
+    [
+        agy_rec(step, "PLANNER_RESPONSE", "DONE", json!({"tool_calls": [{"name": "manage_task", "args": {"Action": "kill", "TaskId": id}}]})),
+        agy_rec(step + 1, "GENERIC", "ERROR", json!({"content": format!("Encountered error in step execution: {err}"), "error": err})),
+    ]
+}
+
+/// The older `ERROR` form of a kill that found the task not running
+/// (observed): a timer ends (it never reports). A command does not: its own
+/// report follows (see the next test), so it runs until then.
+#[test]
+fn agy_kill_error_not_running_ends_a_timer_not_a_command() {
+    let mut recs = agy_timer_head(None);
+    recs.extend(agy_kill_error_not_running(6, T4));
+    recs.extend(agy_kill_error_not_running(8, T2));
+    let (_home, path) = agy_file(&recs);
+    let f = read_all(&path, agy::factory).unwrap();
+    assert!(timers(&f).is_empty());
+    assert_eq!(task(&f, "t:1.0").state, TaskState::Running);
+    assert_eq!(tool(&f, "t:1.0").state, ToolState::Running);
+    assert_eq!(tool(&f, "t:8.0").state, ToolState::Failed, "the kill itself failed");
+    assert!(tasks_run(&f));
+}
+
+/// In the observed order: the kill says the command is not running, then
+/// the command's own report comes (seconds later). The task ends as the
+/// report says, with its exit code and its notice.
+#[test]
+fn agy_command_said_not_running_ends_by_its_own_report() {
+    let mut recs = agy_timer_head(None);
+    recs.extend(agy_kill_error_not_running(6, T2));
+    recs.push(agy_report(8, T2, &agy_finished(T2, 2)));
+    let (_home, path) = agy_file(&recs);
+    let f = read_all(&path, agy::factory).unwrap();
+    let t = task(&f, "t:1.0");
+    assert_eq!((t.state, t.ended_at.as_deref()), (TaskState::Failed, Some("2026-01-02T03:06:00Z")));
+    let call = tool(&f, "t:1.0");
+    assert_eq!(call.state, ToolState::Failed);
+    assert!(matches!(call.display, Some(ToolDisplay::Shell { exit_code: Some(2), .. })));
+    let ItemBody::TaskNotice(tn) = &f.projection().item("n:8").expect("the report is its notice").body else { panic!("n:8 is not a task notice") };
+    assert_eq!((tn.task_id.as_str(), tn.state.clone()), (T2, TaskState::Failed));
+    assert_eq!(timers(&f), [T4], "the timer waits on");
+}
+
+/// 1.5.30's form: `DONE`, `Task "<id>" is not running (status: DONE);
+/// nothing to kill.` (observed). A timer ends; a command is neither stopped
+/// by the kill (it stopped nothing) nor ended: it runs until its report.
+#[test]
+fn agy_kill_done_not_running_ends_a_timer_not_a_command() {
+    let mut recs = agy_timer_head(None);
+    for (step, id) in [(6, T4), (8, T2)] {
+        recs.push(agy_rec(step, "PLANNER_RESPONSE", "DONE", json!({"tool_calls": [{"name": "manage_task", "args": {"Action": "kill", "TaskId": id}}]})));
+        recs.push(agy_rec(step + 1, "GENERIC", "DONE", json!({"content": format!("Created At: 2026-01-02T04:04:05+01:00\nCompleted At: 2026-01-02T04:04:05+01:00\nTask \"{id}\" is not running (status: DONE); nothing to kill.")})));
+    }
+    let (_home, path) = agy_file(&recs);
+    let f = read_all(&path, agy::factory).unwrap();
+    assert!(timers(&f).is_empty());
+    assert_eq!(task(&f, "t:1.0").state, TaskState::Running, "not stopped by the kill");
+    assert_eq!(tool(&f, "t:1.0").state, ToolState::Running);
+    assert!(tasks_run(&f));
+}
+
+/// `manage_task` `status` (observed 1.5.30: `Task: <id>`, `Status: DONE`,
+/// `Log: …`): `DONE` ends a timer; a command runs until its report; a
+/// `RUNNING` timer stays.
+#[test]
+fn agy_status_done_ends_a_timer_not_a_command() {
+    let status = |step: u64, id: &str, word: &str| {
+        [
+            agy_rec(step, "PLANNER_RESPONSE", "DONE", json!({"tool_calls": [{"name": "manage_task", "args": {"Action": "status", "TaskId": id}}]})),
+            agy_rec(step + 1, "GENERIC", "DONE", json!({"content": format!("Created At: 2026-01-02T04:04:05+01:00\nCompleted At: 2026-01-02T04:04:05+01:00\nTask: {id}\nStatus: {word}\nLog: file:///Users/example/invented.log\n")})),
+        ]
+    };
+    let mut recs = agy_timer_head(None);
+    recs.extend(status(6, T4, "RUNNING"));
+    let (_home, path) = agy_file(&recs);
+    let mut f = Follower::new(&path, agy::factory);
+    f.poll().unwrap();
+    assert_eq!(timers(&f), [T4]);
+
+    append(&path, &status(8, T4, "DONE"));
+    append(&path, &status(10, T2, "DONE"));
+    f.poll().unwrap();
+    assert!(timers(&f).is_empty());
+    assert_eq!(task(&f, "t:1.0").state, TaskState::Running);
+    assert!(tasks_run(&f));
+}
+
+/// After agy was quit and started again on the conversation, its notice
+/// (observed 1.5.30: a message from `system`, "[Notice] All your subagents
+/// and background tasks have been stopped …", after the next prompt) ends
+/// every running task as interrupted (no end time: they ended with the old
+/// process) and every pending timer. The notice is the model's.
+#[test]
+fn agy_restart_notice_ends_running_tasks_and_timers() {
+    let mut recs = agy_timer_head(Some("never"));
+    recs.extend([
+        agy_prompt(6, "go on"),
+        json!({"step_index": 7, "source": "SYSTEM", "type": "SYSTEM_MESSAGE", "status": "DONE", "created_at": "2026-01-02T03:09:00Z",
+            "content": "Invented preamble.\n\n<SYSTEM_MESSAGE>\n[Message] timestamp=2026-01-02T03:09:00Z sender=system priority=MESSAGE_PRIORITY_LOW content=[Notice] All your subagents and background tasks have been stopped due to server restart. Invented advice for the model.\n</SYSTEM_MESSAGE>"}),
+    ]);
+    let (_home, path) = agy_file(&recs);
+    let f = read_all(&path, agy::factory).unwrap();
+    assert!(timers(&f).is_empty());
+    let t = task(&f, "t:1.0");
+    assert_eq!((t.state, t.ended_at), (TaskState::Interrupted, None));
+    let call = tool(&f, "t:1.0");
+    assert_eq!((call.state, call.ended_at), (ToolState::Interrupted, None));
+    assert!(!tasks_run(&f));
+    assert!(f.projection().item("n:7").is_none(), "no item of its own");
+    assert_eq!(f.projection().turns_in_order().last().map(|t| t.state), Some(TurnState::Running), "the prompt's turn goes on");
 }
 
 // ---------------------------------------------------------------------

@@ -21,6 +21,9 @@ use yahui_protocol::agent::{
 };
 use yahui_protocol::{Position, Revision};
 
+/// How long past its time a one-shot schedule with no firing record stays listed.
+pub const SCHEDULE_GRACE_MS: i64 = 10 * 60 * 1000;
+
 /// One record being projected.
 pub struct Rec<'a> {
     pub offset: u64,
@@ -545,6 +548,34 @@ impl Projection {
         f(&mut self.facts);
         if self.facts != before {
             self.facts_dirty = true;
+        }
+    }
+
+    /// One-shot schedules due by `at_ms` (plus `slack_ms`) have fired.
+    pub fn fire_due(&mut self, at_ms: i64, slack_ms: i64) {
+        let due = |x: &Schedule| {
+            x.recurring != Some(true)
+                && x.next_at.as_deref().and_then(crate::agents::unix_ms_from_rfc3339).is_some_and(|n| n <= at_ms + slack_ms)
+        };
+        if self.facts.schedules.iter().any(due) {
+            self.set_facts(|f| f.schedules.retain(|x| !due(x)));
+        }
+    }
+
+    /// Time passes: a one-shot more than [`SCHEDULE_GRACE_MS`] past its time
+    /// with no record of its firing fired (or never will: it fires only while
+    /// the session runs); a recurring one past its next time no longer knows
+    /// the next (the cron expression is not evaluated).
+    pub fn sync_schedules(&mut self) {
+        let now = crate::codex::clock::unix_ms();
+        self.fire_due(now, -SCHEDULE_GRACE_MS);
+        let stale = |x: &Schedule| x.recurring == Some(true) && x.next_at.as_deref().and_then(crate::agents::unix_ms_from_rfc3339).is_some_and(|n| n < now);
+        if self.facts.schedules.iter().any(stale) {
+            self.set_facts(|f| {
+                for x in f.schedules.iter_mut().filter(|x| stale(x)) {
+                    x.next_at = None;
+                }
+            });
         }
     }
 

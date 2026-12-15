@@ -1,4 +1,4 @@
-//! Google Antigravity CLI (`agy`, 1.5.18): the plain-text transcript agy
+//! Google Antigravity CLI (`agy`, 1.5.18–1.5.30): the plain-text transcript agy
 //! writes for every conversation, and the files that bind a process to it.
 //!
 //! Plain files and the screen are read, and from the binary store only
@@ -27,10 +27,30 @@
 //!   `<USER_SETTINGS_CHANGE>` ("The user changed setting `X` from A to B.").
 //! - A background task (a `run_command` still running when its wait ended,
 //!   a `schedule` timer): its call's result is `RUNNING` with "task id:
-//!   <conversation id>/task-N". What the task sends the model comes as a
-//!   `SYSTEM_MESSAGE` record with no `sender` field; the text holds a
-//!   `[Message] … sender=<task id> … content=…` header (observed 1.5.21,
-//!   structure only; see `report`).
+//!   <conversation id>/task-N" (N: that result's step), never written
+//!   again. What a task sends the model comes as a `SYSTEM_MESSAGE` record
+//!   with no `sender` field; the text holds a `[Message] … sender=<task id>
+//!   … content=…` header (observed 1.5.21, structure only; see `report`).
+//! - `schedule` (observed 1.5.30): `DurationSeconds`, `Prompt` and an
+//!   optional `TimerCondition`: `never` (the default), `any`, or the id of a
+//!   running task or sub-agent of the conversation. A timer fires once: a
+//!   message from its own task id whose text is its prompt. With a
+//!   condition, a message from that sender (from any sender) before then
+//!   cancels it, and nothing says so: no message of the timer's, its
+//!   `RUNNING` result not rewritten. A timer is a schedule here, not a task.
+//! - `manage_task` (observed 1.5.30): `Action` (`kill`, `status`) and
+//!   `TaskId`. A kill of a running task: `Task "<id>" cancelled.`; of an
+//!   ended one: `DONE` with `Task "<id>" is not running (status: <word>);
+//!   nothing to kill.` (an older version: `ERROR`, the `error` `cannot kill
+//!   task "<id>": task is not running (status: <word>)`). A status: lines
+//!   `Task: <id>`, `Status: <word>`, `Log: …`. The only word seen is `DONE`,
+//!   also for a timer cancelled by its condition and one stopped by a
+//!   restart (see `not_running`). A command's own report can come seconds
+//!   after a kill said it was not running (observed, the older version).
+//! - agy quit and started again on the conversation: the next prompt is
+//!   followed by a message from `system` saying every sub-agent and
+//!   background task was stopped (observed 1.5.30). Tasks and timers pending
+//!   at the quit never report.
 //! - Images (observed 1.5.23): a step's `media: [{mime_type, uri}]`, each a
 //!   copy agy keeps under the conversation's folder: a prompt's pasted
 //!   images by absolute path (`.user_uploaded/uploaded_media_*`), a tool
@@ -213,26 +233,58 @@ fn report(s: &str) -> Option<Report<'_>> {
     Some(Report { sender, text })
 }
 
-/// How a report says its task ended, or `None` when it says the command
-/// still runs. Observed (1.5.21): `Task id "<id>" finished with result:`
-/// (then a line `Command exited with code N.`), `Task id "<id>" was
-/// canceled with result:`, and `Background command is still running …`.
-/// Any other text is the task's one message: a `schedule` timer's prompt
-/// when it fires (observed twice); inferred to end the task too.
+/// How a report says its task ended, or `None` when it says no end.
+/// Observed (1.5.21): `Task id "<id>" finished with result:` (then a line
+/// `Command exited with code N.`) and `Task id "<id>" was canceled with
+/// result:` end it; `Background command is still running …` does not, nor
+/// does any other text.
 fn report_end(text: &str) -> Option<(TaskState, Option<i64>)> {
-    if text.starts_with("Background command is still running") {
+    let head = text.lines().next().unwrap_or("");
+    if !(head.starts_with("Task id \"") && head.ends_with(" with result:")) {
         return None;
     }
-    let head = text.lines().next().unwrap_or("");
-    if head.starts_with("Task id \"") && head.ends_with(" with result:") {
-        if head.ends_with("\" finished with result:") {
-            let code = exit_code(text);
-            let state = if code.is_some_and(|c| c != 0) { TaskState::Failed } else { TaskState::Completed };
-            return Some((state, code));
-        }
-        return Some((TaskState::Stopped, None));
+    if head.ends_with("\" finished with result:") {
+        let code = exit_code(text);
+        let state = if code.is_some_and(|c| c != 0) { TaskState::Failed } else { TaskState::Completed };
+        return Some((state, code));
     }
-    Some((TaskState::Completed, None))
+    Some((TaskState::Stopped, None))
+}
+
+/// What agy's `system` message after a restart says (observed 1.5.30, the
+/// marker only).
+const RESTARTED: &str = "All your subagents and background tasks have been stopped";
+
+/// The task a `manage_task` result (`text`: its content or its error) says
+/// no longer runs (observed 1.5.30): a kill's `Task "<id>" is not running
+/// (status: <word>)…` or an older version's error `cannot kill task
+/// "<id>": task is not running (status: <word>)`, whatever the word (agy
+/// says it is not running); the result of a `status` action (`status`)
+/// with `Task: <id>` only with `Status: DONE` (another word may be a
+/// running one). The word does not say how or when the task ended: `DONE`,
+/// the only one seen, was given for a timer cancelled by its condition and
+/// for one stopped by a restart alike. Only a timer is ended by it: a
+/// command's own report can still follow (observed: seconds after such a
+/// kill), and it says how the command ended.
+fn not_running(text: &str, status: bool) -> Option<&str> {
+    const NOT: &str = "is not running (status: ";
+    let field = |k: &str| text.lines().find_map(|l| l.strip_prefix(k)).map(str::trim);
+    let id = match text.find(NOT) {
+        Some(i) => {
+            let head = &text[..i];
+            let close = head.rfind('"')?;
+            let open = head[..close].rfind('"')?;
+            &head[open + 1..close]
+        }
+        None if status => field("Task: ").filter(|_| field("Status: ") == Some("DONE"))?,
+        None => return None,
+    };
+    Some(id).filter(|id| !id.is_empty())
+}
+
+/// A timer's words as a label: the first line, at most 120 characters.
+fn short_line(s: &str) -> Option<String> {
+    first_line(s).map(|l| l.chars().take(120).collect())
 }
 
 /// The images of a step (`media`, observed 1.5.23), in record order. The
@@ -295,6 +347,11 @@ pub struct Agy {
     seen_errors: HashSet<String>,
     /// Errors read and not yet placed, by step.
     pending_errors: BTreeMap<u64, errors::StepError>,
+    /// Every `schedule` timer set, by agy's task id, with the sender whose
+    /// message cancels it early (a task id, `any`, or none). Pending while
+    /// in `live.schedules`; still known after, so a late message of its own
+    /// is still its firing.
+    timers: HashMap<String, Option<String>>,
     /// A position after the last record's items, and its time.
     last_pos: u64,
     last_at: Option<String>,
@@ -508,10 +565,6 @@ impl Agy {
     /// Ends the task with agy's id `task`, if it still runs, and the call
     /// that launched it. Returns that call (also for a task already ended).
     fn end_task(p: &mut Projection, task: &str, state: TaskState, code: Option<i64>, at: Option<&str>) -> Option<ItemId> {
-        // A timer's schedule ends with it.
-        if p.facts().schedules.iter().any(|x| x.id == task) {
-            p.set_facts(|f| f.schedules.retain(|x| x.id != task));
-        }
         let (key, launched, running) = p.facts().tasks.iter().find(|(_, t)| t.id.as_str() == task).map(|(k, t)| (k.clone(), t.launched_by.clone(), !t.state.is_final()))?;
         if !running {
             return launched;
@@ -528,6 +581,7 @@ impl Agy {
                     tc.state = match state {
                         TaskState::Completed => ToolState::Succeeded,
                         TaskState::Failed => ToolState::Failed,
+                        TaskState::Interrupted => ToolState::Interrupted,
                         _ => ToolState::Cancelled,
                     };
                     tc.ended_at = at.map(str::to_owned);
@@ -540,24 +594,74 @@ impl Agy {
         launched
     }
 
-    /// agy's own text for the model (`SYSTEM_MESSAGE`). A background task's
-    /// report (`report`) that is not "still running" ends the task it comes
-    /// from and is its `task_notice`; between turns it wakes the model, so
-    /// it opens a turn whose origin is the task. agy's other reminders, and
-    /// a report that is neither from a task this conversation started nor
-    /// in the `Task id "…" … with result:` form, are model context.
+    /// Ends the pending timer with agy's task id `id`, however it ended
+    /// (fired, cancelled by its condition, killed, said not running, gone
+    /// with agy's process): it leaves `live.schedules`. The call that set
+    /// it returned long before.
+    fn end_timer(p: &mut Projection, id: &str) {
+        if p.facts().schedules.iter().any(|x| x.id == id) {
+            p.set_facts(|f| f.schedules.retain(|x| x.id != id));
+        }
+    }
+
+    /// Ends what agy's task id `id` names here: a task (as `state`, at `at`)
+    /// or a timer.
+    fn end_id(p: &mut Projection, id: &str, state: TaskState, at: Option<&str>) {
+        Self::end_task(p, id, state, None, at);
+        Self::end_timer(p, id);
+    }
+
+    /// agy's own text for the model (`SYSTEM_MESSAGE`). A message
+    /// (`report`) from sender S first cancels every pending timer whose
+    /// condition is S or `any`; then, by sender:
+    /// - `system` saying every background task was stopped: agy was
+    ///   restarted, and every running task and pending timer ended with the
+    ///   process before, unseen (interrupted, no end time);
+    /// - a timer: it fired. Between turns it wakes the model: a turn whose
+    ///   origin is the schedule, labelled with the timer's prompt;
+    /// - a task: a report in the `Task id "…" … with result:` form ends it
+    ///   and is its `task_notice`; between turns it opens a turn whose
+    ///   origin is the task. Other text ("still running") ends nothing.
+    ///
+    /// agy's other reminders are model context.
     fn system_message(&mut self, p: &mut Projection, rec: &Rec, step: u64, at: Option<&str>) -> Outcome {
         let Some(r) = report(rec.str("/content").unwrap_or("")) else {
             return Outcome::Hidden("model_context");
         };
-        let Some((state, code)) = report_end(r.text) else {
-            return Outcome::Hidden("task_progress");
-        };
-        let known = p.facts().tasks.values().any(|t| t.id.as_str() == r.sender);
-        let result_form = r.text.starts_with("Task id \"");
-        if !known && !result_form {
-            return Outcome::Hidden("model_context");
+        let waiting: Vec<String> = self
+            .timers
+            .iter()
+            .filter(|(id, c)| id.as_str() != r.sender && c.as_deref().is_some_and(|c| c == r.sender || c == "any"))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in waiting {
+            Self::end_timer(p, &id);
         }
+        if r.sender == "system" && r.text.contains(RESTARTED) {
+            let running: Vec<String> = p.facts().tasks.values().filter(|t| !t.state.is_final()).map(|t| t.id.as_str().to_owned()).collect();
+            let pending: Vec<String> = p.facts().schedules.iter().map(|x| x.id.clone()).collect();
+            for id in running.iter().chain(&pending) {
+                Self::end_id(p, id, TaskState::Interrupted, None);
+            }
+            return Outcome::Mapped;
+        }
+        if self.timers.contains_key(r.sender) {
+            Self::end_timer(p, r.sender);
+            if !Self::running(p) {
+                p.begin_turn(format!("turn:{step}"), rec.pos(), at, TurnOriginKind::Schedule, None);
+                let label = short_line(r.text);
+                p.with_turn(|t| {
+                    if let Some(o) = &mut t.origin {
+                        o.label = label;
+                    }
+                });
+            }
+            return Outcome::Mapped;
+        }
+        let known = p.facts().tasks.values().any(|t| t.id.as_str() == r.sender);
+        let Some((state, code)) = report_end(r.text) else {
+            return Outcome::Hidden(if known { "task_progress" } else { "model_context" });
+        };
         let launched = Self::end_task(p, r.sender, state.clone(), code, at);
         let id = format!("n:{step}");
         if !Self::running(p) {
@@ -568,9 +672,8 @@ impl Agy {
                 }
             });
         }
-        // The line after the result header, else the message itself (a
-        // timer's prompt).
-        let rest = if result_form { r.text.split_once('\n').map_or("", |(_, x)| x) } else { r.text };
+        // The line after the result header.
+        let rest = r.text.split_once('\n').map_or("", |(_, x)| x);
         p.upsert(
             id,
             rec.pos(),
@@ -869,8 +972,13 @@ impl Agy {
         let body = result_body(raw);
         let err = rec.str("/error");
         let declined = status == "ERROR" && err.is_some_and(denied);
+        // A call agy moved to the background (`RUNNING` with "task id: …").
+        // A `schedule` call's task is its timer, and the call itself has
+        // returned (it "returns immediately", agy's description says).
+        let task = (status == "RUNNING").then(|| body.lines().find_map(|l| l.split_once("task id: ").map(|(_, t)| t.trim().to_owned()))).flatten();
+        let timer = name == "schedule" && task.is_some();
         let st = match status {
-            "RUNNING" => ToolState::Running,
+            "RUNNING" if !timer => ToolState::Running,
             "ERROR" if declined => ToolState::Rejected,
             "ERROR" => ToolState::Failed,
             _ => ToolState::Succeeded,
@@ -896,7 +1004,6 @@ impl Agy {
             Vec::new()
         };
         let ended_at = ended.map(crate::agents::rfc3339_from_unix).or_else(|| at.map(str::to_owned));
-        let task = (st == ToolState::Running).then(|| body.lines().find_map(|l| l.split_once("task id: ").map(|(_, t)| t.trim().to_owned()))).flatten();
         // The images the result returned (a `read_file` of an image: the
         // text says "Showing binary file of type …", the image is `media`).
         let images = media(rec);
@@ -939,9 +1046,9 @@ impl Agy {
         // `RUNNING` with "task id: …", never written again; observed 1.5.18)
         // does not hold the turn open: the model answers while it runs. It
         // is running work (a background task) until the task's own report
-        // (`SYSTEM_MESSAGE`, see `system_message`) or the model's
-        // `manage_task` kill of it (below) ends it.
-        if let Some(tid) = &task {
+        // (`SYSTEM_MESSAGE`, see `system_message`), the model's kill of it
+        // (below) or agy's restart notice ends it.
+        if let (Some(tid), false) = (&task, timer) {
             let title = p.item(&id).and_then(|it| match &it.body {
                 ItemBody::ToolCall(tc) => tc.summary.clone(),
                 _ => None,
@@ -970,34 +1077,38 @@ impl Agy {
                 });
             });
         }
-        // A `schedule` timer is also a pending wakeup:
-        // `live.schedules` until its message comes or it is killed. Measured
-        // args `DurationSeconds`, `Prompt`; it fires once.
-        if let (Some(tid), "schedule") = (&task, name.as_str()) {
+        // A `schedule` timer is a pending wakeup, `live.schedules`, the
+        // record's time plus `DurationSeconds` its time, until it ends
+        // (`end_timer`: its message, its condition, a kill, a restart, a
+        // `manage_task` saying it is not running, or its time well past).
+        if let (Some(tid), true) = (&task, timer) {
             let secs = args.get("DurationSeconds").and_then(Value::as_u64);
             let next_at = secs.and_then(|d| {
                 at.and_then(|t| crate::agents::rfc3339_plus_ms(t, d.saturating_mul(1000)))
                     .or_else(|| Some(crate::agents::rfc3339_from_unix(started?.saturating_add(i64::try_from(d).ok()?))))
             });
-            let label = args
-                .get("Prompt")
-                .and_then(Value::as_str)
-                .and_then(first_line)
-                .or_else(|| args.get("toolSummary").and_then(Value::as_str).and_then(first_line))
-                .map(|l| l.chars().take(120).collect::<String>());
+            let label = args.get("Prompt").and_then(Value::as_str).and_then(short_line).or_else(|| args.get("toolSummary").and_then(Value::as_str).and_then(short_line));
+            let condition = args.get("TimerCondition").and_then(Value::as_str).filter(|c| !c.is_empty() && *c != "never").map(str::to_owned);
+            self.timers.insert(tid.clone(), condition);
             let id = tid.clone();
             p.set_facts(|f| {
                 f.schedules.retain(|x| x.id != id);
                 f.schedules.push(Schedule { id, kind: ScheduleKind::Wakeup, label, next_at, recurring: Some(false), expression: None });
             });
         }
-        // The model's own kill of a task (observed 1.5.21: `manage_task`
-        // with `Action: "kill"` and `TaskId`, result `Task "<id>"
-        // cancelled.`) ends it: a `schedule` timer killed this way sends no
-        // report.
-        if name == "manage_task" && st == ToolState::Succeeded && args.get("Action").and_then(Value::as_str) == Some("kill") {
-            if let Some(t) = args.get("TaskId").and_then(Value::as_str) {
-                Self::end_task(p, t, TaskState::Stopped, None, ended_at.as_deref());
+        // The model's `manage_task`: a result saying a timer is not running
+        // (`not_running`) ends the timer, which never reports; a command
+        // said so is left to its own report. A kill that went through
+        // (observed 1.5.21: `Task "<id>" cancelled.`) stops the task or the
+        // timer (a timer killed so sends no message).
+        if name == "manage_task" {
+            let action = args.get("Action").and_then(Value::as_str);
+            if let Some(t) = not_running(body, action == Some("status")).or_else(|| err.and_then(|e| not_running(e, false))) {
+                Self::end_timer(p, t);
+            } else if st == ToolState::Succeeded && action == Some("kill") {
+                if let Some(t) = args.get("TaskId").and_then(Value::as_str) {
+                    Self::end_id(p, t, TaskState::Stopped, ended_at.as_deref());
+                }
             }
         }
         if st.is_final() || task.is_some() {
@@ -1107,10 +1218,13 @@ impl Format for Agy {
     }
 
     /// New errors in the database after the last step read end the turn
-    /// running now; a usage limit whose reset time has passed is over.
+    /// running now; a usage limit whose reset time has passed is over; a
+    /// timer well past its time is gone (as Claude Code's one-shot
+    /// schedules: it fires only while agy runs).
     fn settle(&mut self, p: &mut Projection) {
         self.refresh_errors();
         self.take_errors(p, None);
+        p.sync_schedules();
         let over = p
             .facts()
             .limit
@@ -1157,6 +1271,16 @@ mod tests {
         assert_eq!(header_time(r, "Completed At: ").unwrap() - header_time(r, "Created At: ").unwrap(), 3);
         assert_eq!(local_secs("1970-01-01T08:00:00+08:00"), Some(0));
         assert_eq!(local_secs("1970-01-01T00:00:00Z"), Some(0));
+    }
+
+    #[test]
+    fn not_running_forms() {
+        assert_eq!(not_running("Task \"c/task-4\" is not running (status: DONE); nothing to kill.", false), Some("c/task-4"));
+        assert_eq!(not_running("cannot kill task \"c/task-4\": task is not running (status: DONE)", false), Some("c/task-4"));
+        assert_eq!(not_running("Task: c/task-4\nStatus: DONE\nLog: x", true), Some("c/task-4"));
+        assert_eq!(not_running("Task: c/task-4\nStatus: RUNNING\nLog: x", true), None);
+        assert_eq!(not_running("Task: c/task-4\nStatus: DONE\nLog: x", false), None, "only a status result");
+        assert_eq!(not_running("Task \"c/task-4\" cancelled.", false), None);
     }
 
     #[test]

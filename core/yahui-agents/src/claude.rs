@@ -400,9 +400,6 @@ fn context_report(p: &mut Projection, rec: &Rec, pointer: &str) {
     });
 }
 
-/// How long past its time a one-shot schedule with no firing record stays listed.
-const SCHEDULE_GRACE_MS: i64 = 10 * 60 * 1000;
-
 /// A time a schedule result gives: RFC 3339 as written, or epoch milliseconds / seconds
 /// (the form is not documented).
 fn when(v: Option<&Value>) -> Option<String> {
@@ -1318,33 +1315,6 @@ impl Claude {
                 }
             }
             _ => {}
-        }
-    }
-
-    /// One-shot schedules due by `at_ms` (plus `slack_ms`) have fired.
-    fn fire_due(p: &mut Projection, at_ms: i64, slack_ms: i64) {
-        let due = |x: &Schedule| {
-            x.recurring != Some(true)
-                && x.next_at.as_deref().and_then(crate::agents::unix_ms_from_rfc3339).is_some_and(|n| n <= at_ms + slack_ms)
-        };
-        if p.facts().schedules.iter().any(due) {
-            p.set_facts(|f| f.schedules.retain(|x| !due(x)));
-        }
-    }
-
-    /// Time passes: a one-shot well past its time fired (or never will: it
-    /// fires only while the session runs); a recurring one past its next time no longer
-    /// knows the next (the cron expression is not evaluated).
-    fn sync_schedules(p: &mut Projection) {
-        let now = crate::codex::clock::unix_ms();
-        Self::fire_due(p, now, -SCHEDULE_GRACE_MS);
-        let stale = |x: &Schedule| x.recurring == Some(true) && x.next_at.as_deref().and_then(crate::agents::unix_ms_from_rfc3339).is_some_and(|n| n < now);
-        if p.facts().schedules.iter().any(stale) {
-            p.set_facts(|f| {
-                for x in f.schedules.iter_mut().filter(|x| stale(x)) {
-                    x.next_at = None;
-                }
-            });
         }
     }
 
@@ -2631,7 +2601,7 @@ impl Claude {
                     // A schedule fired: the record's own fields are not
                     // described, so the one-shots due by its time (a minute's slack) go.
                     if let Some(at) = ts.and_then(crate::agents::unix_ms_from_rfc3339) {
-                        Self::fire_due(p, at, 60_000);
+                        p.fire_due(at, 60_000);
                     }
                 }
                 p.unsupported(rec, format!("system:{other}"), false);
@@ -3278,7 +3248,7 @@ impl Format for Claude {
 
     fn settle(&mut self, p: &mut Projection) {
         self.scan_subagents();
-        Self::sync_schedules(p);
+        p.sync_schedules();
         Self::sync_limit(p);
     }
 

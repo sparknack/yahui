@@ -448,12 +448,20 @@ fn agy_read(recs: &[Value]) -> Follower {
     read_all(&path, agy::factory).unwrap()
 }
 
-fn timer_set() -> Vec<Value> {
+/// Unix seconds now: a timer's time is judged against the clock.
+fn now_s() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64
+}
+
+/// A prompt, a `schedule` call of `secs` seconds and its `RUNNING` result
+/// written at Unix second `set`, the turn's answer.
+fn timer_set_at(set: i64, secs: u64) -> Vec<Value> {
+    let at = yahui_agents::agents::rfc3339_from_unix(set);
     vec![
-        json!({"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT", "status": "DONE", "created_at": "2026-01-02T03:04:00Z", "content": "<USER_REQUEST>\ncheck back later\n</USER_REQUEST>"}),
-        agy_rec(1, "PLANNER_RESPONSE", "DONE", json!({"tool_calls": [{"name": "schedule", "args": {"DurationSeconds": 180, "Prompt": "Check on the build.\nThen report.", "TimerCondition": "invented"}}]})),
-        agy_rec(2, "GENERIC", "RUNNING", json!({"content": format!("Created At: 2026-01-02T04:04:05+01:00\nTimer is running as a background task with task id: {TIMER}\nTask Description: Timer: 180 seconds")})),
-        agy_rec(3, "PLANNER_RESPONSE", "DONE", json!({"content": "Waiting."})),
+        json!({"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT", "status": "DONE", "created_at": at, "content": "<USER_REQUEST>\ncheck back later\n</USER_REQUEST>"}),
+        agy_rec(1, "PLANNER_RESPONSE", "DONE", json!({"created_at": at, "tool_calls": [{"name": "schedule", "args": {"DurationSeconds": secs, "Prompt": "Check on the build.\nThen report."}}]})),
+        agy_rec(2, "GENERIC", "RUNNING", json!({"created_at": at, "content": format!("Created At: {}+00:00\nTool is running as a background task with task id: {TIMER}\nTask Description: Timer: {secs}s, Prompt: Check on the build.", at.trim_end_matches('Z'))})),
+        agy_rec(3, "PLANNER_RESPONSE", "DONE", json!({"created_at": at, "content": "Waiting."})),
     ]
 }
 
@@ -463,34 +471,71 @@ fn schedules(f: &Follower) -> Vec<Schedule> {
 
 #[test]
 fn agy_timer_is_a_schedule_until_it_fires() {
-    let f = agy_read(&timer_set());
+    let set = now_s() - 10;
+    let f = agy_read(&timer_set_at(set, 180));
     assert_eq!(
         schedules(&f),
         vec![Schedule {
             id: TIMER.into(),
             kind: ScheduleKind::Wakeup,
             label: Some("Check on the build.".into()),
-            next_at: Some("2026-01-02T03:07:05Z".into()),
+            next_at: Some(yahui_agents::agents::rfc3339_from_unix(set + 180)),
             recurring: Some(false),
             expression: None,
         }]
     );
-    // Still a task too (running work).
-    assert!(f.projection().facts().tasks.values().any(|t| t.id.as_str() == TIMER && t.state == TaskState::Running));
+    // A schedule only: no task, and the call that set it has returned.
+    assert!(f.projection().facts().tasks.is_empty());
+    assert_eq!(tool(&f, "t:1.0").state, ToolState::Succeeded);
 
-    // It fires: its prompt comes back as its one message.
-    let mut recs = timer_set();
-    recs.push(json!({"step_index": 4, "source": "SYSTEM", "type": "SYSTEM_MESSAGE", "status": "DONE", "created_at": "2026-01-02T03:07:06Z",
+    // It fires: its prompt comes back as its one message, and wakes the
+    // model: a turn started by the schedule.
+    let mut recs = timer_set_at(set, 180);
+    recs.push(json!({"step_index": 4, "source": "SYSTEM", "type": "SYSTEM_MESSAGE", "status": "DONE", "created_at": yahui_agents::agents::rfc3339_from_unix(set + 181),
         "content": format!("Invented preamble.\n\n<SYSTEM_MESSAGE>\n[Message] timestamp=2026-01-02T03:07:05Z sender={TIMER} priority=MESSAGE_PRIORITY_HIGH content=Check on the build.\nThen report.\n</SYSTEM_MESSAGE>")}));
-    assert!(schedules(&agy_read(&recs)).is_empty());
+    let fired = agy_read(&recs);
+    assert!(schedules(&fired).is_empty());
+    let origin = fired.projection().turn("turn:4").and_then(|t| t.origin.clone()).expect("a turn of its own");
+    assert_eq!((origin.kind, origin.label.as_deref()), (TurnOriginKind::Schedule, Some("Check on the build.")));
+    assert!(fired.projection().items_in_order().iter().all(|i| !matches!(i.body, ItemBody::TaskNotice(_))));
 
     // Or the model kills it.
-    let mut recs = timer_set();
+    let mut recs = timer_set_at(set, 180);
     recs.extend([
         agy_rec(4, "PLANNER_RESPONSE", "DONE", json!({"tool_calls": [{"name": "manage_task", "args": {"Action": "kill", "TaskId": TIMER}}]})),
         agy_rec(5, "GENERIC", "DONE", json!({"content": format!("Task \"{TIMER}\" cancelled.")})),
     ]);
     assert!(schedules(&agy_read(&recs)).is_empty());
+}
+
+/// Time passes: a timer well past its time with no message of its own (it
+/// fires only while agy runs) is gone, by the rule Claude Code's one-shot
+/// schedules follow (ten minutes' grace). Its message, when it comes after
+/// all, still starts a turn of the schedule.
+#[test]
+fn agy_timer_well_past_its_time_is_gone() {
+    let now = now_s();
+    // Due a minute ago: within the grace, still listed.
+    assert_eq!(schedules(&agy_read(&timer_set_at(now - 120, 60))).len(), 1);
+    // Due two hours ago: gone.
+    assert!(schedules(&agy_read(&timer_set_at(now - 7200, 60))).is_empty());
+
+    // A pending one is gone once its time is well past, judged on a poll.
+    let home = tempfile::tempdir().unwrap();
+    let path = agy::transcript_path(home.path(), AGY_ID);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, lines(&timer_set_at(now, 60))).unwrap();
+    let mut f = Follower::new(&path, agy::factory);
+    f.poll().unwrap();
+    assert_eq!(schedules(&f).len(), 1, "pending");
+    yahui_agents::codex::clock::advance(std::time::Duration::from_secs(60 + 11 * 60));
+    f.poll().unwrap();
+    assert!(schedules(&f).is_empty(), "well past its time");
+    let mut late = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+    std::io::Write::write_all(&mut late, lines(&[json!({"step_index": 4, "source": "SYSTEM", "type": "SYSTEM_MESSAGE", "status": "DONE", "created_at": "2026-01-02T03:07:06Z",
+        "content": format!("Invented preamble.\n\n<SYSTEM_MESSAGE>\n[Message] timestamp=2026-01-02T03:07:05Z sender={TIMER} priority=MESSAGE_PRIORITY_HIGH content=Check on the build.\n</SYSTEM_MESSAGE>")})]).as_bytes()).unwrap();
+    f.poll().unwrap();
+    assert_eq!(f.projection().turn("turn:4").and_then(|t| t.origin.clone()).map(|o| o.kind), Some(TurnOriginKind::Schedule));
 }
 
 #[test]

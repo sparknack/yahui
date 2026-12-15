@@ -37,7 +37,7 @@
  },
  "agy-10": {
   "result": "renders",
-  "note": "run_command left running (RUNNING with 'task id', agy:serve-bg) and a schedule timer (agy:timer-set) are background tasks; the timer is also a wakeup in the schedule panel; its SYSTEM_MESSAGE (agy:timer-fired) ends the task and the wakeup and opens a turn; manage_task kill ends the server task as stopped (agy:kill … agy:kill-report)."
+  "note": "run_command left running (RUNNING with 'task id', agy:serve-bg) is a background task; a schedule timer (agy:timer-set) is a wakeup in the schedule panel, not a task, and its call has returned; its SYSTEM_MESSAGE (agy:timer-fired) ends the wakeup and opens a turn whose origin is the schedule; manage_task kill ends the server task as stopped (agy:kill … agy:kill-report)."
  },
  "agy-11": {
   "result": "na",

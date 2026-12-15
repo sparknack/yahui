@@ -195,6 +195,8 @@ import WebKit
             send("init", ["theme": theme ?? "light", "platform": platform, "fontSize": 12, "wrap": false,
                           "maxBytes": 10 * 1024 * 1024, "highlightMaxBytes": 4 * 1024 * 1024, "previewMaxBytes": 2 * 1024 * 1024,
                           "intents": intents, "diffLayout": panel?.diffLayout ?? "unified"])
+            // Whether the viewer is over the panes: a `setMaximized` before now was not sent.
+            setMaximized(panel?.showsOver ?? false)
             restore()
             if let q = queued { queued = nil; open(q) } else if let p = panel?.pendingOpen { open(p) }
         case "requestRead":

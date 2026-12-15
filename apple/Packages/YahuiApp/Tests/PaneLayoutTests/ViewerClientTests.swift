@@ -127,6 +127,28 @@ struct ViewerClientTests {
         for _ in 0..<400 where !done() { try? await Task.sleep(for: .milliseconds(5)) }
     }
 
+    /// The viewer is drawn over the panes before its page is ready: what the host says then is not sent
+    /// (nothing is before `ready`), so once the page is ready it is told whether the viewer is over the
+    /// panes, after `init`. Its button reads Restore there, not Maximize.
+    @Test func thePageIsToldWhetherTheViewerIsOverThePanesOnceReady() {
+        for over in [true, false] {
+            let model = AppModel(storage: MemoryStorage())
+            model.filePanel.open(FileRef(machineId: "A", scope: .workspace("w"), path: "a.txt"), preview: false)
+            if over { model.filePanel.setMode(.maximized) }
+            #expect(model.filePanel.showsOver == over)
+            let v = ViewerController(model: model, platform: "mac")
+            v.webView.configuration.userContentController.removeScriptMessageHandler(forName: "yahui")
+            let page = Page()
+            v.evaluated = { page.sent.append($0) }
+            v.setMaximized(over)
+            #expect(page.sent.isEmpty, "the page is not ready")
+            v.receive(["type": "ready"])
+            let told = page.sent.firstIndex(of: "yahuiViewer.setMaximized(\(over))")
+            let initAt = page.sent.firstIndex { $0.hasPrefix("yahuiViewer.init(") }
+            #expect(told != nil && initAt != nil && initAt! < told!, "over the panes: \(over); sent \(page.sent)")
+        }
+    }
+
     @Test func aFileTabWaitsForTheClientAndReadsOnceItIsAttached() async {
         let model = AppModel(storage: MemoryStorage())
         model.filePanel.open(FileRef(machineId: "A", scope: .workspace("w"), path: "a.txt"), preview: false)

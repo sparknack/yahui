@@ -439,6 +439,8 @@ public enum DesignTokens {
         public static let meterWidth: CGFloat = 32
         /// Usage and progress bars.
         public static let meterHeight: CGFloat = 4
+        /// Width of the period mark on a usage bar: the vertical line at the elapsed share of the window's period.
+        public static let meterMark: CGFloat = 1.5
         /// Vertical padding of a radio option card in a sheet (CloseOptions, ChangeAgent).
         public static let macOptionCardPadding: CGFloat = 10
         /// Horizontal padding of radio option cards and keep lines in a sheet.

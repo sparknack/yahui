@@ -71,8 +71,9 @@ final class PadInspectorTests: XCTestCase {
         try? out.pngData()?.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".png"))
     }
 
-    func launch(theme: String = "light", workspace: String = "meadow") {
-        app.launchArguments = ["-YahuiReset", "-appearanceTheme", theme]
+    /// `reset`: fresh preferences (false: a relaunch keeps them).
+    func launch(theme: String = "light", workspace: String = "meadow", reset: Bool = true) {
+        app.launchArguments = (reset ? ["-YahuiReset"] : []) + ["-appearanceTheme", theme]
         app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
         // The chat page's script bridge (PhoneDebugBridge): a reading put into the page.
         if let ctl = env["YAHUI_CTL"] { app.launchEnvironment["YAHUI_CTL"] = ctl }
@@ -485,9 +486,10 @@ final class PadInspectorTests: XCTestCase {
         sleep(1)
     }
 
-    // Info ends with Account Usage on touch (the demo's readings: Claude Code and Codex on studio, Antigravity CLI on
-    // build-box with two accounts): the focused pane's agent first, under the heading; an agent with several
-    // accounts shows each with its label, none marked as the session's.
+    // Info ends with Account Usage on touch (the demo's readings: Claude Code and Codex on studio, Codex with two
+    // accounts, Antigravity CLI on build-box with two quota groups): the focused pane's agent first, under the
+    // heading; an agent with several accounts shows each with its label, none marked as the session's; a quota
+    // group's name is a row above its windows.
     func test12InfoAccountUsage() throws {
         launch()
         openInfo("usage")
@@ -505,15 +507,161 @@ final class PadInspectorTests: XCTestCase {
         shot("inspector-info-usage")
         reveal(usageRow("claude.0"))
         XCTAssertTrue(usageRow("claude.0").staticTexts["first@example.com"].exists, "its account")
-        for (i, label) in ["first@example.com", "third@example.com"].enumerated() {
-            let row = usageRow("agy.\(i)")
+        for (i, label) in ["second@example.com", "third@example.com"].enumerated() {
+            let row = usageRow("codex.\(i)")
             reveal(row)
-            XCTAssertTrue(row.staticTexts[label].exists, "Antigravity CLI's account \(i): its label")
+            XCTAssertTrue(row.staticTexts[label].exists, "Codex's account \(i): its label")
             let mark = row.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'current' OR label ==[c] 'This Session'"))
             XCTAssertEqual(mark.count, 0, "account \(i) not marked as the session's")
             XCTAssertEqual(row.images.count, 0, "account \(i) has no mark")
         }
         shot("inspector-info-usage-accounts")
+        assertGroupRows(["gemini-models": "Gemini Models", "claude-and-gpt-models": "Claude and GPT models"])
+        shot("inspector-info-usage-groups")
+    }
+
+    /// Antigravity CLI's quota groups in Info (the last card), each `name` a row (its id `agy.0.<group>`) right above its
+    /// two windows, in the reading's order; the other group no row down to the list's end.
+    func assertGroupRows(_ shown: [String: String]) {
+        let groups = ["gemini-models", "claude-and-gpt-models"]
+        func rows(_ g: String) -> (group: XCUIElement, five: XCUIElement, week: XCUIElement) {
+            (usageRow("agy.0.\(g)"), usageRow("agy.0.\(g).five_hour"), usageRow("agy.0.\(g).seven_day"))
+        }
+        for g in groups {
+            guard let name = shown[g] else { continue }
+            let r = rows(g)
+            reveal(r.week)
+            XCTAssertTrue(r.group.exists && r.five.exists, "\(g): its name and its windows")
+            XCTAssertTrue(r.group.staticTexts[name].exists, "\(g): its name")
+            XCTAssertTrue(r.group.frame.maxY <= r.five.frame.minY + 1 && r.five.frame.maxY <= r.week.frame.minY + 1,
+                          "\(g): the name above its windows")
+        }
+        let content = el("inspector.content")
+        for g in groups where shown[g] == nil {
+            let r = rows(g)
+            for _ in 0..<4 {
+                XCTAssertFalse(r.group.exists || r.five.exists || r.week.exists, "\(g) hidden: no rows")
+                content.swipeUp(velocity: .slow)
+            }
+        }
+    }
+
+    /// Settings › Account Usage, from the sidebar's foot.
+    func usageSettings() {
+        sidebar(true)
+        let settings = el("sidebar.settings")
+        XCTAssertTrue(settings.waitForExistence(timeout: 5), "Settings at the sidebar's foot")
+        settings.tap()
+        let page = el("settings.accountUsage")
+        XCTAssertTrue(page.waitForExistence(timeout: 5), "Account Usage among the iPad's Settings pages")
+        page.tap()
+    }
+
+    func flip(_ s: XCUIElement) {
+        if s.switches.firstMatch.exists { s.switches.firstMatch.tap() } else { s.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap() }
+    }
+
+    // Settings › Account Usage: right under Antigravity CLI's switch, while it is on, a switch per quota group, on by
+    // default. Gemini Models off: its rows are gone from Info, the other group's stay; both off: Antigravity CLI is not
+    // in Info; a relaunch keeps both off; both on: both groups again.
+    func test16UsageGroupSwitches() throws {
+        launch()
+        usageSettings()
+        let agy = el("settings.accountUsage.agy")
+        let gemini = el("settings.accountUsage.agy.gemini-models"), other = el("settings.accountUsage.agy.claude-and-gpt-models")
+        XCTAssertTrue(other.waitForExistence(timeout: 5) && gemini.exists, "a switch per quota group")
+        XCTAssertTrue(agy.frame.maxY <= gemini.frame.minY + 1 && gemini.frame.maxY <= other.frame.minY + 1,
+                      "right under the agent, in the reading's order: \(agy.frame) \(gemini.frame) \(other.frame)")
+        XCTAssertEqual(gemini.value as? String, "1", "shown by default")
+        XCTAssertEqual(other.value as? String, "1", "shown by default")
+        flip(agy)
+        XCTAssertTrue(waitFor(5) { agy.value as? String == "0" && !gemini.exists && !other.exists }, "agy off: no group switches")
+        flip(agy)
+        XCTAssertTrue(waitFor(5) { agy.value as? String == "1" && gemini.exists && other.exists }, "agy on: its group switches again")
+        flip(gemini)
+        XCTAssertTrue(waitFor(3) { gemini.value as? String == "0" }, "Gemini Models off")
+        shot("settings-account-usage-groups")
+        el("settings.done").tap()
+        XCTAssertTrue(waitFor(5) { !self.el("settings.machines").exists }, "Settings closed")
+        openInfo("usage-group-off")
+        assertGroupRows(["claude-and-gpt-models": "Claude and GPT models"])
+        shot("inspector-info-usage-group-off")
+        hide("usage-group-off")
+        XCTAssertTrue(showButton.waitForExistence(timeout: 5), "the inspector hidden")
+
+        usageSettings()
+        XCTAssertTrue(other.waitForExistence(timeout: 5), "Claude and GPT models' switch")
+        flip(other)
+        XCTAssertTrue(waitFor(3) { other.value as? String == "0" }, "both off")
+        el("settings.done").tap()
+        XCTAssertTrue(waitFor(5) { !self.el("settings.machines").exists }, "Settings closed")
+        func noAgy(_ tag: String) {
+            openInfo(tag)
+            let codex = usageRow("codex")
+            reveal(codex)
+            let content = el("inspector.content")
+            for _ in 0..<4 {
+                XCTAssertFalse(usageRow("agy").exists, "\(tag): no Antigravity CLI")
+                content.swipeUp(velocity: .slow)
+            }
+        }
+        noAgy("usage-groups-off")
+        hide("usage-groups-off")
+        XCTAssertTrue(showButton.waitForExistence(timeout: 5), "the inspector hidden")
+
+        // Relaunched without a reset: kept on this device.
+        app.terminate()
+        launch(reset: false)
+        noAgy("usage-groups-relaunch")
+        hide("usage-groups-relaunch")
+        XCTAssertTrue(showButton.waitForExistence(timeout: 5), "the inspector hidden")
+        usageSettings()
+        XCTAssertTrue(other.waitForExistence(timeout: 5), "the switches after the relaunch")
+        XCTAssertEqual(gemini.value as? String, "0", "kept after a relaunch")
+        XCTAssertEqual(other.value as? String, "0", "kept after a relaunch")
+        flip(gemini)
+        flip(other)
+        XCTAssertTrue(waitFor(3) { gemini.value as? String == "1" && other.value as? String == "1" }, "both on")
+        el("settings.done").tap()
+        XCTAssertTrue(waitFor(5) { !self.el("settings.machines").exists }, "Settings closed")
+        openInfo("usage-groups-on")
+        assertGroupRows(["gemini-models": "Gemini Models", "claude-and-gpt-models": "Claude and GPT models"])
+    }
+
+    // The ring's popover in the window's chat plate of fix-sync's Antigravity CLI (studio; agy is read on build-box):
+    // one heading, each quota group's name above its two windows (the bars draw the period mark: the screenshot);
+    // Other Agents opens the rest.
+    func test17PopoverQuotaGroups() throws {
+        launch(workspace: "yahui")
+        if !el("home.row.fix-sync").waitForExistence(timeout: 3) { el("home.row.yahui").tap() }
+        let fix = el("home.row.fix-sync")
+        XCTAssertTrue(fix.waitForExistence(timeout: 10), "fix-sync on studio")
+        fix.tap()
+        let ring = el("composer.ring")
+        XCTAssertTrue(ring.waitForExistence(timeout: 20) && waitFor(10) { ring.isEnabled }, "the ring of the agent's box")
+        ring.tap()
+        let pop = el("composer.context")
+        XCTAssertTrue(pop.waitForExistence(timeout: 5), "the popover")
+        let block = pop.descendants(matching: .any).matching(identifier: "usage.block").firstMatch
+        XCTAssertTrue(block.waitForExistence(timeout: 5), "the block")
+        let heading = pop.descendants(matching: .any).matching(identifier: "usage.block.heading").firstMatch.label
+        XCTAssertTrue(heading.contains("Antigravity CLI") && heading.contains("build-box"), heading)
+        func inBlock(_ id: String) -> XCUIElement { block.descendants(matching: .any).matching(identifier: id).firstMatch }
+        let gemini = inBlock("usage.group.gemini-models"), other = inBlock("usage.group.claude-and-gpt-models")
+        XCTAssertEqual(gemini.label, "Gemini Models")
+        XCTAssertEqual(other.label, "Claude and GPT models")
+        let rows = ["gemini-models.five_hour", "gemini-models.seven_day", "claude-and-gpt-models.five_hour",
+                    "claude-and-gpt-models.seven_day"].map { inBlock("usage.window.\($0)") }
+        XCTAssertTrue(rows.allSatisfy { $0.exists }, "two windows per group")
+        XCTAssertTrue(gemini.frame.maxY <= rows[0].frame.minY + 1 && rows[1].frame.maxY <= other.frame.minY + 1
+                      && other.frame.maxY <= rows[2].frame.minY + 1, "each name above its windows, in the reading's order")
+        shot("popover-usage-groups")
+        let all = pop.descendants(matching: .any).matching(identifier: "usage.all").firstMatch
+        XCTAssertEqual(all.label, "Other Agents", "the block shows agy whole")
+        all.tap()
+        XCTAssertTrue(pop.descendants(matching: .any).matching(identifier: "usage.agent.codex").firstMatch.waitForExistence(timeout: 5),
+                      "the rest listed")
+        XCTAssertFalse(pop.descendants(matching: .any).matching(identifier: "usage.agent.agy").firstMatch.exists, "agy not repeated")
     }
 
     /// A script in the focused plate's chat page (PhoneDebugBridge, with YAHUI_CTL); its result as text.

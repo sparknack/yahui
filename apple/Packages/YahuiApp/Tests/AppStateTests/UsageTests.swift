@@ -67,6 +67,58 @@ import Testing
         #expect(UsageMeters.ring([p], now: Self.at(120))?.window == "10080m", "the ring skips a reset window")
     }
 
+    /// The period mark: how far into its period a window is, from its reset time and its period; no mark without
+    /// either; at the start once the reset passed, until a newer reading.
+    @Test func thePeriodMarkSitsAtTheElapsedShareOfThePeriod() {
+        func w(left: TimeInterval?, period: TimeInterval?) -> RateLimitWindowInfo {
+            RateLimitWindowInfo(window: "seven_day", usedPercent: 10, resetsAt: left.map(Self.at), period: period)
+        }
+        let week: TimeInterval = 7 * 86_400, day: TimeInterval = 86_400, five: TimeInterval = 5 * 3600
+        #expect(UsageMeters.elapsed(w(left: 2 * day, period: week), now: Self.now) == 5.0 / 7.0, "7 days, 2 left: 5/7")
+        #expect(UsageMeters.elapsed(w(left: 3600, period: five), now: Self.now) == 0.8, "5 hours, 1 left")
+        #expect(UsageMeters.elapsed(w(left: 6 * 3600, period: day), now: Self.now) == 0.75, "a day, 6 hours left")
+        #expect(UsageMeters.elapsed(w(left: 2 * day, period: nil), now: Self.now) == nil, "no period: no mark")
+        #expect(UsageMeters.elapsed(w(left: nil, period: week), now: Self.now) == nil, "no reset time: no mark")
+        #expect(UsageMeters.elapsed(w(left: 2 * day, period: 0), now: Self.now) == nil)
+        #expect(UsageMeters.elapsed(w(left: 8 * day, period: week), now: Self.now) == 0, "a reset more than a period ahead")
+        // The reset passes: the mark goes to the start; the next reading's new reset time moves it on.
+        let old = w(left: 60, period: five)
+        #expect(UsageMeters.elapsed(old, now: Self.at(60)) == 0)
+        #expect(UsageMeters.elapsed(old, now: Self.at(600)) == 0, "not rolled forward")
+        let next = RateLimitWindowInfo(window: "seven_day", usedPercent: 1, resetsAt: Self.at(60 + five), period: five)
+        #expect(UsageMeters.elapsed(next, now: Self.at(600)) == 540 / five, "the new period's small value")
+
+        // The meter's bars and the card's rows carry it.
+        let p = ProviderUsageInfo(machineId: "m1", agentKind: "codex", windows: [
+            RateLimitWindowInfo(window: "10080m", usedPercent: 12, resetsAt: Self.at(2 * day), period: week),
+            RateLimitWindowInfo(window: "300m", usedPercent: 40, resetsAt: Self.at(3600), period: five),
+            RateLimitWindowInfo(window: "Monthly", usedPercent: 3, resetsAt: Self.at(day))
+        ])
+        #expect(UsageMeters.state(p, now: Self.now).bars.map(\.elapsed) == [0.8, 5.0 / 7.0, nil])
+        #expect(UsageMeters.rows(p, now: Self.now, clock: { _ in "" }).map(\.elapsed) == [0.8, 5.0 / 7.0, nil])
+        #expect(UsageMeters.state(p, now: Self.at(3600)).bars.map(\.elapsed).first == 0, "the bar emptied, the mark at the start")
+        #expect(UsageMeters.rows(p, now: Self.at(3600), clock: { _ in "" }).map(\.elapsed).first == 0)
+    }
+
+    /// A session reading whose windows name quota groups is one meter per group, the groups this device hides left
+    /// out; one without groups stays one meter.
+    @Test func aSessionReadingIsOneMeterPerQuotaGroup() {
+        let p = ProviderUsageInfo(machineId: "m1", agentKind: "codex", account: "a", windows: [
+            RateLimitWindowInfo(window: "300m", usedPercent: 10, group: "a", groupName: "Group A"),
+            RateLimitWindowInfo(window: "300m", usedPercent: 20, group: "b", groupName: "Group B"),
+            RateLimitWindowInfo(window: "10080m", usedPercent: 30, group: "a", groupName: "Group A")
+        ])
+        let gs = UsageMeters.groups(p, hidden: [])
+        #expect(gs.map(\.group) == ["a", "b"], "first appearance")
+        #expect(gs.map { $0.windows.map(\.usedPercent) } == [[10, 30], [20]])
+        #expect(Set(gs.map(\.id)).count == 2 && gs.allSatisfy { $0.account == "a" })
+        #expect(gs.map { UsageMeters.title($0, among: gs, machineName: { $0 }) } == ["Codex · Group A", "Codex · Group B"])
+        #expect(UsageMeters.groups(p, hidden: [AccountUsageRules.groupKey("Codex", "a")]).map(\.group) == ["b"])
+        #expect(UsageMeters.groups(p, hidden: [AccountUsageRules.groupKey("codex", "a"), AccountUsageRules.groupKey("codex", "b")]).isEmpty)
+        let plain = Self.codex()
+        #expect(UsageMeters.groups(plain, hidden: [AccountUsageRules.groupKey("codex", "a")]) == [plain], "no group: unchanged")
+    }
+
     @Test func theTooltipListsEachWindowAndWhenItWasRead() {
         let clock: (Date) -> String = { "T\(Int($0.timeIntervalSince(Self.now)))" }
         #expect(UsageMeters.lines(Self.codex(), now: Self.now, machineName: { _ in "mac" }, clock: clock) == [

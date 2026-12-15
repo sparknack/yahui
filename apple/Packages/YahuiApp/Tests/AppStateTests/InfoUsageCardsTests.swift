@@ -4,15 +4,16 @@ import Testing
 
 /// The iPad inspector's Info tab draws account usage as text rows of one height (`AccountUsageRules.infoCards`): the
 /// session's own reading first as This Session, then one card per agent, the pane's first; per account its label and
-/// plan and a row per window, or the reading's state. Constructed data: `AccountUsageTests.info()` (Claude Code on m2,
-/// one account; Antigravity CLI on m2, two accounts; Codex on m3, offline; Grok Build nowhere), whose windows reset an
-/// hour after `now`; the clock reads "@<seconds from now>".
+/// plan, per quota group its name, and a row per window, or the reading's state. Constructed data:
+/// `AccountUsageTests.info()` (Claude Code on m2, one account; Antigravity CLI on m2, one account with two quota
+/// groups; Codex on m3, offline; Grok Build nowhere), whose windows reset an hour after `now`; the clock reads
+/// "@<seconds from now>".
 @MainActor @Suite struct InfoUsageCardsTests {
     typealias T = PaneAccountUsageTests
 
     static func cards(_ kind: String?, on machine: String? = "m2", session: [RateLimitWindowInfo] = [],
-                      info: AccountUsageInfo? = nil, hidden: Set<String> = []) -> [InfoUsageCard] {
-        AccountUsageRules.infoCards(T.pane(kind, on: machine, session: session, info: info, hidden: hidden))
+                      info: AccountUsageInfo? = nil, hidden: Set<String> = [], hiddenGroups: Set<String> = []) -> [InfoUsageCard] {
+        AccountUsageRules.infoCards(T.pane(kind, on: machine, session: session, info: info, hidden: hidden, hiddenGroups: hiddenGroups))
     }
 
     /// A card's rows as "title | value".
@@ -36,12 +37,34 @@ import Testing
     }
 
     @Test func severalAccountsEachWithTheirLabelAndNoneMarkedAsTheSessions() {
-        let cs = Self.cards("agy")
-        #expect(cs.map(\.id) == ["agy", "claude", "codex"], "no session reading: no This Session")
-        #expect(Self.lines(cs[0]) == ["Antigravity CLI | build-box", "first@example.com | -", "5-hour | 70% · resets in 1h 0m",
+        let cs = Self.cards("codex", on: "m1", info: AccountUsageTests.codexTwoAccounts())
+        #expect(cs.map(\.id) == ["codex", "claude", "agy"], "no session reading: no This Session")
+        #expect(Self.lines(cs[0]) == ["Codex | studio", "first@example.com | -", "5-hour | 70% · resets in 1h 0m",
                                       "second@example.com | -", "5-hour | 0% · resets in 1h 0m"])
-        #expect(cs[0].rows.filter { $0.style == .account }.map(\.id) == ["agy.0", "agy.1"])
+        #expect(cs[0].rows.filter { $0.style == .account }.map(\.id) == ["codex.0", "codex.1"])
         #expect(!cs.flatMap(\.rows).contains { $0.title == "This Session" })
+    }
+
+    /// A quota group's name heads its windows; its rows' identities carry the group, so the same window of two groups
+    /// stays two rows.
+    @Test func eachQuotaGroupIsHeadedByItsName() {
+        let cs = Self.cards("agy")
+        #expect(Self.lines(cs[0]) == ["Antigravity CLI | build-box",
+                                      "Gemini Models | -", "5-hour | 0% · resets in 1h 0m", "Weekly | 58% · resets in 1h 0m",
+                                      "Claude and GPT models | -", "5-hour | 32% · resets in 1h 0m", "Weekly | 10% · resets in 1h 0m"])
+        #expect(cs[0].rows.map(\.style) == [.heading, .group, .window, .window, .group, .window, .window], "no label or plan: no account row")
+        #expect(cs[0].rows.map(\.id) == ["agy", "agy.0.gemini-models", "agy.0.gemini-models.five_hour", "agy.0.gemini-models.seven_day",
+                                         "agy.0.claude-and-gpt-models", "agy.0.claude-and-gpt-models.five_hour",
+                                         "agy.0.claude-and-gpt-models.seven_day"])
+        let ids = cs.flatMap { $0.rows.map(\.id) }
+        #expect(Set(ids).count == ids.count, "\(ids)")
+        let one = Self.cards("agy", hiddenGroups: [T.gemini])
+        #expect(Self.lines(one[0]) == ["Antigravity CLI | build-box", "Claude and GPT models | -",
+                                       "5-hour | 32% · resets in 1h 0m", "Weekly | 10% · resets in 1h 0m"], "a hidden group is gone")
+        #expect(Self.cards("agy", hiddenGroups: [T.gemini, T.claudeGPT]).map(\.id) == ["claude", "codex"], "both hidden: no card")
+        // The session's own windows of a group: the same rows under This Session.
+        let s = Self.cards("agy", session: AccountUsageTests.agyWindows(), hiddenGroups: [T.claudeGPT]).first
+        #expect(s?.rows.map(\.id) == ["session", "session.gemini-models", "session.gemini-models.five_hour", "session.gemini-models.seven_day"])
     }
 
     @Test func aWindowIsOneLineWithoutTheClockTime() {

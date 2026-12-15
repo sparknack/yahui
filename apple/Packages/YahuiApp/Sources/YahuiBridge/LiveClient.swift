@@ -134,14 +134,16 @@ public final class LiveClient: ClientAPI, @unchecked Sendable {
 
     public func usage() -> [ProviderUsageInfo] {
         client.usage().map { p in
-            ProviderUsageInfo(
-                machineId: p.machineId, agentKind: p.agentKind, account: p.account,
-                windows: p.windows.map {
-                    RateLimitWindowInfo(window: $0.window, usedPercent: $0.usedPercent,
-                                        resetsAt: UsageMeters.date($0.resetsAt), observedAt: UsageMeters.date($0.observedAt))
-                },
-                observedAt: UsageMeters.date(p.observedAt))
+            ProviderUsageInfo(machineId: p.machineId, agentKind: p.agentKind, account: p.account,
+                              windows: p.windows.map(Self.window), observedAt: UsageMeters.date(p.observedAt))
         }
+    }
+
+    /// A rate-limit window with its dates, its quota group and its period.
+    static func window(_ w: RateLimitWindowRecord) -> RateLimitWindowInfo {
+        RateLimitWindowInfo(window: w.window, usedPercent: w.usedPercent,
+                            resetsAt: UsageMeters.date(w.resetsAt), observedAt: UsageMeters.date(w.observedAt),
+                            group: w.group, groupName: w.groupName, period: w.periodS.map { TimeInterval($0) })
     }
 
     // MARK: - Account usage (protocol/account-usage.md)
@@ -150,10 +152,6 @@ public final class LiveClient: ClientAPI, @unchecked Sendable {
 
     public func accountUsage() -> AccountUsageInfo {
         let r = client.accountUsage()
-        func window(_ w: RateLimitWindowRecord) -> RateLimitWindowInfo {
-            RateLimitWindowInfo(window: w.window, usedPercent: w.usedPercent,
-                                resetsAt: UsageMeters.date(w.resetsAt), observedAt: UsageMeters.date(w.observedAt))
-        }
         return AccountUsageInfo(
             toolVersion: r.toolVersion,
             agents: r.agents.map { a in
@@ -163,7 +161,7 @@ public final class LiveClient: ClientAPI, @unchecked Sendable {
                     reading: a.reading.map { g in
                         AgentUsageReadingInfo(status: g.status, attemptedAt: UsageMeters.date(g.attemptedAt),
                                               readAt: UsageMeters.date(g.readAt), message: g.message,
-                                              accounts: g.accounts.map { UsageAccountInfo(label: $0.label, plan: $0.plan, windows: $0.windows.map(window)) })
+                                              accounts: g.accounts.map { UsageAccountInfo(label: $0.label, plan: $0.plan, windows: $0.windows.map(Self.window)) })
                     })
             },
             machines: r.machines.map { m in

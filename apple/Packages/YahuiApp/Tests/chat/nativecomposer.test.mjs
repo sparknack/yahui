@@ -353,24 +353,31 @@ for (const engine of ['chromium', 'webkit']) {
   });
 
   // The session's own rate limits (`info.rate_limits`) are account level: the page draws none, and passes them to
-  // the box as the protocol has them, whose context popover shows them under Account Usage as this session's.
-  test(`${engine}: the session's own rate limits go to the box; none: an empty list; the page draws none`, opts, async () => {
-    const RL = [{window: 'five_hour', used_percent: 15, resets_at: '2030-01-01T16:00:00Z', observed_at: '2030-01-01T10:00:00Z'},
-      {window: '10080m', used_percent: 41}];
+  // the box as the protocol has them, quota groups and periods included, whose context popover shows them under
+  // Account Usage as this session's, a section per group, the period mark on each bar.
+  test(`${engine}: the session's own rate limits go to the box with their groups and periods; none: an empty list; the page draws none`, opts, async () => {
+    // Two quota groups, each with its two windows; a window not started yet has no reset time.
+    const RL = [
+      {window: 'seven_day', group: 'fast', group_name: 'Fast models', period_s: 604800, used_percent: 15, resets_at: '2030-01-03T16:00:00Z', observed_at: '2030-01-01T10:00:00Z'},
+      {window: 'five_hour', group: 'fast', group_name: 'Fast models', period_s: 18000, used_percent: 0, observed_at: '2030-01-01T10:00:00Z'},
+      {window: 'seven_day', group: 'deep', group_name: 'Deep models', period_s: 604800, used_percent: 41, resets_at: '2030-01-05T16:00:00Z', observed_at: '2030-01-01T10:00:00Z'},
+      {window: 'five_hour', group: 'deep', group_name: 'Deep models', period_s: 18000, used_percent: 62, resets_at: '2030-01-01T12:20:00Z', observed_at: '2030-01-01T10:00:00Z'}];
     const ctx = {used_tokens: 50000, window_tokens: 200000};
     const t = await setUp(engine, {info: {cwd: '/w', settings: [{category: 'model', value: 'big'}], context: ctx, rate_limits: RL}});
     try {
       let s = await t.state();
       assert.deepEqual(s.rateLimits, [
-        {window: 'five_hour', used_percent: 15, resets_at: '2030-01-01T16:00:00Z', observed_at: '2030-01-01T10:00:00Z'},
-        {window: '10080m', used_percent: 41, resets_at: null, observed_at: null}]);
+        {window: 'seven_day', group: 'fast', group_name: 'Fast models', used_percent: 15, resets_at: '2030-01-03T16:00:00Z', period_s: 604800, observed_at: '2030-01-01T10:00:00Z'},
+        {window: 'five_hour', group: 'fast', group_name: 'Fast models', used_percent: 0, resets_at: null, period_s: 18000, observed_at: '2030-01-01T10:00:00Z'},
+        {window: 'seven_day', group: 'deep', group_name: 'Deep models', used_percent: 41, resets_at: '2030-01-05T16:00:00Z', period_s: 604800, observed_at: '2030-01-01T10:00:00Z'},
+        {window: 'five_hour', group: 'deep', group_name: 'Deep models', used_percent: 62, resets_at: '2030-01-01T12:20:00Z', period_s: 18000, observed_at: '2030-01-01T10:00:00Z'}]);
       const page = () => t.page.evaluate(() => document.body.innerText);
-      assert.doesNotMatch(await page(), /15%|41%|5-hour|Weekly/, 'no meter in the page');
-      // A new reading follows.
+      assert.doesNotMatch(await page(), /15%|41%|62%|5-hour|Weekly|Fast models|Deep models/, 'no meter in the page');
+      // A new reading follows; a window without a group or a period: nulls.
       await t.page.evaluate(i => yahuiChat.apply({header: {info: i}}),
         {cwd: '/w', context: ctx, rate_limits: [{window: 'five_hour', used_percent: 100, resets_at: '2030-01-01T16:00:00Z'}]});
       s = await t.state();
-      assert.deepEqual(s.rateLimits, [{window: 'five_hour', used_percent: 100, resets_at: '2030-01-01T16:00:00Z', observed_at: null}]);
+      assert.deepEqual(s.rateLimits, [{window: 'five_hour', group: null, group_name: null, used_percent: 100, resets_at: '2030-01-01T16:00:00Z', period_s: null, observed_at: null}]);
       // None: an empty list (the box shows no This Session).
       await t.page.evaluate(i => yahuiChat.apply({header: {info: i}}), {cwd: '/w', context: ctx});
       s = await t.state();

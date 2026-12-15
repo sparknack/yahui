@@ -11,10 +11,14 @@ import Observation
 // no session readings here: its meters come from the assigned machine's
 // tokscale reading, one per account (`AccountUsageRules.meters`), with the
 // plan, the account, the machine and the reading's state in the card.
+// Every reading is one meter per quota group of its windows (agy's groups;
+// `UsageMeters.groups`), without the groups this device hides
+// (`AppPreferences.hiddenUsageGroups`). Each bar carries where its period
+// mark sits (`UsageMeters.elapsed`).
 
 /// What a meter of an assigned agent's tokscale reading carries besides its windows.
 public struct AccountMeterDetail: Equatable, Hashable, Sendable {
-    /// The account's place in the reading (agy may be signed in to several).
+    /// The account's place in the reading (a reading may have several).
     public var index: Int
     /// The agent as the sources name it.
     public var agentName: String
@@ -41,9 +45,17 @@ public struct RateLimitWindowInfo: Equatable, Hashable, Sendable {
     public var usedPercent: Double?
     public var resetsAt: Date?
     public var observedAt: Date?
+    /// The quota group the window meters (`group`): a key, never shown. nil: the account's one group.
+    public var group: String?
+    /// The group's name as the source gives it (`group_name`).
+    public var groupName: String?
+    /// The window's period (`period_s`): it ends at `resetsAt` and began `period` before it. nil: not known.
+    public var period: TimeInterval?
 
-    public init(window: String, usedPercent: Double?, resetsAt: Date? = nil, observedAt: Date? = nil) {
+    public init(window: String, usedPercent: Double?, resetsAt: Date? = nil, observedAt: Date? = nil,
+                group: String? = nil, groupName: String? = nil, period: TimeInterval? = nil) {
         self.window = window; self.usedPercent = usedPercent; self.resetsAt = resetsAt; self.observedAt = observedAt
+        self.group = group; self.groupName = groupName; self.period = period
     }
 }
 
@@ -66,16 +78,24 @@ public struct ProviderUsageInfo: Equatable, Hashable, Sendable, Identifiable {
     public var machineIds: [String]
     /// An assigned agent's tokscale reading (nil: a session reading).
     public var detail: AccountMeterDetail?
+    /// The quota group its windows meter (`RateLimitWindowInfo.group`), once split per group
+    /// (`UsageMeters.groups`); nil: the account's one group.
+    public var group: String?
+    /// The group's name, in the meter's title (`UsageMeters.title`).
+    public var groupName: String?
 
     public init(machineId: String, agentKind: String, account: String? = nil, windows: [RateLimitWindowInfo],
-                observedAt: Date? = nil, machineIds: [String]? = nil, detail: AccountMeterDetail? = nil) {
+                observedAt: Date? = nil, machineIds: [String]? = nil, detail: AccountMeterDetail? = nil,
+                group: String? = nil, groupName: String? = nil) {
         self.machineId = machineId; self.agentKind = agentKind; self.account = account; self.windows = windows
         self.observedAt = observedAt; self.machineIds = machineIds ?? [machineId]; self.detail = detail
+        self.group = group; self.groupName = groupName
     }
 
     public var id: String {
-        if let d = detail { return "au\u{1F}\(agentKind.lowercased())\u{1F}\(d.index)" }
-        return account.map { "\(agentKind.lowercased())\u{1F}\($0)" } ?? "\(machineId)\u{1F}\(agentKind)"
+        let g = group.map { "\u{1F}g\u{1F}\($0)" } ?? ""
+        if let d = detail { return "au\u{1F}\(agentKind.lowercased())\u{1F}\(d.index)\(g)" }
+        return (account.map { "\(agentKind.lowercased())\u{1F}\($0)" } ?? "\(machineId)\u{1F}\(agentKind)") + g
     }
 }
 
@@ -89,9 +109,11 @@ public struct ProviderUsageInfo: Equatable, Hashable, Sendable, Identifiable {
 
     public init() {}
 
-    /// The session readings, then the meters of the assigned agents' tokscale readings.
-    func refresh(from client: any ClientAPI, account: AccountUsageInfo = .empty) {
-        let p = client.usage() + AccountUsageRules.meters(account)
+    /// The session readings, then the meters of the assigned agents' tokscale readings, one per quota group,
+    /// without the groups this device hides (`hiddenGroups`: `AppPreferences.hiddenUsageGroups`).
+    func refresh(from client: any ClientAPI, account: AccountUsageInfo = .empty, hiddenGroups: Set<String> = []) {
+        let p = client.usage().flatMap { UsageMeters.groups($0, hidden: hiddenGroups) }
+            + AccountUsageRules.meters(account, hidden: hiddenGroups)
         if p != providers { providers = p }
     }
 
@@ -124,6 +146,8 @@ public struct UsageBar: Equatable, Sendable {
     public var resetsAt: Date?
     /// The window's reset time passed (no newer reading yet): it reads empty.
     public var reset: Bool
+    /// Where the period mark sits, 0...1 of the bar (`UsageMeters.elapsed`); nil: no mark.
+    public var elapsed: Double? = nil
 }
 
 /// One window in the meter's hover card: its name, a bar, the percent, and
@@ -141,6 +165,8 @@ public struct UsageRow: Equatable, Sendable {
     public var detail: String?
     /// "resets in 3h 12m", without the clock time (the iPad Info tab's one-line rows); nil once the reset passed.
     public var resetsIn: String? = nil
+    /// Where the period mark sits, 0...1 of the bar (`UsageMeters.elapsed`); nil: no mark.
+    public var elapsed: Double? = nil
 }
 
 /// What one provider's meter draws at a moment.
@@ -225,11 +251,20 @@ public enum UsageMeters {
             let used = reset ? 0 : max(w.usedPercent ?? 0, 0)
             if reset { resets.insert(w.window) } else { worst = max(worst ?? used, used) }
             bars.append(UsageBar(window: w.window, name: name(w.window), percent: min(used, 100), level: level(used),
-                                 resetsAt: w.resetsAt, reset: reset))
+                                 resetsAt: w.resetsAt, reset: reset, elapsed: elapsed(w, now: now)))
         }
         let lvl = worst.map(level) ?? .normal
         return UsageMeterState(bars: bars, label: lvl >= .attention ? worst.map(percentText) : nil, level: lvl,
                                resetWindows: resets)
+    }
+
+    /// How far into its period the window is at `now`, 0...1: where the bar's period mark sits. It needs the
+    /// reset time and the period; once the reset passed (no newer reading yet), 0, the new period's start (the next
+    /// reading gives the new reset time). A reset more than a period ahead clamps to 0. nil: no mark.
+    public static func elapsed(_ w: RateLimitWindowInfo, now: Date) -> Double? {
+        guard let r = w.resetsAt, let p = w.period, p > 0 else { return nil }
+        guard now < r else { return 0 }
+        return min(max(now.timeIntervalSince(r.addingTimeInterval(-p)) / p, 0), 1)
     }
 
     /// "86%": rounded down, so "100%" only at the limit.
@@ -279,12 +314,12 @@ public enum UsageMeters {
         return f.string(from: d)
     }
 
-    /// The meter's name: the agent, and its machines when another shown
-    /// meter is the same agent (another account, or a machine whose agent
-    /// names no account).
-    public static func title(_ p: ProviderUsageInfo, among shown: [ProviderUsageInfo], machineLabel: (String) -> String?) -> String {
-        let agent = p.detail?.agentName ?? L10n.agentName(p.agentKind)
-        let twin = shown.contains { $0.id != p.id && same($0.agentKind, p.agentKind) }
+    /// The meter's name: the agent, then its quota group's name whenever it has one ("Antigravity CLI · Gemini
+    /// Models", also when the agent's other group is hidden), and its account or machines when another shown meter
+    /// is the same agent and group (another account, or a machine whose agent names no account).
+    public static func title(_ p: ProviderUsageInfo, among shown: [ProviderUsageInfo], machineName: (String) -> String) -> String {
+        let agent = (p.detail?.agentName ?? L10n.agentName(p.agentKind)) + (p.groupName.map { " · \($0)" } ?? "")
+        let twin = shown.contains { $0.id != p.id && same($0.agentKind, p.agentKind) && $0.groupName == p.groupName }
         guard twin else { return agent }
         // Another account of the same reading: named by its account.
         if let d = p.detail { return "\(agent) · \(d.label ?? d.plan ?? "\(d.index + 1)")" }
@@ -301,13 +336,14 @@ public enum UsageMeters {
         ordered(p.windows).map { w -> UsageRow in
             if let r = w.resetsAt, r <= now {
                 return UsageRow(window: w.window, name: name(w.window), percent: 0, level: .normal, percentText: nil,
-                                detail: L10n.t("usage.resetAt", clock(r)))
+                                detail: L10n.t("usage.resetAt", clock(r)), elapsed: elapsed(w, now: now))
             }
             let used = max(w.usedPercent ?? 0, 0)
             let left = w.resetsAt.map { L10n.t("usage.resetsIn", countdown($0.timeIntervalSince(now))) }
             return UsageRow(window: w.window, name: name(w.window), percent: min(used, 100), level: level(used),
                             percentText: w.usedPercent.map(percentText),
-                            detail: w.resetsAt.flatMap { r in left.map { "\($0), \(clock(r))" } }, resetsIn: left)
+                            detail: w.resetsAt.flatMap { r in left.map { "\($0), \(clock(r))" } }, resetsIn: left,
+                            elapsed: elapsed(w, now: now))
         }
     }
 
@@ -335,6 +371,39 @@ public enum UsageMeters {
         out += rows(p, now: now, clock: clock).map { r in ([r.name] + [r.percentText, r.detail].compactMap { $0 }).joined(separator: " · ") }
         if let at = p.observedAt { out.append(L10n.t("usage.updated", clock(at))) }
         return out
+    }
+
+    // MARK: Quota groups
+
+    /// Windows by quota group (`RateLimitWindowInfo.group`): one entry per group, in the order the groups first
+    /// appear, with the group's name and its windows in their order; windows without a group are one entry (group
+    /// nil). The groups this device hides (`hidden`, keys `AccountUsageRules.groupKey`) are left out.
+    static func grouped(_ windows: [RateLimitWindowInfo], kind: String,
+                        hidden: Set<String>) -> [(group: String?, name: String?, windows: [RateLimitWindowInfo])] {
+        var out: [(group: String?, name: String?, windows: [RateLimitWindowInfo])] = []
+        for w in windows {
+            if let i = out.firstIndex(where: { $0.group == w.group }) {
+                out[i].windows.append(w)
+                if out[i].name == nil { out[i].name = w.groupName }
+            } else {
+                out.append((w.group, w.groupName, [w]))
+            }
+        }
+        return out.filter { g in g.group.map { !hidden.contains(AccountUsageRules.groupKey(kind, $0)) } ?? true }
+    }
+
+    /// A provider as meters: one per quota group of its windows (`grouped`), each with its group and the group's
+    /// name, without the groups this device hides. A provider without windows stays one meter; one whose every
+    /// group is hidden is none.
+    public static func groups(_ p: ProviderUsageInfo, hidden: Set<String>) -> [ProviderUsageInfo] {
+        guard !p.windows.isEmpty else { return [p] }
+        return grouped(p.windows, kind: p.agentKind, hidden: hidden).map { g in
+            var q = p
+            q.windows = g.windows
+            q.group = g.group
+            q.groupName = g.name
+            return q
+        }
     }
 
     // MARK: Which providers, when to tick

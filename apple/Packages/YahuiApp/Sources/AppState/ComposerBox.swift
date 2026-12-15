@@ -187,6 +187,9 @@ public struct ComposerBox: Decodable, Equatable, Sendable {
             case usedPercent = "used_percent"
             case resetsAt = "resets_at"
             case observedAt = "observed_at"
+            case group
+            case groupName = "group_name"
+            case periodS = "period_s"
         }
 
         public init(from decoder: any Decoder) throws {
@@ -194,7 +197,10 @@ public struct ComposerBox: Decodable, Equatable, Sendable {
             info = RateLimitWindowInfo(window: try c.decodeIfPresent(String.self, forKey: .window) ?? "",
                                        usedPercent: try c.decodeIfPresent(Double.self, forKey: .usedPercent),
                                        resetsAt: UsageMeters.date(try c.decodeIfPresent(String.self, forKey: .resetsAt)),
-                                       observedAt: UsageMeters.date(try c.decodeIfPresent(String.self, forKey: .observedAt)))
+                                       observedAt: UsageMeters.date(try c.decodeIfPresent(String.self, forKey: .observedAt)),
+                                       group: try c.decodeIfPresent(String.self, forKey: .group),
+                                       groupName: try c.decodeIfPresent(String.self, forKey: .groupName),
+                                       period: try c.decodeIfPresent(Double.self, forKey: .periodS))
         }
     }
 

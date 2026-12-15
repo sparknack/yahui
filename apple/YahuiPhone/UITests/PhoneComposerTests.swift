@@ -6,7 +6,8 @@ import XCTest
 // gateway): no composer in the page; typing, Send, Sending, delivered (the box empty, the message in the
 // transcript), a refused send and a result unknown with their actions; the `/` menu's row put in the box,
 // which keeps the keyboard; "+" and a chip; "Select model" and the effort list; the message's spacing at
-// one line and several; the context ring's popover; the tasks button and its sheet with made-up tasks; a long
+// one line and several; the context ring's popover (account usage per account and quota group, the group switches in
+// Settings); the tasks button and its sheet with made-up tasks; a long
 // model value in the capsule, a change of the model on its way and its refusal.
 // Screenshots in light and dark (YAHUI_SHOTS, composer-*.png).
 
@@ -414,7 +415,11 @@ final class PhoneComposerTests: XCTestCase {
         XCTAssertFalse(el("usage.agent.grok").exists, "an agent read nowhere is not listed")
         XCTAssertLessThan(codex.frame.minY, agy.frame.minY, "the settings' order")
         XCTAssertTrue(has(codex, "studio") && has(agy, "build-box"), "each with the machine that reads it")
-        XCTAssertTrue(has(agy, "first@example.com") && has(agy, "third@example.com"), "both of agy's accounts")
+        XCTAssertTrue(has(codex, "second@example.com") && has(codex, "third@example.com"), "both of Codex's accounts")
+        XCTAssertTrue(el("usage.group.gemini-models", in: agy).exists && el("usage.group.claude-and-gpt-models", in: agy).exists,
+                      "agy's two quota groups, each by its name")
+        XCTAssertTrue(el("usage.window.gemini-models.five_hour", in: agy).exists && el("usage.window.claude-and-gpt-models.seven_day", in: agy).exists,
+                      "each group's windows")
         shot("composer-11c-usage-others-light")
         all.tap()
         XCTAssertTrue(waitFor(5) { !self.el("usage.agent.codex").exists }, "closed again")
@@ -463,20 +468,20 @@ final class PhoneComposerTests: XCTestCase {
         shot("composer-11e-usage-no-reading-light")
     }
 
-    /// Antigravity CLI is signed in to two accounts (DemoAccountUsage): on the fix-sync agent's pane the block says
+    /// Codex is signed in to two accounts (DemoAccountUsage): on the Codex pane of studio's carousel the block says
     /// which one the session uses is not confirmed, and draws no windows; the accounts are in All Agents, which lists
     /// every agent, the pane's first.
     func test5dAccountUsageNotConfirmed() {
         launch()
         app.showHomeTab("Machines")
-        if !el("home.row.fix-sync").waitForExistence(timeout: 3) { el("home.row.yahui").tap() }
-        wait(el("home.row.fix-sync"), 10, "fix-sync on studio").tap()
+        wait(el("home.row.carousel"), 10, "carousel on studio").tap()
         let ring = wait(el("composer.ring"), 15, "the ring of the agent's box")
         ring.tap()
         let pop = wait(el("composer.context"), 5, "the popover")
         let block = wait(el("usage.block", in: pop), 5, "the block")
         let heading = el("usage.block.heading", in: pop).label
-        XCTAssertTrue(heading.contains("Antigravity CLI") && heading.contains("build-box"), heading)
+        XCTAssertTrue(heading.contains("Codex"), heading)
+        XCTAssertFalse(heading.contains("studio"), "read on the pane's machine: not named: \(heading)")
         XCTAssertFalse(heading.contains("@example.com"), "no account named as the session's: \(heading)")
         XCTAssertTrue(el("usage.block.text", in: block).label.contains("Not confirmed which of 2 accounts"), el("usage.block.text", in: block).label)
         XCTAssertFalse(el("usage.window.five_hour", in: block).exists, "no windows in the block")
@@ -484,10 +489,140 @@ final class PhoneComposerTests: XCTestCase {
         let all = el("usage.all", in: pop)
         XCTAssertEqual(all.label, "All Agents", "not confirmed: the pane's agent stays in the list")
         all.tap()
-        let agy = wait(el("usage.agent.agy", in: pop), 5, "the list open")
-        XCTAssertTrue(has(agy, "first@example.com") && has(agy, "third@example.com"), "both accounts in the list")
+        let codex = wait(el("usage.agent.codex", in: pop), 5, "the list open")
+        XCTAssertTrue(has(codex, "second@example.com") && has(codex, "third@example.com"), "both accounts in the list")
         let claude = el("usage.agent.claude", in: pop)
-        XCTAssertTrue(claude.exists && agy.frame.minY < claude.frame.minY, "every agent, the pane's first")
+        XCTAssertTrue(claude.exists && codex.frame.minY < claude.frame.minY, "every agent, the pane's first")
+    }
+
+    /// The popover of fix-sync's Antigravity CLI pane (studio; agy is read on build-box).
+    @discardableResult
+    func agyPopover() -> XCUIElement {
+        app.showHomeTab("Machines")
+        if !el("home.row.fix-sync").waitForExistence(timeout: 3) { el("home.row.yahui").tap() }
+        wait(el("home.row.fix-sync"), 10, "fix-sync on studio").tap()
+        let ring = wait(el("composer.ring"), 15, "the ring of the agent's box")
+        XCTAssertTrue(waitFor(10) { ring.isEnabled }, "the ring can be pressed")
+        ring.tap()
+        return wait(el("composer.context"), 5, "the popover")
+    }
+
+    /// From the popover back to Home: the ring closes it, the back circle leaves the pane.
+    func leavePane() {
+        el("composer.ring").tap()
+        XCTAssertTrue(waitFor(5) { !self.el("composer.context").exists }, "the popover closed")
+        el("pane.back").tap()
+        XCTAssertTrue(waitFor(5) { self.app.onHome }, "Home")
+    }
+
+    /// A switch of Settings, tapped.
+    func flip(_ s: XCUIElement) {
+        if s.switches.firstMatch.exists { s.switches.firstMatch.tap() } else { s.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap() }
+    }
+
+    /// Antigravity CLI meters two quota groups (DemoAccountUsage): on its pane the block is its one account, headed
+    /// once by the agent and the machine that reads it, then each group's name above its two windows, the reading's
+    /// order (the bars draw the period mark: the screenshots, light and dark). The block shows agy whole: Other Agents
+    /// opens the rest.
+    func test5eAccountUsageQuotaGroups() {
+        for dark in [false, true] {
+            launch(dark: dark)
+            let pop = agyPopover()
+            let block = wait(el("usage.block", in: pop), 5, "the block")
+            let heading = el("usage.block.heading", in: pop).label
+            XCTAssertTrue(heading.contains("Antigravity CLI") && heading.contains("build-box"), heading)
+            XCTAssertFalse(heading.contains("Gemini") || heading.contains("Claude and GPT"), "one heading for the account: \(heading)")
+            let gemini = el("usage.group.gemini-models", in: block), other = el("usage.group.claude-and-gpt-models", in: block)
+            XCTAssertEqual(gemini.label, "Gemini Models")
+            XCTAssertEqual(other.label, "Claude and GPT models")
+            let rows = ["gemini-models.five_hour", "gemini-models.seven_day", "claude-and-gpt-models.five_hour",
+                        "claude-and-gpt-models.seven_day"].map { el("usage.window.\($0)", in: block) }
+            XCTAssertTrue(rows.allSatisfy { $0.exists }, "two windows per group")
+            XCTAssertTrue(rows[0].label.contains("55%") && rows[1].label.contains("20%"), rows[0].label + " / " + rows[1].label)
+            XCTAssertTrue(rows[2].label.contains("32%") && rows[3].label.contains("10%"), rows[2].label + " / " + rows[3].label)
+            XCTAssertTrue(gemini.frame.maxY <= rows[0].frame.minY + 1 && rows[1].frame.maxY <= other.frame.minY + 1
+                          && other.frame.maxY <= rows[2].frame.minY + 1, "each name above its windows, in the reading's order")
+            shot("composer-11g-usage-groups-\(dark ? "dark" : "light")")
+            let all = el("usage.all", in: pop)
+            XCTAssertEqual(all.label, "Other Agents", "the block shows agy whole")
+            all.tap()
+            wait(el("usage.agent.codex", in: pop), 5, "the rest listed")
+            XCTAssertTrue(el("usage.agent.claude", in: pop).exists, "Claude Code listed")
+            XCTAssertFalse(el("usage.agent.agy", in: pop).exists, "agy not repeated")
+            app.terminate()
+        }
+    }
+
+    /// Settings › Account Usage: right under Antigravity CLI's switch, while it is on, a switch per quota group, on by
+    /// default, in the reading's order. Gemini Models off: agy's block has only the other group; both off: agy is in
+    /// neither the block nor All Agents; a relaunch keeps both off; both on: both groups again.
+    func test5fAccountUsageGroupSwitches() {
+        launch()
+        let agy = el("settings.accountUsage.agy")
+        let gemini = el("settings.accountUsage.agy.gemini-models"), other = el("settings.accountUsage.agy.claude-and-gpt-models")
+        func settings() {
+            app.showHomeTab("Settings")
+            for _ in 0..<8 where !(other.exists && other.isHittable) { app.swipeUp() }
+            wait(other, 5, "Claude and GPT models' switch")
+        }
+        settings()
+        XCTAssertTrue(gemini.exists, "Gemini Models' switch")
+        XCTAssertTrue(agy.frame.maxY <= gemini.frame.minY + 1 && gemini.frame.maxY <= other.frame.minY + 1,
+                      "right under the agent, in the reading's order: \(agy.frame) \(gemini.frame) \(other.frame)")
+        XCTAssertEqual(gemini.value as? String, "1", "shown by default")
+        XCTAssertEqual(other.value as? String, "1", "shown by default")
+        // The agent off: its groups' switches go with it.
+        flip(agy)
+        XCTAssertTrue(waitFor(5) { agy.value as? String == "0" && !gemini.exists && !other.exists }, "agy off: no group switches")
+        flip(agy)
+        XCTAssertTrue(waitFor(5) { agy.value as? String == "1" && gemini.exists && other.exists }, "agy on: its group switches again")
+        shot("composer-12a-usage-group-switches-light")
+
+        flip(gemini)
+        XCTAssertTrue(waitFor(5) { gemini.value as? String == "0" }, "Gemini Models off")
+        var pop = agyPopover()
+        var block = wait(el("usage.block", in: pop), 5, "the block")
+        XCTAssertFalse(el("usage.group.gemini-models", in: block).exists, "no Gemini Models")
+        XCTAssertFalse(el("usage.window.gemini-models.five_hour", in: block).exists, "nor its windows")
+        XCTAssertTrue(el("usage.window.claude-and-gpt-models.five_hour", in: block).exists, "the other group's windows stay")
+        shot("composer-12b-usage-one-group-light")
+        leavePane()
+
+        settings()
+        flip(other)
+        XCTAssertTrue(waitFor(5) { other.value as? String == "0" }, "Claude and GPT models off")
+        func neither(_ what: String) {
+            let pop = agyPopover()
+            XCTAssertFalse(el("usage.block", in: pop).exists, "\(what): no block for agy")
+            let all = wait(el("usage.all", in: pop), 5, "All Agents")
+            XCTAssertEqual(all.label, "All Agents")
+            all.tap()
+            wait(el("usage.agent.codex", in: pop), 5, "\(what): the others listed")
+            XCTAssertFalse(el("usage.agent.agy", in: pop).exists, "\(what): agy not listed")
+        }
+        neither("both off")
+
+        // Relaunched without a reset: the switches are kept on this device.
+        app.terminate()
+        app.launchArguments = ["-appearanceTheme", "light"]
+        app.launch()
+        // The pane open at the quit comes back: back to Home.
+        if el("pane.back").waitForExistence(timeout: 5) { el("pane.back").tap() }
+        settings()
+        XCTAssertEqual(gemini.value as? String, "0", "kept after a relaunch")
+        XCTAssertEqual(other.value as? String, "0", "kept after a relaunch")
+        neither("after the relaunch")
+        leavePane()
+
+        settings()
+        flip(gemini)
+        flip(other)
+        XCTAssertTrue(waitFor(5) { gemini.value as? String == "1" && other.value as? String == "1" }, "both on")
+        pop = agyPopover()
+        block = wait(el("usage.block", in: pop), 5, "the block")
+        XCTAssertTrue(el("usage.group.gemini-models", in: block).exists && el("usage.group.claude-and-gpt-models", in: block).exists,
+                      "both groups again")
+        app.terminate()
     }
 
     /// The tasks button and its sheet, with made-up tasks put into the page (PhoneDebugBridge, YAHUI_CTL): the

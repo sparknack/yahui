@@ -3,8 +3,9 @@ import DesignSystem
 import SwiftUI
 
 /// The windows of one account, or of a session's own reading, on touch (the context popover, the iPad inspector's
-/// Info tab): per window its name and percent, a thin bar filled by its level, and when it resets; then when the
-/// reading was observed, when that is shown (`PaneAccountUsage.Windows.updated`).
+/// Info tab), per quota group: the group's name when the source names it, then per window its name and percent, its
+/// bar (`UsageBarTrack`, with the period mark) and when it resets; then when the reading was observed, when that is
+/// shown (`PaneAccountUsage.Windows.updated`).
 public struct AccountUsageWindowsView: View {
     let windows: PaneAccountUsage.Windows
     @Environment(\.theme) private var theme
@@ -13,46 +14,39 @@ public struct AccountUsageWindowsView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ForEach(windows.rows, id: \.window) { row($0) }
+            ForEach(Array(windows.sections.enumerated()), id: \.element.id) { i, s in
+                VStack(alignment: .leading, spacing: 10) {
+                    if let name = s.name {
+                        Text(name).font(.footnote).lineLimit(1).truncationMode(.middle)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("usage.group.\(s.id)")
+                    }
+                    ForEach(s.rows, id: \.window) { row($0, group: s.group) }
+                }
+                .padding(.top, i > 0 ? 6 : 0)
+            }
             if let u = windows.updated {
                 Text(u).font(.caption).foregroundStyle(.tertiary)
             }
         }
     }
 
-    private func row(_ r: UsageRow) -> some View {
+    private func row(_ r: UsageRow, group: String?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(r.name).lineLimit(1)
                 Spacer(minLength: 8)
                 Text(verbatim: r.percentText ?? "–").monospacedDigit()
-                    .foregroundStyle(r.level == .normal ? Color.primary : theme.color(Self.fill(r.level)))
+                    .foregroundStyle(r.level == .normal ? Color.primary : theme.color(UsageBarTrack.fill(r.level)))
             }
             .font(.subheadline)
-            Capsule()
-                .fill(theme.color(.neutralHover))
-                .overlay(alignment: .leading) {
-                    GeometryReader { g in
-                        Capsule().fill(theme.color(Self.fill(r.level))).frame(width: g.size.width * r.percent / 100)
-                    }
-                }
-                .clipShape(Capsule())
+            UsageBarTrack(percent: r.percent, level: r.level, elapsed: r.elapsed)
                 .frame(height: DesignTokens.Layout.meterHeight)
-                .accessibilityHidden(true)
             if let d = r.detail {
                 Text(d).font(.caption).foregroundStyle(.secondary)
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("usage.window.\(r.window)")
-    }
-
-    /// A bar's fill by its level, as the Mac's meter.
-    static func fill(_ level: UsageLevel) -> ColorToken {
-        switch level {
-        case .normal: .neutralMuted
-        case .attention: .attention
-        case .danger: .danger
-        }
+        .accessibilityIdentifier(group.map { "usage.window.\($0).\(r.window)" } ?? "usage.window.\(r.window)")
     }
 }

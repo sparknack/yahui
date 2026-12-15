@@ -10,6 +10,8 @@ import Observation
 // footer's meters of an assigned agent come from here (`AccountUsageRules.meters`).
 // On touch, the context popover and the iPad's Info tab draw `AccountUsageRules.pane`,
 // without the agent kinds this device hides (`AppPreferences.hiddenUsageAgents`).
+// A reading's windows are drawn per quota group (agy's groups), without the groups
+// this device hides (`AppPreferences.hiddenUsageGroups`, on every device).
 
 /// Which machine reads an agent, and how often.
 public struct UsageAssignmentInfo: Equatable, Hashable, Sendable {
@@ -261,19 +263,49 @@ public enum AccountUsageRules {
     }
 
     /// The sidebar footer's meters of the assigned agents: one per account
-    /// of the reading; a reading without accounts (waiting, signed out,
-    /// failed) is one meter without bars that says why in its card.
-    public static func meters(_ info: AccountUsageInfo) -> [ProviderUsageInfo] {
+    /// of the reading and quota group of its windows (`UsageMeters.groups`),
+    /// without the groups this device hides (`hidden`, keys `groupKey`); a
+    /// reading without accounts (waiting, signed out, failed) is one meter
+    /// without bars that says why in its card. An `ok` reading whose every
+    /// group is hidden has no meter; another still says its state in one.
+    public static func meters(_ info: AccountUsageInfo, hidden: Set<String> = []) -> [ProviderUsageInfo] {
         info.agents.flatMap { a -> [ProviderUsageInfo] in
             guard let asg = a.assignment, let r = a.reading else { return [] }
             let accounts = r.accounts.isEmpty ? [UsageAccountInfo(windows: [])] : r.accounts
-            return accounts.enumerated().map { i, acc in
-                ProviderUsageInfo(machineId: asg.machineId, agentKind: a.kind, windows: acc.windows, observedAt: r.readAt,
-                                  detail: AccountMeterDetail(index: i, agentName: a.name, plan: acc.plan, label: acc.label,
-                                                             status: r.status, message: r.message, readAt: r.readAt,
-                                                             attemptedAt: r.attemptedAt))
+            let meters = accounts.enumerated().flatMap { i, acc in
+                UsageMeters.groups(
+                    ProviderUsageInfo(machineId: asg.machineId, agentKind: a.kind, windows: acc.windows, observedAt: r.readAt,
+                                      detail: AccountMeterDetail(index: i, agentName: a.name, plan: acc.plan, label: acc.label,
+                                                                 status: r.status, message: r.message, readAt: r.readAt,
+                                                                 attemptedAt: r.attemptedAt)),
+                    hidden: hidden)
+            }
+            guard meters.isEmpty, r.status != "ok" else { return meters }
+            return [ProviderUsageInfo(machineId: asg.machineId, agentKind: a.kind, windows: [], observedAt: r.readAt,
+                                      detail: AccountMeterDetail(index: 0, agentName: a.name, plan: accounts[0].plan,
+                                                                 label: accounts[0].label, status: r.status, message: r.message,
+                                                                 readAt: r.readAt, attemptedAt: r.attemptedAt))]
+        }
+    }
+
+    /// The key of a quota group in the device's switches (`AppPreferences.hiddenUsageGroups`): the agent kind as
+    /// compared, then the group.
+    public static func groupKey(_ kind: String, _ group: String) -> String { "\(kindKey(kind))\u{1F}\(group)" }
+
+    /// The quota groups of an agent's reading that Settings offers a switch for: every group its windows meter, in
+    /// the order they first appear, named as the source names them (else by the key), when there are two or more;
+    /// else none.
+    public static func groups(_ agent: AgentAccountUsageInfo) -> [(id: String, name: String)] {
+        var out: [(id: String, name: String)] = []
+        for w in (agent.reading?.accounts ?? []).flatMap(\.windows) {
+            guard let g = w.group else { continue }
+            if let i = out.firstIndex(where: { $0.id == g }) {
+                if out[i].name == g, let n = w.groupName { out[i].name = n }
+            } else {
+                out.append((g, w.groupName ?? g))
             }
         }
+        return out.count >= 2 ? out : []
     }
 
     /// Compares `1.2.3[-pre][+build]` versions: numbers as numbers, a release above its pre-releases.
@@ -325,12 +357,27 @@ public struct PaneAccountUsage: Equatable, Sendable {
         public var machine: String? = nil
     }
 
-    /// Windows ready to draw.
+    /// Windows ready to draw, by quota group.
     public struct Windows: Equatable, Sendable {
-        /// Shortest first (`UsageMeters.rows`).
-        public var rows: [UsageRow]
+        /// One quota group's windows.
+        public struct Section: Equatable, Sendable, Identifiable {
+            /// The group's key (`RateLimitWindowInfo.group`); nil: the account's one group.
+            public var group: String?
+            /// The group's name as the source gives it, drawn above its rows; nil: none.
+            public var name: String?
+            /// Shortest first (`UsageMeters.rows`).
+            public var rows: [UsageRow]
+
+            public var id: String { group ?? "" }
+        }
+
+        /// The groups in the order they first appear, without the groups this device hides.
+        public var sections: [Section]
         /// "Updated 12:04": a session reading older than `AccountUsageRules.sessionFreshness`.
         public var updated: String? = nil
+
+        /// Every section's rows, in order.
+        public var rows: [UsageRow] { sections.flatMap(\.rows) }
     }
 
     /// The pane's account (protocol/account-usage.md › What the client shows).
@@ -426,7 +473,10 @@ extension AccountUsageRules {
 
     /// The pane's account usage on touch. `kind` and `machineId`: the pane's agent kind and machine
     /// (nil: no agent, not known). `session`: the session's own `rate_limits` (empty: none).
-    /// `hidden`: the kinds this device does not show. `labels`: machine labels by id (else the id).
+    /// `hidden`: the kinds this device does not show; `hiddenGroups`: the quota groups it does not show (keys
+    /// `groupKey`). `machineName`: a machine's name (`AppModel.machineName`).
+    /// Windows are drawn as one section per quota group, without the hidden groups; an account whose every window
+    /// is in a hidden group is left out, and an `ok` reading with no account left is not drawn at all.
     /// The block of the pane's account:
     /// - the session's own reading, when it carries one;
     /// - else, the kind being read on a machine: the one account of the reading, or "not confirmed"
@@ -436,7 +486,7 @@ extension AccountUsageRules {
     /// The popover's entry: Other Agents, without the pane's kind, when the block is that kind's one account or
     /// its state (the list would repeat it); else All Agents, the whole list.
     public static func pane(kind: String?, machineId: String?, session: [RateLimitWindowInfo], info: AccountUsageInfo,
-                            hidden: Set<String>, labels: [String: String], now: Date,
+                            hidden: Set<String>, hiddenGroups: Set<String> = [], machineName: (String) -> String, now: Date,
                             clock: (Date) -> String) -> PaneAccountUsage {
         typealias P = PaneAccountUsage
         let hiddenKeys = Set(hidden.map(kindKey))
@@ -444,26 +494,42 @@ extension AccountUsageRules {
         let read = info.agents.filter { $0.assignment != nil && !hiddenKeys.contains(kindKey($0.kind)) }
         var out = P(block: nil, agents: [])
 
+        /// Windows as sections without the hidden groups, and the windows drawn; nil: there were windows and every
+        /// one of them is in a hidden group.
+        func shown(_ ws: [RateLimitWindowInfo], kind: String) -> (windows: P.Windows, drawn: [RateLimitWindowInfo])? {
+            let gs = UsageMeters.grouped(ws, kind: kind, hidden: hiddenGroups)
+            guard ws.isEmpty || !gs.isEmpty else { return nil }
+            let sections = gs.map { P.Windows.Section(group: $0.group, name: $0.name, rows: rows($0.windows, now: now, clock: clock)) }
+            return (P.Windows(sections: sections), gs.flatMap(\.windows))
+        }
+        /// The reading's accounts with something left to draw, by their place in the reading.
+        func accounts(_ r: AgentUsageReadingInfo, kind: String) -> [(index: Int, account: UsageAccountInfo,
+                                                                      windows: P.Windows, drawn: [RateLimitWindowInfo])] {
+            r.accounts.enumerated().compactMap { i, acc in shown(acc.windows, kind: kind).map { (i, acc, $0.windows, $0.drawn) } }
+        }
+
         if let k = paneKey {
-            if !session.isEmpty {
-                let at = session.compactMap(\.observedAt).max()
+            if !session.isEmpty, let s = shown(session, kind: k) {
+                let at = s.drawn.compactMap(\.observedAt).max()
                 let updated = at.flatMap { now.timeIntervalSince($0) > sessionFreshness ? L10n.t("usage.updated", clock($0)) : nil }
-                out.drawn += session
-                out.block = .session(P.Heading(kind: k, title: L10n.t("accountUsage.thisSession")),
-                                     P.Windows(rows: rows(session, now: now, clock: clock), updated: updated))
+                var w = s.windows
+                w.updated = updated
+                out.drawn += s.drawn
+                out.block = .session(P.Heading(kind: k, title: L10n.t("accountUsage.thisSession")), w)
             } else if let a = read.first(where: { kindKey($0.kind) == k }), let asg = a.assignment {
                 let m = machineName(asg.machineId)
                 let r = a.reading ?? AgentUsageReadingInfo(status: "waiting")
                 var h = P.Heading(kind: a.kind, title: a.name, machine: asg.machineId == machineId ? nil : m)
+                let left = accounts(r, kind: a.kind)
                 if let s = statusText(r, machine: m) {
                     out.block = .status(h, text: s)
-                } else if r.accounts.count == 1, let acc = r.accounts.first {
-                    h.account = acc.label
-                    h.plan = acc.plan
-                    out.drawn += acc.windows
-                    out.block = .account(h, P.Windows(rows: rows(acc.windows, now: now, clock: clock)))
-                } else if r.accounts.count > 1 {
-                    out.block = .unconfirmed(h, accounts: r.accounts.count, text: L10n.t("accountUsage.unconfirmed", r.accounts.count))
+                } else if left.count == 1, let one = left.first {
+                    h.account = one.account.label
+                    h.plan = one.account.plan
+                    out.drawn += one.drawn
+                    out.block = .account(h, one.windows)
+                } else if left.count > 1 {
+                    out.block = .unconfirmed(h, accounts: left.count, text: L10n.t("accountUsage.unconfirmed", left.count))
                 }
             }
         }
@@ -473,15 +539,17 @@ extension AccountUsageRules {
             let m = machineName(asg.machineId)
             let r = a.reading ?? AgentUsageReadingInfo(status: "waiting")
             let status = statusText(r, machine: m)
-            var accounts: [P.Account] = []
+            var list: [P.Account] = []
             if status == nil {
-                for (i, acc) in r.accounts.enumerated() {
-                    out.drawn += acc.windows
-                    accounts.append(P.Account(id: i, label: acc.label, plan: acc.plan,
-                                              windows: P.Windows(rows: rows(acc.windows, now: now, clock: clock))))
+                let left = accounts(r, kind: a.kind)
+                // Every group of an `ok` reading hidden: the agent is not drawn.
+                if left.isEmpty && !r.accounts.isEmpty { continue }
+                for x in left {
+                    out.drawn += x.drawn
+                    list.append(P.Account(id: x.index, label: x.account.label, plan: x.account.plan, windows: x.windows))
                 }
             }
-            out.agents.append(P.Agent(heading: P.Heading(kind: a.kind, title: a.name, machine: m), accounts: accounts, status: status))
+            out.agents.append(P.Agent(heading: P.Heading(kind: a.kind, title: a.name, machine: m), accounts: list, status: status))
         }
 
         // A block of the kind's one account or of its state shows its reading whole: the entry leaves the kind
@@ -511,5 +579,16 @@ extension AppPreferences {
     public func setUsageShown(_ kind: String, _ shown: Bool) {
         let k = AccountUsageRules.kindKey(kind)
         if shown { hiddenUsageAgents.remove(k) } else { hiddenUsageAgents.insert(k) }
+    }
+
+    /// The agent kind's quota group is shown on this device (`AccountUsageRules.groups`).
+    public func showsUsageGroup(_ kind: String, _ group: String) -> Bool {
+        !hiddenUsageGroups.contains(AccountUsageRules.groupKey(kind, group))
+    }
+
+    /// A quota group's switch in Settings › Account Usage (Mac, iPhone and iPad).
+    public func setUsageGroupShown(_ kind: String, _ group: String, _ shown: Bool) {
+        let k = AccountUsageRules.groupKey(kind, group)
+        if shown { hiddenUsageGroups.remove(k) } else { hiddenUsageGroups.insert(k) }
     }
 }

@@ -406,6 +406,55 @@ import TerminalSession
             f.fake(launchers: launchers)
             model.refreshAll()
             return ok()
+        case "fake_usage":
+            // The usage readings are these (`providers`: [{agent, index, account, machine, windows: [{window, used,
+            // resets_in_s}]}], each an assigned agent's meter: the footer shows it whatever runs); without `providers`,
+            // its own again.
+            guard let f = env.fault else { return fail("no fault client") }
+            let now = Date()
+            let usage = (req["providers"] as? [[String: Any]])?.enumerated().compactMap { i, d -> ProviderUsageInfo? in
+                guard let agent = d["agent"] as? String else { return nil }
+                let windows = (d["windows"] as? [[String: Any]] ?? []).compactMap { w -> RateLimitWindowInfo? in
+                    guard let name = w["window"] as? String else { return nil }
+                    return RateLimitWindowInfo(window: name, usedPercent: w["used"] as? Double,
+                                               resetsAt: (w["resets_in_s"] as? Double).map { now.addingTimeInterval($0) }, observedAt: now)
+                }
+                return ProviderUsageInfo(machineId: d["machine"] as? String ?? "", agentKind: agent, windows: windows, observedAt: now,
+                                         detail: AccountMeterDetail(index: d["index"] as? Int ?? i, agentName: agent,
+                                                                    label: d["account"] as? String, status: "ok", readAt: now))
+            }
+            f.fake(usage: usage)
+            model.refreshAll()
+            return ok()
+        case "fake_account_usage":
+            // Account usage reads as this (`agents`: [{kind, name, machine, interval_s, status, accounts: [{label, plan,
+            // windows: [{window, used, resets_in_s, period_s, group, group_name}]}]}], each assigned to its machine and
+            // read now; `writable`: this device may change the settings); without `agents`, its own again.
+            guard let f = env.fault else { return fail("no fault client") }
+            let now = Date()
+            let info = (req["agents"] as? [[String: Any]]).map { agents in
+                AccountUsageInfo(agents: agents.compactMap { a -> AgentAccountUsageInfo? in
+                    guard let kind = a["kind"] as? String else { return nil }
+                    let accounts = (a["accounts"] as? [[String: Any]] ?? []).map { acc in
+                        UsageAccountInfo(label: acc["label"] as? String, plan: acc["plan"] as? String,
+                                         windows: (acc["windows"] as? [[String: Any]] ?? []).compactMap { w -> RateLimitWindowInfo? in
+                                             guard let name = w["window"] as? String else { return nil }
+                                             return RateLimitWindowInfo(window: name, usedPercent: w["used"] as? Double,
+                                                                        resetsAt: (w["resets_in_s"] as? Double).map { now.addingTimeInterval($0) },
+                                                                        observedAt: now, group: w["group"] as? String,
+                                                                        groupName: w["group_name"] as? String, period: w["period_s"] as? Double)
+                                         })
+                    }
+                    return AgentAccountUsageInfo(kind: kind, name: a["name"] as? String ?? kind,
+                                                 assignment: UsageAssignmentInfo(agent: kind, machineId: a["machine"] as? String ?? "",
+                                                                                 intervalS: a["interval_s"] as? Int ?? 600),
+                                                 reading: AgentUsageReadingInfo(status: a["status"] as? String ?? "ok", attemptedAt: now,
+                                                                                readAt: now, accounts: accounts))
+                }, writable: req["writable"] as? Bool ?? false)
+            }
+            f.fake(accountUsage: info)
+            model.refreshAll()
+            return ok()
         case "agent_settings":
             // Settings › Agents in this app's preferences: `reset` to the defaults, `choose_agent`, `offered` {agent: on},
             // `order` (the rows as Settings shows them). The reply: the settings, and the tiles a create offers in the
@@ -889,6 +938,19 @@ import TerminalSession
                                "show_message_times": model.preferences.showMessageTimes,
                                "show_home_first": model.preferences.showHomeFirst,
                                "group_projects": model.preferences.groupProjects]
+        // The footer's usage meters as drawn now (id, title, quota group, bars with their period marks), and the quota
+        // groups this Mac hides.
+        let meters = model.usage.shown, meterNow = Date()
+        out["usage_meters"] = meters.map { p -> [String: Any] in
+            ["id": p.id, "title": UsageMeters.title(p, among: meters, machineName: { model.machineName($0) }),
+             "kind": p.agentKind, "group": p.group ?? "", "group_name": p.groupName ?? "",
+             "bars": UsageMeters.state(p, now: meterNow).bars.map { b -> [String: Any] in
+                 var d: [String: Any] = ["window": b.window, "percent": b.percent, "reset": b.reset]
+                 if let e = b.elapsed { d["elapsed"] = e }
+                 return d
+             }]
+        }
+        out["hidden_usage_groups"] = model.preferences.hiddenUsageGroups.sorted()
         out["tab_subtitle"] = model.displayedTab.flatMap { model.tabSubtitle($0) } ?? ""
         out["inspector_visible"] = model.window.inspectorVisible
         out["cell"] = [shell.runtime.cellSize.width, shell.runtime.cellSize.height]

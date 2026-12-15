@@ -6,9 +6,10 @@ import Testing
 /// block of the pane's account in the context popover, one case per row of the
 /// rule's table; the list of every agent (the iPad's Info tab) and the popover's
 /// entry over it (All Agents, or Other Agents without the pane's kind); the
-/// ring's rule; the kinds this device hides. Constructed data:
+/// ring's rule; the kinds and quota groups this device hides. Constructed data:
 /// `AccountUsageTests.info()` reads Claude Code on m2 (one account), Antigravity
-/// CLI on m2 (two accounts), Codex on m3 (offline), and Grok Build nowhere.
+/// CLI on m2 (one account, two quota groups), Codex on m3 (offline), and Grok
+/// Build nowhere; `AccountUsageTests.codexTwoAccounts()` reads Codex with two accounts.
 @MainActor @Suite struct PaneAccountUsageTests {
     typealias P = PaneAccountUsage
     /// `AccountUsageTests.now`: the fixture's windows reset an hour after it.
@@ -16,11 +17,14 @@ import Testing
     static func at(_ s: TimeInterval) -> Date { now.addingTimeInterval(s) }
 
     static func pane(_ kind: String?, on machine: String? = "m2", session: [RateLimitWindowInfo] = [],
-                     info: AccountUsageInfo? = nil, hidden: Set<String> = []) -> P {
+                     info: AccountUsageInfo? = nil, hidden: Set<String> = [], hiddenGroups: Set<String> = []) -> P {
         AccountUsageRules.pane(kind: kind, machineId: machine, session: session, info: info ?? AccountUsageTests.info(), hidden: hidden,
-                               labels: AccountUsageTests.labels, now: Self.now,
+                               hiddenGroups: hiddenGroups, machineName: AccountUsageTests.name, now: Self.now,
                                clock: { "@\(Int($0.timeIntervalSince(Self.now)))" })
     }
+
+    static let gemini = AccountUsageRules.groupKey("agy", "gemini-models")
+    static let claudeGPT = AccountUsageRules.groupKey("agy", "claude-and-gpt-models")
 
     /// A Codex session's own windows, observed `age` seconds ago.
     static func session(age: TimeInterval = 60, short: Double = 40) -> [RateLimitWindowInfo] {
@@ -78,14 +82,63 @@ import Testing
     }
 
     @Test func severalAccountsAreNotConfirmedAndNoneIsTheCurrentOne() {
-        let q = Self.pane("agy")
+        let q = Self.pane("codex", on: "m1", info: AccountUsageTests.codexTwoAccounts())
         guard case .unconfirmed(let h, let n, let text)? = q.block else { Issue.record("\(String(describing: q.block))"); return }
         #expect(n == 2 && text == "Not confirmed which of 2 accounts this session uses")
-        #expect(h == P.Heading(kind: "agy", title: "Antigravity CLI"), "no account in the heading")
+        #expect(h == P.Heading(kind: "codex", title: "Codex", machine: "studio"), "no account in the heading")
         #expect(Self.windows(q.block) == nil, "no windows")
-        let agy = q.agents.first { $0.id == "agy" }
-        #expect(agy?.accounts.map(\.label) == ["first@example.com", "second@example.com"], "the accounts are in the list")
-        #expect(agy?.accounts.map { $0.windows.rows.map(\.percentText) } == [["70%"], ["0%"]])
+        let codex = q.agents.first { $0.id == "codex" }
+        #expect(codex?.accounts.map(\.label) == ["first@example.com", "second@example.com"], "the accounts are in the list")
+        #expect(codex?.accounts.map { $0.windows.rows.map(\.percentText) } == [["70%"], ["0%"]])
+    }
+
+    // MARK: Quota groups
+
+    /// agy's one account is the pane's account: one section per quota group, named, in the source's order, each
+    /// its windows shortest first.
+    @Test func oneAccountWithTwoGroupsIsTheAccountInSections() {
+        let q = Self.pane("agy")
+        #expect(Self.caseOf(q.block) == "account")
+        #expect(q.block?.heading == P.Heading(kind: "agy", title: "Antigravity CLI"), "no label, no plan")
+        let s = Self.windows(q.block)?.sections ?? []
+        #expect(s.map(\.group) == ["gemini-models", "claude-and-gpt-models"])
+        #expect(s.map(\.name) == ["Gemini Models", "Claude and GPT models"])
+        #expect(s.map { $0.rows.map(\.name) } == [["5-hour", "Weekly"], ["5-hour", "Weekly"]])
+        #expect(s.map { $0.rows.map(\.percentText) } == [["0%", "58%"], ["32%", "10%"]])
+        #expect(q.entry == .otherAgents && q.entryAgents.map(\.id) == ["claude", "codex"], "Other Agents: its reading is whole")
+        #expect(q.agents.first { $0.id == "agy" }?.accounts.first?.windows.sections.count == 2, "the list draws its groups too")
+        // A reading without groups: one section without a name.
+        let claude = Self.windows(Self.pane("claude").block)?.sections ?? []
+        #expect(claude.count == 1 && claude[0].group == nil && claude[0].name == nil && claude[0].rows.count == 2)
+    }
+
+    @Test func aHiddenGroupIsDrawnNowhere() {
+        let q = Self.pane("agy", hiddenGroups: [Self.gemini])
+        #expect(Self.windows(q.block)?.sections.map(\.name) == ["Claude and GPT models"], "still named")
+        #expect(q.agents.first { $0.id == "agy" }?.accounts.first?.windows.sections.map(\.group) == ["claude-and-gpt-models"])
+        // Another agent's group of the same name is another switch.
+        #expect(Self.windows(Self.pane("claude", hiddenGroups: [AccountUsageRules.groupKey("claude", "gemini-models")]).block)?.rows.count == 2)
+    }
+
+    /// Both groups hidden: an `ok` reading is not drawn at all, neither as the block nor in the list.
+    @Test func everyGroupHiddenDrawsTheReadingNowhere() {
+        let q = Self.pane("agy", hiddenGroups: [Self.gemini, Self.claudeGPT])
+        #expect(q.block == nil)
+        #expect(q.agents.map(\.id) == ["claude", "codex"], "not in the list")
+        #expect(q.entry == .allAgents && q.entryAgents.map(\.id) == ["claude", "codex"])
+        #expect(!Self.pane("claude", hidden: ["claude", "codex"], hiddenGroups: [Self.gemini, Self.claudeGPT]).hasContent)
+        // A reading that is not ok still says its state.
+        var offline = AccountUsageTests.info()
+        offline.agents[1].reading?.status = "offline"
+        let o = Self.pane("agy", info: offline, hiddenGroups: [Self.gemini, Self.claudeGPT])
+        #expect(Self.caseOf(o.block) == "status")
+        #expect(o.agents.first { $0.id == "agy" }?.status == "build-box is offline")
+        // A session's own windows of hidden groups: not drawn; the reading behind it neither.
+        let session = AccountUsageTests.agyWindows()
+        #expect(Self.caseOf(Self.pane("agy", session: session, hiddenGroups: [Self.gemini]).block) == "session")
+        #expect(Self.windows(Self.pane("agy", session: session, hiddenGroups: [Self.gemini]).block)?.sections.map(\.group)
+                == ["claude-and-gpt-models"])
+        #expect(Self.pane("agy", session: session, hiddenGroups: [Self.gemini, Self.claudeGPT]).block == nil)
     }
 
     @Test func aReadKindWhoseReadingIsNotOkShowsItsState() {
@@ -178,8 +231,8 @@ import Testing
         #expect(Self.caseOf(session.block) == "session")
         #expect(session.entry == .allAgents && session.entry.title == "All Agents")
         #expect(session.entryAgents.map(\.id) == ["claude", "agy", "codex"], "the account's own reading in the list")
-        let unconfirmed = Self.pane("agy")
-        #expect(unconfirmed.entry == .allAgents && unconfirmed.entryAgents.map(\.id) == ["agy", "claude", "codex"])
+        let unconfirmed = Self.pane("codex", on: "m1", info: AccountUsageTests.codexTwoAccounts())
+        #expect(unconfirmed.entry == .allAgents && unconfirmed.entryAgents.map(\.id) == ["codex", "claude", "agy"])
         let none = Self.pane("grok")
         #expect(none.block == nil && none.entry == .allAgents && none.entryAgents.map(\.id) == ["claude", "agy", "codex"])
         let hidden = Self.pane("claude", hidden: ["claude"])
@@ -219,5 +272,22 @@ import Testing
         earlier.set(Data(#"{"showHooks":true}"#.utf8), forKey: PreferenceKey.appearance)
         let e = AppPreferences(storage: earlier)
         #expect(e.showHooks && e.hiddenUsageAgents.isEmpty, "saved without the setting: every kind shown, the rest kept")
+    }
+
+    /// The quota groups' switches: every group shown by default, kept on this device across launches, apart from
+    /// the agent's own switch.
+    @Test func everyGroupIsShownByDefaultAndTheSwitchIsKept() {
+        let storage = MemoryStorage()
+        let p = AppPreferences(storage: storage)
+        #expect(p.hiddenUsageGroups.isEmpty && p.showsUsageGroup("agy", "gemini-models"))
+        p.setUsageGroupShown("Agy", "gemini-models", false)
+        p.setUsageGroupShown("agy", "claude-and-gpt-models", false)
+        p.setUsageGroupShown("agy", "claude-and-gpt-models", true)
+        #expect(!p.showsUsageGroup("agy", "gemini-models") && p.showsUsageGroup("agy", "claude-and-gpt-models"))
+        let again = AppPreferences(storage: storage)
+        #expect(again.hiddenUsageGroups == [Self.gemini], "kept on this device")
+        #expect(again.showsUsage("agy") && again.hiddenUsageAgents.isEmpty, "the agent's own switch apart")
+        again.setUsageGroupShown("agy", "gemini-models", true)
+        #expect(AppPreferences(storage: storage).hiddenUsageGroups.isEmpty)
     }
 }

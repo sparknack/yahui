@@ -17,13 +17,16 @@ public struct InfoUsageRow: Equatable, Sendable, Identifiable {
         case heading
         /// An account: its label, its plan.
         case account
+        /// A quota group: its name, above its windows.
+        case group
         /// A window: its name; the percent and the time left.
         case window
         /// The reading's state in words, or when the session's reading was observed.
         case note
     }
 
-    /// Unique among the rows of all cards: "claude", "claude.0", "claude.0.five_hour", "session.300m".
+    /// Unique among the rows of all cards: "claude", "claude.0", "claude.0.five_hour", "session.300m"; a quota
+    /// group's rows carry the group: "agy.0.gemini-models", "agy.0.gemini-models.five_hour".
     public var id: String
     public var style: Style
     /// The agent kind, on a heading row (its mark).
@@ -37,8 +40,9 @@ public struct InfoUsageRow: Equatable, Sendable, Identifiable {
 extension AccountUsageRules {
     /// The Info tab's cards: the session's own reading, headed This Session, when the pane's session carries one;
     /// then one card per agent of the list (the pane's agent first): its name and the machine that reads it, then
-    /// per account its label and plan and a row per window, or the reading's state. No account is marked as the
-    /// session's. Empty: nothing to show, and the tab has no Account Usage.
+    /// per account its label and plan and per quota group its name (when it has one) and a row per window, or the
+    /// reading's state. No account is marked as the session's. Empty: nothing to show, and the tab has no Account
+    /// Usage.
     public static func infoCards(_ p: PaneAccountUsage) -> [InfoUsageCard] {
         var cards: [InfoUsageCard] = []
         if let s = p.session, let h = p.block?.heading {
@@ -61,12 +65,17 @@ extension AccountUsageRules {
         return cards
     }
 
-    /// A row per window, "40% · resets in 3h 12m" (no clock time: the row is one line), then when the reading was
-    /// observed when the windows say it.
+    /// Per quota group its name, when it has one, then a row per window, "40% · resets in 3h 12m" (no clock time:
+    /// the row is one line); then when the reading was observed when the windows say it.
     private static func infoRows(_ w: PaneAccountUsage.Windows, id: String) -> [InfoUsageRow] {
-        var rows = w.rows.map { r -> InfoUsageRow in
-            let value = [r.percentText, r.resetsIn ?? r.detail].compactMap { $0 }.joined(separator: " · ")
-            return InfoUsageRow(id: "\(id).\(r.window)", style: .window, title: r.name, value: value.isEmpty ? nil : value, level: r.level)
+        var rows: [InfoUsageRow] = []
+        for s in w.sections {
+            let sid = s.group.map { "\(id).\($0)" } ?? id
+            if let name = s.name { rows.append(InfoUsageRow(id: sid, style: .group, title: name)) }
+            rows += s.rows.map { r -> InfoUsageRow in
+                let value = [r.percentText, r.resetsIn ?? r.detail].compactMap { $0 }.joined(separator: " · ")
+                return InfoUsageRow(id: "\(sid).\(r.window)", style: .window, title: r.name, value: value.isEmpty ? nil : value, level: r.level)
+            }
         }
         if let u = w.updated { rows.append(InfoUsageRow(id: "\(id).updated", style: .note, title: u)) }
         return rows

@@ -2602,13 +2602,15 @@
     }) };
   }
   /** The session's own rate limits (`info.rate_limits`, 03.03 §7.2) for the box, each window as the protocol has it
-   *  ([] without any). Account level: the page draws none; the box's context popover shows them under Account
-   *  Usage as this session's, by the app's rule (protocol/account-usage.md › What the client shows). */
+   *  ([] without any), its quota group and period included (null when absent). Account level: the page draws none;
+   *  the box's context popover shows them under Account Usage as this session's, a section per group, the period
+   *  mark on each bar, by the app's rule (protocol/account-usage.md › What the client shows). */
   function nativeRateLimits() {
     const rl = store.header.info && store.header.info.rate_limits;
     if (!Array.isArray(rl)) return [];
-    return rl.map(w => ({ window: w.window, used_percent: w.used_percent == null ? null : w.used_percent,
-      resets_at: w.resets_at || null, observed_at: w.observed_at || null }));
+    return rl.map(w => ({ window: w.window, group: w.group || null, group_name: w.group_name || null,
+      used_percent: w.used_percent == null ? null : w.used_percent, resets_at: w.resets_at || null,
+      period_s: w.period_s == null ? null : w.period_s, observed_at: w.observed_at || null }));
   }
   function closeNativeCtx() {
     if (!ctxNative.open) return;

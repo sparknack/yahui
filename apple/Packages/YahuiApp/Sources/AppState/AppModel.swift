@@ -167,6 +167,7 @@ import Observation
         chats.onModeChange = { [weak self] in self?.preloads.schedule() }
         preloads.plan = { [weak self] in self?.planPreloads() }
         preferences.onReducedPreload = { [weak self] in self?.preloads.schedule() }
+        preferences.onHiddenUsageGroups = { [weak self] in self?.usageGroupsChanged() }
     }
 
     // MARK: - Lifecycle
@@ -255,6 +256,13 @@ import Observation
 
     // MARK: - Bridge
 
+    /// The quota groups this device hides changed: the footer's meters are read and chosen again.
+    private func usageGroupsChanged() {
+        guard let client else { return }
+        usage.refresh(from: client, account: accountUsage.info, hiddenGroups: preferences.hiddenUsageGroups)
+        usage.choose(catalogs: catalog.catalogs)
+    }
+
     /// Runs a flush on the main actor soon (from the reader).
     nonisolated func wake() {
         Task { @MainActor [weak self] in self?.flush() }
@@ -280,7 +288,7 @@ import Observation
         }
         if d.usage || d.all {
             accountUsage.refresh(from: client)
-            usage.refresh(from: client, account: accountUsage.info)
+            usage.refresh(from: client, account: accountUsage.info, hiddenGroups: preferences.hiddenUsageGroups)
         }
         // Only the rate limits changed: nothing else to read.
         guard d.anyButUsage else {

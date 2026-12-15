@@ -117,12 +117,14 @@ public enum RowDensity: String, Codable, CaseIterable, Identifiable, Sendable {
         var rowDensity = RowDensity.standard
         var paneDrops: Set<PaneDropSetting> = []
         var hiddenUsageAgents: Set<String> = []
+        var hiddenUsageGroups: Set<String> = []
 
         init(showAgentStatus: Bool = true, showInspectorOnLaunch: Bool = false, showUnrenderable: Bool = false, showHooks: Bool = false,
              showMessageTimes: Bool = false, keepInnerScroll: Bool = false, scrollToBottomOnSend: Bool = false, showCopyFinal: Bool = false,
              copyMarkdown: Bool = true, dimCompacted: Bool = true, autoDismissTasks: Bool = false, projectIconsFromGitHub: Bool = true, showSidebarOnHover: Bool = true, showHomeFirst: Bool = true,
              groupProjects: Bool = false, messageWidth: MessageWidth = .standard, reducedPreloadOnCellular: Bool = true,
-             rowDensity: RowDensity = .standard, paneDrops: Set<PaneDropSetting> = [], hiddenUsageAgents: Set<String> = []) {
+             rowDensity: RowDensity = .standard, paneDrops: Set<PaneDropSetting> = [], hiddenUsageAgents: Set<String> = [],
+             hiddenUsageGroups: Set<String> = []) {
             self.showAgentStatus = showAgentStatus
             self.showInspectorOnLaunch = showInspectorOnLaunch
             self.showUnrenderable = showUnrenderable
@@ -143,6 +145,7 @@ public enum RowDensity: String, Codable, CaseIterable, Identifiable, Sendable {
             self.rowDensity = rowDensity
             self.paneDrops = paneDrops
             self.hiddenUsageAgents = hiddenUsageAgents
+            self.hiddenUsageGroups = hiddenUsageGroups
         }
 
         // A key missing from what an earlier build saved takes its default
@@ -171,6 +174,7 @@ public enum RowDensity: String, Codable, CaseIterable, Identifiable, Sendable {
             // Settings this build does not know (a later build's) are dropped, the rest kept.
             paneDrops = Set(((try? c.decodeIfPresent([String].self, forKey: .paneDrops)) ?? []).compactMap(PaneDropSetting.init(rawValue:)))
             hiddenUsageAgents = (try? c.decodeIfPresent(Set<String>.self, forKey: .hiddenUsageAgents)) ?? []
+            hiddenUsageGroups = (try? c.decodeIfPresent(Set<String>.self, forKey: .hiddenUsageGroups)) ?? []
         }
     }
 
@@ -250,6 +254,12 @@ public enum RowDensity: String, Codable, CaseIterable, Identifiable, Sendable {
     /// The agent kinds whose account usage this device does not show (iPhone and iPad: Settings › Account
     /// Usage; AccountUsage.swift). None by default, so an agent kind a source starts to read shows.
     public internal(set) var hiddenUsageAgents: Set<String> { didSet { save() } }
+    /// The quota groups whose windows this device does not show, as "<kind>\u{1F}<group>" (Settings › Account Usage
+    /// on the Mac, iPhone and iPad; `AccountUsageRules.groupKey`). None by default, so a group a source starts to
+    /// read shows. Never synced.
+    public internal(set) var hiddenUsageGroups: Set<String> { didSet { save(); onHiddenUsageGroups?() } }
+    /// Set by AppModel: the footer's meters follow `hiddenUsageGroups`.
+    @ObservationIgnored public var onHiddenUsageGroups: (() -> Void)?
     /// Set by AppModel: preloading plans again.
     @ObservationIgnored public var onReducedPreload: (() -> Void)?
 
@@ -280,6 +290,7 @@ public enum RowDensity: String, Codable, CaseIterable, Identifiable, Sendable {
         rowDensity = s.rowDensity
         paneDrops = s.paneDrops
         hiddenUsageAgents = s.hiddenUsageAgents
+        hiddenUsageGroups = s.hiddenUsageGroups
     }
 
     private func save() {
@@ -290,7 +301,7 @@ public enum RowDensity: String, Codable, CaseIterable, Identifiable, Sendable {
                            projectIconsFromGitHub: projectIconsFromGitHub, showSidebarOnHover: showSidebarOnHover,
                            showHomeFirst: showHomeFirst, groupProjects: groupProjects, messageWidth: messageWidth,
                            reducedPreloadOnCellular: reducedPreloadOnCellular, rowDensity: rowDensity, paneDrops: paneDrops,
-                           hiddenUsageAgents: hiddenUsageAgents),
+                           hiddenUsageAgents: hiddenUsageAgents, hiddenUsageGroups: hiddenUsageGroups),
                      forKey: PreferenceKey.appearance)
     }
 }

@@ -482,8 +482,7 @@ private struct AgentsPage: View {
                     Color.clear.frame(width: Self.column, height: 1)
                 }
             }
-            AccountUsageSections(store: model.accountUsage,
-                                 labels: Dictionary(model.connection.machines.map { ($0.id, $0.label) }, uniquingKeysWith: { a, _ in a }))
+            AccountUsageSections(store: model.accountUsage, preferences: model.preferences, machineName: { [model] in model.machineName($0) })
         }
         .formStyle(.grouped)
     }
@@ -493,11 +492,14 @@ private struct AgentsPage: View {
 /// the one machine that reads its subscription quota (Off or a machine) and
 /// how often; per machine its tokscale (version, or its state or error); the
 /// version in force with Update when a newer one is out; Check Now. The
-/// agents are the ones the sources say they can read.
+/// agents are the ones the sources say they can read. Under an agent whose
+/// reading meters two or more quota groups, a switch per group: shown on this
+/// Mac (device-local, also on a device that may not write the settings).
 private struct AccountUsageSections: View {
     let store: AccountUsageStore
-    /// Machine labels by id.
-    let labels: [String: String]
+    let preferences: AppPreferences
+    /// A machine's name (`AppModel.machineName`).
+    let machineName: (String) -> String
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -534,6 +536,15 @@ private struct AccountUsageSections: View {
                 }
                 .disabled(!info.writable)
                 .debugFrame("settings-account-usage:\(a.kind)")
+                ForEach(AccountUsageRules.groups(a), id: \.id) { g in
+                    Toggle(isOn: Binding(get: { preferences.showsUsageGroup(a.kind, g.id) },
+                                         set: { preferences.setUsageGroupShown(a.kind, g.id, $0) })) {
+                        Text(g.name)
+                    }
+                    .toggleStyle(.switch)
+                    .debugFrame("settings-account-usage-group:\(a.kind):\(g.id)")
+                    .padding(.leading, 18 + 10)   // under the agent's name: after its mark and the row's spacing
+                }
             }
         }
         if !info.machines.isEmpty {

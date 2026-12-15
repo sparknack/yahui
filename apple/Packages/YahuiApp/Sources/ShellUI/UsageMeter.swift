@@ -157,14 +157,6 @@ private struct UsageTicks: TimelineSchedule {
     }
 }
 
-private func fill(_ level: UsageLevel) -> ColorToken {
-    switch level {
-    case .normal: .neutralMuted
-    case .attention: .attention
-    case .danger: .danger
-    }
-}
-
 /// One provider: its mark, its bars, the worst percent from 80 %.
 private struct UsageMeter: View {
     let provider: ProviderUsageInfo
@@ -183,12 +175,12 @@ private struct UsageMeter: View {
         HStack(spacing: 5) {   // `.um`: gap 5, padding 3 × 5
             AgentMark(kind: provider.agentKind, size: Layout.macUsageMark, tint: .nativeText)
             VStack(spacing: 3) {
-                ForEach(state.bars, id: \.window) { UsageBarView(bar: $0) }
+                ForEach(state.bars, id: \.window) { UsageBarView(bar: $0).debugFrame("usage-bar:\(provider.id):\($0.window)") }
             }
             if let label = state.label {
                 Text(label)
                     .font(.yahui(.macCaption)).fontWeight(.semibold).monospacedDigit()
-                    .foregroundStyle(theme.color(fill(state.level)))
+                    .foregroundStyle(theme.color(UsageBarTrack.fill(state.level)))
                     .transition(.opacity)
             }
         }
@@ -212,26 +204,19 @@ private struct UsageMeter: View {
             }
         }
         .debugFrame("usage-meter")
+        .debugFrame("usage-meter:\(provider.id)")
     }
 }
 
-/// One window: a meter-width × meter-height track, filled to its percent.
+/// One window: a meter-width × meter-height track, filled to its percent, with the period mark.
 private struct UsageBarView: View {
     let bar: UsageBar
-    @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private typealias Layout = DesignTokens.Layout
 
     var body: some View {
-        Capsule()
-            .fill(theme.color(.neutralHover))
-            .overlay(alignment: .leading) {
-                Capsule()
-                    .fill(theme.color(fill(bar.level)))
-                    .frame(width: Layout.meterWidth * bar.percent / 100)
-            }
-            .clipShape(Capsule())
+        UsageBarTrack(percent: bar.percent, level: bar.level, elapsed: bar.elapsed)
             .frame(width: Layout.meterWidth, height: Layout.meterHeight)
             .animation(reduceMotion ? nil : .timingCurve(DesignTokens.Easing.easeStandard, duration: DesignTokens.Motion.durBase),
                        value: bar.percent)
@@ -249,7 +234,7 @@ private struct UsageRing: View {
             Circle().strokeBorder(theme.color(.neutralHover), lineWidth: 3)
             Circle().inset(by: 1.5)
                 .trim(from: 0, to: bar.percent / 100)
-                .stroke(theme.color(fill(bar.level)), lineWidth: 3)
+                .stroke(theme.color(UsageBarTrack.fill(bar.level)), lineWidth: 3)
                 .rotationEffect(.degrees(-90))
         }
         .frame(width: 16, height: 16)
@@ -324,18 +309,12 @@ private struct UsageCard: View {
                         Text(r.name).foregroundStyle(theme.color(.nativeText))
                         Spacer(minLength: 4)
                         Text(r.percentText ?? "–").monospacedDigit()
-                            .foregroundStyle(theme.color(r.level == .normal ? .nativeText : fill(r.level)))
+                            .foregroundStyle(theme.color(r.level == .normal ? .nativeText : UsageBarTrack.fill(r.level)))
                     }
                     .font(.yahui(.macCaption))
-                    Capsule()
-                        .fill(theme.color(.neutralHover))
-                        .overlay(alignment: .leading) {
-                            GeometryReader { g in
-                                Capsule().fill(theme.color(fill(r.level))).frame(width: g.size.width * r.percent / 100)
-                            }
-                        }
-                        .clipShape(Capsule())
+                    UsageBarTrack(percent: r.percent, level: r.level, elapsed: r.elapsed)
                         .frame(height: Layout.meterHeight)
+                        .debugFrame("usage-card-bar:\(p.id):\(r.window)")
                     if let d = r.detail {
                         Text(d).font(.yahui(.macCaption)).foregroundStyle(theme.color(.nativeSecondary))
                     }

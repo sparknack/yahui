@@ -325,6 +325,23 @@ import Testing
         #expect(Self.state { o in o["rateLimits"] = NSNull() }.sessionWindows.isEmpty)
     }
 
+    // The page passes each window's quota group and period (null when the session gives none).
+    @Test func theSessionsWindowsCarryTheirGroupAndPeriod() {
+        let s = Self.state { o in
+            o["rateLimits"] = [
+                ["window": "300m", "group": "group-a", "group_name": "Group A", "period_s": 18000, "used_percent": 12,
+                 "resets_at": "2030-01-01T16:00:00Z", "observed_at": NSNull()] as [String: Any],
+                ["window": "10080m", "group": NSNull(), "group_name": NSNull(), "period_s": NSNull(), "used_percent": 31,
+                 "resets_at": NSNull(), "observed_at": NSNull()] as [String: Any],
+            ]
+        }
+        #expect(s.sessionWindows == [
+            RateLimitWindowInfo(window: "300m", usedPercent: 12, resetsAt: Date(timeIntervalSince1970: 1_893_513_600),
+                                group: "group-a", groupName: "Group A", period: 18_000),
+            RateLimitWindowInfo(window: "10080m", usedPercent: 31),
+        ])
+    }
+
     // What the popover and the Info tab draw for a pane: the pane's agent kind from the catalog, the labels of the
     // machines, the kinds this device hides, the session's own windows.
     @MainActor @Test func aPanesAccountUsageGathersItsInputs() async {

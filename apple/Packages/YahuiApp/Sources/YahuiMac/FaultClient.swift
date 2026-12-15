@@ -94,7 +94,14 @@ final class FaultClient: ClientAPI, @unchecked Sendable {
         lock.withLock { fakeUsage = usage }
     }
     func watchAccountUsage() { base.watchAccountUsage() }
-    func accountUsage() -> AccountUsageInfo { base.accountUsage() }
+    func accountUsage() -> AccountUsageInfo { lock.withLock { fakeAccountUsage } ?? base.accountUsage() }
+    private var fakeAccountUsage: AccountUsageInfo?
+
+    /// Account usage reads as `accountUsage` (nil: its own again): Settings › Agents › Account Usage and the
+    /// footer's meters of the assigned agents.
+    func fake(accountUsage: AccountUsageInfo?) {
+        lock.withLock { fakeAccountUsage = accountUsage }
+    }
     func accountUsageAssign(agent: String, machineId: String?, intervalS: Int?) throws {
         try base.accountUsageAssign(agent: agent, machineId: machineId, intervalS: intervalS)
     }

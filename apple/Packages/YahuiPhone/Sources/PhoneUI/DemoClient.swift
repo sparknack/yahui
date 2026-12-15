@@ -10,8 +10,8 @@ import Foundation
 /// catalogs and the sidebar projection are made here the way the library
 /// makes them (rules 1–5 of `yahui_client::sidebar`, machine order included,
 /// so a drag in Settings › Machines reorders the Machines tab). One
-/// conversation (DemoConversation: kingfish's agent, and fix-sync's Antigravity CLI) and each repository's
-/// checkouts (Open Worktree); Home's workspace commands (create, rename, close) change the catalog and
+/// conversation (DemoConversation: kingfish's agent, fix-sync's Antigravity CLI and studio's carousel Codex) and each repository's
+/// checkouts (Open Worktree); Home's workspace commands (create, rename, close, move) change the catalog and
 /// the projection follows; other commands and views fail. All names are made up.
 final class DemoClient: ClientAPI, @unchecked Sendable {
     /// `chat`: the pane's terminal is bound to a demo conversation (DemoConversation: the chat page and the
@@ -47,7 +47,7 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
             Work(label: "meadow", repo: "meadow", tabs: [("bench", Pane(title: "Compaction", agent: "claude", status: "blocked")),
                                                          ("logs", Pane()), ("notes", Pane()), ("deploy", Pane()), ("docs", Pane())],
                  split: ["notes"], second: Pane(title: "Scratch", agent: "claude", chat: true)),
-            Work(label: "carousel", repo: "carousel", tabs: [("main", Pane(agent: "codex", status: "working"))]),
+            Work(label: "carousel", repo: "carousel", tabs: [("main", Pane(agent: "codex", status: "working", chat: true))]),
         ]),
         Machine(id: "m-build", label: long ? "build-box-in-the-north-rack-beside-the-window" : "build-box", reachable: true, route: .viaHub, work: [
             Work(label: "carousel", repo: "carousel", tabs: [("index", Pane(title: "Index build", agent: "codex", status: "blocked"))]),

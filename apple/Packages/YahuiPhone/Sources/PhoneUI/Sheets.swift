@@ -206,7 +206,8 @@ struct PaneDropSettingsSection: View {
 }
 
 /// Settings › Account Usage: a switch per agent the sources can read (`AccountUsageState.agents`, by their names), whether
-/// this device shows its account usage (`AppPreferences.showsUsage`), kept on this device and never synced. It configures
+/// this device shows its account usage (`AppPreferences.showsUsage`), and under a shown agent whose reading meters two or
+/// more quota groups a switch per group (`AppPreferences.showsUsageGroup`), kept on this device and never synced. It configures
 /// nothing on any machine (which machine reads an agent is the Mac's Settings › Agents); when no agent is read on any
 /// machine, one line says so.
 struct AccountUsageSettingsSection: View {
@@ -221,6 +222,16 @@ struct AccountUsageSettingsSection: View {
                     Label { Text(a.name) } icon: { AgentMark(kind: a.kind, size: 22, tint: .text) }
                 }
                 .accessibilityIdentifier("settings.accountUsage.\(a.kind)")
+                // Its quota groups (two or more), right under it while it is shown; the names under the agent's.
+                if preferences.showsUsage(a.kind) {
+                    ForEach(AccountUsageRules.groups(a), id: \.id) { g in
+                        Toggle(isOn: Binding(get: { preferences.showsUsageGroup(a.kind, g.id) },
+                                             set: { preferences.setUsageGroupShown(a.kind, g.id, $0) })) {
+                            Label { Text(g.name) } icon: { Color.clear.frame(width: 22, height: 22) }
+                        }
+                        .accessibilityIdentifier("settings.accountUsage.\(a.kind).\(g.id)")
+                    }
+                }
             }
         } header: { Text(L10n.t("settings.accountUsage")) } footer: {
             if !info.agents.contains(where: { $0.assignment != nil }) { Text(PL10n.t("settings.accountUsage.notRead")) }

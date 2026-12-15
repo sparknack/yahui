@@ -12,8 +12,26 @@ import Testing
     static let now = Date(timeIntervalSince1970: 1_900_000_000)
     static func at(_ s: TimeInterval) -> Date { now.addingTimeInterval(s) }
 
-    static func window(_ name: String, _ used: Double) -> RateLimitWindowInfo {
-        RateLimitWindowInfo(window: name, usedPercent: used, resetsAt: at(3600), observedAt: at(-60))
+    static func window(_ name: String, _ used: Double, group: String? = nil, groupName: String? = nil) -> RateLimitWindowInfo {
+        RateLimitWindowInfo(window: name, usedPercent: used, resetsAt: at(3600), observedAt: at(-60), group: group, groupName: groupName)
+    }
+
+    /// agy's one account: two quota groups, each a weekly and a 5-hour window, in the source's order.
+    static func agyWindows() -> [RateLimitWindowInfo] {
+        [window("seven_day", 58, group: "gemini-models", groupName: "Gemini Models"),
+         window("five_hour", 0, group: "gemini-models", groupName: "Gemini Models"),
+         window("seven_day", 10, group: "claude-and-gpt-models", groupName: "Claude and GPT models"),
+         window("five_hour", 32, group: "claude-and-gpt-models", groupName: "Claude and GPT models")]
+    }
+
+    /// `info()` with Codex read and signed in to two accounts.
+    static func codexTwoAccounts() -> AccountUsageInfo {
+        var i = info()
+        i.agents[2].reading = AgentUsageReadingInfo(status: "ok", attemptedAt: at(-60), readAt: at(-60), accounts: [
+            UsageAccountInfo(label: "first@example.com", windows: [window("five_hour", 70)]),
+            UsageAccountInfo(label: "second@example.com", windows: [window("five_hour", 0)])
+        ])
+        return i
     }
 
     static func tool(_ state: String = "ready", version: String? = "4.25.0", latest: String? = nil,
@@ -21,8 +39,8 @@ import Testing
         UsageToolInfo(state: state, version: version, latest: latest, errorCode: code, errorMessage: message)
     }
 
-    /// Claude on m2 (read, one account), agy on m2 (two accounts), Codex on m3
-    /// (offline, its last reading kept), Grok off.
+    /// Claude on m2 (read, one account), agy on m2 (one account, two quota
+    /// groups), Codex on m3 (offline, its last reading kept), Grok off.
     static func info(writable: Bool = true, latest: String? = "4.26.1") -> AccountUsageInfo {
         AccountUsageInfo(
             toolVersion: "4.25.0",
@@ -36,8 +54,7 @@ import Testing
                 AgentAccountUsageInfo(kind: "agy", name: "Antigravity CLI",
                                       assignment: UsageAssignmentInfo(agent: "agy", machineId: "m2", intervalS: 600),
                                       reading: AgentUsageReadingInfo(status: "ok", attemptedAt: at(-60), readAt: at(-60), accounts: [
-                                          UsageAccountInfo(label: "first@example.com", windows: [window("five_hour", 70)]),
-                                          UsageAccountInfo(label: "second@example.com", windows: [window("five_hour", 0)])
+                                          UsageAccountInfo(windows: agyWindows())
                                       ])),
                 AgentAccountUsageInfo(kind: "codex", name: "Codex",
                                       assignment: UsageAssignmentInfo(agent: "codex", machineId: "m3", intervalS: 300),
@@ -107,7 +124,10 @@ import Testing
     @Test func assignedAgentsGetOneMeterPerAccount() {
         let ms = AccountUsageRules.meters(Self.info())
         #expect(ms.map(\.agentKind) == ["claude", "agy", "agy", "codex"], "grok is off: no meter")
-        #expect(Set(ms.map(\.id)).count == 4, "two accounts of agy are two meters")
+        #expect(Set(ms.map(\.id)).count == 4, "agy's two quota groups are two meters")
+        let two = AccountUsageRules.meters(Self.codexTwoAccounts()).filter { $0.agentKind == "codex" }
+        #expect(two.count == 2 && Set(two.map(\.id)).count == 2, "two accounts of Codex are two meters")
+        #expect(two.map { UsageMeters.title($0, among: two, machineName: Self.name) } == ["Codex · first@example.com", "Codex · second@example.com"])
         let claude = ms[0]
         #expect(claude.machineId == "m2" && claude.windows.count == 2 && claude.observedAt == Self.at(-60))
         let clock: (Date) -> String = { _ in "12:00" }
@@ -116,8 +136,8 @@ import Testing
         #expect(UsageMeters.detailLines(codex, machineName: Self.name, clock: clock)
                 == ["Pro", "Read on studio", "studio is offline", "Tried 12:00"],
                 "offline, the last reading kept, the later attempt named")
-        #expect(UsageMeters.title(ms[1], among: ms, machineLabel: { _ in nil }) == "Antigravity CLI · first@example.com")
-        #expect(UsageMeters.title(claude, among: ms, machineLabel: { _ in nil }) == "Claude Code")
+        #expect(UsageMeters.title(ms[1], among: ms, machineName: Self.name) == "Antigravity CLI · Gemini Models")
+        #expect(UsageMeters.title(claude, among: ms, machineName: Self.name) == "Claude Code")
         #expect(UsageMeters.state(codex, now: Self.now).bars.map(\.percent) == [64])
         // A reading with no account: one meter without bars that says why.
         var waiting = Self.info()
@@ -130,6 +150,70 @@ import Testing
         failed.agents[0].reading = AgentUsageReadingInfo(status: "provider_error", message: "usage endpoint answered 503")
         #expect(UsageMeters.detailLines(AccountUsageRules.meters(failed)[0], machineName: Self.name, clock: clock).last
                 == "Could not be read: usage endpoint answered 503")
+    }
+
+    /// agy's quota groups: one meter per group, titled by the agent and the
+    /// group (also when the other group is hidden), without the groups this
+    /// device hides; an `ok` reading with every group hidden has no meter, a
+    /// reading that is not `ok` still says its state in one.
+    @Test func eachQuotaGroupIsAMeterUnlessHidden() {
+        let ms = AccountUsageRules.meters(Self.info()).filter { $0.agentKind == "agy" }
+        #expect(ms.map(\.group) == ["gemini-models", "claude-and-gpt-models"])
+        #expect(Set(ms.map(\.id)).count == 2, "distinct ids")
+        #expect(ms.map { $0.windows.map(\.window) } == [["seven_day", "five_hour"], ["seven_day", "five_hour"]],
+                "each its own windows, in the source's order")
+        #expect(ms.map { UsageMeters.title($0, among: ms, machineName: Self.name) }
+                == ["Antigravity CLI · Gemini Models", "Antigravity CLI · Claude and GPT models"])
+        #expect(ms.allSatisfy { $0.detail?.index == 0 }, "one account")
+
+        let gemini = AccountUsageRules.groupKey("agy", "gemini-models")
+        let other = AccountUsageRules.groupKey("agy", "claude-and-gpt-models")
+        let one = AccountUsageRules.meters(Self.info(), hidden: [gemini]).filter { $0.agentKind == "agy" }
+        #expect(one.map(\.group) == ["claude-and-gpt-models"])
+        #expect(UsageMeters.title(one[0], among: one, machineName: Self.name) == "Antigravity CLI · Claude and GPT models",
+                "still named by its group")
+        #expect(AccountUsageRules.meters(Self.info(), hidden: [gemini, other]).filter { $0.agentKind == "agy" }.isEmpty,
+                "both hidden: no meter")
+
+        var offline = Self.info()
+        offline.agents[1].reading?.status = "offline"
+        let still = AccountUsageRules.meters(offline, hidden: [gemini, other]).filter { $0.agentKind == "agy" }
+        #expect(still.count == 1 && still[0].windows.isEmpty && still[0].detail?.status == "offline",
+                "a reading that is not ok still says its state")
+        #expect(AccountUsageRules.meters(offline, hidden: [gemini]).filter { $0.agentKind == "agy" }.map(\.group) == ["claude-and-gpt-models"])
+
+        let claude = AccountUsageRules.meters(Self.info(), hidden: [gemini, other]).filter { $0.agentKind == "claude" }
+        #expect(claude.count == 1 && claude[0].group == nil && claude[0].windows.count == 2, "a reading of one group: unchanged")
+        #expect(UsageMeters.title(claude[0], among: claude, machineName: Self.name) == "Claude Code")
+        #expect(AccountUsageRules.groupKey("Agy ", "gemini-models") == gemini, "the kind as compared")
+    }
+
+    /// Settings offers a switch per quota group of a reading with two or more groups.
+    @Test func settingsOfferASwitchPerGroupOfAReadingWithSeveral() {
+        let i = Self.info()
+        #expect(AccountUsageRules.groups(i.agents[1]).map(\.id) == ["gemini-models", "claude-and-gpt-models"])
+        #expect(AccountUsageRules.groups(i.agents[1]).map(\.name) == ["Gemini Models", "Claude and GPT models"])
+        #expect(AccountUsageRules.groups(i.agents[0]).isEmpty, "no group")
+        var one = i.agents[1]
+        one.reading?.accounts[0].windows = Array(Self.agyWindows().prefix(2))
+        #expect(AccountUsageRules.groups(one).isEmpty, "one group: no switch")
+        #expect(AccountUsageRules.groups(i.agents[3]).isEmpty, "not read")
+    }
+
+    /// A group switch reaches the footer at once: the meters are read and chosen again.
+    @Test func hidingAGroupChoosesTheFooterAgain() async {
+        let c = Fixture.client()
+        c.accountUsageInfo = Self.info()
+        let m = await startedModel(c)
+        await settle { m.accountUsage.info == Self.info() && m.usage.shown.count == 3 }
+        #expect(m.usage.shown.filter { $0.agentKind == "agy" }.map(\.group) == ["gemini-models", "claude-and-gpt-models"])
+        m.preferences.setUsageGroupShown("agy", "gemini-models", false)
+        #expect(!m.preferences.showsUsageGroup("agy", "gemini-models") && m.preferences.showsUsageGroup("agy", "claude-and-gpt-models"))
+        #expect(m.usage.shown.filter { $0.agentKind == "agy" }.map(\.group) == ["claude-and-gpt-models"])
+        #expect(!m.usage.providers.contains { $0.group == "gemini-models" })
+        m.preferences.setUsageGroupShown("agy", "gemini-models", true)
+        #expect(m.usage.shown.filter { $0.agentKind == "agy" }.count == 2)
+        m.stop()
     }
 
     /// The footer shows an assigned agent's meters even with no agent of that

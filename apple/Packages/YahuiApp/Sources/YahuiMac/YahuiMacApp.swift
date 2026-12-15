@@ -17,7 +17,8 @@ import YahuiBridge
 // ~/Library/Application Support/Yahui) and the user adds machines in the
 // app. --invites connects to the hubs of an invite file instead (for
 // tests). --control (debug builds) starts the control
-// socket the GUI checks drive. --test-run (or
+// socket the GUI checks drive; with it, --appearance=light|dark launches in
+// a stand-in for the system's appearance. --test-run (or
 // YAHUI_TEST_RUN=1) offers the Test Run window in a release build.
 
 @main
@@ -273,6 +274,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var control: AnyObject?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+        // A check's stand-in for the system's appearance from launch on (`--appearance=light|dark`,
+        // with `--control`), as the control channel's `appearance` sets it later: the app launches
+        // in it, as on a system in that appearance. AppKit keeps some colours of the launch
+        // appearance (`FullScreenTitlebarBackstop`).
+        let arguments = CommandLine.arguments
+        if LaunchConfiguration(arguments: arguments).controlPath != nil,
+           let name = arguments.first(where: { $0.hasPrefix("--appearance=") })?.dropFirst("--appearance=".count) {
+            AppAppearance.fakedSystem = ThemeAppearance(rawValue: String(name))
+        }
+        #endif
         // The theme's appearance before any window shows; it follows the preference from here on.
         AppAppearance.start()
     }

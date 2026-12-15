@@ -109,6 +109,13 @@ final class WindowConfigurationView: NSView {
         observe()
     }
 
+    /// A theme change (the app's appearance, which the window inherits): the full-screen
+    /// titlebar's block behind the traffic lights is painted again (`FullScreenTitlebarBackstop`).
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        if let window { FullScreenTitlebarBackstop.repaint(window) }
+    }
+
     func configure() {
         DispatchQueue.main.async { [weak self] in
             guard let self, let window = self.window else { return }
@@ -189,6 +196,11 @@ final class WindowConfigurationView: NSView {
                      NSWindow.willExitFullScreenNotification, NSWindow.didExitFullScreenNotification] {
             observers.append(nc.addObserver(forName: name, object: window, queue: .main, using: full))
         }
+        // Full screen entered: AppKit made the titlebar's window and its block behind the traffic
+        // lights in whatever appearance it took then (`FullScreenTitlebarBackstop`).
+        observers.append(nc.addObserver(forName: NSWindow.didEnterFullScreenNotification, object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if let w = self?.window { FullScreenTitlebarBackstop.repaint(w) } }
+        })
         shell?.windowFullScreen = window.styleMask.contains(.fullScreen)
         watchReveal(window.styleMask.contains(.fullScreen))
     }
@@ -207,6 +219,9 @@ final class WindowConfigurationView: NSView {
     private func refreshReveal() {
         guard let window, let shell, shell.windowFullScreen else { return }
         let inset = Self.revealedInset(window)
+        // Revealed: the block behind the traffic lights in the window's appearance, should AppKit
+        // have made the titlebar's window only now (`FullScreenTitlebarBackstop`).
+        if inset > 0, shell.fullScreenTopInset == 0 { FullScreenTitlebarBackstop.repaint(window) }
         if abs(inset - shell.fullScreenTopInset) >= 1 { shell.fullScreenTopInset = inset }
     }
 }

@@ -1,0 +1,42 @@
+
+  ┃
+  ┃  xxxxx xxxx xxxxxxx xxx xxxx: xxxxxx. xx xxx xxx xxx xxxxx.
+  ┃
+
+     xxxxxx
+
+     xxxxx · xxx-x-xxxx · xxxxx · x.xx · xx.x xxx/x
+
+  ┃
+  ┃  xxx xxx xxxxxxxx xxxx xx xxx xx xxxxx xxxxx x xxxxxx, xxxx xxx xxxxxxx xxx, xxxxx xxx xxxx. xxxx xxxxx xxxx xx
+  ┃  xxxxxx xxxx.
+  ┃                               Select variant                                   esc
+
+     → xxxxx x xxxxxxxx       ┃ ▪ Default
+                                  low
+     xxxxx · xxx-x-xxxx · xxxx    medium
+                                  high
+  ┃                               xhigh
+  ┃  xxx xxx xxxxxxxx xxxx xxx    max                                                     xxx xxxxxx?, xxxxxx
+  ┃  xxxxxx, xxxxxxx xxx xxx x    low-fast                                                xx xxxxxx, xxxxxxx xxxxx,
+  ┃  xxxxxx xxx xxxxx. xxxx xx    medium-fast
+  ┃                               high-fast
+                                  xhigh-fast
+     → xxxxx x xxxxxxxxx          max-fast
+
+     xxxxx · xxx-x-xxxx · xxxxx · x.xx · xx.x xxx/x · xxxxxxxxxxx
+
+
+
+
+
+
+
+
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · GPT-6-Luna · Codex provider
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  …/Users/example/work/demo:main                                                   14.7K (5%) · $0.00  ctrl+p commands

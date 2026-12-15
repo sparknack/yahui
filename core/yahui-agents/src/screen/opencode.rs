@@ -1,4 +1,4 @@
-//! opencode's screen (written against opencode 2.4.2;
+//! opencode's screen (written against opencode 2.4.2, checked on 2.5.1;
 //! constructed-equivalent captures in `tests/fixtures/screens/opencode/`).
 //!
 //! opencode draws its input box as a run of rows that start with a heavy
@@ -13,10 +13,13 @@
 //! | --- | --- |
 //! | session, input box | the bar run above `╹▀▀▀`; a run row that ends with `┃` too is the slash (completion) menu |
 //! | home (no session: after `/new`) | the box under the opencode logo (centred; at the left margin in a narrow pane) |
-//! | picker or panel over the transcript (`/effort`, `/sessions`, `/fork`, `/models`, Ctrl+P, Status) | a title row away from the margin ending in `esc` |
+//! | picker or panel over the transcript (`/effort`, `/sessions`, `/fork`, `/models`, Ctrl+P, Status) | above the box, the panel's title row: the title and `esc` inside the panel's padding, whatever the transcript shows beside the panel |
 //! | permission | no `╹` row; the last bar row holds the options and `⇆ select  enter confirm`; the title row `△ Permission required` |
 //! | question | no `╹` row; the last bar row is `↑↓ select  enter submit  esc dismiss`, numbered options above it |
 //! | question form (several questions, or several choices) | a tab line under the title ("Crust  Toppings  Submit", the tab shown bright, the others gray); the last bar row `⇆ tab  ↑↓ select  enter confirm  esc dismiss` (toggle, edit, submit); `… esc close` while the typed answer is edited |
+//!
+//! A dialog's key hints too wide for the pane are drawn over two bar rows,
+//! each key over what it does (40 columns).
 //!
 //! The selection is drawn only with colours: the permission option under
 //! the cursor has another background, the question option another
@@ -85,21 +88,42 @@ fn logo_above(s: &Screen, first: usize) -> bool {
     (first.saturating_sub(12)..first).any(|i| s.text(i).contains("█▀▀█ █▀▀█ █▀▀█"))
 }
 
-/// A modal drawn over the transcript (a picker: `/effort`, `/sessions`,
-/// Ctrl+P's command list; or a panel: Status): its title row starts well
-/// away from the left margin and ends with `esc` after a wide gap (observed
-/// 2.4.2). The box under it is still drawn, but the modal takes the keys.
-fn picker(s: &Screen, above: usize) -> bool {
-    (0..above).any(|i| {
-        let t = s.text(i);
-        let lead = t.chars().take_while(|c| *c == ' ').count();
-        lead >= 8 && t.ends_with(" esc") && t.trim_end_matches(" esc").ends_with("        ")
+/// A panel drawn over the transcript (a picker: `/effort`, `/sessions`,
+/// Ctrl+P's command list; or Status) above the box: the box under it is
+/// still drawn, but the panel takes the keys.
+fn panel(s: &Screen, above: usize) -> bool {
+    (0..above).any(|i| panel_title(s.text(i)))
+}
+
+/// A panel's title row (observed 2.4.2 and 2.5.1): inside the panel, the
+/// title after its left padding (four blanks), the gap left over (the
+/// narrower the pane, the shorter; at least two blanks), `esc`, then its
+/// right padding (four blanks) or the row's end. The panel is centred over
+/// the transcript, which stays drawn left and right of it, so only this
+/// segment of the row is read, not a message's bar or text beside it.
+fn panel_title(t: &str) -> bool {
+    let c: Vec<char> = t.chars().collect();
+    let blank = |from: usize, to: usize| (from..to).all(|k| c.get(k).is_none_or(|x| *x == ' '));
+    (0..c.len().saturating_sub(2)).any(|e| {
+        if c[e..e + 3] != ['e', 's', 'c'] || !blank(e + 3, e + 7) {
+            return false;
+        }
+        let gap = c[..e].iter().rev().take_while(|x| **x == ' ').count();
+        if gap < 2 || gap == e {
+            return false;
+        }
+        // The title: words apart by single blanks, back to two blanks.
+        let mut start = e - gap;
+        while start > 0 && !(c[start - 1] == ' ' && (start < 2 || c[start - 2] == ' ')) {
+            start -= 1;
+        }
+        start >= 4 && blank(start - 4, start)
     })
 }
 
 pub fn read(s: &Screen) -> ScreenState {
     if let Some((first, status, _bottom, _col)) = input_box(s) {
-        if picker(s, first) {
+        if panel(s, first) {
             return ScreenState::Menu { menu: MenuKind::Picker, dismiss: None };
         }
         if logo_above(s, first) {
@@ -123,7 +147,7 @@ pub fn read(s: &Screen) -> ScreenState {
 pub fn launch(s: &Screen) -> crate::launch::LaunchScreen {
     use crate::launch::{self as l, LaunchScreen};
     if let Some((first, status, _bottom, _col)) = input_box(s) {
-        if logo_above(s, first) && !picker(s, first) {
+        if logo_above(s, first) && !panel(s, first) {
             return match box_state(s, first, status) {
                 ScreenState::Input { input: InputBox::Draft } if !s.styled => LaunchScreen::Ready { input: Some(InputBox::Unreadable) },
                 ScreenState::Input { input } => LaunchScreen::Ready { input: Some(input) },
@@ -173,53 +197,19 @@ fn box_state(s: &Screen, first: usize, status: usize) -> ScreenState {
     ScreenState::Input { input }
 }
 
-/// A dialog's last bar row: its key hints (a permission's options and
-/// `⇆ select  enter confirm`; a question's `… enter submit  esc dismiss`,
-/// `… esc close` while its answer is typed).
+/// A dialog's key hints (a permission's options and `⇆ select  enter
+/// confirm`; a question's `… enter submit  esc dismiss`, `… esc close`
+/// while its answer is typed).
 fn dialog_hint(t: &str) -> bool {
     (t.contains("⇆ select") && t.contains("enter confirm")) || (t.contains("enter ") && (t.contains("esc dismiss") || t.contains("esc close")))
 }
 
-/// The bar rows of a dialog drawn where the box was: the block that ends
-/// with the lowest key hint row on the screen (read only without an input
-/// box, so the whole screen is live; the footer and anything else under it
-/// are not read): (first, last) row indices.
-fn bottom_block(s: &Screen) -> Option<(usize, usize, usize)> {
-    let end = s.lowest_from(0, |i| bar(s.text(i)).is_some_and(|(_, a)| dialog_hint(a)))?;
-    let (col, _) = bar(s.text(end))?;
-    let mut first = end;
-    while first > 0 {
-        match bar(s.text(first - 1)) {
-            Some((c, _)) if c == col => first -= 1,
-            _ => break,
-        }
-    }
-    Some((first, end, col))
-}
-
-/// The row's text after the bar, trimmed.
-fn content(s: &Screen, i: usize) -> String {
-    bar(s.text(i)).map(|(_, a)| a.trim().to_owned()).unwrap_or_default()
-}
-
-fn dialog(s: &Screen) -> Option<Dialog> {
-    let (first, end, _col) = bottom_block(s)?;
-    let hint = s.text(end);
-    if hint.contains("⇆ select") && hint.contains("enter confirm") {
-        return permission(s, first, end);
-    }
-    question(s, first, end)
-}
-
-/// The tab line of a question form: the tabs (split at runs of two
-/// spaces) and the one shown: the only one not drawn gray (`None` without
-/// styles).
-fn tab_line(s: &Screen, i: usize) -> (Vec<String>, Option<usize>) {
-    let row = &s.rows[i];
-    let chars: Vec<char> = row.text.chars().collect();
-    let Some(bar) = chars.iter().position(|c| *c == BAR) else { return (Vec::new(), None) };
-    let (mut tabs, mut starts) = (Vec::new(), Vec::new());
-    let mut k = bar + 1;
+/// The parts of row text `t` from char index `from` on, split at runs of
+/// two or more blanks: (char index, text).
+fn cells(t: &str, from: usize) -> Vec<(usize, String)> {
+    let chars: Vec<char> = t.chars().collect();
+    let mut out = Vec::new();
+    let mut k = from;
     while k < chars.len() {
         if chars[k] == ' ' {
             k += 1;
@@ -229,9 +219,77 @@ fn tab_line(s: &Screen, i: usize) -> (Vec<String>, Option<usize>) {
         while k < chars.len() && !(chars[k] == ' ' && chars.get(k + 1).is_none_or(|c| *c == ' ')) {
             k += 1;
         }
-        tabs.push(chars[start..k].iter().collect::<String>());
-        starts.push(start);
+        out.push((start, chars[start..k].iter().collect()));
     }
+    out
+}
+
+/// A dialog's key hints ending at bar row `i`: (their first row, their
+/// text). One row; or, where the pane is too narrow for them on one row,
+/// two: the keys, and under each key what it does ("⇆    ↑↓" over
+/// "tab  select" reads "⇆ tab  ↑↓ select"; observed 2.5.1 at 40 columns).
+fn hint(s: &Screen, i: usize) -> Option<(usize, String)> {
+    let (col, after) = bar(s.text(i))?;
+    if dialog_hint(after) {
+        return Some((i, after.to_owned()));
+    }
+    let up = i.checked_sub(1)?;
+    bar(s.text(up)).filter(|(c, _)| *c == col)?;
+    let (keys, words) = (cells(s.text(up), col + 1), cells(s.text(i), col + 1));
+    if words.is_empty() || !words.iter().all(|(w, _)| keys.iter().any(|(k, _)| k == w)) {
+        return None;
+    }
+    let joined: Vec<String> = keys
+        .iter()
+        .map(|(k, key)| match words.iter().find(|(w, _)| w == k) {
+            Some((_, word)) => format!("{key} {word}"),
+            None => key.clone(),
+        })
+        .collect();
+    let t = joined.join("  ");
+    dialog_hint(&t).then_some((up, t))
+}
+
+/// The bar rows of a dialog drawn where the box was: the block that ends
+/// with the lowest key hints on the screen (read only without an input
+/// box, so the whole screen is live; the footer and anything else under it
+/// are not read): its first row, the hints' first and last rows, and the
+/// hints' text.
+fn bottom_block(s: &Screen) -> Option<(usize, usize, usize, String)> {
+    let end = s.lowest_from(0, |i| hint(s, i).is_some())?;
+    let (top, text) = hint(s, end)?;
+    let (col, _) = bar(s.text(end))?;
+    let mut first = top;
+    while first > 0 {
+        match bar(s.text(first - 1)) {
+            Some((c, _)) if c == col => first -= 1,
+            _ => break,
+        }
+    }
+    Some((first, top, end, text))
+}
+
+/// The row's text after the bar, trimmed.
+fn content(s: &Screen, i: usize) -> String {
+    bar(s.text(i)).map(|(_, a)| a.trim().to_owned()).unwrap_or_default()
+}
+
+fn dialog(s: &Screen) -> Option<Dialog> {
+    let (first, top, end, hint) = bottom_block(s)?;
+    if hint.contains("⇆ select") && hint.contains("enter confirm") {
+        // A permission's options are on its hint row (on two rows: not observed).
+        return if top == end { permission(s, first, end) } else { None };
+    }
+    question(s, first, top, &hint)
+}
+
+/// The tab line of a question form: the tabs (split at runs of two
+/// spaces) and the one shown: the only one not drawn gray (`None` without
+/// styles).
+fn tab_line(s: &Screen, i: usize) -> (Vec<String>, Option<usize>) {
+    let row = &s.rows[i];
+    let Some(bar) = row.text.chars().position(|c| c == BAR) else { return (Vec::new(), None) };
+    let (starts, tabs): (Vec<usize>, Vec<String>) = cells(&row.text, bar + 1).into_iter().unzip();
     let bright: Vec<usize> = starts.iter().enumerate().filter(|(_, c)| row.fg(**c).is_some_and(|f| !gray(f))).map(|(n, _)| n).collect();
     let active = match bright.as_slice() {
         [a] if s.styled => Some(*a),
@@ -328,18 +386,18 @@ fn numbered(s: &Screen, i: usize) -> Option<(u32, String, usize)> {
     Some((n, r[dot + 2..].trim().to_owned(), col + 1 + lead))
 }
 
-/// A question, or a question form's page (observed on opencode 2.4.2):
-/// one question that takes one choice has no tab line and
-/// Enter on a choice answers it; any other has a tab line, one tab per
-/// question ([`ask`]: the shown tab's question with "[ ]"/"[✓]" ticks for
-/// several choices, "label ✓" for the choice made) and the Submit tab, a
-/// review ("Header: answer" rows). The last option is always the custom
-/// row ("Type your own answer", or the text typed into it); while it is
-/// edited the hint ends "esc close".
-fn question(s: &Screen, first: usize, end: usize) -> Option<Dialog> {
+/// A question, or a question form's page (observed on opencode 2.4.2, and
+/// 2.5.1, also at 40 columns): one question that takes one choice has no
+/// tab line and Enter on a choice answers it; any other has a tab line,
+/// one tab per question ([`ask`]: the shown tab's question with
+/// "[ ]"/"[✓]" ticks for several choices, "label ✓" for the choice made)
+/// and the Submit tab, a review ("Header: answer" rows). The last option
+/// is always the custom row ("Type your own answer", or the text typed
+/// into it); while it is edited the hint ends "esc close". `end`: the
+/// first row of the hints, `hint` their text.
+fn question(s: &Screen, first: usize, end: usize, hint: &str) -> Option<Dialog> {
     let title_row = (first..end).find(|i| matches!(content(s, *i).as_str(), "Questions" | "Question"))?;
     let title = content(s, title_row);
-    let hint = s.text(end);
     let tabbed = hint.contains('⇆');
     let editing = hint.contains("esc close");
     let mut body = title_row + 1;
@@ -348,7 +406,8 @@ fn question(s: &Screen, first: usize, end: usize) -> Option<Dialog> {
         let tr = (title_row + 1..end).find(|i| !content(s, *i).is_empty())?;
         (tabs, active) = tab_line(s, tr);
         if tabs.last().map(String::as_str) != Some("Submit") {
-            // A narrow pane's "Field k of n" line: not read.
+            // Not a tab line ending with the Submit tab (not observed):
+            // where the form is stays unread.
             active = None;
         }
         body = tr + 1;

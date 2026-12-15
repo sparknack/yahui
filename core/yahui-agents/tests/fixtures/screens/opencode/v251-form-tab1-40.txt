@@ -1,0 +1,42 @@
+ ┃  xxxxxx >> xxxxxx-xxxxxxxxxx.xxx
+ ┃  xxxx xxxxx xxxx xxx xxxx xxxx.
+ ┃
+
+    x’xx xxx xxx xxxxxxxxx xxxxx
+    xxxxxxx xx xxx xxxxxxxxx.
+
+    + x xxxxxxx
+
+    xxxxx · xxx-x-xxxx · xxxxx · xx.xx
+    · xx.x xxx/x · xxxxxxxxxxx
+
+ ┃
+ ┃  xxx xxx xxxxxxxx xxxx xxxx xxxx
+ ┃  xxx xxxxxxxxx. xxxxxxxx x: xxxxxx
+ ┃  xxxxxx, xxxxxxxx xxxxx xxxxxx?,
+ ┃  xxxxxx xxxxxx, xxxxxxx xxx xxx
+ ┃  xxxx. xxxxxxxx x: xxxxxx xxxxx,
+ ┃  xxxxxxxx xxxxx xxxxx?, xxxxxxxx
+ ┃  xxxxxx, xxxxxxx xxxxx, xxxxxx xxx
+ ┃  xxxxx. xxxx xxxxx xxxx xx xxxxxxx
+ ┃  xxxx.
+ ┃
+
+    → xxxxx x xxxxxxxxx
+
+ ┃
+ ┃  Questions
+ ┃
+ ┃  Colour  Sizes  Submit
+ ┃
+ ┃  Which colour?
+ ┃
+ ┃  1. Red
+ ┃     Red
+ ┃  2. Blue
+ ┃     Blue
+ ┃  3. Type your own answer
+ ┃
+ ┃  ⇆    ↑↓       enter     esc
+ ┃  tab  select   confirm   dismiss
+ ┃

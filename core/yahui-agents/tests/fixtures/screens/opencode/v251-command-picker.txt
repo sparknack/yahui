@@ -1,0 +1,42 @@
+
+  ┃
+  ┃  xxxxx xxxx xxxxxxx xxx xxxx: xxxxxx. xx xxx xxx xxx xxxxx.
+  ┃
+
+     xxxxxx
+
+     xxxxx · xxx-x-xxxx · xxxxx · x.xx · xx.x xxx/x
+
+  ┃
+  ┃  xxx xxx xxxxxxxx xxxx xx xxx xx xxxxx xxxxx x xxxxxx, xxxx xxx xxxxxxx xxx, xxxxx xxx xxxx. xxxx xxxxx xxxx xx
+  ┃  xxxxxx xxxx.
+  ┃                               Search commands                                  esc
+
+     → xxxxx x xxxxxxxx           Suggested
+                              ┃   Switch session                              ctrl+x l
+     xxxxx · xxx-x-xxxx · xxxx    New session                                 ctrl+x n
+                                  Switch model                                ctrl+x m
+  ┃                               Open settings
+  ┃  xxx xxx xxxxxxxx xxxx xxx                                                            xxx xxxxxx?, xxxxxx
+  ┃  xxxxxx, xxxxxxx xxx xxx x    Prompt                                                  xx xxxxxx, xxxxxxx xxxxx,
+  ┃  xxxxxx xxx xxxxx. xxxx xx    Queue prompt                            ctrl+x enter
+  ┃                               Skills
+
+     → xxxxx x xxxxxxxxx          Session
+                                  Open editor                                 ctrl+x e
+     xxxxx · xxx-x-xxxx · xxxx    Manage workspaces
+                                  Rename session                                ctrl+r
+                                  Jump to message                             ctrl+x g
+
+
+
+
+
+
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · GPT-6-Luna · Codex provider
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  …/Users/example/work/demo:main                                                   14.7K (5%) · $0.00  ctrl+p commands

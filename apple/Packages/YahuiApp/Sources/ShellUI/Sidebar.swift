@@ -34,11 +34,13 @@ struct SidebarView: View {
     @State private var scrollbar = SidebarScrollbar()
     /// What keeps the hover capsule away (only the capsule reads it).
     @State private var hover = SidebarHover()
+    /// The workspace rows' pointer drag (the Mac's).
+    @State private var rowDrag = SidebarRowDrag()
 
     var body: some View {
         let _ = PerfProbe.count("SidebarView")
         let _ = picked.set(onPick)
-        SidebarContent(shell: shell, floating: floating, picked: picked, scrollbar: scrollbar, hover: hover)
+        SidebarContent(shell: shell, floating: floating, picked: picked, scrollbar: scrollbar, hover: hover, rowDrag: rowDrag)
             .modifier(SidebarGlass(shell: shell, visibility: $visibility, floating: floating))
             // In the column the panel is the split view's own (its glass, its inset): the content
             // fills it. Floating over the panes (the peek), it is inset like one; no trailing
@@ -121,6 +123,7 @@ private struct SidebarContent: View {
     let picked: SidebarPicked
     let scrollbar: SidebarScrollbar
     let hover: SidebarHover
+    let rowDrag: SidebarRowDrag
     /// Rows continue under the footer (scrolled): a hairline marks its edge.
     @State private var contentUnderFooter = false
     @FocusState private var listFocused: Bool
@@ -142,7 +145,7 @@ private struct SidebarContent: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(items) { item in
-                            SidebarLine(model: model, item: item, floating: floating) { row in pick(row, clicked: true) }
+                            SidebarLine(model: model, item: item, floating: floating, rowDrag: rowDrag) { row in pick(row, clicked: true) }
                         }
                     }
                     .padding(.horizontal, SidebarMetrics.listInset)
@@ -178,6 +181,8 @@ private struct SidebarContent: View {
                     scrollbar.update(m)
                 }
                 .overlay(alignment: .topTrailing) { SidebarScrollThumb(scrollbar: scrollbar) }
+                // Where its rows can be seen: only there they take a dragged row.
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { rowDrag.list = $0 }
                 #endif
                 // The peek's list never takes the keyboard (the panes keep it).
                 .focusable(!floating)
@@ -225,7 +230,10 @@ private struct SidebarContent: View {
         // What keeps the hover capsule away: a drag in flight, a menu open.
         #if os(macOS)
         .onAppear { hover.watch(true) }
-        .onDisappear { hover.watch(false) }
+        .onDisappear {
+            hover.watch(false)
+            rowDrag.cancel()
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in hover.menu(open: true) }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in hover.menu(open: false) }
         #endif
@@ -323,10 +331,12 @@ private struct SidebarLine: View {
     let model: AppModel
     let item: SidebarItem
     let floating: Bool
+    /// The workspace rows' drag on the Mac: their drop line is its.
+    let rowDrag: SidebarRowDrag
     let pick: (SidebarRow) -> Void
-    /// The drop line: above this row (true), below it (false), none (nil).
+    /// The iPad's drop line (`WorkspaceDropDelegate`): above this row (true), below it (false), none (nil).
     @State private var dropBefore: Bool?
-    /// The workspace dragged over this row, read from the drag's payload (`WorkspaceDropDelegate`).
+    /// The iPad's: the workspace dragged over this row, read from the drag's payload (`WorkspaceDropDelegate`).
     @State private var dragged: WorkspaceRef?
     @Environment(\.theme) private var theme
     @Environment(\.openSettings) private var openSettings
@@ -453,30 +463,47 @@ private struct SidebarLine: View {
         let selected = model.window.selectedRowId == row.id
         // A group's list is not ordered by the catalog: nothing is dragged or dropped there.
         let ref = item.section == .group ? nil : workspaceRef(row)
-        return indented(chevron: item.expanded, toggle: { model.sidebar.setCollapsed(row.id, !model.sidebar.isCollapsed(row.id)) }) {
-            // In a group's list, line 2 starts with the member's machine (`item.text`).
-            SidebarLabel(model: model, row: row, expanded: item.expanded == true, machine: item.text)
-                .padding(.vertical, 4)
-        }
+        let drop = dropLine(ref)
+        return rowContent(row)
         // The selected row draws no background of its own: the list's selection capsule goes under it.
         .anchorPreference(key: SidebarSelectionAnchorKey.self, value: .bounds) {
             selected ? SidebarSelectionAnchor(rowId: row.id, bounds: $0) : nil
         }
-        .overlay(alignment: dropBefore == false ? .bottom : .top) {
-            if dropBefore != nil {
+        .overlay(alignment: drop == false ? .bottom : .top) {
+            if drop != nil {
                 Rectangle().fill(Color.accentColor).frame(height: DesignTokens.Layout.macDropLine).allowsHitTesting(false)
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { pick(row) }
+        .modifier(RowPress(model: model, row: row, ref: ref, rowDrag: rowDrag,
+                           ghost: { AnyView(rowContent(row).debugFramesHidden(true)) }) { pick(row) })
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { pick(row) }
         // In a group's list the menu also offers Remove from that group.
         .contextMenu { RowMenu(model: model, row: row, inGroupList: item.section == .group) }
-        .modifier(WorkspaceDragDrop(model: model, ref: ref, dropBefore: $dropBefore, dragged: $dragged))
+        .modifier(WorkspaceDragDrop(model: model, ref: ref, rowDrag: rowDrag, dropBefore: $dropBefore, dragged: $dragged))
         // A row the pointer rests on is about to be clicked: its pane is preloaded first.
         .modifier(SidebarRowHover(lineId: item.id, selected: selected) { model.hoverPreload(row: row) })
+    }
+
+    /// A tree row's line as drawn: its indent, its chevron, its label (also what follows the pointer
+    /// while it is dragged).
+    private func rowContent(_ row: SidebarRow) -> some View {
+        indented(chevron: item.expanded, toggle: { model.sidebar.setCollapsed(row.id, !model.sidebar.isCollapsed(row.id)) }) {
+            // In a group's list, line 2 starts with the member's machine (`item.text`).
+            SidebarLabel(model: model, row: row, expanded: item.expanded == true, machine: item.text)
+                .padding(.vertical, 4)
+        }
+    }
+
+    /// The drop line at the row of `ref`: above it (true), below it (false), none (nil).
+    private func dropLine(_ ref: WorkspaceRef?) -> Bool? {
+        #if os(macOS)
+        ref.flatMap { rowDrag.line(at: $0) }
+        #else
+        dropBefore
+        #endif
     }
 
     /// A Needs You line: "pane · tab", then the workspace (when it is not the project's own) and
@@ -601,20 +628,63 @@ private struct SidebarRowHover: ViewModifier {
     }
 }
 
-/// A workspace row's drag and drop: within its group, machine and runtime, a 2 pt line where
-/// it would land; refused drops show nothing and the not-allowed cursor. No optimistic reorder:
-/// the row stays, ghosted with a spinner, until the catalog moves it. One mechanism on the Mac
-/// and the iPad: `onDrag` / `onDrop` on the row. What is dragged is read from the drag's own
-/// payload by each row it enters, never kept from the drag's start: on the Mac (26.1) SwiftUI ran
-/// the `onDrag` closure for a row's first drag only.
+/// A workspace row's click. On the Mac a row that can move follows its own press (`SidebarRowDrag`):
+/// a click unless the pointer moves `SidebarRowPress.slop` first, then the row's drag. A row being
+/// renamed, a row that cannot move, and every row on the iPad (it drags by the system's drag,
+/// `WorkspaceDragDrop`): a tap.
+private struct RowPress: ViewModifier {
+    let model: AppModel
+    let row: SidebarRow
+    /// The row's workspace (nil: not a workspace row, or a member line of a group's list).
+    let ref: WorkspaceRef?
+    let rowDrag: SidebarRowDrag
+    /// The row drawn again, to follow the pointer while it is dragged.
+    let ghost: @MainActor () -> AnyView
+    let pick: @MainActor () -> Void
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        // `canMoveWorkspace(ref, up:) != .hidden`, read from a value a status change leaves alone.
+        if let ref, model.catalog.isMovable(ref), !renaming {
+            let (model, rowDrag, ghost, pick) = (model, rowDrag, ghost, pick)
+            content.gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                .onChanged { v in rowDrag.changed(ref, at: v.location, from: v.startLocation, model: model, ghost: ghost) }
+                .onEnded { v in if rowDrag.ended(ref, at: v.location, from: v.startLocation) { pick() } })
+        } else {
+            content.onTapGesture(perform: pick)
+        }
+        #else
+        content.onTapGesture(perform: pick)
+        #endif
+    }
+
+    private var renaming: Bool {
+        model.dialogs.rename.map { $0.object == .workspace && $0.id == row.workspaceId && $0.machineId == row.machineId } ?? false
+    }
+}
+
+/// A workspace row as a drop target, and the drag of one that can move: within its group, machine
+/// and runtime, a 2 pt line where it would land; refused drops show nothing and the not-allowed
+/// cursor. No optimistic reorder: the row stays, ghosted with a spinner, until the catalog moves it.
+/// The Mac: the app's own drag (`SidebarRowDrag`), the rows' frames its targets. The iPad: `onDrag` /
+/// `onDrop` on the row; what is dragged is read from the drag's own payload by each row it enters,
+/// never kept from the drag's start (SwiftUI ran the `onDrag` closure for a row's first drag only).
 private struct WorkspaceDragDrop: ViewModifier {
     let model: AppModel
     let ref: WorkspaceRef?
+    let rowDrag: SidebarRowDrag
     @Binding var dropBefore: Bool?
     @Binding var dragged: WorkspaceRef?
 
     func body(content: Content) -> some View {
         if let ref {
+            #if os(macOS)
+            let rowDrag = rowDrag
+            content
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { rowDrag.frame(ref, $0) }
+                .onAppear { rowDrag.shown(ref, true) }
+                .onDisappear { rowDrag.shown(ref, false) }
+            #else
             let drop = WorkspaceDropDelegate(model: model, target: ref, dropBefore: $dropBefore, dragged: $dragged)
             // `canMoveWorkspace(ref, up:) != .hidden`, read from a value a status change leaves alone.
             if model.catalog.isMovable(ref) {
@@ -624,12 +694,14 @@ private struct WorkspaceDragDrop: ViewModifier {
             } else {
                 content.onDrop(of: [.plainText], delegate: drop)
             }
+            #endif
         } else {
             content
         }
     }
 }
 
+#if !os(macOS)
 private struct WorkspaceDropDelegate: DropDelegate {
     let model: AppModel
     let target: WorkspaceRef
@@ -640,22 +712,7 @@ private struct WorkspaceDropDelegate: DropDelegate {
 
     static func payload(_ ref: WorkspaceRef) -> String { "\(ref.machineId)\n\(ref.workspaceId)" }
 
-    /// Before this row (upper half) or before the next one (lower half), among the rows shown beside
-    /// the target (its group in the sidebar, its runtime): a drop into another group would move it
-    /// in the catalog and change nothing on screen.
-    @MainActor static func destination(_ model: AppModel, target: WorkspaceRef, dragged: WorkspaceRef?,
-                                       upper: Bool) -> (allowed: Bool, before: String?) {
-        guard let d = dragged else { return (false, nil) }
-        let order = model.siblings(target)
-        var before: WorkspaceRef? = target
-        if !upper, let i = order.firstIndex(of: target) {
-            before = i + 1 < order.count ? order[i + 1] : nil
-        }
-        let allowed = d != target && before != d && order.contains(d) && model.canDropWorkspace(d, before: before)
-        return (allowed, before?.workspaceId)
-    }
-
-    private func upper(_ info: DropInfo) -> Bool { info.location.y < SidebarMetrics.rowHeight / 2 }
+    private func upper(_ info: DropInfo) -> Bool { WorkspaceDrop.upper(info.location.y) }
 
     /// Asked once, as the pointer enters the row: it takes any text drag and reads its payload
     /// (the provider answers on another thread); until then `dropUpdated` refuses.
@@ -676,7 +733,7 @@ private struct WorkspaceDropDelegate: DropDelegate {
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        let d = Self.destination(model, target: target, dragged: dragged, upper: upper(info))
+        let d = WorkspaceDrop.destination(model, target: target, dragged: dragged, upper: upper(info))
         dropBefore = d.allowed ? upper(info) : nil
         return DropProposal(operation: d.allowed ? .move : .forbidden)
     }
@@ -688,7 +745,7 @@ private struct WorkspaceDropDelegate: DropDelegate {
 
     func performDrop(info: DropInfo) -> Bool {
         let moving = dragged
-        let d = Self.destination(model, target: target, dragged: moving, upper: upper(info))
+        let d = WorkspaceDrop.destination(model, target: target, dragged: moving, upper: upper(info))
         DebugFrames.shared.event("drag-drop \(target.workspaceId) allowed=\(d.allowed) before=\(d.before ?? "end")")
         dropBefore = nil
         dragged = nil
@@ -698,6 +755,7 @@ private struct WorkspaceDropDelegate: DropDelegate {
         return true
     }
 }
+#endif
 
 /// The context menu of a sidebar row by kind.
 private struct RowMenu: View {

@@ -163,13 +163,13 @@ import UniformTypeIdentifiers
 }
 
 #if os(macOS)
-/// A header drag under way, as the application's events show it, in the window's space: the
-/// pointer's moves and its release in `window`, Esc, and the window or the app losing the focus.
-/// They reach the drag whatever view is under the pointer, also after its header left the window
-/// (a tab opened under the drag). An Esc taken is taken with its key-up; the tracking lasts until
-/// the button is let go (`stop`).
-@MainActor final class PointerTracking {
-    enum Event: Equatable, Sendable {
+/// A pointer drag under way (a plate header's, a sidebar row's), as the application's events show it,
+/// in the window's space: the pointer's moves and its release in `window`, Esc, and the window or the
+/// app losing the focus. They reach the drag whatever view is under the pointer, also after the view it
+/// began on left the window (a tab opened under a header's drag). An Esc taken is taken with its key-up;
+/// the tracking lasts until the button is let go (`stop`).
+@MainActor public final class PointerTracking {
+    public enum Event: Equatable, Sendable {
         case moved(CGPoint)
         case released(CGPoint)
         case escape
@@ -187,10 +187,10 @@ import UniformTypeIdentifiers
     private var stopping = false
 
     /// Tracking: not stopped.
-    var active: Bool { monitor != nil && !stopping }
+    public var active: Bool { monitor != nil && !stopping }
 
     /// `handle` says whether it took the event (no view sees it then).
-    init(window: NSWindow, handle: @escaping @MainActor @Sendable (Event) -> Bool) {
+    public init(window: NSWindow, handle: @escaping @MainActor @Sendable (Event) -> Bool) {
         self.window = window
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp, .keyDown, .keyUp]) { [weak self] event in
             let taken = MainActor.assumeIsolated { self?.take(event, handle) ?? false }
@@ -227,7 +227,7 @@ import UniformTypeIdentifiers
     }
 
     /// The tracking ends. An Esc held is still taken at its key-up, unless `now`.
-    func stop(now: Bool = false) {
+    public func stop(now: Bool = false) {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         if escapeHeld, !now { stopping = true } else { remove() }

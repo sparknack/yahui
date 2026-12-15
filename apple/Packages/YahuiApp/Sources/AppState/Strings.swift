@@ -91,6 +91,13 @@ public enum L10n {
         "machines.hubFailed": "Yahui could not start",
         "machines.thisMac": "this Mac",
         "machines.overSsh": "over ssh: %@",
+        // Settings › Machines: a machine's versions line (MachineVersions) and what to update under a mismatch
+        "versions.yahui": "Yahui %@",
+        "versions.update": "Update Yahui on %@.",
+        "versions.thisIPhone": "this iPhone",
+        "versions.thisIPad": "this iPad",
+        "backend.herdr": "Herdr",
+        "backend.herdr-core": "Herdr Core",
         "about.version": "Version %@",
         "about.commit": "Commit %@",
 

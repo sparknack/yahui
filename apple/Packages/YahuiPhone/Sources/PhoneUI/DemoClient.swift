@@ -111,6 +111,8 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
                                       capabilities: (Self.capabilities + Self.dropEntries + (Self.agents ? ["agent.launch"] : []))
                                           .filter { !Self.noPaneMove || $0 != "pane.move" })
             if Self.agents { runtime.launchers = Self.launchers }
+            // Settings › Machines' versions line: each machine's Herdr (the offline one's last known).
+            runtime.backendVersion = "0.9.5"
             var c = CatalogSnapshot(machineId: m.id, stale: !m.reachable, runtimes: [runtime], home: "/Users/example")
             if Self.long, m.id == "m-build" {
                 var nightly = runtime
@@ -275,7 +277,8 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
     func machines() -> [MachineInfo] {
         Self.fleet.map { m in
             MachineInfo(id: m.id, label: m.label, reachable: m.reachable, link: m.reachable ? "online" : "offline",
-                        route: m.route, routeAddress: m.route == nil ? nil : "192.168.1.\(m.label.count + 10):7480")
+                        route: m.route, routeAddress: m.route == nil ? nil : "192.168.1.\(m.label.count + 10):7480",
+                        gatewayVersion: "0.0.8 (1a2b3c4d5e6f)")
         }
     }
     func discoverySettled() -> Bool { true }

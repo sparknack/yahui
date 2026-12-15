@@ -55,33 +55,63 @@ public struct PairingForm: View {
 }
 
 /// Every machine with how it is reached (the Mac's status popover, the
-/// iPhone's connection sheet).
+/// iPhone's connection sheet); in Settings › Machines also its versions.
 public struct MachineRoutesSection: View {
     let machines: [MachineInfo]
     let header: String
     /// A drag moved rows (List's `onMove`); nil: the rows stay put.
     let move: ((IndexSet, Int) -> Void)?
+    /// A machine's versions line and remedies under its name; nil: the row without them.
+    let versions: ((MachineInfo) -> MachineVersions)?
     @Environment(\.theme) private var theme
 
-    public init(machines: [MachineInfo], header: String, move: ((IndexSet, Int) -> Void)? = nil) {
-        self.machines = machines; self.header = header; self.move = move
+    public init(machines: [MachineInfo], header: String, move: ((IndexSet, Int) -> Void)? = nil,
+                versions: ((MachineInfo) -> MachineVersions)? = nil) {
+        self.machines = machines; self.header = header; self.move = move; self.versions = versions
     }
 
     public var body: some View {
         Section(header) {
             ForEach(MachineRouteLine.lines(machines)) { l in
-                HStack(spacing: 10) {
-                    Circle().fill(l.reconnecting ? theme.color(.attention) : l.reachable ? theme.color(.success) : theme.color(.neutralMuted))
-                        .frame(width: 8, height: 8)
-                    Text(l.label)
-                    Spacer()
-                    Text(l.route).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 10) {
+                        Circle().fill(l.reconnecting ? theme.color(.attention) : l.reachable ? theme.color(.success) : theme.color(.neutralMuted))
+                            .frame(width: 8, height: 8)
+                        Text(l.label)
+                        Spacer()
+                        Text(l.route).foregroundStyle(.secondary)
+                    }
+                    if let versions, let m = machines.first(where: { $0.id == l.id }), case let v = versions(m), !v.isEmpty {
+                        // Under the name: past the dot and its spacing.
+                        VStack(alignment: .leading, spacing: 2) {
+                            if !v.parts.isEmpty {
+                                machineVersionsText(v, current: .secondary, notCurrent: .tertiary, attention: theme.color(.attention))
+                            }
+                            ForEach(v.remedies, id: \.self) { Text($0).foregroundStyle(theme.color(.attention)) }
+                        }
+                        .font(.footnote)
+                        .padding(.leading, 18)
+                    }
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("machine.\(l.label)")
             }
             .onMove(perform: move)
         }
+    }
+}
+
+/// A machine's versions line (`MachineVersions`) as one text, each part and separator in its tone's style.
+public func machineVersionsText(_ v: MachineVersions, current: some ShapeStyle, notCurrent: some ShapeStyle,
+                                attention: some ShapeStyle) -> Text {
+    v.segments.reduce(Text(verbatim: "")) { line, p in
+        let t = Text(verbatim: p.text)
+        let styled: Text = switch p.tone {
+        case .current: t.foregroundStyle(current)
+        case .notCurrent: t.foregroundStyle(notCurrent)
+        case .attention: t.foregroundStyle(attention)
+        }
+        return Text("\(line)\(styled)")
     }
 }
 

@@ -14,7 +14,7 @@ import XCTest
 // the long-press menu shows the path with Keep Open and Copy Path. Info's rows are one height, with
 // Copy or without it, Account Usage's too; Account Usage lists the focused pane's agent first, each account
 // of an agent with its label, and leaves out an agent switched off in Settings › Account Usage; the focused chat
-// pane's own reading comes first, as This Session.
+// pane's own reading comes first, as This Session. Settings › Machines: each machine's versions line under its name.
 // Screenshots inspector-*; YAHUI_SHOTS also gets `edge-swipe.start` when the edge swipe begins
 // (the runner takes frames of the screen from then on).
 
@@ -587,5 +587,30 @@ final class PadInspectorTests: XCTestCase {
             content.swipeUp(velocity: .slow)
         }
         XCTAssertTrue(agy, "Antigravity CLI further down")
+    }
+
+    // Settings › Machines on the iPad (the iPhone's page beside the pages list): each machine's versions line
+    // under its name, in the same row (its drag handle stays).
+    func test15SettingsMachinesShowVersions() throws {
+        launch()
+        sidebar(true)
+        let settings = el("sidebar.settings")
+        XCTAssertTrue(settings.waitForExistence(timeout: 5), "Settings at the sidebar's foot")
+        settings.tap()
+        let page = el("settings.machines")
+        XCTAssertTrue(page.waitForExistence(timeout: 5), "Machines among the iPad's Settings pages")
+        page.tap()
+        let studio = el("machine.studio")
+        XCTAssertTrue(studio.waitForExistence(timeout: 5), "studio in the list")
+        for id in ["machine.studio", "machine.build-box"] {
+            XCTAssertTrue(el(id).label.contains("Yahui 0.0.8 (1a2b3c4d5e6f) · Herdr 0.9.5"), "\(id): the versions line: \(el(id).label)")
+        }
+        XCTAssertTrue(el("machine.pi-lab").label.contains("Yahui "), "pi-lab's versions line: \(el("machine.pi-lab").label)")
+        let handle = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder' AND label CONTAINS 'studio'")).firstMatch
+        XCTAssertTrue(!handle.exists || (handle.frame.minY < studio.frame.maxY && handle.frame.maxY > studio.frame.minY),
+                      "studio's drag handle in its row: \(handle.frame) \(studio.frame)")
+        shot("settings-machines-versions")
+        el("settings.done").tap()
+        XCTAssertTrue(waitFor(5) { !self.el("settings.machines").exists }, "Settings closed")
     }
 }

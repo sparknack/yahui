@@ -74,17 +74,24 @@ public struct MachineInfo: Equatable, Hashable, Sendable, Identifiable {
     /// The hub (`HubInfo.index`) its selected route goes through; its link's route word says whether
     /// that is the device's own Tailscale node.
     public var hubIndex: Int?
+    /// The version line of the gateway that runs its source (`0.0.8 (1a2b3c4d5e6f)`), as its hub lists it
+    /// (the last one while the machine is offline); nil when the hub lists none. Display only.
+    public var gatewayVersion: String?
+    /// Every party too old for a protocol of this machine (`source`, `hub`, `client`: the union of
+    /// `upgrade_required[].too_old`): Settings › Machines says which Yahui to update.
+    public var tooOld: [String]
 
     public init(id: String, label: String, reachable: Bool, link: String? = nil, needsUpgrade: Bool = false,
                 upgradeNotices: [String] = [], readOnly: Bool = false, hubKey: String? = nil,
                 activity: String? = nil, lastError: String? = nil, route: MachineRouteKind? = nil,
-                routeAddress: String? = nil, speaksGroups: Bool = false, hubIndex: Int? = nil) {
+                routeAddress: String? = nil, speaksGroups: Bool = false, hubIndex: Int? = nil,
+                herdrName: String? = nil, name: String? = nil, gatewayVersion: String? = nil, tooOld: [String] = []) {
         self.id = id; self.label = label; self.reachable = reachable; self.link = link
         self.herdrName = herdrName; self.name = name ?? herdrName ?? label
         self.needsUpgrade = needsUpgrade; self.upgradeNotices = upgradeNotices; self.readOnly = readOnly
         self.hubKey = hubKey; self.activity = activity; self.lastError = lastError
         self.route = route; self.routeAddress = routeAddress; self.speaksGroups = speaksGroups
-        self.hubIndex = hubIndex
+        self.hubIndex = hubIndex; self.gatewayVersion = gatewayVersion; self.tooOld = tooOld
     }
 
     /// Yahui's gateway on it is being updated (a quiet note, not an error).
@@ -132,11 +139,15 @@ public struct RuntimeInfo: Equatable, Hashable, Sendable, Identifiable {
     public var emptyLabelIsAutomatic: Bool?
     /// The agents `agent.launch` can start here (installed on the machine), in the source's order.
     public var launchers: [LauncherInfo] = []
+    /// The version the backend reports of itself (`0.9.5`); while the runtime is stale, the last one it
+    /// reported; nil until it has reported one. Display only.
+    public var backendVersion: String?
 
     public init(id: String, backend: String, sessionName: String = "", epoch: String = "", live: Bool = true,
-                capabilities: [String] = [], emptyLabelIsAutomatic: Bool? = nil) {
+                capabilities: [String] = [], emptyLabelIsAutomatic: Bool? = nil, backendVersion: String? = nil) {
         self.id = id; self.backend = backend; self.sessionName = sessionName; self.epoch = epoch
         self.live = live; self.capabilities = capabilities; self.emptyLabelIsAutomatic = emptyLabelIsAutomatic
+        self.backendVersion = backendVersion
     }
 
     /// A short name for subheaders and the inspector: backend and session.

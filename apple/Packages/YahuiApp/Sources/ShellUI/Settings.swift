@@ -927,12 +927,8 @@ private struct MachinesPage: View {
                 Text(L10n.t(m.reachable ? "settings.machineReachable" : "settings.machineUnreachable"))
                     .font(.yahui(.macCaption)).foregroundStyle(theme.color(.nativeSecondary))
             }
-            ForEach(model.catalog.catalog(m.id)?.runtimes ?? []) { rt in
-                Text(rt.displayName).font(.yahui(.macCaption)).foregroundStyle(theme.color(.nativeSecondary))
-            }
-            ForEach(m.upgradeNotices, id: \.self) {
-                Text($0).font(.yahui(.macCaption)).foregroundStyle(theme.color(.attention))
-            }
+            MachineVersionsLines(versions: MachineVersions.of(machine: m, name: model.machineName(m.id), runtimes: model.catalog.runtimes(m.id),
+                                                              hubs: model.connection.hubs, device: .mac), id: m.id)
         }
     }
 }

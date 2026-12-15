@@ -623,6 +623,17 @@ import TerminalSession
         }
     }
 
+    /// What Settings › Machines draws of a machine's versions (`MachineVersions`): the line, each part's tone
+    /// (`current`, `not_current`, `attention`), the remedies; and what it is made from.
+    static func versions(_ m: MachineInfo, _ model: AppModel) -> [String: Any] {
+        let v = MachineVersions.of(machine: m, name: model.machineName(m.id), runtimes: model.catalog.runtimes(m.id),
+                                   hubs: model.connection.hubs, device: .mac)
+        return ["line": v.text, "parts": v.parts.map(\.text), "tones": v.parts.map(\.tone.rawValue), "remedies": v.remedies,
+                "gateway_version": m.gatewayVersion ?? "", "too_old": m.tooOld,
+                "backend_versions": model.catalog.runtimes(m.id).map { ["backend": $0.backend, "version": $0.backendVersion ?? "",
+                                                                         "live": $0.live] as [String: Any] }]
+    }
+
     static func dump(_ shell: Shell) -> [String: Any] {
         let model = shell.model, window = shell.window
         var out: [String: Any] = [:]
@@ -634,7 +645,7 @@ import TerminalSession
             ["id": $0.id, "label": $0.label, "name": $0.name, "herdr_name": $0.herdrName ?? "",
              "reachable": $0.reachable, "needs_upgrade": $0.needsUpgrade,
              "read_only": $0.readOnly, "hub_key": $0.hubKey ?? "", "activity": $0.activity ?? "",
-             "last_error": $0.lastError ?? ""] as [String: Any]
+             "last_error": $0.lastError ?? "", "versions": versions($0, model)] as [String: Any]
         }
         out["hub_problem"] = model.hubProblem.map { ["code": $0.code, "message": $0.message, "remedy": $0.remedy] } ?? [:]
         if let store = model.machineStore {

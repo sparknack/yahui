@@ -374,7 +374,9 @@ public final class LiveClient: ClientAPI, @unchecked Sendable {
                            upgradeNotices: m.upgradeRequired.map { "\($0.protocol): \($0.tooOld.joined(separator: ", "))" },
                            readOnly: readOnly, hubKey: m.hubKey, activity: m.activity, lastError: m.lastError,
                            route: m.route.flatMap(MachineRouteKind.init(rawValue:)), routeAddress: m.routeAddress,
-                           speaksGroups: m.protocols.contains { $0.name == "groups" }, hubIndex: m.selectedHub.map { Int($0) })
+                           speaksGroups: m.protocols.contains { $0.name == "groups" }, hubIndex: m.selectedHub.map { Int($0) },
+                           herdrName: m.herdrName, name: m.name, gatewayVersion: m.gatewayVersion,
+                           tooOld: m.upgradeRequired.flatMap(\.tooOld).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } })
     }
 
     static func backend(_ b: Backend) -> String {
@@ -418,7 +420,7 @@ public final class LiveClient: ClientAPI, @unchecked Sendable {
             machineId: c.machineId, revision: c.revision, stale: c.stale,
             runtimes: c.runtimes.map { rt in
                 var r = RuntimeInfo(id: rt.id, backend: backend(rt.backend), sessionName: rt.sessionName, epoch: rt.epoch,
-                                    live: rt.freshness == .live, capabilities: rt.capabilities)
+                                    live: rt.freshness == .live, capabilities: rt.capabilities, backendVersion: rt.backendVersion)
                 r.launchers = rt.launchers.map { LauncherInfo(agent: $0.agent, name: $0.name, yoloArgs: $0.yoloArgs) }
                 return r
             },

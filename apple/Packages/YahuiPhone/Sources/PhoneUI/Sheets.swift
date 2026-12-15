@@ -312,6 +312,9 @@ struct MachinesView: View {
             MachineRoutesSection(machines: machines, header: PL10n.t("settings.machines")) { from, to in
                 guard let m = MachineOrder.move(machines.map(\.id), from: from, to: to) else { return }
                 sidebar.moveMachine(m.id, before: m.before)
+            } versions: { m in
+                MachineVersions.of(machine: m, name: env.model.machineName(m.id), runtimes: env.model.catalog.runtimes(m.id), hubs: c.hubs,
+                                   device: UIDevice.current.userInterfaceIdiom == .pad ? .iPad : .iPhone)
             }
             Section {
                 Button(PL10n.t("settings.addMachine")) { pairing = true }.accessibilityIdentifier("settings.addMachine")

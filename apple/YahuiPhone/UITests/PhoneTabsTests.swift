@@ -4,7 +4,7 @@ import XCTest
 // Home's tab bar on the debug build's made-up fleet (YAHUI_UITEST_DEMO, DemoClient:
 // no hub, no gateway): the five tabs (Settings detached at the end; Projects only while Settings › Appearance ›
 // Group matching projects across machines is on), each list's search field, Needs you by project with "pane · tab" titles, rows that open in
-// place, the machine order dragged in Settings › Machines and followed by the Machines tab, an agent switched
+// place, the machine order dragged in Settings › Machines (each row with its versions line) and followed by the Machines tab, an agent switched
 // off in Settings › Account Usage left out of a chat's context popover, the status
 // slot above the tab bar; a screenshot of every tab, light and dark (YAHUI_SHOTS, tabs-*.png).
 
@@ -132,6 +132,12 @@ final class PhoneTabsTests: XCTestCase {
         wait(el("settings.machines"), 10).tap()
         let first = wait(el("machine.studio"), 10, "studio in the list")
         let row = wait(el("machine.build-box"), 10, "build-box in the list")
+        // Each row reads its versions line with its name (the demo's Yahui and Herdr; the offline pi-lab's last known).
+        for id in ["machine.studio", "machine.build-box"] {
+            XCTAssertTrue(el(id).label.contains("Yahui 0.0.8 (1a2b3c4d5e6f) · Herdr 0.9.5"), "\(id): the versions line: \(el(id).label)")
+        }
+        XCTAssertTrue(wait(el("machine.pi-lab"), 5).label.contains("Yahui "), "pi-lab's versions line: \(el("machine.pi-lab").label)")
+        shot("tabs-6a-machine-versions")
         let handles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
         let handle = handles.matching(NSPredicate(format: "label CONTAINS 'build-box'")).firstMatch
         let grip = handle.exists ? handle : row

@@ -1,6 +1,7 @@
 import AppState
 import DesignSystem
 import PaneLayout
+import SharedUI
 import SwiftUI
 
 // The app's own machines (no design yet, built in the shell's
@@ -175,6 +176,33 @@ struct MachineLinkLine: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .debugFrame("link:\(machine.id)")
+    }
+}
+
+/// A machine's versions line and, under a protocol mismatch, which Yahui to update (Settings › Machines).
+/// `id`: the row's, for the walkthrough's frames.
+struct MachineVersionsLines: View {
+    let versions: MachineVersions
+    let id: String
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if !versions.parts.isEmpty {
+            machineVersionsText(versions, current: theme.color(.nativeSecondary), notCurrent: theme.color(.nativeTertiary),
+                                attention: theme.color(.attention))
+                .font(.yahui(.macCaption))
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .debugFrame("versions:\(id)")
+        }
+        if !versions.remedies.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(versions.remedies, id: \.self) { Text($0) }
+            }
+            .font(.yahui(.macCaption)).foregroundStyle(theme.color(.attention))
+            .fixedSize(horizontal: false, vertical: true)
+            .debugFrame("versions-remedy:\(id)")
+        }
     }
 }
 
@@ -545,11 +573,11 @@ struct ManagedMachinesSection: View {
         Task { problem = await store.remove(m, deleteRemoteFiles: delete) }
     }
 
-    /// The runtimes the machine's catalog lists (once it is online).
-    private func runtimes(of m: ManagedMachine) -> [RuntimeInfo] {
-        guard let live = model.connection.machines.first(where: { $0.hubKey == m.hubKey }),
-              let c = model.catalog.catalog(live.id) else { return [] }
-        return c.runtimes
+    /// The machine's versions once its hub lists it (nothing before it first connected).
+    private func versions(of m: ManagedMachine) -> MachineVersions? {
+        guard let live = model.connection.machines.first(where: { $0.hubKey == m.hubKey }) else { return nil }
+        return MachineVersions.of(machine: live, name: model.machineName(live.id), runtimes: model.catalog.runtimes(live.id),
+                                  hubs: model.connection.hubs, device: .mac)
     }
 
     private func row(_ m: ManagedMachine) -> some View {
@@ -560,9 +588,7 @@ struct ManagedMachinesSection: View {
                 Text(m.isThisMac ? L10n.t("machines.thisMac") : L10n.t("machines.overSsh", m.target ?? ""))
                     .font(.yahui(.macCaption)).foregroundStyle(theme.color(.nativeSecondary))
                 MachineLinkLine(model: model, machine: m)
-                ForEach(runtimes(of: m)) { rt in
-                    Text(rt.displayName).font(.yahui(.macCaption)).foregroundStyle(theme.color(.nativeTertiary))
-                }
+                if let v = versions(of: m) { MachineVersionsLines(versions: v, id: m.id) }
             }
             Spacer()
             if store.busy.contains(m.id) {

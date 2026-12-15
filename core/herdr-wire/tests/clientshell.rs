@@ -448,27 +448,3 @@ fn go_codec_fixtures_decode_with_upstream_types() {
     assert_eq!(surface.frame.cells.len(), 16);
     assert_eq!(surface.panes[0].content_revision, 100);
 }
-
-/// The Go fixture's snapshot JSON is not what herdr v0.9.5 sends: it omits
-/// fields that upstream `ClientShellSnapshot` / `ClientShellWorkspace` /
-/// `ClientShellTab` / `ClientShellPane` require (no `#[serde(default)]`), e.g.
-/// `new_workspace_cwd`, `config_diagnostic`, `custom_label`. The Go decoder
-/// accepts it because it defaults missing fields. Kept as evidence of that
-/// divergence, not as a requirement on the Rust side.
-#[test]
-#[ignore = "tests/fixtures/clientshell/snapshot.frame omits fields herdr v0.9.5 requires (e.g. workspaces[].new_workspace_cwd); the Go codec is laxer than upstream"]
-fn go_codec_snapshot_fixture_decodes_with_upstream_types() {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/fixtures/clientshell/snapshot.frame"
-    );
-    let bytes = std::fs::read(path).unwrap();
-    let ServerMessage::EndpointControl { kind, data } =
-        read_message(&mut Cursor::new(&bytes), MAX_FRAME_SIZE).unwrap()
-    else {
-        panic!("snapshot")
-    };
-    assert_eq!(kind, ENDPOINT_SNAPSHOT_KIND);
-    let snapshot: ClientShellSnapshot = serde_json::from_str(&data).unwrap();
-    assert_eq!(snapshot.boot_id, "synthetic-boot");
-}

@@ -42,7 +42,7 @@ struct SidePanelTests {
 
     /// The main window with both side panels; its frames (window coordinates, top-left origin) and
     /// the system's glass panels.
-    private func host() throws -> (NSWindow, [CGRect]) {
+    private func host() throws -> (NSWindow, [CGRect], AppModel) {
         let runtime = try #require(SidebarListTests.runtime, "a Ghostty runtime for the shell")
         DebugFrames.recordsAll = true
         let model = AppModel(storage: MemoryStorage())
@@ -70,13 +70,13 @@ struct SidePanelTests {
             let r = v.convert(v.bounds, to: nil)
             return CGRect(x: r.minX, y: frame.bounds.height - r.maxY, width: r.width, height: r.height)
         }
-        return (window, panels)
+        return (window, panels, model)
     }
 
     private func near(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) <= 1 }
 
     @Test func theContentFillsTheSystemPanels() throws {
-        let (window, panels) = try host()
+        let (window, panels, _) = try host()
         defer { window.close() }
         let f = DebugFrames.shared.frames
         let sidebar = try #require(f["sidebar-glass"], "the sidebar's panel")
@@ -99,11 +99,11 @@ struct SidePanelTests {
     }
 
     @Test func theTogglesSitOnTheTabRow() throws {
-        let (window, _) = try host()
+        let (window, _, _) = try host()
         defer { window.close() }
         let f = DebugFrames.shared.frames
         let sidebarToggle = try #require(f["sidebar-toggle"])
-        let inspectorToggle = try #require(f["toggle-inspector"])
+        let inspectorToggle = try #require(f["inspector-hide"])
         let inspector = try #require(f["inspector"])
         #expect(near(sidebarToggle.midY, rowMid), "Toggle Sidebar \(sidebarToggle)")
         let tabs = try #require(f["inspector-tabs"], "the inspector's tab row")
@@ -127,6 +127,31 @@ struct SidePanelTests {
             let hit = frame.hitTest(NSPoint(x: target.midX, y: frame.bounds.height - target.midY))
             #expect(hit.map { String(describing: type(of: $0)).hasPrefix("NSHostingView") } == true, "hit \(String(describing: hit)) at \(target)")
         }
+    }
+
+    /// Hide Inspector and the tab bar's Show Inspector are two frames, and only the one on the screen
+    /// has one: the hidden inspector column keeps its views (nothing disappears), so its frames are
+    /// taken away as it hides and come back as it shows.
+    @Test func onlyTheShownToggleHasAFrame() throws {
+        let (window, _, model) = try host()
+        defer { window.close() }
+        func settle() { RunLoop.main.run(until: Date().addingTimeInterval(1.0)) }
+        var f = DebugFrames.shared.frames
+        let hide = try #require(f["inspector-hide"], "Hide Inspector while the inspector shows")
+        #expect(f["inspector-show"] == nil, "no Show Inspector while the inspector shows")
+        model.window.inspectorVisible = false
+        settle()
+        f = DebugFrames.shared.frames
+        let show = try #require(f["inspector-show"], "Show Inspector while the inspector is hidden")
+        #expect(f["inspector-hide"] == nil && f["inspector"] == nil && f["inspector-tabs"] == nil,
+                "the hidden inspector reports no frames: \(String(describing: f["inspector-hide"]))")
+        #expect(near(show.midY, rowMid) && show.maxX <= CGFloat(window.contentLayoutRect.width), "Show Inspector \(show)")
+        model.window.inspectorVisible = true
+        settle()
+        f = DebugFrames.shared.frames
+        #expect(f["inspector-show"] == nil, "Show Inspector went with the tab bar's button")
+        let again = try #require(f["inspector-hide"], "Hide Inspector once the inspector shows again")
+        #expect(near(again.midX, hide.midX) && near(again.midY, hide.midY), "at its place: \(again), before \(hide)")
     }
 }
 }

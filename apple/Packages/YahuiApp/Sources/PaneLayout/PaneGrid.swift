@@ -60,18 +60,33 @@ import TerminalSession
 extension View {
     /// Records this view's frame in window coordinates under `id`.
     public func debugFrame(_ id: String) -> some View { modifier(DebugFrameRecorder(id: id)) }
+
+    /// The views in here are hidden although they stay in the window (a collapsed column keeps its
+    /// views, laid out outside the window): their `debugFrame`s are taken away while `hidden`, as they
+    /// are when a view disappears, and come back when it shows again.
+    public func debugFramesHidden(_ hidden: Bool) -> some View { environment(\.debugFramesHidden, hidden) }
+}
+
+extension EnvironmentValues {
+    @Entry var debugFramesHidden = false
 }
 
 private struct DebugFrameRecorder: ViewModifier {
     let id: String
     @State private var token = UUID()
+    @Environment(\.debugFramesHidden) private var hidden
 
     func body(content: Content) -> some View {
         if DebugFrames.records(id) {
             content
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { DebugFrames.shared.set(id, $0, owner: token) }
-                .onAppear { DebugFrames.shared.restore(id, owner: token) }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                    if !hidden { DebugFrames.shared.set(id, $0, owner: token) }
+                }
+                .onAppear { if !hidden { DebugFrames.shared.restore(id, owner: token) } }
                 .onDisappear { DebugFrames.shared.clear(id, owner: token) }
+                .onChange(of: hidden) { _, now in
+                    if now { DebugFrames.shared.clear(id, owner: token) } else { DebugFrames.shared.restore(id, owner: token) }
+                }
         } else {
             content
         }

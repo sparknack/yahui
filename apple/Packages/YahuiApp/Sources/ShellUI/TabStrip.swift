@@ -64,7 +64,7 @@ struct TabStrip: View {
                     }
                     // While the inspector shows, its toggle is in the inspector's own top strip.
                     if !inspectorPresented {
-                        RoundGlassButton(systemImage: "sidebar.right", label: L10n.t("menu.showInspector"), id: "toggle-inspector") {
+                        RoundGlassButton(systemImage: "sidebar.right", label: L10n.t("menu.showInspector"), id: "inspector-show") {
                             inspectorPresented = true
                         }
                         .help([L10n.t("menu.showInspector"), model.shortcuts.chord(.toggleInspector)?.display].compactMap { $0 }.joined(separator: " "))

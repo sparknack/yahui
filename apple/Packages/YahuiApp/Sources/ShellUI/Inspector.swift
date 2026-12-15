@@ -48,6 +48,8 @@ struct InspectorView: View {
                     .padding(.leading, DesignTokens.Layout.macSidebarInset)
             })
             .debugFrame("inspector")
+            // The hidden column keeps these views: none of them reports a frame then.
+            .debugFramesHidden(!model.window.inspectorVisible)
         #else
         VStack(spacing: 0) {
             // The tab row's top inset and height, so the header lines up with the tab capsule.
@@ -69,7 +71,7 @@ struct InspectorView: View {
                 InspectorTabGroup(selected: model.filePanel.sidebarTab, changes: count) {
                     model.filePanel.sidebarTab = $0; shell.syncFiles()
                 }
-                RoundGlassButton(systemImage: "sidebar.right", label: hide, id: "toggle-inspector") {
+                RoundGlassButton(systemImage: "sidebar.right", label: hide, id: "inspector-hide") {
                     model.window.inspectorVisible = false
                 }
                 .help([hide, model.shortcuts.chord(.toggleInspector)?.display].compactMap { $0 }.joined(separator: " "))

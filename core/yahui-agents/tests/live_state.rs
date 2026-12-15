@@ -168,7 +168,8 @@ fn claude_usage_limit_record_resets_at_its_reset_field_and_ends_its_turn() {
     let at = yahui_agents::agents::rfc3339_from_unix(resets);
     assert_eq!(l.message.as_deref(), Some(text));
     assert_eq!(l.resets_at.as_deref(), Some(at.as_str()), "its resetsAt, not the next time the clock reads 4:21pm");
-    assert_eq!((l.window, l.continues_at, l.limit_type), (None, None, None));
+    assert_eq!(l.window.as_deref(), Some("invented_window"), "its rateLimitType, as written");
+    assert_eq!((l.continues_at, l.limit_type), (None, None));
     assert_eq!(l.auto_continue, Some(AutoContinue::Indeterminate));
     // The turn ends on it, though no `turn_duration` follows: failed on the
     // usage limit (its `error` says rate_limit), at the record's time.

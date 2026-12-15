@@ -2077,8 +2077,9 @@ impl Claude {
             // limit reached…" or has a usage-limit code. Its text is the
             // limit's message, and the turn failed on the usage limit. The reset
             // time is `resetsAt` (epoch seconds), else the clock time its words
-            // name, on this machine's clock (inferred). The window
-            // (`rateLimitType`) is not read.
+            // name, on this machine's clock (inferred). The window is
+            // `rateLimitType` as written ("five_hour", the names of the
+            // account's windows; its words inferred).
             let usage_limit = rec.str("/apiError") == Some("usage_limit_reached")
                 || code.as_deref().map(error_category) == Some(ErrorCategory::UsageLimit)
                 || text.trim_start().starts_with("Usage limit reached");
@@ -2092,8 +2093,13 @@ impl Claude {
                     .map(crate::agents::rfc3339_from_unix)
                     .or_else(|| crate::agents::clock_time_in(&message).zip(ts).and_then(|((h, m), at)| crate::agents::next_local_clock(at, h, m)));
                 let resets = resets_at.clone();
+                let window = rec
+                    .str("/quotaLimits/rateLimitType")
+                    .or_else(|| rec.str("/apiErrorParams/rate_limit_info/rateLimitType"))
+                    .filter(|w| !w.is_empty())
+                    .map(str::to_owned);
                 p.set_facts(|f| {
-                    f.limit = Some(LimitState { window: None, resets_at: resets, continues_at: None, auto_continue: Some(AutoContinue::Indeterminate), message: Some(message), limit_type: None });
+                    f.limit = Some(LimitState { window, resets_at: resets, continues_at: None, auto_continue: Some(AutoContinue::Indeterminate), message: Some(message), limit_type: None });
                     f.limit_wait_at = None;
                     f.limit_reset_passed = false;
                 });
@@ -2393,6 +2399,7 @@ impl Claude {
         match sub {
             "compact_boundary" => {
                 let id = ItemId::from(format!("k:{uuid}"));
+                let after = rec.u64("/compactMetadata/postTokens");
                 p.upsert(
                     id.clone(),
                     rec.pos(),
@@ -2401,7 +2408,7 @@ impl Claude {
                         state: CompactionState::Completed,
                         trigger: rec.str("/compactMetadata/trigger").map(str::to_owned),
                         tokens_before: rec.u64("/compactMetadata/preTokens"),
-                        tokens_after: rec.u64("/compactMetadata/postTokens"),
+                        tokens_after: after,
                         duration_ms: rec.u64("/compactMetadata/durationMs"),
                         while_idle: None,
                         summary: None,
@@ -2409,9 +2416,13 @@ impl Claude {
                     }),
                 );
                 self.last_compaction = Some(id);
-                // The context a `/context` report described is gone.
+                // The context the last reading and a `/context` report
+                // described is gone: the reading is `postTokens` until the
+                // next reply (none without it).
                 p.set_info(|i| {
-                    if let Some(c) = &mut i.context {
+                    if after.is_some() || i.context.is_some() {
+                        let c = i.context.get_or_insert_with(ContextUsage::default);
+                        c.used_tokens = after;
                         c.breakdown = None;
                     }
                 });

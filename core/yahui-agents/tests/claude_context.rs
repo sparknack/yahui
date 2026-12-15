@@ -183,6 +183,53 @@ fn a_compaction_drops_the_breakdown() {
     assert!(f.projection().info().context.is_some());
 }
 
+fn compaction(uuid: &str, ts: &str, post: Option<u64>) -> Value {
+    let mut meta = json!({"trigger": "auto", "preTokens": 15800, "durationMs": 2000});
+    if let Some(t) = post {
+        meta["postTokens"] = json!(t);
+    }
+    cc(uuid, ts, json!({"type": "system", "subtype": "compact_boundary", "content": "Conversation compacted", "level": "info", "compactMetadata": meta}))
+}
+
+fn used(f: &Follower) -> Option<u64> {
+    f.projection().info().context.as_ref().and_then(|c| c.used_tokens)
+}
+
+/// A compaction's `postTokens` is the reading from then on: it travels in
+/// `info` with the boundary, with no reply after it (an automatic compaction
+/// while idle). The next reply reads it again. A boundary without
+/// `postTokens` leaves no reading: the one before described the context
+/// that is gone.
+#[test]
+fn a_compaction_sets_the_context_reading() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("s1.jsonl");
+    let mut f = Follower::new(&path, claude::factory);
+    append(&path, &prompt_and_reply("2026-12-06T10:01:00.000Z"));
+    f.poll().unwrap();
+    assert_eq!(used(&f), Some(15_799));
+
+    append(&path, &[compaction("k1", "2026-12-06T10:05:00.000Z", Some(3000))]);
+    let Update::Changes(c) = f.poll().unwrap() else { panic!("changes") };
+    assert_eq!(c.info.and_then(|i| i.context).and_then(|c| c.used_tokens), Some(3000), "the reading travels with the boundary");
+    let ItemBody::Compaction(k) = &f.projection().item("k:k1").expect("the compaction row").body else { panic!("a compaction") };
+    assert_eq!((k.tokens_before, k.tokens_after), (Some(15_800), Some(3000)));
+
+    append(&path, &[
+        cc("u2", "2026-12-06T10:06:00.000Z", json!({"type": "user", "origin": {"kind": "human"}, "promptId": "p2",
+            "message": {"role": "user", "content": "Reply with the word ok"}})),
+        cc("a2", "2026-12-06T10:06:01.000Z", json!({"type": "assistant", "message": {"id": "m2", "model": "model-x", "role": "assistant", "stop_reason": "end_turn",
+            "content": [{"type": "text", "text": "ok"}],
+            "usage": {"input_tokens": 3, "cache_read_input_tokens": 3100, "cache_creation_input_tokens": 200, "output_tokens": 5}}})),
+    ]);
+    f.poll().unwrap();
+    assert_eq!(used(&f), Some(3303), "the next reply reads it again");
+
+    append(&path, &[compaction("k2", "2026-12-06T10:09:00.000Z", None)]);
+    f.poll().unwrap();
+    assert_eq!(used(&f), None);
+}
+
 #[test]
 fn a_report_in_a_text_block_reads_too_and_other_hidden_records_set_nothing() {
     let dir = tempfile::tempdir().unwrap();

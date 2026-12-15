@@ -125,7 +125,7 @@
  },
  "claude-32": {
   "result": "renders",
-  "note": "\"Usage limit reached\" with quotaLimits fails the turn and sets the limit (claude:limit); a warning notice comes first (claude:usage-warn)."
+  "note": "\"Usage limit reached\" with quotaLimits fails the turn and sets the limit, its window (rateLimitType) and reset time (claude:limit); a warning notice comes first (claude:usage-warn)."
  },
  "claude-33": {
   "result": "na",

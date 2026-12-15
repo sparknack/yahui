@@ -112,7 +112,7 @@ ClockOffset   {at_ms, error_ms}       // the hop's reference on the device's clo
 | `pane.open` | a pane opened or switched to (a tab switch, a focus change, a tap in a list) | `painted`: its newest content drawn (chat: the newest messages; terminal: the first screen); `cached` when a preload had drawn it and nothing was waited for | `cache_shown` |
 | `history.older` | the top of the loaded messages reached | `painted`: the older messages drawn; `none` when there were none | |
 | `request.answer` | an option of a request card pressed | `gone`: the card left because the request is no longer pending | |
-| `agent.stop` | Stop pressed | `stopped`: the frame drawn in which Stop is no longer offered (`agent.interrupt` not available; the page goes by the capabilities, never by the activity) | |
+| `agent.stop` | Stop pressed | `stopped`: the first frame drawn in which `agent.interrupt` is no longer available, or in which the stop's outbox entry, on its way or delivered, has left (it leaves once the agent no longer works); the page goes by these, never by the activity or the composer's other states | |
 | `command.unblock` | Unblock pressed (a command of this device, another device's command holding the write gate, or a launch) | `freed`: the command no longer holds the terminal (the write gate free of it, or the launch gone) | |
 | `attachment.upload` | a file picked | `ready`: the upload finished and the attachment can be sent | |
 | `app.foreground` | the app became active | `fresh`: connected, the catalog applied and the visible pane's content drawn again | `connected`, `catalog`, `painted` |

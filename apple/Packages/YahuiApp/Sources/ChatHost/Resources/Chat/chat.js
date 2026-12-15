@@ -112,7 +112,8 @@
  *                                   that it is empty) or a launch
  *       'message.send' {commandId}  a send's record drawn in the place of its outbox entry
  *       'request.answer' {requestId} a request card gone because the request is no longer pending
- *       'agent.stop'                after this page's `stop`, Stop no longer offered (`agent.interrupt` not available)
+ *       'agent.stop'                after this page's `stop`, `agent.interrupt` not available, or that stop's outbox
+ *                                   entry gone after it was on its way or delivered (the agent no longer works)
  *       'history.older' {items}     after a `loadEarlier`, the older items drawn (how many; 0: none came)
  *     The host holds the traces and matches these to them; the page sees no trace ids. Off: nothing is posted.
  *
@@ -913,8 +914,9 @@
   // page says when the frame that shows what a traced action waits for was drawn (`painted`, posted once that
   // frame is out). The host holds the traces; no trace id reaches the page. Off: nothing is posted.
   let tracing = false, paintQueue = [];
-  // Watched for in the frames: the first after a reset; Stop pressed here; older messages asked for (the oldest
-  // position before); the request cards drawn last frame; the sends whose record was drawn (said once each).
+  // Watched for in the frames: the first after a reset; Stop pressed here ({before: the stop entries in the outbox
+  // then, last: its own entry's receipt once seen}); older messages asked for (the oldest position before); the
+  // request cards drawn last frame; the sends whose record was drawn (said once each).
   const paintWait = { open: false, stop: false, older: null, cards: null, sends: new Set() };
   function painted(what, o) { if (tracing) paintQueue.push(Object.assign({ type: 'painted', what }, o)); }
   /** A send's record drawn in the place of its entry (or its entry never drawn: the record came first). */
@@ -929,9 +931,15 @@
   function tracePaints() {
     if (paintWait.open && (loaded || (launch && !$('#launch').hidden))) { paintWait.open = false; painted('pane.open'); }
     if (!tracing) return;
-    // A stop ends when Stop is no longer offered: the capability and fields the button goes by (canInterrupt), never
-    // the activity, so the trace and the button cannot disagree (03.03 §7.3).
-    if (paintWait.stop && !canInterrupt()) { paintWait.stop = false; painted('agent.stop'); }
+    // A stop ends at the first frame in which `agent.interrupt` is no longer available, or in which its own entry,
+    // seen on its way or delivered, has left the outbox (it leaves once the agent no longer works: the button is no
+    // longer "Stopping…"); never by the activity or the composer's other states (03.03 §7.3). Refused: no end.
+    if (paintWait.stop) {
+      const w = paintWait.stop, mine = outbox.find(o => o.kind === 'agent.interrupt' && !w.before.has(cid(o)));
+      if (mine) w.last = mine.unconfirmed ? 'unconfirmed' : mine.receipt;
+      if (w.last === 'refused') paintWait.stop = false;
+      else if (!interruptAvailable() || (!mine && (w.last === 'pending' || w.last === 'delivered'))) { paintWait.stop = false; painted('agent.stop'); }
+    }
     if (paintWait.older && !loadingEarlier) {
       const before = paintWait.older.before;
       let n = 0;
@@ -2948,9 +2956,11 @@
   document.addEventListener('pointerdown', ev => { if (ctxPop.el && !ctxPop.el.contains(ev.target) && !(ctxPop.ring && ctxPop.ring.contains(ev.target))) closeCtxPop(); }, true);
   window.addEventListener('resize', () => placeCtxPop());
 
-  /** Stop can be sent: the capabilities list `agent.interrupt` (03.03 §7.3), never decided by the activity. */
+  /** The capabilities list `agent.interrupt` (03.03 §7.3). */
+  const interruptAvailable = () => ((store.header.capabilities || {}).available || []).includes('agent.interrupt');
+  /** Stop can be sent: `agent.interrupt` available with a composer that sends, never decided by the activity. */
   function canInterrupt() {
-    return !launch && composer.mode === 'send' && ((store.header.capabilities || {}).available || []).includes('agent.interrupt');
+    return !launch && composer.mode === 'send' && interruptAvailable();
   }
   /** With an empty draft and no attachment the button is Stop only while Stop can be sent; otherwise Send. */
   function sendIsStop() {
@@ -3276,7 +3286,11 @@
     post(m);
     if (meta.scrollToBottomOnSend) jumpToLatest();
   }
-  function stop() { if (canInterrupt()) { paintWait.stop = tracing; post({ type: 'stop' }); } }
+  function stop() {
+    if (!canInterrupt()) return;
+    paintWait.stop = tracing && { before: new Set(outbox.filter(o => o.kind === 'agent.interrupt').map(cid)), last: null };
+    post({ type: 'stop' });
+  }
 
   // ----------------------------------------------------------------
   // Attachments (docs/01-overview/01.07): the chips row above the text. The host

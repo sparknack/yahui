@@ -2,8 +2,9 @@
 // Latency traces (protocol/latency-traces.md): with the host's switch on (yahuiChat.setLatencyTracing(true))
 // the page posts `painted {what, …}` once the frame showing what a traced action waits for is drawn: the
 // conversation after a load (`pane.open`), a send's record in the place of its outbox entry (`message.send`,
-// its command), a request card gone (`request.answer`, its request), after Stop the button no longer Stop
-// (`agent.stop`: `agent.interrupt` no longer available, whatever the activity says), the older messages asked
+// its command), a request card gone (`request.answer`, its request), after Stop `agent.interrupt` no longer
+// available or that stop's own outbox entry gone once on its way or delivered (`agent.stop`; whatever the activity
+// or the composer's other states say; a refused stop has none), the older messages asked
 // for (`history.older`, how many; 0 when none came). One per case;
 // off (the default), none. Constructed protocol data only. Chromium and WebKit.
 import test from 'node:test';
@@ -135,6 +136,73 @@ for (const engine of ['chromium', 'webkit']) {
       await load(t.page, longConversation(1));
       await t.frame();
       assert.equal(t.painted().length, n);
+      assert.deepEqual(t.errors, []);
+    } finally { await t.browser.close(); }
+  });
+
+  // A stop's end (03.03 §7.3): `agent.interrupt` no longer available, or this stop's own outbox entry gone after it
+  // was on its way or delivered (it leaves once the agent no longer works); never the composer leaving `send` for
+  // another reason (a device that may only view, a launch), an earlier stop's entry going, or a refused stop.
+  test(`${engine}: a stop ends by the capability or by its own entry leaving, not by the composer's other states`, opts, async () => {
+    const t = await setUp(engine);
+    try {
+      await t.page.evaluate(() => yahuiChat.setLatencyTracing(true));
+      const CAPS = {available: ['prompt.submit', 'agent.interrupt'], unavailable: {}};
+      const STOPPED = {available: ['prompt.submit'], unavailable: {'agent.interrupt': 'not_working'}};
+      const stopEntry = (commandId, receipt) => ({commandId, kind: 'agent.interrupt', text: '', receipt, resolved: false, unseen: false});
+      const ends = () => t.painted().filter(m => m.what === 'agent.stop').length;
+      const working = () => t.ev(l => yahuiChat.apply({header: {live: l}}), live('working'));
+      const fresh = async () => {
+        await load(t.page, Object.assign(longConversation(2), {live: live('working'), capabilities: CAPS}));
+        await t.ev(c => yahuiChat.setComposer(c), SEND);
+      };
+      const press = async () => {
+        const before = t.posts('stop').length;
+        await t.page.click('#composer-send');
+        await t.frame();
+        assert.equal(t.posts('stop').length, before + 1, 'Stop pressed');
+      };
+
+      // The composer leaves `send` for a reason of its own while `agent.interrupt` stays available: no end.
+      await fresh();
+      await press();
+      await t.ev(c => yahuiChat.setComposer(c), {mode: 'readonly', reason: 'View only on this device', canSend: false, sendReason: 'view_only'});
+      await working();
+      assert.equal(ends(), 0, 'not ended by a read-only composer');
+      // `agent.interrupt` no longer available: the end, whatever the composer is.
+      await t.ev(c => yahuiChat.apply({header: {capabilities: c}}), STOPPED);
+      assert.equal(ends(), 1, 'ended by the capability');
+
+      // A launch starting in the pane: no end either.
+      await fresh();
+      await press();
+      await t.ev(l => yahuiChat.setLaunch(l), {id: 'ln1', agent: 'codex', state: 'starting'});
+      await working();
+      assert.equal(ends(), 1, 'not ended by a launch');
+      await t.ev(() => yahuiChat.setLaunch(null));
+
+      // Delivered while `agent.interrupt` stays available: the end is its own entry leaving the outbox, not an
+      // earlier stop's.
+      await fresh();
+      await t.ev(o => yahuiChat.setOutbox(o), [stopEntry('s0', 'delivered')]);
+      await press();
+      await t.ev(o => yahuiChat.setOutbox(o), [stopEntry('s0', 'delivered'), stopEntry('s1', 'pending')]);
+      await t.ev(o => yahuiChat.setOutbox(o), [stopEntry('s0', 'delivered'), stopEntry('s1', 'delivered')]);
+      assert.equal(await t.page.$eval('#composer-send', b => b.classList.contains('stopping')), true, 'Stopping…');
+      await t.ev(o => yahuiChat.setOutbox(o), [stopEntry('s1', 'delivered')]);
+      assert.equal(ends(), 1, 'an earlier stop\'s entry left: not this stop\'s end');
+      await t.ev(o => yahuiChat.setOutbox(o), []);
+      assert.equal(ends(), 2, 'its own entry left: the end');
+      assert.deepEqual(await t.page.$eval('#composer-send', b => [b.classList.contains('stop'), b.classList.contains('stopping')]), [true, false],
+        'Stop offered again, no longer Stopping…');
+
+      // Refused: no end, also when `agent.interrupt` goes later.
+      await fresh();
+      await press();
+      await t.ev(o => yahuiChat.setOutbox(o), [stopEntry('s2', 'pending')]);
+      await t.ev(o => yahuiChat.setOutbox(o), [stopEntry('s2', 'refused')]);
+      await t.ev(c => yahuiChat.apply({header: {capabilities: c}}), STOPPED);
+      assert.equal(ends(), 2, 'a refused stop has no end');
       assert.deepEqual(t.errors, []);
     } finally { await t.browser.close(); }
   });

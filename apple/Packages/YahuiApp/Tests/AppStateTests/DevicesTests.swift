@@ -26,7 +26,13 @@ final class FakeHub: HubManaging, @unchecked Sendable {
 
     private func note(_ c: String) { lock.lock(); calls.append(c); lock.unlock() }
 
-    func status() async -> HubState { state }
+    /// The reads of the hub (the app's `hub-ctl status`, `devices list`, `login-item status`: each a
+    /// gateway process, the first two with connections of their own to the hub).
+    private var reads: [String] = []
+    private func read(_ c: String) { lock.lock(); reads.append(c); lock.unlock() }
+    var readCount: Int { lock.lock(); defer { lock.unlock() }; return reads.count }
+
+    func status() async -> HubState { read("status"); return state }
     func start() async -> Result<HubState, SetupProblem> { note("start"); state.running = true; return .success(state) }
     func stop() async -> Result<Void, SetupProblem> { note("stop"); state = .stopped; return .success(()) }
     func setListening(_ on: Bool) async -> Result<HubState, SetupProblem> {
@@ -38,7 +44,10 @@ final class FakeHub: HubManaging, @unchecked Sendable {
     }
     var machines: [MachineSync] = []
     var revision = 0
-    func devices() async -> Result<DeviceList, SetupProblem> { .success(DeviceList(devices: list, revision: revision, machines: machines)) }
+    func devices() async -> Result<DeviceList, SetupProblem> {
+        read("devices")
+        return .success(DeviceList(devices: list, revision: revision, machines: machines))
+    }
     func rename(deviceId: String, name: String) async -> Result<Void, SetupProblem> {
         note("rename \(deviceId) \(name)")
         if let i = list.firstIndex(where: { $0.id == deviceId }) { list[i].name = name }
@@ -50,7 +59,7 @@ final class FakeHub: HubManaging, @unchecked Sendable {
         if let i = list.firstIndex(where: { $0.id == deviceId }) { list[i].revoked = true; list[i].connectedVia = [] }
         return .success(())
     }
-    func loginItem() async -> LoginItemState { login }
+    func loginItem() async -> LoginItemState { read("login-item"); return login }
     func setLoginItem(_ on: Bool) async -> Result<LoginItemState, SetupProblem> {
         note("login \(on)"); login.enabled = on; return .success(login)
     }
@@ -65,6 +74,14 @@ final class FakeHub: HubManaging, @unchecked Sendable {
 /// Lets queued main-actor tasks run.
 @MainActor private func settle() async {
     for _ in 0..<20 { await Task.yield() }
+}
+
+/// Waits until `done` holds, at most two seconds.
+@MainActor private func waitUntil(_ done: () -> Bool) async {
+    for _ in 0..<400 {
+        if done() { return }
+        try? await Task.sleep(for: .milliseconds(5))
+    }
 }
 
 private let code = PairingCode(payload: "yahui-pair:1:x", expiresAt: Date().addingTimeInterval(300),
@@ -171,6 +188,93 @@ private let code = PairingCode(payload: "yahui-pair:1:x", expiresAt: Date().addi
         await settle()
         flow.close()
         #expect(hub.sessions[2].answers == [false] && hub.sessions[2].cancelled)
+    }
+
+    /// The page reads the hub every interval while shown; while Add Device is open it reads nothing
+    /// (each read is a gateway command with connections of its own: about 80 a minute before). The
+    /// sheet's pairing session reports the pairing; the list is read once then, once when the sheet
+    /// closes, and the page goes on reading after.
+    @Test func addDeviceOpenReadsTheHubOncePerPairingNotPerPoll() async throws {
+        let hub = FakeHub()
+        hub.state.listening = true
+        let store = DeviceStore(manager: hub)
+        store.pollInterval = .milliseconds(5)
+        let poll = Task { await store.poll() }
+        defer { poll.cancel() }
+        await waitUntil { hub.readCount >= 9 }
+        #expect(hub.readCount >= 9, "the shown page reads the hub per poll")
+        store.beginAddDevice()
+        let flow = store.addFlow!
+        await flow.showCode()
+        hub.sessions[0].events(.showing(code))
+        // A read already under way when the sheet opened ends first.
+        try await Task.sleep(for: .milliseconds(30))
+        let open = hub.readCount
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(hub.readCount == open, "no read per poll while Add Device is open (\(hub.readCount - open) in 20 polls)")
+        let phone = PairedDevice(id: "dev_1", name: "Phone", kind: "iPhone", permission: .control, connectedVia: ["192.0.2.4:7443"])
+        hub.list = [phone]
+        hub.sessions[0].events(.paired(phone))
+        await waitUntil { store.devices == [phone] }
+        #expect(flow.phase == .paired(phone))
+        #expect(store.devices == [phone])
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(hub.readCount == open + 3, "one read (status, devices, login item) when the device paired")
+        store.endAddDevice()
+        await waitUntil { hub.readCount >= open + 12 }
+        #expect(hub.readCount >= open + 12, "the page reads per poll again once the sheet closed")
+    }
+
+    /// `hub-ctl status` (the hub's `hub.status`): whether this hub has a relay its devices are given (a
+    /// listener on its own relay, whatever that listener's state).
+    @Test func theHubsRelayFromHubCtlStatus() throws {
+        func parse(_ relay: String) throws -> HubState {
+            let line = #"{"event":"status","running":true,"version":"0.0.9","gateway_id":"gw_1","hub_name":"Mac","pid":7,"#
+                + #""listening":{"enabled":true,"port":7443,"bound":["192.0.2.4:7443"],"error":null},"#
+                + #""addresses":["192.0.2.4:7443"],"relay":\#(relay),"manager_relays":{},"connected_devices":0,"paired_devices":1}"#
+            return HubState.parse(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
+        }
+        let none = try parse(#"{"configured":false,"state":"off"}"#)
+        #expect(none.running && none.listening && none.port == 7443 && none.addresses == ["192.0.2.4:7443"] && none.pairedDevices == 1)
+        #expect(!none.relayConfigured && none.relay == .off && !none.hasRelay)
+        let on = try parse(#"{"configured":true,"url":"https://relay.example.com","relay_id":"0123456789abcdef0123456789abcdef","state":"connected","error":null}"#)
+        #expect(on.relayConfigured && on.relay == .connected && on.hasRelay)
+        // A listener that connects or fails still is the relay devices are given.
+        #expect(try parse(#"{"configured":true,"url":"https://relay.example.com","state":"failed","error":"refused"}"#).hasRelay)
+        // Set up and turned off: no listener, devices are given no relay.
+        #expect(try !parse(#"{"configured":true,"state":"off"}"#).hasRelay)
+        let stopped = HubState.parse(["event": "status", "running": false, "version": "0.0.9", "starting": false])
+        #expect(stopped == .stopped && !stopped.hasRelay)
+    }
+
+    /// The line under the code: a hub without a relay says the device works on this network or over
+    /// Tailscale only; with one, the rendezvous's state.
+    @Test func theCodeSaysWhetherTheDeviceGetsARelay() async {
+        let hub = FakeHub()
+        hub.state.listening = true
+        let store = DeviceStore(manager: hub)
+        await store.refresh()
+        store.beginAddDevice()
+        let flow = store.addFlow!
+        await flow.showCode()
+        hub.sessions[0].events(.showing(code))
+        await settle()
+        guard case .showing(let direct) = flow.phase else { Issue.record("\(flow.phase)"); return }
+        #expect(flow.relayLine(direct) == "No relay: works only on this network or over Tailscale.")
+        hub.state.relayConfigured = true
+        hub.state.relay = .connected
+        await store.refresh()
+        var c = code
+        c.relayState = "connecting"
+        flow.again()
+        hub.sessions[1].events(.showing(c))
+        await settle()
+        guard case .showing(let relayed) = flow.phase else { Issue.record("\(flow.phase)"); return }
+        #expect(flow.relayLine(relayed) == "Also works away from this network, through your relay.")
+        // The relay turned off on the hub: none for the device.
+        hub.state.relay = .off
+        await store.refresh()
+        #expect(flow.relayLine(relayed) == "No relay: works only on this network or over Tailscale.")
     }
 
     @Test func theCodeExpiresOnThisSideToo() async {

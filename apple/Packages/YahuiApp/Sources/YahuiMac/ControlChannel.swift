@@ -245,13 +245,15 @@ import TerminalSession
             guard let d = model.deviceStore else { return ok(["store": false]) }
             if req["refresh"] as? Bool == true { Task { await d.refresh() } }
             let h = d.hub
-            var phase = "none", payloadLength = 0, expires = 0.0
+            var phase = "none", payloadLength = 0, expires = 0.0, relayLine = ""
             if let f = d.addFlow {
                 switch f.phase {
                 case .choose: phase = "choose"
                 case .allowConnections: phase = "allow"
                 case .starting: phase = "starting"
-                case .showing(let c): phase = "showing"; payloadLength = c.payload.count; expires = c.expiresAt.timeIntervalSince1970
+                case .showing(let c):
+                    phase = "showing"; payloadLength = c.payload.count; expires = c.expiresAt.timeIntervalSince1970
+                    relayLine = f.relayLine(c) ?? ""
                 case .approval: phase = "approval"
                 case .declined(let r): phase = "declined:" + r
                 case .paired: phase = "paired"
@@ -262,7 +264,8 @@ import TerminalSession
             return ok(["store": true, "loaded": d.loaded, "busy": d.busy, "problem": d.problem?.code ?? "",
                        "hub": ["running": h.running, "version": h.version, "gateway_id": h.gatewayId, "listening": h.listening,
                                "listen_error": h.listenError ?? "", "port": h.port, "addresses": h.addresses,
-                               "connected": h.connectedDevices, "paired": h.pairedDevices] as [String: Any],
+                               "connected": h.connectedDevices, "paired": h.pairedDevices,
+                               "relay_configured": h.relayConfigured, "relay": h.relay.rawValue, "has_relay": h.hasRelay] as [String: Any],
                        "login_item": ["enabled": d.loginItem.enabled, "up_to_date": d.loginItem.upToDate],
                        "revision": d.revision,
                        "devices": d.devices.map { ["id": $0.id, "name": $0.name, "kind": $0.kind, "permission": $0.permission.rawValue,
@@ -271,7 +274,7 @@ import TerminalSession
                        "machines": d.machines.map { ["id": $0.id, "label": $0.label, "revision": $0.revision ?? -1, "online": $0.online,
                                                      "error": $0.error ?? "", "direct_enabled": $0.directEnabled,
                                                      "listening": $0.listening, "addresses": $0.addresses] as [String: Any] },
-                       "add": ["phase": phase, "payload_length": payloadLength, "expires": expires,
+                       "add": ["phase": phase, "payload_length": payloadLength, "expires": expires, "relay_line": relayLine,
                                "renaming": d.renaming?.name ?? "", "revoking": d.revoking?.name ?? ""] as [String: Any]])
         case "relay":
             // Settings › Remote Access as the app holds it; never the credential.

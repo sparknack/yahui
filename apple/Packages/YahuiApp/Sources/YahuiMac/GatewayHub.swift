@@ -52,16 +52,6 @@ final class GatewayHub: HubManaging, RelayManaging, @unchecked Sendable {
                             remedy: v["remedy"] as? String ?? "")
     }
 
-    static func hubState(_ v: [String: Any]?) -> HubState {
-        guard let v, v["running"] as? Bool == true || v["event"] as? String == "ready" else { return .stopped }
-        let l = v["listening"] as? [String: Any] ?? [:]
-        return HubState(running: true, version: v["version"] as? String ?? "", gatewayId: v["gateway_id"] as? String ?? "",
-                        name: v["hub_name"] as? String ?? "", listening: l["enabled"] as? Bool ?? false,
-                        listenError: l["error"] as? String, port: l["port"] as? Int ?? 7443,
-                        addresses: v["addresses"] as? [String] ?? [],
-                        connectedDevices: v["connected_devices"] as? Int ?? 0, pairedDevices: v["paired_devices"] as? Int ?? 0)
-    }
-
     static func device(_ o: [String: Any]) -> PairedDevice? {
         guard let id = o["id"] as? String else { return nil }
         let conns = (o["connections"] as? [[String: Any]] ?? []).compactMap { $0["via"] as? String }
@@ -81,7 +71,7 @@ final class GatewayHub: HubManaging, RelayManaging, @unchecked Sendable {
     }
 
     func status() async -> HubState {
-        Self.hubState(await run(["hub-ctl", "status"] + homeArg))
+        HubState.parse(await run(["hub-ctl", "status"] + homeArg))
     }
 
     func start() async -> Result<HubState, SetupProblem> {
@@ -98,7 +88,7 @@ final class GatewayHub: HubManaging, RelayManaging, @unchecked Sendable {
     func setListening(_ on: Bool) async -> Result<HubState, SetupProblem> {
         let port = on ? (devicePort.map { ["--port", String($0)] } ?? []) : []
         let v = await run(["hub-ctl", "listen", on ? "--on" : "--off"] + port + homeArg)
-        return v?["event"] as? String == "status" ? .success(Self.hubState(v)) : .failure(Self.problem(v))
+        return v?["event"] as? String == "status" ? .success(HubState.parse(v)) : .failure(Self.problem(v))
     }
 
     func devices() async -> Result<DeviceList, SetupProblem> {

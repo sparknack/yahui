@@ -31,16 +31,39 @@ public struct HubState: Equatable, Sendable {
     public var addresses: [String]
     public var connectedDevices: Int
     public var pairedDevices: Int
+    /// The hub's own relay (`relay` `configured`): set up in this hub's folder.
+    public var relayConfigured: Bool
+    /// The hub's listener on its own relay (`relay` `state`; `off`: none).
+    public var relay: RelayLink
 
     public init(running: Bool, version: String = "", gatewayId: String = "", name: String = "", listening: Bool = false,
                 listenError: String? = nil, port: Int = 7443, addresses: [String] = [], connectedDevices: Int = 0,
-                pairedDevices: Int = 0) {
+                pairedDevices: Int = 0, relayConfigured: Bool = false, relay: RelayLink = .off) {
         self.running = running; self.version = version; self.gatewayId = gatewayId; self.name = name
         self.listening = listening; self.listenError = listenError; self.port = port; self.addresses = addresses
         self.connectedDevices = connectedDevices; self.pairedDevices = pairedDevices
+        self.relayConfigured = relayConfigured; self.relay = relay
     }
 
     public static let stopped = HubState(running: false)
+
+    /// Devices paired with this hub are given its relay: the hub gives it to them (at pairing and on every
+    /// connection) while it listens on it. Without, a device reaches this Mac on its network or over
+    /// Tailscale only.
+    public var hasRelay: Bool { running && relayConfigured && relay != .off }
+
+    /// From `yahui-gateway hub-ctl status|listen` (the hub's `hub.status`; `running` false: no hub answers).
+    public static func parse(_ v: [String: Any]?) -> HubState {
+        guard let v, v["running"] as? Bool == true || v["event"] as? String == "ready" else { return .stopped }
+        let l = v["listening"] as? [String: Any] ?? [:]
+        let r = v["relay"] as? [String: Any] ?? [:]
+        return HubState(running: true, version: v["version"] as? String ?? "", gatewayId: v["gateway_id"] as? String ?? "",
+                        name: v["hub_name"] as? String ?? "", listening: l["enabled"] as? Bool ?? false,
+                        listenError: l["error"] as? String, port: l["port"] as? Int ?? 7443,
+                        addresses: v["addresses"] as? [String] ?? [],
+                        connectedDevices: v["connected_devices"] as? Int ?? 0, pairedDevices: v["paired_devices"] as? Int ?? 0,
+                        relayConfigured: r["configured"] as? Bool ?? false, relay: RelayLink(word: r["state"] as? String))
+    }
 
     /// One line for Settings › Hub.
     public var summary: String {
@@ -167,7 +190,7 @@ public struct PairingCode: Equatable, Sendable {
         self.relayState = relayState
     }
 
-    /// The line under the code about the relay (nil: no relay, or nothing to say yet).
+    /// The rendezvous's line under the code (nil: no rendezvous, or nothing to say yet).
     public var relayLine: String? {
         switch relayState {
         case nil: nil
@@ -286,6 +309,21 @@ public protocol HubManaging: AnyObject, Sendable {
         }
         loginItem = await manager.loginItem()
         loaded = true
+    }
+
+    /// How often a shown page reads the hub again.
+    @ObservationIgnored var pollInterval: Duration = .seconds(2)
+
+    /// Reads the hub again and again while Settings › Hub or Settings › Devices is shown, so
+    /// connections and revocations appear at once. Not while Add Device is open: each read is a
+    /// gateway command with connections of its own to the hub, and the sheet's pairing process
+    /// already holds the one connection the sheet needs and reports the pairing on it; the list is
+    /// read once when a device pairs and once when the sheet closes.
+    public func poll() async {
+        while !Task.isCancelled {
+            if addFlow == nil { await refresh() }
+            try? await Task.sleep(for: pollInterval)
+        }
     }
 
     private func act(_ f: () async -> SetupProblem?) async {
@@ -436,6 +474,14 @@ public protocol HubManaging: AnyObject, Sendable {
         case .expired: phase = .expired; session = nil
         case .failed(let p): phase = .failed(p); session = nil
         }
+    }
+
+    /// The line under `code` about the relay: a hub without one says the device will work on this
+    /// network or over Tailscale only; with one, the rendezvous's state (whether a device paired
+    /// directly gets the relay follows the hub, not the code: HubState.hasRelay).
+    public func relayLine(_ code: PairingCode) -> String? {
+        guard store?.hub.hasRelay == true else { return L10n.t("addDevice.relayNone") }
+        return code.relayLine
     }
 
     /// Seconds the shown code still works (or the approval still waits).

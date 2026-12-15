@@ -304,9 +304,10 @@ public protocol RelayManaging: AnyObject, Sendable {
 @MainActor @Observable public final class RemoteAccessStore {
     /// The state under the prompt, in the order a set-up goes through.
     public enum Status: Equatable, Sendable {
-        /// No relay and no credential waiting.
+        /// No relay on this Mac's hub: none set up (a set-up begun, with its credential made, is none
+        /// yet: devices are given no relay until it is set up).
         case notSetUp
-        /// The credential is made or the listener connects; the relay is not in use yet.
+        /// Set up; the hub's listener is not connected yet (or is off).
         case waiting
         /// A member the operator has not added yet (with the operator's refusal message, if any).
         case notAcceptedYet(String?)
@@ -385,7 +386,7 @@ public protocol RelayManaging: AnyObject, Sendable {
         if kind == .selfhost, role == .member, lastCheck?.status == "not_accepted_yet" {
             return .notAcceptedYet(lastCheck?.refusalMessage)
         }
-        return setting.pending || setting.link == .connecting ? .waiting : .notSetUp
+        return .notSetUp
     }
 
     /// The status in one line.

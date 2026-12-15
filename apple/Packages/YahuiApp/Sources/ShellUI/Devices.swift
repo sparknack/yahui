@@ -12,7 +12,8 @@ import SwiftUI
 // built from the Settings window's grouped forms and the sheets' parts,
 // plain English in L10n (`hub.*`, `devices.*`, `addDevice.*`). The pages
 // re-read the hub every 2 s while shown (the gateway's `hub-ctl status`
-// and `devices list`), so connections and revocations appear at once.
+// and `devices list`), so connections and revocations appear at once; not
+// while Add Device is open (DeviceStore.poll).
 
 /// Settings › Hub: state, version, connected devices, listening
 /// addresses, Stop / Start, Start at login. No menu-bar icon, ever.
@@ -66,16 +67,8 @@ struct HubPage: View {
             if let p = store.problem { Section { ProblemView(problem: p) } }
         }
         .formStyle(.grouped)
-        .task { await poll(store) }
+        .task { await store.poll() }
         .debugFrame("settings-hub")
-    }
-}
-
-/// Re-reads the hub while a page is shown.
-@MainActor private func poll(_ store: DeviceStore) async {
-    while !Task.isCancelled {
-        await store.refresh()
-        try? await Task.sleep(nanoseconds: 2_000_000_000)
     }
 }
 
@@ -131,7 +124,7 @@ struct DevicesPage: View {
             if let p = store.problem { Section { ProblemView(problem: p) } }
         }
         .formStyle(.grouped)
-        .task { await poll(store) }
+        .task { await store.poll() }
         .sheet(isPresented: Binding(get: { store.renaming != nil }, set: { if !$0 { store.renaming = nil } })) {
             if let d = store.renaming { RenameDeviceSheet(store: store, device: d) }
         }
@@ -340,7 +333,7 @@ struct AddDeviceSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Text(L10n.t("addDevice.oneTime")).font(.yahui(.macCaption)).foregroundStyle(theme.color(.nativeTertiary))
                         .fixedSize(horizontal: false, vertical: true)
-                    if let line = code.relayLine {
+                    if let line = flow.relayLine(code) {
                         Text(line).font(.yahui(.macCaption)).foregroundStyle(theme.color(.nativeSecondary))
                             .fixedSize(horizontal: false, vertical: true)
                             .debugFrame("add-device-relay")

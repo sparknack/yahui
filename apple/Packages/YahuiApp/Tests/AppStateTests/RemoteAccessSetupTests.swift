@@ -150,7 +150,10 @@ final class FakeRelayCLI: RelayManaging, @unchecked Sendable {
         #expect(s.guide == "/h/relay/relay-setup.md")
         #expect(s.guideLink?.absoluteString == "https://github.com/zhengbuqian/yahui/blob/master/docs/guides/relay-setup.md#3-own-server-operator",
                 "Open Guide opens the GitHub link")
-        #expect(s.status == .waiting, "the credential is made: waiting for the relay")
+        // The prompt made the credential (`pending`): a set-up begun is no relay yet, and says so.
+        #expect(s.setting.pending)
+        #expect(s.status == .notSetUp, "a set-up begun is no relay yet")
+        #expect(s.statusText == "No relay")
         #expect(L10n.t("relay.prompt.paste") == "Paste this into your coding agent; it will set up the relay and connect this Mac.")
         // The agent deployed and set it up; the page sees it by itself.
         relay.accepts = true

@@ -120,7 +120,8 @@ final class FakeViewClient: ClientAPI, @unchecked Sendable {
         CommandRecordInfo(id: commandId, kind: "", state: .submitted)
     }
     func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16) async throws -> any TerminalViewHandle {
-        if let failOpen { throw failOpen }
+        // Under the lock: a test changes it while a session keeps opening.
+        if let e = lock.withLock({ failOpen }) { throw e }
         if let maxOpen, lock.withLock({ views.filter { !$0.closed }.count }) >= maxOpen {
             throw ViewInputError.closed(code: "resource_limit")
         }
@@ -647,7 +648,75 @@ struct SessionTests {
         s.open(cols: 80, rows: 24)
         await until { s.phase != .opening }
         #expect(s.phase == .ended(code: "open_failed", message: "This device isn’t allowed to open terminals on this machine."))
-        #expect(TabTerminalSession.openFailure(ViewInputError.closed(code: "no_route")) == "The machine is offline.")
+        #expect(TabTerminalSession.openFailure(ViewInputError.closed(code: "target_gone")) == "It no longer exists.")
+    }
+
+    /// The hub was down longer than the library waits for a route: it ends the view with a connection
+    /// code. The terminal did not end: its screen is kept, the session opens a new view by itself and keeps
+    /// opening while opens find no route, and once the connection is back the view is live again without
+    /// a Retry. A view whose tab or terminal ended still ends.
+    @Test func aViewWhoseConnectionWasLostOpensAgainWhenTheConnectionIsBack() async {
+        let c = FakeViewClient()
+        c.mode = .rendered
+        let surf = Surfaces()
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: surf.factory)
+        s.reconnectPause = { _ in .milliseconds(5) }
+        s.open(cols: 80, rows: 24)
+        await until { s.phase == .open }
+        let x1 = surf.made["x1"]!
+        c.lock.withLock { c.failOpen = .closed(code: "no_route") }
+        c.views[0].push(.closed(code: "hub_disconnected", message: "the connection to the hub was lost (no route to the machine within 30s)"))
+        await until { s.offlineOpens >= 3 }
+        if case .ended = s.phase { Issue.record("a lost connection ended the view: \(s.phase)") }
+        #expect(x1.released && !x1.closed, "the terminal lives on: its screen is kept while the view opens again")
+        #expect(s.opens >= 4 && c.opened.count == 1)
+        // The connection is back: the next open goes through.
+        c.lock.withLock { c.failOpen = nil }
+        await until { s.phase == .open }
+        #expect(c.opened.count == 2 && s.offlineOpens == 0)
+        guard c.views.count == 2 else { return }
+        c.views[1].push(.output(terminalId: "x1", full: true, cols: 80, rows: 24, data: Data("LIVE".utf8)))
+        await until { s.outputs["x1"] == 1 }
+        #expect(surf.made["x1"] !== x1 && surf.made["x1"]?.log.last == "feed LIVE")
+        // The tab is gone: an end, shown with the reason; nothing opens by itself.
+        let opens = s.opens
+        c.views[1].push(.closed(code: "target_gone", message: "the tab is gone"))
+        await until { s.phase != .open }
+        #expect(s.phase == .ended(code: "target_gone", message: "the tab is gone"))
+        #expect(surf.made["x1"]?.closed == true)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(s.opens == opens)
+    }
+
+    /// A tab shown while its machine is offline: the open finds no route (the library waited for one) or its
+    /// hub connection drops. Not an end: the session opens again until the connection is back.
+    @Test func anOpenWithoutAConnectionWaitsForIt() async {
+        let c = FakeViewClient()
+        c.failOpen = .closed(code: "no_route")
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: Surfaces().factory)
+        s.reconnectPause = { _ in .milliseconds(5) }
+        s.open(cols: 80, rows: 24)
+        await until { s.opens >= 2 }
+        c.lock.withLock { c.failOpen = .closed(code: "unreachable") }
+        await until { s.opens >= 4 }
+        if case .ended = s.phase { Issue.record("an open without a connection ended the view: \(s.phase)") }
+        c.lock.withLock { c.failOpen = nil }
+        await until { s.phase == .open }
+        #expect(c.opened.count == 1)
+    }
+
+    /// Waiting for the connection ends with the session (its tab changed): no open follows the close.
+    @Test func closingAViewThatWaitsForTheConnectionStopsIt() async {
+        let c = FakeViewClient()
+        c.failOpen = .closed(code: "no_route")
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: Surfaces().factory)
+        s.reconnectPause = { _ in .milliseconds(30) }
+        s.open(cols: 80, rows: 24)
+        await until { s.offlineOpens >= 1 }
+        s.close()
+        let opens = s.opens
+        try? await Task.sleep(for: .milliseconds(150))
+        #expect(s.opens == opens && s.phase == .idle)
     }
 
     @Test func poolClosesTheOldViewWhenTheTabChanges() async {

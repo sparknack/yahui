@@ -63,10 +63,13 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
 
 /// One `terminal.view` of a displayed tab, routed to one surface per member
 /// terminal. The view opens with the size of the whole tab area in cells and
-/// heals itself in the library (a reopen is one `reset` and a repaint here);
-/// it ends only when this session closes it or for a final reason, shown
-/// with a Retry. Input goes through the view's ordered queue from the main
-/// actor; refusals while it recovers are dropped for keystrokes.
+/// heals itself in the library (a reopen is one `reset` and a repaint here).
+/// When the library gives up for the connection (no route in time), or an
+/// open finds none, the terminal has not ended: the session keeps the
+/// screens and opens again until the connection is back. It ends only when
+/// this session closes it or for a final reason, shown with a Retry. Input
+/// goes through the view's ordered queue from the main actor; refusals while
+/// it recovers are dropped for keystrokes.
 @MainActor @Observable public final class TabTerminalSession {
     public enum Phase: Equatable, Sendable {
         case idle
@@ -96,6 +99,11 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
     public private(set) var inputsSent = 0
     public private(set) var inputsDropped = 0
     public private(set) var resizesSent: [String] = []
+    /// Opens in a row that failed for the connection (reset when a view opens).
+    public private(set) var offlineOpens = 0
+    /// How long an open that failed for the connection waits, counted from its start, before the next
+    /// (`offlineOpens` so far): one that waited for a route in the library goes again at once.
+    @ObservationIgnored var reconnectPause: (Int) -> Duration = { n in .seconds(min(8, 1 << min(n - 1, 3))) }
 
     /// A failed one-shot action (title, message): a small non-blocking notice.
     @ObservationIgnored public var onNotice: (@MainActor (String, String) -> Void)?
@@ -187,6 +195,7 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
         let (c, r) = s
         opens += 1
         let trace = self.trace?()
+        let started = ContinuousClock.now
         pump = Task { [weak self, client, machineId, tabId] in
             let view: any TerminalViewHandle
             do {
@@ -195,12 +204,25 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
                 }
             } catch {
                 guard let self, self.generation == gen else { return }
-                if case .closed(code: "resource_limit")? = error as? ViewInputError, self.onLimit?() == true {
+                let code: String? = if case .closed(let x)? = error as? ViewInputError { x } else { nil }
+                if code == "resource_limit", self.onLimit?() == true {
                     // A hidden view was closed to make room: open again (the
                     // grid opens an idle session) once its close went out.
                     try? await Task.sleep(for: .milliseconds(300))
                     guard self.generation == gen else { return }
                     self.phase = .idle
+                    return
+                }
+                if let code, Self.connectionLost(code) {
+                    // No route to the machine (the library waited for one) or
+                    // the connection dropped while opening: not an end. Open
+                    // again, paced, until the connection is back.
+                    self.offlineOpens += 1
+                    let wait = self.reconnectPause(self.offlineOpens) - (ContinuousClock.now - started)
+                    if wait > .zero { try? await Task.sleep(for: wait) }
+                    guard self.generation == gen, let s = self.size else { return }
+                    self.phase = .idle
+                    self.open(cols: s.cols, rows: s.rows)
                     return
                 }
                 self.phase = .ended(code: "open_failed", message: Self.openFailure(error))
@@ -219,17 +241,29 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
         }
     }
 
-    /// Why the view did not open, in words (no code, no error dump).
+    /// Why the view did not open, in words (no code, no error dump). An open
+    /// that failed for the connection does not end (`connectionLost`).
     public nonisolated static func openFailure(_ error: any Error) -> String {
         if case .closed(let code)? = error as? ViewInputError {
             switch code {
             case "forbidden", "unauthorized", "unauthenticated": return L10n.t("plate.forbidden")
-            case "runtime_offline", "machine_offline", "unreachable", "no_route", "route_changed": return L10n.t("reason.offline")
             case "not_found", "target_gone", "target_stale": return L10n.t("reason.notFound")
             default: break
             }
         }
         return L10n.t("plate.openFailed")
+    }
+
+    /// The path to the machine is down or moved, not the terminal: the codes
+    /// the library reopens a view after (it ends one with them only when it
+    /// found no route in time), and an open without a route (`no_route`) or
+    /// whose hub connection dropped (`unreachable`).
+    public nonisolated static func connectionLost(_ code: String) -> Bool {
+        switch code {
+        case "hub_disconnected", "runtime_offline", "machine_offline", "native_disconnected", "route_changed",
+             "event_overflow", "resync_required", "no_route", "unreachable": true
+        default: false
+        }
     }
 
     /// Opens again after a final end (the placeholder's Retry).
@@ -360,6 +394,7 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
         visibilitySupported = d.visibility
         readSelectionSupported = d.readSelection
         phase = .open
+        offlineOpens = 0
         applyMembers(d.members)
         // A size asked for while opening.
         if let s = size, s != sentSize { claim() }
@@ -542,6 +577,15 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
                 }
                 _ = detach()
                 if wasHidden { onEnded?(self) }
+                return
+            }
+            if Self.connectionLost(code) {
+                // Shown, and the library found no route in time: the terminal
+                // lives on. The screens are kept and a new view opens, which
+                // waits for the connection.
+                let s = size
+                _ = detach()
+                if let s { open(cols: s.cols, rows: s.rows) }
                 return
             }
             for s in surfaces.values { s.close() }

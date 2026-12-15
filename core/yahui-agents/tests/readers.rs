@@ -378,7 +378,7 @@ fn codex_records() -> Vec<Value> {
         r("response_item", json!({"type":"function_call","name":"update_plan","arguments":"{\"plan\":[{\"step\":\"build\",\"status\":\"completed\"},{\"step\":\"test\",\"status\":\"in_progress\"}]}","call_id":"call_3"})),
         r("response_item", json!({"type":"function_call_output","call_id":"call_3","output":"Plan updated"})),
         r("event_msg", json!({"type":"agent_message","message":"Fixed.","phase":"final_answer"})),
-        r("event_msg", json!({"type":"token_count","info":{"total_token_usage":{"input_tokens":70,"cached_input_tokens":10,"output_tokens":20,"reasoning_output_tokens":5,"total_tokens":90},"last_token_usage":{"input_tokens":40},"model_context_window":200000},"rate_limits":{"primary":{"used_percent":12.5,"window_minutes":300,"resets_at":1700000000}}})),
+        r("event_msg", json!({"type":"token_count","info":{"total_token_usage":{"input_tokens":70,"cached_input_tokens":10,"output_tokens":20,"reasoning_output_tokens":5,"total_tokens":90},"last_token_usage":{"input_tokens":40},"model_context_window":200000},"rate_limits":{"primary":{"used_percent":12.5,"window_minutes":300,"resets_at":1700000000},"secondary":{"used_percent":3.0}}})),
         r("event_msg", json!({"type":"task_complete","turn_id":"t1","last_agent_message":"Fixed.","duration_ms":4000})),
         r("world_state", json!({"full":true,"state":{}})),
         r("turn_context", json!({"turn_id":"t2","cwd":"/w","approval_policy":"on-request","model":"gpt-y","effort":"medium"})),
@@ -429,7 +429,10 @@ fn codex_rollout_maps_turns_tools_and_settings() {
     assert_eq!(info.usage.as_ref().unwrap().total_tokens, Some(90));
     assert_eq!(info.context.as_ref().unwrap().window_tokens, Some(200_000));
     assert_eq!(info.rate_limits[0].window, "300m");
+    assert_eq!(info.rate_limits[0].period_s, Some(18_000), "window_minutes × 60");
     assert_eq!(info.rate_limits[0].resets_at.as_deref(), Some("2023-11-14T22:13:20Z"));
+    // A window without `window_minutes`: named by its key, no period.
+    assert_eq!((info.rate_limits[1].window.as_str(), info.rate_limits[1].period_s), ("secondary", None));
     assert_eq!(info.branch.as_deref(), Some("main"));
     // The model change is a config_change item; the compaction is one item.
     let kinds: Vec<&str> = f.projection().items_in_order().iter().map(|i| i.kind()).collect();

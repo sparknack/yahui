@@ -17,8 +17,10 @@
 //!   ([`crate::proxy`]) and fails rather than going direct; HTTPS with the
 //!   public web PKI. The child gets the proxy in its environment.
 //! - **Output.** `tokscale usage --json --no-spinner` prints a JSON array,
-//!   one object per provider account; [`parse_usage`] maps it to agents
-//!   defensively (unknown providers and keys are ignored).
+//!   one object per provider account (for Antigravity one per quota group
+//!   of its one account); [`parse_usage`] maps it to agents defensively
+//!   (unknown providers and keys are ignored) and gives each window its
+//!   period from its label.
 
 use crate::proxy::{ConnectError, SystemProxy};
 use serde::{Deserialize, Serialize};
@@ -669,7 +671,49 @@ fn window_name(label: &str) -> String {
     }
 }
 
-fn metric(m: &Value, observed_at: &str) -> Option<RateLimitWindow> {
+const HOUR_S: u64 = 3_600;
+const WEEK_S: u64 = 7 * 24 * HOUR_S;
+
+/// A window's period in seconds, from its label as tokscale writes it for
+/// the agent's provider (tokscale gives no length). `None` when the label
+/// names none: a month, credits, a Codex additional limit (`"<name> 5h"`).
+fn period_of(agent: &str, label: &str) -> Option<u64> {
+    let l = label.trim().to_ascii_lowercase();
+    match agent {
+        // `Session`, `Weekly`, and a weekly window per model.
+        "claude" => Some(if l == "session" { 5 * HOUR_S } else { WEEK_S }),
+        // `5h`, `Weekly`, or the window's length: `<n>d`, `<n>h`, `<n>m`, `<n>s`.
+        "codex" if l == "weekly" => Some(WEEK_S),
+        "codex" => length(&l),
+        // The quota bucket's `window`.
+        "agy" => match l.as_str() {
+            "5h" => Some(5 * HOUR_S),
+            "weekly" => Some(WEEK_S),
+            _ => None,
+        },
+        GROK if l == "weekly" => Some(WEEK_S),
+        _ => None,
+    }
+}
+
+/// `<n>d`, `<n>h`, `<n>m` or `<n>s` with n above 0, in seconds.
+fn length(l: &str) -> Option<u64> {
+    let unit = match l.as_bytes().last()? {
+        b'd' => 24 * HOUR_S,
+        b'h' => HOUR_S,
+        b'm' => 60,
+        b's' => 1,
+        _ => return None,
+    };
+    // The last byte is an ASCII letter: the rest ends on a char boundary.
+    let n = &l[..l.len() - 1];
+    if n.is_empty() || !n.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    n.parse::<u64>().ok().filter(|n| *n > 0)?.checked_mul(unit)
+}
+
+fn metric(agent: &str, m: &Value, observed_at: &str) -> Option<RateLimitWindow> {
     let label = text(m.get("label"))?;
     let num = |k: &str| m.get(k).and_then(Value::as_f64).filter(|f| f.is_finite());
     let used = num("used_percent").or_else(|| num("remaining_percent").map(|r| 100.0 - r))?;
@@ -677,8 +721,18 @@ fn metric(m: &Value, observed_at: &str) -> Option<RateLimitWindow> {
         window: window_name(&label),
         used_percent: Some(used.clamp(0.0, 100.0)),
         resets_at: text(m.get("resets_at")),
+        period_s: period_of(agent, &label),
         observed_at: Some(observed_at.to_owned()),
+        ..Default::default()
     })
+}
+
+/// Whether the provider's account slot names a quota group of the agent's
+/// one account rather than an account: tokscale writes one `Antigravity`
+/// object per group (its name in `account.label`, a slug of it in
+/// `account.id`) and never reads a second agy account.
+fn account_slot_is_a_group(agent: &str) -> bool {
+    agent == "agy"
 }
 
 fn error_message(e: &Value) -> Option<String> {
@@ -696,6 +750,11 @@ fn error_message(e: &Value) -> Option<String> {
 /// object of a provider Yahui has no agent for, or without a `provider`,
 /// is skipped; unknown keys are ignored. Output that is not a JSON array is
 /// `output_unreadable`. `observed_at` stamps every window.
+///
+/// Each object is one account, except agy's: those are the quota groups of
+/// its one account ([`account_slot_is_a_group`]), read as one account at the
+/// first one's place, each window carrying its group (`group` the slot's
+/// `id`, else its `label`; `group_name` its `label`), in output order.
 pub fn parse_usage(out: &[u8], observed_at: &str) -> Result<Vec<ProviderReading>, ToolError> {
     let v: Value = serde_json::from_slice(out).map_err(|_| {
         err(ToolErrorCode::OutputUnreadable, "tokscale's output is not JSON")
@@ -703,7 +762,7 @@ pub fn parse_usage(out: &[u8], observed_at: &str) -> Result<Vec<ProviderReading>
     let Value::Array(items) = v else {
         return Err(err(ToolErrorCode::OutputUnreadable, "tokscale's output is not a list"));
     };
-    let mut readings = Vec::new();
+    let mut readings: Vec<ProviderReading> = Vec::new();
     for item in &items {
         let Some(agent) = item.get("provider").and_then(Value::as_str).and_then(agent_of) else {
             continue;
@@ -713,23 +772,43 @@ pub fn parse_usage(out: &[u8], observed_at: &str) -> Result<Vec<ProviderReading>
             continue;
         }
         let account = item.get("account");
-        let label = text(item.get("email"))
-            .or_else(|| account.and_then(|a| text(a.get("email"))))
+        let email = text(item.get("email")).or_else(|| account.and_then(|a| text(a.get("email"))));
+        let plan = text(item.get("plan"));
+        let mut windows: Vec<RateLimitWindow> = item
+            .get("metrics")
+            .and_then(Value::as_array)
+            .map(|ms| ms.iter().filter_map(|m| metric(agent, m, observed_at)).collect())
+            .unwrap_or_default();
+        if account_slot_is_a_group(agent) {
+            let group_name = account.and_then(|a| text(a.get("label")));
+            let group = account.and_then(|a| text(a.get("id"))).or_else(|| group_name.clone());
+            for w in &mut windows {
+                w.group = group.clone();
+                w.group_name = group_name.clone();
+            }
+            let first = readings.iter_mut().find_map(|r| match &mut r.account {
+                Ok(a) if r.agent == agent => Some(a),
+                _ => None,
+            });
+            if let Some(a) = first {
+                a.label = a.label.take().or(email);
+                a.plan = a.plan.take().or(plan);
+                a.windows.extend(windows);
+            } else {
+                readings.push(ProviderReading {
+                    agent,
+                    account: Ok(UsageAccount { label: email, plan, windows }),
+                });
+            }
+            continue;
+        }
+        let label = email
             .or_else(|| account.and_then(|a| text(a.get("label"))))
             .or_else(|| account.and_then(|a| text(a.get("name"))))
             .or_else(|| account.and_then(|a| text(Some(a))));
-        let windows = item
-            .get("metrics")
-            .and_then(Value::as_array)
-            .map(|ms| ms.iter().filter_map(|m| metric(m, observed_at)).collect())
-            .unwrap_or_default();
         readings.push(ProviderReading {
             agent,
-            account: Ok(UsageAccount {
-                label,
-                plan: text(item.get("plan")),
-                windows,
-            }),
+            account: Ok(UsageAccount { label, plan, windows }),
         });
     }
     Ok(readings)
@@ -777,7 +856,7 @@ mod tests {
     fn every_provider_maps_to_its_agent_and_the_rest_is_skipped() {
         let r = parse_usage(&fixture("usage-all.json"), AT).unwrap();
         let agents: Vec<&str> = r.iter().map(|p| p.agent).collect();
-        assert_eq!(agents, ["claude", "codex", "agy", "agy", "grok"], "Amp and unknown providers skipped");
+        assert_eq!(agents, ["claude", "codex", "agy", "grok"], "Amp and unknown providers skipped; agy's objects are one");
         let claude = r[0].account.as_ref().unwrap();
         assert_eq!(claude.label.as_deref(), Some("user@example.com"));
         assert_eq!(claude.plan.as_deref(), Some("Max 5x"));
@@ -785,22 +864,107 @@ mod tests {
         assert_eq!(w, [("five_hour", Some(12.0)), ("seven_day", Some(41.5)), ("Opus", Some(3.0))]);
         assert_eq!(claude.windows[0].resets_at.as_deref(), Some("2026-12-09T10:00:00Z"));
         assert_eq!(claude.windows[0].observed_at.as_deref(), Some(AT));
+        // One pool: no group.
+        assert!(claude.windows.iter().all(|w| w.group.is_none() && w.group_name.is_none()));
         // Codex: a null plan, extra keys ignored, used from remaining.
         let codex = r[1].account.as_ref().unwrap();
         assert!(codex.plan.is_none());
         assert_eq!(codex.windows[0].window, "seven_day");
         assert_eq!(codex.windows[0].used_percent, Some(25.0));
-        // agy: one object per account, the label from its account object;
-        // `5h` and `weekly`.
-        let agy1 = r[2].account.as_ref().unwrap();
-        let agy2 = r[3].account.as_ref().unwrap();
-        assert_eq!(agy1.label.as_deref(), Some("first@example.com"));
-        assert_eq!(agy2.label.as_deref(), Some("second@example.com"));
-        assert_eq!(agy1.windows.iter().map(|w| w.window.as_str()).collect::<Vec<_>>(), ["seven_day", "five_hour"]);
         // A metric without a number is dropped; values are clamped.
-        let grok = r[4].account.as_ref().unwrap();
-        assert_eq!(grok.windows.len(), 1);
+        let grok = r[3].account.as_ref().unwrap();
+        assert_eq!(grok.windows.iter().map(|w| w.window.as_str()).collect::<Vec<_>>(), ["seven_day", "Monthly"]);
         assert_eq!(grok.windows[0].used_percent, Some(100.0));
+    }
+
+    /// tokscale writes one `Antigravity` object per quota group, the group
+    /// in the account slot: they are the groups of agy's one account, its
+    /// windows in output order.
+    #[test]
+    fn agys_quota_groups_are_one_account() {
+        let r = parse_usage(&fixture("usage-all.json"), AT).unwrap();
+        let agy: Vec<&UsageAccount> = r.iter().filter(|p| p.agent == "agy").map(|p| p.account.as_ref().unwrap()).collect();
+        assert_eq!(agy.len(), 1);
+        let a = agy[0];
+        assert!(a.label.is_none(), "the group's name is not the account's");
+        assert!(a.plan.is_none());
+        let w: Vec<(&str, Option<&str>, Option<&str>, Option<u64>, Option<f64>)> = a
+            .windows
+            .iter()
+            .map(|w| (w.window.as_str(), w.group.as_deref(), w.group_name.as_deref(), w.period_s, w.used_percent))
+            .collect();
+        assert_eq!(
+            w,
+            [
+                ("seven_day", Some("gemini-models"), Some("Gemini Models"), Some(604_800), Some(58.5)),
+                ("five_hour", Some("gemini-models"), Some("Gemini Models"), Some(18_000), Some(0.0)),
+                ("seven_day", Some("claude-and-gpt-models"), Some("Claude and GPT models"), Some(604_800), Some(10.1)),
+                ("five_hour", Some("claude-and-gpt-models"), Some("Claude and GPT models"), Some(18_000), Some(32.0)),
+            ]
+        );
+        // The unused 5-hour window has no reset time (agy sends none).
+        let resets: Vec<Option<&str>> = a.windows.iter().map(|w| w.resets_at.as_deref()).collect();
+        assert_eq!(resets, [Some("2026-12-12T03:58:44Z"), None, Some("2026-12-14T00:00:00Z"), Some("2026-12-09T10:20:00Z")]);
+        assert!(a.windows.iter().all(|w| w.observed_at.as_deref() == Some(AT)));
+    }
+
+    /// The group key is the account slot's `id`, else its `label`; an e-mail
+    /// or plan of any object is the account's; an object with `error` stays
+    /// that error.
+    #[test]
+    fn agys_group_key_label_plan_and_error() {
+        let out = br#"[
+            {"provider": "Antigravity", "account": {"label": "Group A"}, "plan": null, "email": null,
+             "metrics": [{"label": "weekly", "used_percent": 1.0}]},
+            {"provider": "Claude", "email": "user@example.com", "metrics": []},
+            {"provider": "Antigravity", "account": {"id": "group-b", "label": "Group B"}, "plan": "Pro", "email": "user@example.com",
+             "metrics": [{"label": "5h", "used_percent": 2.0}]},
+            {"provider": "Antigravity", "error": "quota request failed"},
+            {"provider": "Antigravity", "metrics": [{"label": "Credits", "used_percent": 3.0}]}
+        ]"#;
+        let r = parse_usage(out, AT).unwrap();
+        assert_eq!(r.iter().map(|p| p.agent).collect::<Vec<_>>(), ["agy", "claude", "agy"]);
+        let a = r[0].account.as_ref().unwrap();
+        assert_eq!(a.label.as_deref(), Some("user@example.com"));
+        assert_eq!(a.plan.as_deref(), Some("Pro"));
+        let w: Vec<(Option<&str>, Option<&str>, Option<u64>)> =
+            a.windows.iter().map(|w| (w.group.as_deref(), w.group_name.as_deref(), w.period_s)).collect();
+        assert_eq!(
+            w,
+            [(Some("Group A"), Some("Group A"), Some(604_800)), (Some("group-b"), Some("Group B"), Some(18_000)), (None, None, None)]
+        );
+        assert_eq!(r[2].account, Err("quota request failed".into()));
+    }
+
+    /// tokscale gives no window's length: `period_s` comes from the label as
+    /// each provider writes it; a label that says none gets none.
+    #[test]
+    fn periods_come_from_each_providers_labels() {
+        let r = parse_usage(&fixture("usage-all.json"), AT).unwrap();
+        let periods = |i: usize| -> Vec<(String, Option<u64>)> {
+            r[i].account.as_ref().unwrap().windows.iter().map(|w| (w.window.clone(), w.period_s)).collect()
+        };
+        let p = |w: &str, s: Option<u64>| (w.to_owned(), s);
+        assert_eq!(periods(0), [p("five_hour", Some(18_000)), p("seven_day", Some(604_800)), p("Opus", Some(604_800))]);
+        assert_eq!(periods(1), [p("seven_day", Some(604_800)), p("3d", Some(259_200)), p("Spark 5h", None)]);
+        assert_eq!(periods(3), [p("seven_day", Some(604_800)), p("Monthly", None)]);
+        for (agent, label, want) in [
+            ("codex", "5h", Some(18_000)),
+            ("codex", "90m", Some(5_400)),
+            ("codex", "45s", Some(45)),
+            ("codex", "2h", Some(7_200)),
+            ("codex", "0d", None),
+            ("codex", "d", None),
+            ("codex", "Spark week", None),
+            ("codex", "99999999999999999999d", None),
+            ("codex", "18446744073709551615d", None),
+            ("claude", "Session", Some(18_000)),
+            ("claude", "Sonnet", Some(604_800)),
+            ("agy", "Weekly Limit Remaining", None),
+            ("grok", "Credits", None),
+        ] {
+            assert_eq!(period_of(agent, label), want, "{agent} {label}");
+        }
     }
 
     #[test]

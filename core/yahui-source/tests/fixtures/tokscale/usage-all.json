@@ -15,7 +15,9 @@
     "plan": null,
     "email": null,
     "metrics": [
-      {"label": "Weekly", "remaining_percent": 75.0, "remaining_label": "75% left", "resets_at": "2026-12-14T03:00:00Z"}
+      {"label": "Weekly", "remaining_percent": 75.0, "remaining_label": "75% left", "resets_at": "2026-12-14T03:00:00Z"},
+      {"label": "3d", "used_percent": 40.0, "remaining_percent": 60.0, "remaining_label": null, "resets_at": "2026-12-11T00:00:00Z"},
+      {"label": "Spark 5h", "used_percent": 5.0, "remaining_percent": 95.0, "remaining_label": null, "resets_at": "2026-12-09T11:00:00Z"}
     ],
     "credit_status": {"balance": 0},
     "reset_credits": [],
@@ -24,20 +26,22 @@
   },
   {
     "provider": "Antigravity",
-    "plan": "Pro",
-    "account": {"email": "first@example.com", "id": "acct-1"},
+    "account": {"id": "gemini-models", "label": "Gemini Models", "is_active": true},
+    "plan": null,
+    "email": null,
     "metrics": [
-      {"label": "weekly", "used_percent": 20.0, "resets_at": "2026-12-15T00:00:00Z"},
-      {"label": "5h", "used_percent": 70.0, "resets_at": "2026-12-09T09:30:00Z"}
+      {"label": "weekly", "used_percent": 58.5, "remaining_percent": 41.5, "remaining_label": "41.5% left", "resets_at": "2026-12-12T03:58:44Z"},
+      {"label": "5h", "used_percent": 0.0, "remaining_percent": 100.0, "remaining_label": "100.0% left", "resets_at": null}
     ]
   },
   {
     "provider": "Antigravity",
+    "account": {"id": "claude-and-gpt-models", "label": "Claude and GPT models", "is_active": true},
     "plan": null,
-    "account": {"email": "second@example.com", "id": "acct-2"},
+    "email": null,
     "metrics": [
-      {"label": "weekly", "used_percent": 5.0},
-      {"label": "5h", "used_percent": 0.0}
+      {"label": "weekly", "used_percent": 10.1, "remaining_percent": 89.9, "remaining_label": "89.9% left", "resets_at": "2026-12-14T00:00:00Z"},
+      {"label": "5h", "used_percent": 32.0, "remaining_percent": 68.0, "remaining_label": "68.0% left", "resets_at": "2026-12-09T10:20:00Z"}
     ]
   },
   {
@@ -56,7 +60,8 @@
     "email": "user@example.com",
     "metrics": [
       {"label": "Weekly", "used_percent": 130.0, "resets_at": "2026-12-16T00:00:00Z"},
-      {"label": "Daily", "remaining_label": "unknown"}
+      {"label": "Daily", "remaining_label": "unknown"},
+      {"label": "Monthly", "used_percent": 4.0, "resets_at": "2027-01-01T00:00:00Z"}
     ]
   }
 ]

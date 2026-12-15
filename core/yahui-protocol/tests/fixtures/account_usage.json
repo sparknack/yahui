@@ -50,9 +50,9 @@
               "label": "user@example.com",
               "plan": "Max 5x",
               "windows": [
-                {"window": "five_hour", "used_percent": 12.0, "resets_at": "2026-12-09T10:00:00Z", "observed_at": "2026-12-09T08:10:00Z"},
-                {"window": "seven_day", "used_percent": 41.5, "resets_at": "2026-12-12T00:00:00Z", "observed_at": "2026-12-09T08:10:00Z"},
-                {"window": "Opus", "used_percent": 3.0, "resets_at": "2026-12-12T00:00:00Z", "observed_at": "2026-12-09T08:10:00Z"}
+                {"window": "five_hour", "period_s": 18000, "used_percent": 12.0, "resets_at": "2026-12-09T10:00:00Z", "observed_at": "2026-12-09T08:10:00Z"},
+                {"window": "seven_day", "period_s": 604800, "used_percent": 41.5, "resets_at": "2026-12-12T00:00:00Z", "observed_at": "2026-12-09T08:10:00Z"},
+                {"window": "Opus", "period_s": 604800, "used_percent": 3.0, "resets_at": "2026-12-12T00:00:00Z", "observed_at": "2026-12-09T08:10:00Z"}
               ]
             }
           ]
@@ -64,16 +64,11 @@
           "read_at": "2026-12-09T08:10:00Z",
           "accounts": [
             {
-              "label": "first@example.com",
               "windows": [
-                {"window": "five_hour", "used_percent": 70.0, "resets_at": "2026-12-09T09:30:00Z", "observed_at": "2026-12-09T08:10:00Z"},
-                {"window": "seven_day", "used_percent": 22.0, "observed_at": "2026-12-09T08:10:00Z"}
-              ]
-            },
-            {
-              "label": "second@example.com",
-              "windows": [
-                {"window": "five_hour", "used_percent": 0.0, "observed_at": "2026-12-09T08:10:00Z"}
+                {"window": "seven_day", "group": "gemini-models", "group_name": "Gemini Models", "period_s": 604800, "used_percent": 58.5, "resets_at": "2026-12-12T03:58:44Z", "observed_at": "2026-12-09T08:10:00Z"},
+                {"window": "five_hour", "group": "gemini-models", "group_name": "Gemini Models", "period_s": 18000, "used_percent": 0.0, "observed_at": "2026-12-09T08:10:00Z"},
+                {"window": "seven_day", "group": "claude-and-gpt-models", "group_name": "Claude and GPT models", "period_s": 604800, "used_percent": 10.1, "resets_at": "2026-12-14T00:00:00Z", "observed_at": "2026-12-09T08:10:00Z"},
+                {"window": "five_hour", "group": "claude-and-gpt-models", "group_name": "Claude and GPT models", "period_s": 18000, "used_percent": 32.0, "resets_at": "2026-12-09T10:20:00Z", "observed_at": "2026-12-09T08:10:00Z"}
               ]
             }
           ]
@@ -88,7 +83,13 @@
             {
               "plan": "Pro",
               "windows": [
-                {"window": "seven_day", "used_percent": 64.0, "resets_at": "2026-12-14T06:00:00Z", "observed_at": "2026-12-09T08:05:00Z"}
+                {"window": "seven_day", "period_s": 604800, "used_percent": 64.0, "resets_at": "2026-12-14T06:00:00Z", "observed_at": "2026-12-09T08:05:00Z"}
+              ]
+            },
+            {
+              "label": "second@example.com",
+              "windows": [
+                {"window": "five_hour", "period_s": 18000, "used_percent": 0.0, "observed_at": "2026-12-09T08:05:00Z"}
               ]
             }
           ]

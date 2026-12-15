@@ -68,14 +68,20 @@ Agent kinds: `claude` (Claude Code), `codex` (Codex), `agy` (Antigravity CLI), `
 // AgentUsageReading
 {"agent": "agy", "status": "ok",
  "attempted_at": "2026-12-09T08:10:00Z", "read_at": "2026-12-09T08:10:00Z",
- "accounts": [{"label": "first@example.com",
-               "windows": [{"window": "five_hour", "used_percent": 70.0, "resets_at": "2026-12-09T09:30:00Z", "observed_at": "2026-12-09T08:10:00Z"}]},
-              {"label": "second@example.com", "windows": […]}]}
+ "accounts": [{"windows": [
+   {"window": "seven_day", "group": "gemini-models", "group_name": "Gemini Models", "period_s": 604800,
+    "used_percent": 58.5, "resets_at": "2026-12-12T03:58:44Z", "observed_at": "2026-12-09T08:10:00Z"},
+   {"window": "five_hour", "group": "gemini-models", "group_name": "Gemini Models", "period_s": 18000,
+    "used_percent": 0.0, "observed_at": "2026-12-09T08:10:00Z"},
+   {"window": "seven_day", "group": "claude-and-gpt-models", "group_name": "Claude and GPT models", "period_s": 604800,
+    "used_percent": 10.1, "resets_at": "2026-12-14T00:00:00Z", "observed_at": "2026-12-09T08:10:00Z"},
+   {"window": "five_hour", "group": "claude-and-gpt-models", "group_name": "Claude and GPT models", "period_s": 18000,
+    "used_percent": 32.0, "resets_at": "2026-12-09T10:20:00Z", "observed_at": "2026-12-09T08:10:00Z"}]}]}
 ```
 
 - `status`: `waiting` (assigned, not read yet), `installing` (waiting for tokscale), `ok`, `signed_out` (tokscale found no account of the agent on the machine), `provider_error` (tokscale reported an error for the agent; `message` in its words), `tool_failed` (see `tool.error`). `offline` is never sent by a source: the client library sets it when no route reaches the assigned machine.
 - `attempted_at`: when the last attempt ended. `read_at`: when `accounts` were read. A failed attempt keeps the accounts of the last one that read them, so `read_at` may be older than `attempted_at`.
-- `accounts`: one per account (agy can be signed in to several). `label`: the account as the login names it (an e-mail address) when tokscale gives one; shown to the user, never used as a key. `plan`: the subscription. `windows`: `RateLimitWindow` as in session readings (`docs/03-agents/03.03` §7.2): `window` is `five_hour` or `seven_day` where the window is one of those, else tokscale's label (a model name for a per-model weekly window); `used_percent` 0 to 100; `resets_at`; `observed_at` the reading's time.
+- `accounts`: one per account (Codex can be signed in to several). agy is one account whose quota groups are its windows' `group`, as in the example; its 5-hour window that has not started has no `resets_at`. `label`: the account as the login names it (an e-mail address) when tokscale gives one; shown to the user, never used as a key. `plan`: the subscription. `windows`: `RateLimitWindow` as in session readings (`docs/03-agents/03.03` §7.2): `window` is `five_hour` or `seven_day` where the window is one of those, else tokscale's label (a model name for a per-model weekly window); `used_percent` 0 to 100; `resets_at`; `period_s` the window's period in seconds, which ends at `resets_at` (from tokscale's label, see Periods below; absent when the label gives none); `group` and `group_name` the quota group the window meters (models metered together, with windows of their own): a key stable for the agent kind, never shown, and the group's name as tokscale gives it; absent for the account's one group; the windows of one group follow each other in tokscale's order; `observed_at` the reading's time.
 
 ## Methods
 
@@ -95,14 +101,23 @@ Agent kinds: `claude` (Claude Code), `codex` (Codex), `agy` (Antigravity CLI), `
 - **Install.** Only while an agent is assigned to the machine. The platform package of the settings' version: npm registry metadata of `@tokscale/cli-<os>-<arch>[-libc]` at that version (`darwin-arm64`, `darwin-x64`, `linux-arm64-musl`, `linux-x64-musl`; other platforms `unsupported_platform`), its `dist.tarball` (served by the registry's own host), checked against `dist.integrity` (SHA-512) before anything is written, the one binary (`package/bin/tokscale`) taken out of the tarball; the package's other files are not installed. Installed as one file in the state store, `tools/tokscale`, with `tools/tokscale.json` (`{version, integrity}`) beside it; each written to a fixed partial name and renamed over the old one, nothing deleted. A version already installed keeps running until the new one is in place, also when installing the new one failed. A failed install is tried again after 15 minutes, at once on `check` or when the settings name another version.
 - **Latest.** `dist-tags.latest` of `@tokscale/cli`, read when installing, on `check`, and at most once a day while an agent is assigned to the machine.
 - **Update.** The user's Update writes the settings with `tool_version` set to the latest; every source installs it when its copy changes.
-- **Run.** `tokscale usage --json --no-spinner`, at most one at a time per machine, 60 s limit (`run_failed`). Each provider object of the output is matched to an agent: `Claude` → `claude`, `Codex` → `codex`, `Antigravity` → `agy` (one object per signed-in account), `Grok` → `grok`; other providers (`Amp`) and unknown keys are ignored. A provider object with `error` makes `provider_error`; an assigned agent with no object makes `signed_out`. Output that is not a JSON array is `output_unreadable`.
+- **Run.** `tokscale usage --json --no-spinner`, at most one at a time per machine, 60 s limit (`run_failed`). Each provider object of the output is matched to an agent: `Claude` → `claude`, `Codex` → `codex`, `Antigravity` → `agy`, `Grok` → `grok`; other providers (`Amp`) and unknown keys are ignored. Each object is one account, except `Antigravity`'s: tokscale writes one per quota group of agy's one account, the group in the account's place (its name in `account.label`, a slug of it in `account.id`), so the source reads them as one account at the first one's place, the windows in output order, each with `group` the object's `account.id` (else its `account.label`) and `group_name` its `account.label`; the account's `label` and `plan` come from the objects' `email` and `plan` when tokscale gives them. A provider object with `error` makes `provider_error`; an assigned agent with no object makes `signed_out`. Output that is not a JSON array is `output_unreadable`.
+- **Periods.** tokscale gives no window's length, so the source sets `period_s` from the window's label (as tokscale writes it below); a label the table does not name gets none.
+
+  | Provider | Label → `period_s` |
+  | --- | --- |
+  | `Claude` | `Session` 18000; `Weekly` 604800; any other label (a model's weekly window) 604800 |
+  | `Codex` | `5h` 18000; `Weekly` 604800; `<n>d`, `<n>h`, `<n>m`, `<n>s` n times the unit; any other label (an additional limit such as `<name> 5h`) none |
+  | `Antigravity` | `5h` 18000; `weekly` 604800 |
+  | `Grok` | `Weekly` 604800; `Monthly` and `Credits` none (a month's length varies, and no start is given) |
+
 - **Proxy.** Every request for this (registry metadata, tarball) goes through the machine's system proxy, and the tokscale process gets it as `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY` (each also in lower case). When a proxy is set and fails, the request fails (`proxy_failed`); nothing falls back to a direct connection. A proxy set only by an automatic configuration script is `proxy_failed` too (the source cannot evaluate it), and tokscale is then not run. The system proxy is macOS's network settings (`scutil --proxy`: the HTTPS proxy, else the HTTP proxy through `CONNECT`, else the SOCKS proxy; the exceptions list goes direct and becomes `NO_PROXY`), elsewhere the process environment.
 
 ## What the client shows
 
 The client library watches every machine whose route speaks `account_usage` and projects, per agent it can be read for, the agent's kind and name, its assignment from the newest copy (also from its own cache of the newest copy, for a cold start), and the reading of the assigned machine: that machine's `AgentUsageReading`, or `offline` (keeping the last reading it saw from that machine) when no route reaches it. Never another machine's reading. After a change of machine the projection shows `waiting` until the new machine's reading arrives.
 
-**The Mac's sidebar footer: one display for account usage.** The sidebar footer's usage meters (03.03 §7.2) take an agent kind with an assignment from this projection: one meter per account of the reading, labelled with the plan and the account's label in the popover, and the session readings (`info.rate_limits`) of that kind are not drawn. An agent kind without an assignment keeps the session readings as before (only Codex records them). So each agent kind has one source for its meter, never two.
+**The Mac's sidebar footer: one display for account usage.** The sidebar footer's usage meters (03.03 §7.2) take an agent kind with an assignment from this projection: one meter per account and quota group of the reading (windows without a `group` are one group), titled with the agent's name and, when the group has one, its `group_name`, labelled with the plan and the account's label in the popover, and the session readings (`info.rate_limits`) of that kind are not drawn. An agent kind without an assignment keeps the session readings as before (only Codex records them). So each agent kind has one source for its meter, never two.
 
 **Touch (iPhone and iPad).** The context ring's popover (the native composer's) keeps the session's context under its own heading. Under a second heading, Account Usage, it shows the block of the pane's account, then one entry that expands a list of agents and collapses it again (collapsed each time the popover opens): All Agents, the list of every agent; or, when the block is the agent kind's one account or its reading's state (the block shows that kind's reading whole), Other Agents, the list without that kind, and no entry when no other agent is listed. The iPad inspector's Info tab has an Account Usage section: the session's own reading first, as This Session, when the focused pane's session carries one, then the list of every agent with the focused pane's agent first; its rows keep the tab's row height, so a window there is one line: its name, the percent and the time left, without a bar or the clock time. Both are drawn from one rule (`AccountUsageRules.pane`) over the pane's agent kind and machine, the session's own `info.rate_limits`, this projection and the kinds hidden on this device; it never looks at an agent's name. The device only displays: no tokscale, no quota request, no credentials.
 
@@ -116,7 +131,11 @@ The client library watches every machine whose route speaks `account_usage` and 
 
 The pane without an agent, or with an agent kind hidden on this device, has no block. The list: every agent kind that is assigned and not hidden, the pane's kind first, then the order of Settings; per agent its name and the machine that reads it, then per account its label, plan and windows, or the reading's state when it is not `ok`. No account in the list is marked as the session's. In the popover a window is a row: its name, a bar, the percent, and the time left to `resets_at` with its clock time (as in the Mac's meter card). The ring, offered with a context reading, is also offered when the block or the list has something to show: it is then drawn empty, and the popover's context part says there is no reading yet. On a read-only device the ring's rule is unchanged: account usage alone does not offer it.
 
+**Quota groups and the period mark.** Wherever windows are drawn (the Mac's meters and their popovers, the touch block and list, the Info tab), the windows of one `group` are drawn together, groups in the order they first appear: on the Mac one meter per account and group; on touch the group's `group_name` above its windows (in the Info tab a row of its own). Every bar carries the period mark, a thin vertical line at the elapsed share of the window's period: with `resets_at` and a `period_s` above 0, at `(now − (resets_at − period_s)) / period_s`, kept within 0 to 1; at the bar's start once `resets_at` has passed, until a newer reading moves it on (no period is invented); none without `period_s` or `resets_at`. It moves with the countdown's existing ticks. The Info tab's rows have no bar, so no mark.
+
 **Shown on this device.** Settings › Account Usage (iPhone and iPad) lists the agents the sources can read (`AccountUsageState.agents`), each with a switch. Off: that agent's account usage is shown nowhere on this device (no block, no entry in the list, also for its sessions' own readings). The switches are kept on the device and never synced; every agent is shown by default, so an agent a source starts to read shows.
+
+An agent kind whose reading has two or more quota groups also has a switch per group, named by its `group_name`: on touch right under the agent's switch while that one is on, on the Mac under the agent's row in Settings › Agents › Account Usage (usable on a read device too). Off: that group's windows are drawn nowhere on this device (meters, popovers, the block and the list, the Info tab, also its sessions' own readings with that `group`); an `ok` reading with every group off is not drawn at all; a reading that is not `ok` still shows its state. Kept on the device with the agent switches, never synced; every group is shown by default.
 
 Settings (Mac, Settings › Agents › Account Usage): per agent, the machine (Off or one machine; offered: the machines whose route speaks `account_usage`, the assigned one even when offline) and the interval; per machine, the installed tokscale version, its state or error; the latest version across machines with an Update button; Check Now (`account_usage.check` on every machine with an assignment).
 
@@ -131,7 +150,7 @@ Settings (Mac, Settings › Agents › Account Usage): per agent, the machine (O
 
 ## Field classes
 
-How the clients use each wire field (AGENTS.md section 3). These types never reach the chat page, so they are not in `agent-field-claims.json`; Swift tests of the settings, the meter and the touch rule cover the display and control fields.
+How the clients use each wire field (AGENTS.md section 3). These types never reach the chat page, so they are not in `agent-field-claims.json` (`RateLimitWindow` is claimed there: session readings carry it to the page); Swift tests of the settings, the meter and the touch rule cover the display and control fields.
 
 | Field | Class | Use |
 | --- | --- | --- |
@@ -155,7 +174,7 @@ How the clients use each wire field (AGENTS.md section 3). These types never rea
 | `AgentUsageReading.message` | display | popover and touch: the provider's error |
 | `UsageAccount.label` | display | popover and touch: the account |
 | `UsageAccount.plan` | display | popover and touch: the plan |
-| `UsageAccount.windows` (`window`, `used_percent`, `resets_at`, `observed_at`) | display | the meter's bars, as for session readings; touch: one row per window |
+| `UsageAccount.windows` (`window`, `used_percent`, `resets_at`, `observed_at`, `group_name`, `period_s`; `group`) | display; `group` control | the meter's bars, as for session readings; touch: one row per window; `group_name`: the meter's and its popover's title, the group's heading in the touch popover and the Info tab, the label of the group's switch in Settings; `period_s`: the period mark's place on every bar (the Mac's meter and popover, the touch popover); `group`: one meter (Mac) or one section (touch) per group, the key of the device's group switch |
 | `watch_id`, `cache_epoch`, `seq` | control | as for catalog watches |
 
 ## Example

@@ -38,7 +38,8 @@ pub struct UsageAccountRecord {
     /// The subscription ("Max 5x", "Pro").
     pub plan: Option<String>,
     /// In tokscale's order; `window` is `five_hour`, `seven_day` or
-    /// tokscale's own label.
+    /// tokscale's own label; `group` and `group_name` say which quota group
+    /// a window meters (agy's groups).
     pub windows: Vec<RateLimitWindowRecord>,
 }
 
@@ -47,16 +48,7 @@ impl From<&UsageAccount> for UsageAccountRecord {
         UsageAccountRecord {
             label: a.label.clone(),
             plan: a.plan.clone(),
-            windows: a
-                .windows
-                .iter()
-                .map(|w| RateLimitWindowRecord {
-                    window: w.window.clone(),
-                    used_percent: w.used_percent,
-                    resets_at: w.resets_at.clone(),
-                    observed_at: w.observed_at.clone(),
-                })
-                .collect(),
+            windows: a.windows.iter().map(Into::into).collect(),
         }
     }
 }
@@ -283,6 +275,46 @@ mod tests {
     use serde_json::Value;
     use yahui_client::account_usage::AccountUsageBook;
     use yahui_protocol::account_usage::AccountUsageState;
+    use yahui_protocol::agent::RateLimitWindow;
+
+    /// An account's windows cross with their quota group and period; a
+    /// window without them crosses without them.
+    #[test]
+    fn groups_and_periods_cross_the_boundary() {
+        let w = |window: &str, group: Option<(&str, &str)>, period_s: Option<u64>| RateLimitWindow {
+            window: window.into(),
+            group: group.map(|g| g.0.into()),
+            group_name: group.map(|g| g.1.into()),
+            used_percent: Some(10.0),
+            resets_at: Some("2030-01-01T15:00:00Z".into()),
+            period_s,
+            observed_at: Some("2030-01-01T10:00:00Z".into()),
+        };
+        let a = UsageAccount {
+            label: None,
+            plan: None,
+            windows: vec![
+                w("seven_day", Some(("group-a", "Group A")), Some(604_800)),
+                w("five_hour", Some(("group-b", "Group B")), Some(18_000)),
+                w("Monthly", None, None),
+            ],
+        };
+        let r = UsageAccountRecord::from(&a);
+        let seen: Vec<_> = r
+            .windows
+            .iter()
+            .map(|w| (w.window.as_str(), w.group.as_deref(), w.group_name.as_deref(), w.period_s))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("seven_day", Some("group-a"), Some("Group A"), Some(604_800)),
+                ("five_hour", Some("group-b"), Some("Group B"), Some(18_000)),
+                ("Monthly", None, None, None),
+            ]
+        );
+        assert_eq!(r.windows[0].resets_at.as_deref(), Some("2030-01-01T15:00:00Z"));
+    }
 
     /// The fixture's machine B crosses the boundary: names, assignments,
     /// readings with several accounts, plans and labels, the tool.
@@ -323,8 +355,11 @@ mod tests {
         assert_eq!(reading.accounts[0].label.as_deref(), Some("user@example.com"));
         assert_eq!(reading.accounts[0].windows[2].window, "Opus");
         let agy = r.agents.iter().find(|a| a.kind == "agy").unwrap();
-        assert_eq!(agy.reading.as_ref().unwrap().accounts.len(), 2);
+        let agy = agy.reading.as_ref().unwrap();
+        assert_eq!(agy.accounts.len(), 1, "one account, its quota groups in its windows");
+        assert_eq!(agy.accounts[0].windows.len(), 4);
         let codex = r.agents.iter().find(|a| a.kind == "codex").unwrap();
+        assert_eq!(codex.reading.as_ref().unwrap().accounts.len(), 2);
         assert_eq!(
             codex.reading.as_ref().unwrap().message.as_deref(),
             Some("usage endpoint answered 503")

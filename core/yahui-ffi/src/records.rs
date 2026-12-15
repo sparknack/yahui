@@ -1963,11 +1963,33 @@ pub enum ClientEvent {
 pub struct RateLimitWindowRecord {
     /// The source's window name ("300m", "10080m", "five_hour", "seven_day").
     pub window: String,
+    /// The quota group the window meters: a key, never shown. `None`: the
+    /// account's one group.
+    pub group: Option<String>,
+    /// The group's name as the source gives it. Shown.
+    pub group_name: Option<String>,
     pub used_percent: Option<f64>,
     /// RFC 3339.
     pub resets_at: Option<String>,
+    /// The window's period in seconds: it ends at `resets_at` and began
+    /// `period_s` before it. `None`: not known.
+    pub period_s: Option<u64>,
     /// RFC 3339: when the record that gave it was written.
     pub observed_at: Option<String>,
+}
+
+impl From<&yahui_protocol::agent::RateLimitWindow> for RateLimitWindowRecord {
+    fn from(w: &yahui_protocol::agent::RateLimitWindow) -> Self {
+        RateLimitWindowRecord {
+            window: w.window.clone(),
+            group: w.group.clone(),
+            group_name: w.group_name.clone(),
+            used_percent: w.used_percent,
+            resets_at: w.resets_at.clone(),
+            period_s: w.period_s,
+            observed_at: w.observed_at.clone(),
+        }
+    }
 }
 
 /// The newest rate-limit reading of a provider: an agent kind on one
@@ -1993,16 +2015,7 @@ impl From<&yahui_client::ProviderUsage> for ProviderUsageRecord {
             machine_id: u.machine.to_string(),
             agent_kind: u.agent.clone(),
             account: u.account.clone(),
-            windows: u
-                .windows
-                .iter()
-                .map(|w| RateLimitWindowRecord {
-                    window: w.window.clone(),
-                    used_percent: w.used_percent,
-                    resets_at: w.resets_at.clone(),
-                    observed_at: w.observed_at.clone(),
-                })
-                .collect(),
+            windows: u.windows.iter().map(Into::into).collect(),
             observed_at: u.observed_at.clone(),
         }
     }

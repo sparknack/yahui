@@ -828,7 +828,10 @@ mod tests {
         assert_eq!(claude.read_at, claude.attempted_at);
         assert_eq!(claude.accounts[0].plan.as_deref(), Some("Max 5x"));
         let agy = reading(&st, "agy");
-        assert_eq!(agy.accounts.len(), 2, "one per account");
+        assert_eq!(agy.status, ReadingStatus::Ok);
+        assert_eq!(agy.accounts.len(), 1, "one account, its quota groups in its windows");
+        let groups: Vec<Option<&str>> = agy.accounts[0].windows.iter().map(|w| w.group.as_deref()).collect();
+        assert_eq!(groups, [Some("gemini-models"), Some("gemini-models"), Some("claude-and-gpt-models"), Some("claude-and-gpt-models")]);
         assert_eq!(st.readings.len(), 2, "codex is read elsewhere");
     }
 

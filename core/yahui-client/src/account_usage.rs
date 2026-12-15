@@ -519,6 +519,7 @@ mod tests {
                     used_percent: Some(used),
                     resets_at: None,
                     observed_at: Some("2026-12-09T08:10:00Z".into()),
+                    ..Default::default()
                 }],
             }],
         }
@@ -548,10 +549,18 @@ mod tests {
         let claude = view(&v, "claude").reading.as_ref().unwrap();
         assert_eq!(claude.status, ReadingStatus::Ok);
         assert_eq!(claude.accounts[0].plan.as_deref(), Some("Max 5x"));
-        assert_eq!(view(&v, "agy").reading.as_ref().unwrap().accounts.len(), 2);
+        // agy: one account; its quota groups and periods ride along.
+        let agy = view(&v, "agy").reading.as_ref().unwrap();
+        assert_eq!(agy.accounts.len(), 1);
+        let w = &agy.accounts[0].windows;
+        assert_eq!(w.len(), 4);
+        assert_eq!(
+            (w[2].group.as_deref(), w[2].group_name.as_deref(), w[2].period_s),
+            (Some("claude-and-gpt-models"), Some("Claude and GPT models"), Some(604_800))
+        );
         let codex = view(&v, "codex").reading.as_ref().unwrap();
         assert_eq!(codex.status, ReadingStatus::ProviderError);
-        assert_eq!(codex.accounts.len(), 1, "the last accounts read are kept");
+        assert_eq!(codex.accounts.len(), 2, "the last accounts read are kept, both of them");
         // Grok is assigned to C, which no route reaches yet.
         let grok = view(&v, "grok");
         assert_eq!(grok.assignment.as_ref().unwrap().machine_id.as_str(), "mach_c");
@@ -938,6 +947,7 @@ mod tests {
                 used_percent: Some(used),
                 resets_at: None,
                 observed_at: Some("2030-01-01T10:00:00Z".into()),
+                ..Default::default()
             }]
         };
         c.offer_usage(&m("mach_p"), "claude", None, &w(1.0));

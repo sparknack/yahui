@@ -1786,11 +1786,8 @@ impl Codex {
                     let mut windows = Vec::new();
                     for k in ["primary", "secondary"] {
                         if let Some(w) = rl.get(k).filter(|w| w.is_object()) {
-                            let name = w
-                                .get("window_minutes")
-                                .and_then(Value::as_u64)
-                                .map(|m| format!("{m}m"))
-                                .unwrap_or_else(|| k.to_owned());
+                            let minutes = w.get("window_minutes").and_then(Value::as_u64);
+                            let name = minutes.map(|m| format!("{m}m")).unwrap_or_else(|| k.to_owned());
                             let resets = w.get("resets_at").and_then(|r| match r {
                                 Value::String(s) => Some(s.clone()),
                                 Value::Number(n) => n.as_i64().map(|s| crate::agents::rfc3339_from_unix(s)),
@@ -1800,7 +1797,10 @@ impl Codex {
                                 window: name,
                                 used_percent: w.get("used_percent").and_then(Value::as_f64),
                                 resets_at: resets,
+                                // The window's length; it ends at `resets_at`.
+                                period_s: minutes.and_then(|m| m.checked_mul(60)).filter(|s| *s > 0),
                                 observed_at: ts.map(str::to_owned),
+                                ..Default::default()
                             });
                         }
                     }

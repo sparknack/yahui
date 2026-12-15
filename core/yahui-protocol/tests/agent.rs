@@ -99,6 +99,28 @@ fn snapshot_round_trips_and_covers_every_family() {
     assert_eq!(s.turns.len(), 4);
 }
 
+/// A session's rate-limit windows keep their period; the group they leave
+/// out stays out on the wire.
+#[test]
+fn session_rate_limits_keep_their_period() {
+    let s = snapshot();
+    let w = &s.info.rate_limits;
+    assert_eq!(
+        w.iter()
+            .map(|w| (w.window.as_str(), w.period_s))
+            .collect::<Vec<_>>(),
+        [("five_hour", Some(18_000)), ("seven_day", Some(604_800))]
+    );
+    assert!(w
+        .iter()
+        .all(|w| w.group.is_none() && w.group_name.is_none()));
+    let wire = serde_json::to_value(&w[1]).unwrap();
+    assert_eq!(
+        wire,
+        json!({"window": "seven_day", "period_s": 604_800, "used_percent": 31.5})
+    );
+}
+
 #[test]
 fn every_body_in_the_snapshot_is_valid() {
     fn walk(v: &Value, out: &mut Vec<Body>) {

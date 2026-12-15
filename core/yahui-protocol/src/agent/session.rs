@@ -236,14 +236,27 @@ pub struct Usage {
 }
 
 /// One provider rate-limit window (account level).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct RateLimitWindow {
-    /// The source's window name ("five_hour", "seven_day", "weekly").
+    /// The source's window name ("five_hour", "seven_day", "300m", "Opus").
     pub window: String,
+    /// The quota group the window meters: models metered together, with
+    /// windows of their own (agy: "Gemini Models", "Claude and GPT models").
+    /// A key stable for one agent kind; never shown. Absent: the account's
+    /// one group.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    /// The group's name as the source gives it. Shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub used_percent: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resets_at: Option<Timestamp>,
+    /// The window's period in seconds: the period ends at `resets_at` and
+    /// began `period_s` before it. Absent: not known (no mark is drawn).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub period_s: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub observed_at: Option<Timestamp>,
 }

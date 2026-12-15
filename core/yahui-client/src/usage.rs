@@ -207,6 +207,7 @@ mod tests {
             used_percent: Some(used),
             resets_at: Some("2030-01-01T15:00:00Z".into()),
             observed_at: at.map(str::to_owned),
+            ..Default::default()
         }
     }
 

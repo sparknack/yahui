@@ -11396,11 +11396,25 @@ public struct RateLimitWindowRecord: Equatable, Hashable {
      * The source's window name ("300m", "10080m", "five_hour", "seven_day").
      */
     public var window: String
+    /**
+     * The quota group the window meters: a key, never shown. `None`: the
+     * account's one group.
+     */
+    public var group: String?
+    /**
+     * The group's name as the source gives it. Shown.
+     */
+    public var groupName: String?
     public var usedPercent: Double?
     /**
      * RFC 3339.
      */
     public var resetsAt: String?
+    /**
+     * The window's period in seconds: it ends at `resets_at` and began
+     * `period_s` before it. `None`: not known.
+     */
+    public var periodS: UInt64?
     /**
      * RFC 3339: when the record that gave it was written.
      */
@@ -11411,16 +11425,30 @@ public struct RateLimitWindowRecord: Equatable, Hashable {
     public init(
         /**
          * The source's window name ("300m", "10080m", "five_hour", "seven_day").
-         */window: String, usedPercent: Double?, 
+         */window: String, 
+        /**
+         * The quota group the window meters: a key, never shown. `None`: the
+         * account's one group.
+         */group: String?, 
+        /**
+         * The group's name as the source gives it. Shown.
+         */groupName: String?, usedPercent: Double?, 
         /**
          * RFC 3339.
          */resetsAt: String?, 
         /**
+         * The window's period in seconds: it ends at `resets_at` and began
+         * `period_s` before it. `None`: not known.
+         */periodS: UInt64?, 
+        /**
          * RFC 3339: when the record that gave it was written.
          */observedAt: String?) {
         self.window = window
+        self.group = group
+        self.groupName = groupName
         self.usedPercent = usedPercent
         self.resetsAt = resetsAt
+        self.periodS = periodS
         self.observedAt = observedAt
     }
 
@@ -11441,16 +11469,22 @@ public struct FfiConverterTypeRateLimitWindowRecord: FfiConverterRustBuffer {
         return
             try RateLimitWindowRecord(
                 window: FfiConverterString.read(from: &buf), 
+                group: FfiConverterOptionString.read(from: &buf), 
+                groupName: FfiConverterOptionString.read(from: &buf), 
                 usedPercent: FfiConverterOptionDouble.read(from: &buf), 
                 resetsAt: FfiConverterOptionString.read(from: &buf), 
+                periodS: FfiConverterOptionUInt64.read(from: &buf), 
                 observedAt: FfiConverterOptionString.read(from: &buf)
         )
     }
 
     public static func write(_ value: RateLimitWindowRecord, into buf: inout [UInt8]) {
         FfiConverterString.write(value.window, into: &buf)
+        FfiConverterOptionString.write(value.group, into: &buf)
+        FfiConverterOptionString.write(value.groupName, into: &buf)
         FfiConverterOptionDouble.write(value.usedPercent, into: &buf)
         FfiConverterOptionString.write(value.resetsAt, into: &buf)
+        FfiConverterOptionUInt64.write(value.periodS, into: &buf)
         FfiConverterOptionString.write(value.observedAt, into: &buf)
     }
 }
@@ -14162,7 +14196,8 @@ public struct UsageAccountRecord: Equatable, Hashable {
     public var plan: String?
     /**
      * In tokscale's order; `window` is `five_hour`, `seven_day` or
-     * tokscale's own label.
+     * tokscale's own label; `group` and `group_name` say which quota group
+     * a window meters (agy's groups).
      */
     public var windows: [RateLimitWindowRecord]
 
@@ -14177,7 +14212,8 @@ public struct UsageAccountRecord: Equatable, Hashable {
          */plan: String?, 
         /**
          * In tokscale's order; `window` is `five_hour`, `seven_day` or
-         * tokscale's own label.
+         * tokscale's own label; `group` and `group_name` say which quota group
+         * a window meters (agy's groups).
          */windows: [RateLimitWindowRecord]) {
         self.label = label
         self.plan = plan

@@ -794,8 +794,11 @@ mod tests {
             windows: vec![
                 yahui_protocol::agent::RateLimitWindow {
                     window: "300m".into(),
+                    group: Some("group-a".into()),
+                    group_name: Some("Group A".into()),
                     used_percent: Some(86.0),
                     resets_at: Some("2030-01-01T15:00:00Z".into()),
+                    period_s: Some(18_000),
                     observed_at: Some("2030-01-01T10:00:00Z".into()),
                 },
                 yahui_protocol::agent::RateLimitWindow {
@@ -803,6 +806,7 @@ mod tests {
                     used_percent: None,
                     resets_at: None,
                     observed_at: None,
+                    ..Default::default()
                 },
             ],
             observed_at: Some("2030-01-01T10:00:00Z".into()),
@@ -816,14 +820,20 @@ mod tests {
                 windows: vec![
                     RateLimitWindowRecord {
                         window: "300m".into(),
+                        group: Some("group-a".into()),
+                        group_name: Some("Group A".into()),
                         used_percent: Some(86.0),
                         resets_at: Some("2030-01-01T15:00:00Z".into()),
+                        period_s: Some(18_000),
                         observed_at: Some("2030-01-01T10:00:00Z".into()),
                     },
                     RateLimitWindowRecord {
                         window: "10080m".into(),
+                        group: None,
+                        group_name: None,
                         used_percent: None,
                         resets_at: None,
+                        period_s: None,
                         observed_at: None
                     },
                 ],

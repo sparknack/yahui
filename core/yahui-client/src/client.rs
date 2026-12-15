@@ -4252,6 +4252,7 @@ mod tests {
             used_percent: Some(used),
             resets_at: None,
             observed_at: Some(at.into()),
+            ..Default::default()
         }
     }
 

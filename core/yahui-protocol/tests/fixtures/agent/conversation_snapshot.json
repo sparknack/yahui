@@ -22,8 +22,8 @@
     "context": {"used_tokens": 122000, "window_tokens": 200000, "window_estimated": true},
     "usage": {"input_tokens": 410000, "output_tokens": 21000, "cache_read_tokens": 380000, "cost": {"amount": 1.42, "currency": "USD"}},
     "rate_limits": [
-      {"window": "five_hour", "used_percent": 86.0, "resets_at": "2026-11-26T13:00:00Z"},
-      {"window": "seven_day", "used_percent": 31.5}
+      {"window": "five_hour", "period_s": 18000, "used_percent": 86.0, "resets_at": "2026-11-26T13:00:00Z"},
+      {"window": "seven_day", "period_s": 604800, "used_percent": 31.5}
     ],
     "account": "0f3a9c2b7d1e4f6a8b5c3d2e1f0a9b8c",
     "links": [{"kind": "pull_request", "url": "https://example.invalid/pr/482", "label": "#482"}]

@@ -324,8 +324,9 @@ pub struct AgentUsageReading {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
     /// The accounts of the last attempt that read any (one, or several when
-    /// the agent is signed in to several, as agy can be). Empty before the
-    /// first and after `signed_out`.
+    /// the agent is signed in to several, as Codex can be; agy's quota
+    /// groups are one account's windows). Empty before the first and after
+    /// `signed_out`.
     #[serde(default)]
     pub accounts: Vec<UsageAccount>,
 }
@@ -434,11 +435,50 @@ mod tests {
         assert_eq!(claude.accounts[0].plan.as_deref(), Some("Max 5x"));
         assert_eq!(claude.accounts[0].windows[0].window, "five_hour");
         assert_eq!(claude.accounts[0].windows[2].window, "Opus");
-        // Several accounts of one agent.
+        // Each window's period; one pool, so no group.
+        assert_eq!(
+            claude.accounts[0]
+                .windows
+                .iter()
+                .map(|w| w.period_s)
+                .collect::<Vec<_>>(),
+            [Some(18_000), Some(604_800), Some(604_800)]
+        );
+        assert!(claude.accounts[0]
+            .windows
+            .iter()
+            .all(|w| w.group.is_none() && w.group_name.is_none()));
+        // One account with two quota groups, the windows of each together.
         let agy = &st.readings[1];
-        assert_eq!(agy.accounts.len(), 2);
-        assert_eq!(agy.accounts[1].label.as_deref(), Some("second@example.com"));
-        assert!(agy.accounts[1].plan.is_none());
+        assert_eq!(agy.accounts.len(), 1);
+        assert!(agy.accounts[0].label.is_none());
+        assert_eq!(
+            agy.accounts[0]
+                .windows
+                .iter()
+                .map(|w| (
+                    w.window.as_str(),
+                    w.group.as_deref(),
+                    w.group_name.as_deref()
+                ))
+                .collect::<Vec<_>>(),
+            [
+                ("seven_day", Some("gemini-models"), Some("Gemini Models")),
+                ("five_hour", Some("gemini-models"), Some("Gemini Models")),
+                (
+                    "seven_day",
+                    Some("claude-and-gpt-models"),
+                    Some("Claude and GPT models")
+                ),
+                (
+                    "five_hour",
+                    Some("claude-and-gpt-models"),
+                    Some("Claude and GPT models")
+                )
+            ]
+        );
+        // An unused window has no reset time.
+        assert!(agy.accounts[0].windows[1].resets_at.is_none());
         // A failed attempt keeps the accounts of the last one that read them.
         let codex = &st.readings[2];
         assert_eq!(codex.status, ReadingStatus::ProviderError);
@@ -447,7 +487,55 @@ mod tests {
             codex.message.as_deref(),
             Some("usage endpoint answered 503")
         );
+        // Several accounts of one agent.
+        assert_eq!(codex.accounts.len(), 2);
         assert!(codex.accounts[0].label.is_none());
+        assert_eq!(codex.accounts[0].windows[0].period_s, Some(604_800));
+        assert_eq!(
+            codex.accounts[1].label.as_deref(),
+            Some("second@example.com")
+        );
+        assert!(codex.accounts[1].plan.is_none());
+    }
+
+    /// A window's quota group and period cross the wire; a window without
+    /// them is written without them.
+    #[test]
+    fn windows_keep_their_group_and_period() {
+        let a: UsageAccount = round_trip(&json!({"windows": [
+            {"window": "seven_day", "group": "group-a", "group_name": "Group A", "period_s": 604_800,
+             "used_percent": 58.5, "resets_at": "2026-12-12T03:58:44Z", "observed_at": "2026-12-09T08:10:00Z"},
+            {"window": "five_hour", "group": "group-a", "group_name": "Group A", "period_s": 18_000,
+             "used_percent": 0.0, "observed_at": "2026-12-09T08:10:00Z"},
+            {"window": "seven_day", "group": "group-b", "group_name": "Group B", "period_s": 604_800,
+             "used_percent": 10.1, "resets_at": "2026-12-14T00:00:00Z", "observed_at": "2026-12-09T08:10:00Z"},
+            {"window": "Monthly", "used_percent": 4.0, "observed_at": "2026-12-09T08:10:00Z"}
+        ]}));
+        let w = &a.windows;
+        assert_eq!(
+            w.iter()
+                .map(|w| (w.group.as_deref(), w.group_name.as_deref(), w.period_s))
+                .collect::<Vec<_>>(),
+            [
+                (Some("group-a"), Some("Group A"), Some(604_800)),
+                (Some("group-a"), Some("Group A"), Some(18_000)),
+                (Some("group-b"), Some("Group B"), Some(604_800)),
+                (None, None, None)
+            ]
+        );
+        assert!(w[1].resets_at.is_none());
+        let bare = RateLimitWindow {
+            window: "Monthly".into(),
+            ..RateLimitWindow::default()
+        };
+        assert_eq!(
+            serde_json::to_value(&bare).unwrap(),
+            json!({"window": "Monthly"})
+        );
+        assert_eq!(
+            serde_json::from_value::<RateLimitWindow>(json!({"window": "Monthly"})).unwrap(),
+            bare
+        );
     }
 
     #[test]

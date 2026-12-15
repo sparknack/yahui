@@ -1,4 +1,5 @@
 import AppState
+import PhoneState
 import PhoneUI
 import SwiftUI
 
@@ -15,11 +16,15 @@ struct YahuiPhoneApp: App {
     @State private var env: PhoneEnvironment
 
     init() {
-        let vault = KeychainVault()
+        // The pairings with their owner (PhoneState's OwnedVault): deleting the app forgets them.
+        let vault = OwnedVault(KeychainVault(), owner: KeychainVault(service: "local.yahui.phone.invites.owner"),
+                               mark: InstallMark(directory: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first))
         if ProcessInfo.processInfo.arguments.contains("-YahuiReset") {
             if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
             vault.clear()
         }
+        // Pairings left by an installation whose app was deleted are forgotten before anything uses them.
+        vault.launched()
         let env = PhoneEnvironment(storage: DefaultsStorage(), vault: vault)
         env.start()
         env.startDebugBridge()

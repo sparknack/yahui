@@ -51,8 +51,8 @@ Management** › your Apple ID under Developer App › **Trust**, then open
 Yahui.
 
 After 7 days the app no longer opens: connect the iPhone and run the same
-command (or Run in Xcode) again. Your pairing stays (it is in the iPhone's
-Keychain).
+command (or Run in Xcode) again. Your pairing stays (installing over the
+app keeps its data; deleting the app forgets its pairings).
 
 ### In the Simulator
 

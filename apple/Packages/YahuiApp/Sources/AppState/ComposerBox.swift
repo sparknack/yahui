@@ -327,16 +327,35 @@ public struct ComposerBox: Decodable, Equatable, Sendable {
 
     /// The capsule: the model, then the effort in the secondary colour (Claude's "Opus 5.5  Medium").
     public struct Capsule: Equatable, Sendable {
-        public var model: String?
-        public var effort: String?
+        /// The model's or the effort's value, as the page's chip has it.
+        public struct Value: Equatable, Sendable {
+            /// The whole value; the box cuts it where it is drawn.
+            public var label: String
+            /// Asked, the agent hasn't reported it yet: "~" before it, outside the part that is cut.
+            public var unconfirmed: Bool
+            public var cut: Cut
+        }
+
+        /// The end of a value that gives way (an ellipsis in its place) when the capsule has no room for all of
+        /// it, by the setting's category as the page's chips cut theirs: a model's start, since its end tells two
+        /// models of one provider apart ("…/name-a", "…/name-b"); an effort's end.
+        public enum Cut: Equatable, Sendable {
+            case start, end
+
+            public init(category: String) { self = category == "model" ? .start : .end }
+        }
+
+        public var model: Value?
+        public var effort: Value?
         /// A change is waiting for the agent.
         public var busy: Bool
-        /// A change was asked and isn't confirmed yet ("~" before it).
-        public var unconfirmed: Bool
         /// The last change was refused.
         public var failed: Bool
         /// It opens the sheet: something in it can be chosen now.
         public var enabled: Bool
+
+        /// The values whole ("Opus 5.5, Medium"): what VoiceOver and the large content viewer say.
+        public var spoken: String { [model, effort].compactMap { $0?.label }.joined(separator: ", ") }
     }
 
     public func chip(_ cat: String) -> Chip? { chips.first { $0.cat == cat } }
@@ -347,7 +366,8 @@ public struct ComposerBox: Decodable, Equatable, Sendable {
         guard m != nil || e != nil else { return nil }
         let all = [m, e].compactMap { $0 }
         let busy = all.contains { $0.busy }
-        return Capsule(model: m?.label, effort: e?.label, busy: busy, unconfirmed: all.contains { $0.unconfirmed },
+        func value(_ c: Chip?) -> Capsule.Value? { c.map { .init(label: $0.label, unconfirmed: $0.unconfirmed, cut: .init(category: $0.cat)) } }
+        return Capsule(model: value(m), effort: value(e), busy: busy,
                        failed: all.contains { $0.failed }, enabled: !busy && all.contains { $0.action != "none" })
     }
 

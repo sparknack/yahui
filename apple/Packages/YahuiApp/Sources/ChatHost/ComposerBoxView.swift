@@ -218,13 +218,18 @@ public struct ComposerBoxView: View {
 
     private func capsule(_ c: ComposerBox.Capsule) -> some View {
         Button { model.sheet = true } label: {
+            // Without room for both values, each is offered an even share first: the shorter one stays whole,
+            // the longer one gives way at its `cut` end (as the page's chips do).
             HStack(spacing: 6) {
                 if c.busy { ProgressView().controlSize(.mini) }
-                Text(verbatim: (c.unconfirmed ? "~" : "") + (c.model ?? "")).foregroundStyle(.primary)
-                if let e = c.effort { Text(e).foregroundStyle(.secondary) }
+                if let m = c.model { CapsuleValue(value: m).foregroundStyle(.primary) }
+                if let e = c.effort { CapsuleValue(value: e).foregroundStyle(.secondary) }
             }
             .font(.body)
             .lineLimit(1)
+            // Past the first accessibility size a line of it is taller than the capsule: the capsule keeps its
+            // size, the large content viewer shows the values whole.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .padding(.horizontal, 16)
             .frame(height: 40)
             .background(Capsule().fill(Color(uiColor: .tertiarySystemFill)))
@@ -235,8 +240,9 @@ public struct ComposerBoxView: View {
         }
         .buttonStyle(.plain)
         .disabled(!c.enabled)
-        .accessibilityLabel([c.model, c.effort].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel(c.spoken)
         .accessibilityHint(L10n.t("composer.selectModel"))
+        .accessibilityShowsLargeContentViewer { Text(verbatim: c.spoken) }
         .accessibilityIdentifier("composer.models")
     }
 
@@ -452,6 +458,19 @@ private struct HintLine: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("composer.hint")
+    }
+}
+
+/// One value of the capsule: "~" before it while it is not confirmed, never cut; the value cut at its `cut` end
+/// when there is no room for all of it.
+private struct CapsuleValue: View {
+    let value: ComposerBox.Capsule.Value
+
+    var body: some View {
+        HStack(spacing: 1) {
+            if value.unconfirmed { Text(verbatim: "~").foregroundStyle(.secondary).fixedSize() }
+            Text(verbatim: value.label).truncationMode(value.cut == .start ? .head : .tail)
+        }
     }
 }
 

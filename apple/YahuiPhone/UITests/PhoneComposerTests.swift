@@ -6,7 +6,8 @@ import XCTest
 // gateway): no composer in the page; typing, Send, Sending, delivered (the box empty, the message in the
 // transcript), a refused send and a result unknown with their actions; the `/` menu's row put in the box,
 // which keeps the keyboard; "+" and a chip; "Select model" and the effort list; the message's spacing at
-// one line and several; the context ring's popover; the tasks button and its sheet with made-up tasks.
+// one line and several; the context ring's popover; the tasks button and its sheet with made-up tasks; a long
+// model value in the capsule, a change of the model on its way and its refusal.
 // Screenshots in light and dark (YAHUI_SHOTS, composer-*.png).
 
 final class PhoneComposerTests: XCTestCase {
@@ -19,8 +20,9 @@ final class PhoneComposerTests: XCTestCase {
         app = XCUIApplication()
     }
 
-    func launch(dark: Bool = false) {
-        app.launchArguments = ["-YahuiReset", "-appearanceTheme", dark ? "dark" : "light"]
+    /// `size`: the text size (a content size category's name); nil: the default.
+    func launch(dark: Bool = false, size: String? = nil) {
+        app.launchArguments = ["-YahuiReset", "-appearanceTheme", dark ? "dark" : "light"] + (size.map { ["-UIPreferredContentSizeCategoryName", $0] } ?? [])
         app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
         app.launchEnvironment["YAHUI_UITEST_PICK"] = "1"
         // The page's state on a failure (PhoneDebugBridge; ui.sh makes the directory).
@@ -93,9 +95,18 @@ final class PhoneComposerTests: XCTestCase {
     /// The pane of kingfish's agent, its chat page and the box, once the agent's choices and the attachment
     /// policy are in (the capsule names the model by its label, not its value; "+" is there). Each comes in
     /// its own state, within a frame of the page loading: the box draws the last of them.
-    func openChat() {
+    /// `scrolling`: the list is dragged until the row is on screen (the largest text sizes put it further down).
+    func openChat(scrolling: Bool = false) {
         app.showHomeTab("Machines")
-        wait(el("home.row.kingfish"), 15, "kingfish on build-box").tap()
+        let row = el("home.row.kingfish")
+        if scrolling {
+            wait(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'home.row.'")).firstMatch, 15, "the machines' rows")
+            let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)), high = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+            for _ in 0..<12 where !(row.exists && row.frame.minY > 80 && row.frame.maxY < app.frame.height * 0.75) {
+                low.press(forDuration: 0.05, thenDragTo: high)
+            }
+        }
+        wait(row, 15, "kingfish on build-box").tap()
         wait(el("composer.box"), 15, "the message box")
         let web = wait(app.webViews.firstMatch, 15, "the chat page")
         XCTAssertTrue(waitFor(15) { web.staticTexts.count > 1 }, "the conversation on the page")
@@ -131,11 +142,29 @@ final class PhoneComposerTests: XCTestCase {
 
     /// The chat page's header info as the demo conversation has it, with `extra` (a JS object's members) added and
     /// without its context reading when `context` is false; put into the shown page (PhoneDebugBridge, YAHUI_CTL).
-    func putInfo(context: Bool = true, _ extra: String = "") {
-        let info = "{cwd:'/Users/example/src/kingfish',settings:[{category:'model',value:'opus'},{category:'effort',value:'medium'}]"
+    func putInfo(context: Bool = true, model: String = "opus", _ extra: String = "") {
+        let info = "{cwd:'/Users/example/src/kingfish',settings:[{category:'model',value:'\(model)'},{category:'effort',value:'medium'}]"
             + (context ? ",context:{used_tokens:52000,window_tokens:200000}" : "") + (extra.isEmpty ? "" : "," + extra) + "}"
         let js = "(()=>{const at=s=>new Date(Date.now()+s*1000).toISOString();yahuiChat.apply({header:{info:\(info)}});return 'ok'})()"
         XCTAssertTrue(waitFor(20) { self.page(js) == "ok" }, "the info in the page")
+    }
+
+    /// The share of pixels that differ between two pictures of one element (1 when their sizes differ).
+    func difference(_ a: XCUIScreenshot, _ b: XCUIScreenshot) -> Double {
+        guard let x = a.image.cgImage, let y = b.image.cgImage, x.width == y.width, x.height == y.height else { return 1 }
+        func rgba(_ i: CGImage) -> [UInt8] {
+            var d = [UInt8](repeating: 0, count: i.width * i.height * 4)
+            d.withUnsafeMutableBytes { p in
+                CGContext(data: p.baseAddress, width: i.width, height: i.height, bitsPerComponent: 8, bytesPerRow: i.width * 4,
+                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                    .draw(i, in: CGRect(x: 0, y: 0, width: i.width, height: i.height))
+            }
+            return d
+        }
+        let p = rgba(x), q = rgba(y)
+        var n = 0
+        for i in stride(from: 0, to: p.count, by: 4) where (0..<3).contains(where: { abs(Int(p[i + $0]) - Int(q[i + $0])) > 24 }) { n += 1 }
+        return Double(n) / Double(x.width * x.height)
     }
 
     func dismissKeyboard() {
@@ -540,5 +569,84 @@ final class PhoneComposerTests: XCTestCase {
         shot("composer-14-tasks-finished-light")
         el("taskSheet.close").tap()
         XCTAssertTrue(waitFor(5) { !self.el("taskSheet").exists }, "closed")
+    }
+
+    /// The capsule's model, by its value's length and the room, for any agent: a value longer than the room keeps
+    /// its end, cut at its start (as the page's chips), so two models of one provider look different and two that
+    /// differ only at their start look the same; the row stays one line, at the default text size and the largest.
+    /// Then a model chosen in the sheet: while the change holds the terminal, the line over the field says so; the
+    /// agent's refusal is the page's note above the box, the capsule back on the model it was on. The values, the
+    /// choices and the terminal's gate are put into the page (PhoneDebugBridge, YAHUI_CTL); the change's answer is
+    /// held in the page and replaced by a refusal.
+    func test7ModelCapsuleLongValueLineAndRefusal() {
+        guard env["YAHUI_CTL"] != nil else { return XCTFail("no control directory (YAHUI_CTL): the values are put into the page") }
+        let luna = "alpha/models/codex/gpt-6-luna", terra = "alpha/models/codex/gpt-6-terra", other = "beta/models/codex/gpt-6-terra"
+        let list = "{commands:[],settings:[{category:'model',switch:'command',options:[{value:'\(luna)'},{value:'\(terra)'},{value:'\(other)'}]},"
+            + "{category:'effort',switch:'command',options:[{value:'low',label:'Low'},{value:'medium',label:'Medium'},{value:'high',label:'High'}]}],notes:[]}"
+        let models = el("composer.models"), ring = el("composer.ring")
+        for (size, tag) in [("UICTContentSizeCategoryAccessibilityXXXL", "ax5"), ("UICTContentSizeCategoryL", "l")] {
+            launch(size: size)
+            openChat(scrolling: tag != "l")
+            XCTAssertTrue(waitFor(20) { self.page("(()=>{yahuiChat.commands(\(list));return 'ok'})()") == "ok" }, "the choices in the page")
+            var pictures: [String: XCUIScreenshot] = [:]
+            for (i, v) in [luna, terra, other].enumerated() {
+                putInfo(model: v)
+                XCTAssertTrue(waitFor(10) { models.label == "\(v), Medium" }, "\(tag): the capsule names \(v): \(models.label)")
+                RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+                // One line: the capsule on the row of Send, before the ring.
+                XCTAssertEqual(models.frame.height, 44, accuracy: 0.5, "\(tag): \(models.frame)")
+                XCTAssertEqual(models.frame.midY, sendButton.frame.midY, accuracy: 0.5, "\(tag): on the row of Send: \(models.frame) \(sendButton.frame)")
+                XCTAssertLessThanOrEqual(models.frame.maxX, ring.frame.minX, "\(tag): before the ring: \(models.frame) \(ring.frame)")
+                let p = models.screenshot()
+                pictures[v] = p
+                if let dir = env["YAHUI_SHOTS"] {
+                    try? p.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("composer-15-capsule-\(tag)-\(i).png"))
+                }
+                shot("composer-15-long-model-\(tag)-\(i)")
+            }
+            let ends = difference(pictures[luna]!, pictures[terra]!), starts = difference(pictures[terra]!, pictures[other]!)
+            XCTAssertGreaterThan(ends, 0.01, "\(tag): two models of one provider look different (their ends shown): \(ends)")
+            XCTAssertLessThan(starts, 0.002, "\(tag): two that differ only at their start look the same (their starts cut): \(starts)")
+            if tag != "l" { app.terminate() }
+        }
+
+        // A model chosen in the sheet; its answer is held in the page.
+        putInfo(model: luna)
+        XCTAssertTrue(waitFor(10) { models.label == "\(luna), Medium" }, models.label)
+        XCTAssertEqual(page("(()=>{window.__answer=yahuiChat.settingResult;window.__held=[];yahuiChat.settingResult=r=>{window.__held.push(r)};return 'ok'})()"), "ok")
+        models.tap()
+        wait(el("modelSheet.row.\(terra)"), 5, "the sheet's models").tap()
+        XCTAssertTrue(waitFor(5) { !self.el("modelSheet.close").exists }, "choosing a model closed the sheet")
+        XCTAssertTrue(waitFor(10) { self.page("String(window.__held.length)") == "1" }, "setting.set sent and answered")
+        // The made-up agent took it (its header names the new model): its reading is put back on the model it was on.
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        putInfo(model: luna)
+        // The change holds the terminal (`input_busy`, a command this page does not know as its own).
+        func gate(_ on: Bool) -> String {
+            let caps = on ? "{available:[],unavailable:{'prompt.submit':'input_busy','setting.set':'input_busy','agent.interrupt':'not_working'},gate_command:'cmd-x'}"
+                : "{available:['prompt.submit','setting.set'],unavailable:{'agent.interrupt':'not_working'}}"
+            let composer = on ? "{mode:'send',canSend:false,sendReason:'input_busy'}" : "{mode:'send',canSend:true}"
+            return page("(()=>{yahuiChat.apply({header:{capabilities:\(caps)}});yahuiChat.setComposer(\(composer));return 'ok'})()") ?? "-"
+        }
+        XCTAssertEqual(gate(true), "ok")
+        let hint = el("composer.hint")
+        XCTAssertTrue(waitFor(5) { self.has(hint, "Changing the model…") }, "the line names the change: \(hint.exists ? hint.debugDescription : "no line")")
+        XCTAssertEqual(models.label, "\(terra), Medium", "the capsule draws the model asked for")
+        XCTAssertFalse(models.isEnabled, "not pressable while it waits")
+        shot("composer-16-changing-model-light")
+
+        // The agent refused: the page's note above the box, the capsule back on the model it was on; the terminal
+        // still held (by another device now): the line says a message is on its way.
+        let said = "The model is fixed for this workspace"
+        XCTAssertEqual(page("(()=>{yahuiChat.settingResult=window.__answer;window.__answer({category:'model',value:'\(terra)',receipt:'delivered',"
+                            + "result:{confirmed:false,reason:'agent_refused',message:'\(said)'}});return 'ok'})()"), "ok")
+        let note = app.webViews.firstMatch.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "refused: \(said)")).firstMatch
+        wait(note, 5, "the refusal's note")
+        XCTAssertLessThanOrEqual(note.frame.maxY, el("composer.box").frame.minY + 1, "above the box: \(note.frame) box \(el("composer.box").frame)")
+        XCTAssertTrue(waitFor(5) { models.label == "\(luna), Medium" }, "back on the model it was on: \(models.label)")
+        XCTAssertTrue(waitFor(5) { self.has(hint, "Sending the previous message…") }, "\(hint.exists ? hint.debugDescription : "no line")")
+        shot("composer-17-refused-light")
+        XCTAssertEqual(gate(false), "ok")
+        XCTAssertTrue(waitFor(5) { !hint.exists }, "the terminal free: no line")
     }
 }

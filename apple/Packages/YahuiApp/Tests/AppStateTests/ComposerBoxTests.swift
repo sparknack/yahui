@@ -165,12 +165,21 @@ import Testing
         #expect(!ComposerBox.initial.fieldEditable && !ComposerBox.initial.control.enabled)
     }
 
+    typealias V = ComposerBox.Capsule.Value
+
+    static func chips(_ patch: @escaping (inout [[String: Any]]) -> Void) -> (inout [String: Any]) -> Void {
+        { o in var cs = o["chips"] as! [[String: Any]]; patch(&cs); o["chips"] = cs }
+    }
+
     @Test func theCapsuleIsTheModelThenTheEffort() {
         let s = Self.state()
-        #expect(s.capsule == .init(model: "Big", effort: "Medium", busy: false, unconfirmed: false, failed: false, enabled: true))
+        #expect(s.capsule == .init(model: V(label: "Big", unconfirmed: false, cut: .start), effort: V(label: "Medium", unconfirmed: false, cut: .end),
+                                   busy: false, failed: false, enabled: true))
+        #expect(s.capsule?.spoken == "Big, Medium")
         // Only one known: only it.
         let one = Self.state { o in o["chips"] = [(o["chips"] as! [Any])[1]] }
-        #expect(one.capsule?.model == nil && one.capsule?.effort == "Medium")
+        #expect(one.capsule?.model == nil && one.capsule?.effort?.label == "Medium")
+        #expect(one.capsule?.spoken == "Medium")
         // Neither: no capsule.
         #expect(Self.state { o in o["chips"] = [] }.capsule == nil)
         // Nothing can be chosen (no setting.set, no picker): shown, not pressable.
@@ -179,10 +188,36 @@ import Testing
         }
         #expect(fixed.capsule?.enabled == false)
         // A change waiting for the agent: not pressable until it settles.
-        let busy = Self.state { o in
-            var cs = o["chips"] as! [[String: Any]]; cs[1]["busy"] = true; cs[1]["label"] = "Low"; o["chips"] = cs
+        let busy = Self.state(Self.chips { cs in cs[1]["busy"] = true; cs[1]["label"] = "Low" })
+        #expect(busy.capsule == .init(model: V(label: "Big", unconfirmed: false, cut: .start), effort: V(label: "Low", unconfirmed: false, cut: .end),
+                                      busy: true, failed: false, enabled: false))
+    }
+
+    /// A value the capsule has no room for gives way at one end, by its setting's category, as the page's chips
+    /// (chat.css): a model's at its start, so two models of one provider stay apart; an effort's at its end. The
+    /// value stays whole in the state: the box cuts it where it draws it, VoiceOver says it whole.
+    @Test func aLongModelGivesWayAtItsStartAnEffortAtItsEnd() {
+        for v in ["provider/codex/gpt-6-luna-preview-2026", "provider/codex/gpt-6-terra-preview-2026"] {
+            let s = Self.state(Self.chips { cs in cs[0]["label"] = v; cs[1]["label"] = "Extra high" })
+            #expect(s.capsule?.model == V(label: v, unconfirmed: false, cut: .start))
+            #expect(s.capsule?.effort == V(label: "Extra high", unconfirmed: false, cut: .end))
+            #expect(s.capsule?.spoken == "\(v), Extra high")
         }
-        #expect(busy.capsule == .init(model: "Big", effort: "Low", busy: true, unconfirmed: false, failed: false, enabled: false))
+        #expect(ComposerBox.Capsule.Cut(category: "model") == .start)
+        #expect(ComposerBox.Capsule.Cut(category: "effort") == .end)
+        #expect(ComposerBox.Capsule.Cut(category: "speed") == .end, "any other setting: its end")
+    }
+
+    /// "~" stands before the value that is not confirmed yet, as on the page's chip (`.chip.unk`), and not before
+    /// the other one; it is not part of the value, so a cut never takes it.
+    @Test func theTildeIsOnTheValueNotYetConfirmed() {
+        let effort = Self.state(Self.chips { cs in cs[1]["unconfirmed"] = true; cs[1]["label"] = "Low" })
+        #expect(effort.capsule?.model == V(label: "Big", unconfirmed: false, cut: .start))
+        #expect(effort.capsule?.effort == V(label: "Low", unconfirmed: true, cut: .end))
+        let model = Self.state(Self.chips { cs in cs[0]["unconfirmed"] = true; cs[0]["label"] = "Small" })
+        #expect(model.capsule?.model == V(label: "Small", unconfirmed: true, cut: .start))
+        #expect(model.capsule?.effort?.unconfirmed == false)
+        #expect(model.capsule?.spoken == "Small, Medium", "the value without its mark")
     }
 
     @Test func theSheetListsTheSourcesOptionsWithOnlyItsDescriptions() {

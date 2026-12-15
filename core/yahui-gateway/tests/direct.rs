@@ -38,6 +38,23 @@ fn wait<T>(what: &str, mut f: impl FnMut() -> Option<T>) -> T {
     }
 }
 
+/// Looks again until `done` holds for what `look` returns; fails with the
+/// last value seen.
+fn wait_until(what: &str, mut look: impl FnMut() -> Value, done: impl Fn(&Value) -> bool) -> Value {
+    let deadline = Instant::now() + TIMEOUT;
+    loop {
+        let v = look();
+        if done(&v) {
+            return v;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for {what}: {v}"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
 /// A fake ssh (as in app_hub.rs) that fails like an unreachable host while
 /// `$FAKE_BLOCK` exists.
 const FAKE_SSH: &str = r#"#!/bin/sh
@@ -262,18 +279,23 @@ fn the_device_prefers_the_machine_directly_and_keeps_it_without_the_mac() {
         .collect();
     assert!(copied.contains(&inv.device_id));
     assert!(!copied.contains(&inv.device_key));
-    let state = w.last(&["devices", "list"]);
+    // The Mac's record of the sync: written after the direct entry.
+    let state = wait_until(
+        "the Mac's record of the machine's sync",
+        || w.last(&["devices", "list"]),
+        |s| {
+            let m = s["machines"].as_object().and_then(|m| m.values().next());
+            m.and_then(|m| m["revision"].as_u64())
+                .is_some_and(|r| r >= 1)
+        },
+    );
     let m = state["machines"]
         .as_object()
         .unwrap()
         .values()
         .next()
-        .unwrap()
-        .clone();
-    assert!(
-        m["error"].is_null() && m["revision"].as_u64().unwrap() >= 1,
-        "{state}"
-    );
+        .unwrap();
+    assert!(m["error"].is_null(), "{state}");
 
     // The device: one machine, two routes, the direct one selected.
     let c = client(vec![inv.clone()]);
@@ -288,13 +310,14 @@ fn the_device_prefers_the_machine_directly_and_keeps_it_without_the_mac() {
     c.watch_catalog(&mid);
     rt.block_on(c.wait_for(TIMEOUT, |c| c.catalog(&mid).filter(|v| !v.stale)))
         .expect("the catalog through the direct route");
-    // The Mac hears how the device reaches the machine.
-    let routes = wait("the device's routes on the Mac", || {
-        let l = w.last(&["devices", "list"]);
-        let r = l["devices"][0]["connections"][0]["routes"].clone();
-        (r.as_array().is_some_and(|a| !a.is_empty())).then_some(r)
-    });
-    assert_eq!(routes[0]["route"], "direct", "{routes}");
+    // The Mac hears how the device reaches the machine. It keeps the last
+    // report: one made while the machine was still reached through the Mac
+    // is shown until the direct one arrives.
+    wait_until(
+        "the direct route among the device's routes on the Mac",
+        || w.last(&["devices", "list"])["devices"][0]["connections"][0]["routes"].clone(),
+        |r| r[0]["route"] == "direct",
+    );
 
     // The machine's hub goes away: via the Mac, same machine, no duplicate.
     let rd = w.remote_dir();

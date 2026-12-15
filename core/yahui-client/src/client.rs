@@ -2675,12 +2675,15 @@ impl Inner {
 
     /// Tells each hub paired directly (a manager) how this device reaches
     /// every machine now (`device.routes`), so the Mac's device list shows
-    /// routes that do not pass through it.
+    /// routes that do not pass through it. A hub keeps the last report it
+    /// reads, so each report is written here, while the state it tells is
+    /// held: reports reach a hub in the order they are made. Only the wait
+    /// for the answer runs apart.
     fn report_routes(&self) {
         let Ok(rt) = tokio::runtime::Handle::try_current() else {
             return;
         };
-        let per_manager = {
+        let answers: Vec<_> = {
             let st = self.st.lock().unwrap();
             let routes: Vec<Value> = st
                 .machines
@@ -2698,30 +2701,27 @@ impl Inner {
             // Each Mac hears only about the machines it lists itself (a
             // device paired with two Macs does not tell one about the
             // other's machines).
-            let managers: Vec<(Arc<Connection>, Vec<Value>)> = st
-                .hubs
+            st.hubs
                 .iter()
                 .filter(|h| h.invite.manager.is_empty() && !h.invite.device_key.is_empty())
                 .filter_map(|h| {
-                    let c = h.conn.clone().filter(|c| !c.is_closed())?;
+                    let c = h.conn.as_ref().filter(|c| !c.is_closed())?;
                     let mine: Vec<Value> = routes
                         .iter()
                         .filter(|r| h.machines.iter().any(|m| r["machine_id"] == json!(m.id)))
                         .cloned()
                         .collect();
-                    Some((c, mine))
-                })
-                .collect();
-            managers
-        };
-        for (c, routes) in per_manager {
-            rt.spawn(async move {
-                let _ = c
-                    .request(
+                    Some(c.start_request_within(
                         yahui_protocol::pairing::DEVICE_ROUTES,
-                        json!({"routes": routes}),
-                    )
-                    .await;
+                        json!({"routes": mine}),
+                        crate::conn::REQUEST_TIMEOUT,
+                    ))
+                })
+                .collect()
+        };
+        for answer in answers {
+            rt.spawn(async move {
+                let _ = answer.await;
             });
         }
     }
@@ -4244,5 +4244,93 @@ mod tests {
             slot.last_link = Some(link(kind));
             assert_eq!(slot.first_route().as_deref(), Some(kind));
         }
+    }
+
+    /// The routes reported to a hub this device paired with reach it in the
+    /// order they are made: the hub keeps the last report it reads. A hub
+    /// that connects gets two back to back (when it connects, then when its
+    /// list gives the machine a route). This runtime's one worker runs the
+    /// task spawned last first, as a busy runtime may.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn route_reports_reach_the_hub_in_the_order_they_are_made() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (client_end, hub_end) = tokio::io::duplex(64 * 1024);
+        let (seen_tx, mut seen) = tokio::sync::mpsc::unbounded_channel::<Value>();
+        // The hub (played): answers the hello and every request, and passes
+        // on the routes of each report as it reads them.
+        tokio::spawn(async move {
+            let (mut rd, mut wr) = tokio::io::split(hub_end);
+            let mut len = [0u8; 4];
+            while rd.read_exact(&mut len).await.is_ok() {
+                let mut b = vec![0u8; u32::from_be_bytes(len) as usize];
+                rd.read_exact(&mut b).await.unwrap();
+                let req: Value = serde_json::from_slice(&b).unwrap();
+                let result = match req["method"].as_str() {
+                    Some("session.hello") => json!({"gateway_id": "gw"}),
+                    _ => json!({}),
+                };
+                if req["method"] == yahui_protocol::pairing::DEVICE_ROUTES {
+                    let _ = seen_tx.send(req["params"]["routes"].clone());
+                }
+                let a = serde_json::to_vec(
+                    &json!({"jsonrpc": "2.0", "id": req["id"], "result": result}),
+                )
+                .unwrap();
+                wr.write_all(&(a.len() as u32).to_be_bytes()).await.unwrap();
+                wr.write_all(&a).await.unwrap();
+            }
+        });
+        let invite = Invite::local("gw", std::path::Path::new("/nonexistent/hub.sock"));
+        let meter = Arc::new(yahui_protocol::network::Meter::new(
+            yahui_protocol::network::LatencyKind::RoundTrip,
+        ));
+        let (conn, _notes) = Connection::handshake(
+            &invite,
+            client_end,
+            &ConnectOptions::default(),
+            meter,
+            "tls",
+            "192.0.2.4:7443",
+            crate::wire::WireCount::new(),
+            None,
+        )
+        .await
+        .unwrap();
+        // Paired with a device key: a hub that hears this device's routes.
+        let c = Client::start(Vec::new(), ClientOptions::default());
+        let paired = Invite {
+            device_key: "device-key".into(),
+            ..invite
+        };
+        c.inner.st.lock().unwrap().hubs.push(HubSlot::new(paired));
+        let list: MachineList = serde_json::from_value(json!({"machines": [{
+            "id": "m-1", "label": "machine-a", "transport": "ssh", "enabled": true, "order": 0,
+            "connection": "online", "last_error": null, "protocols": {"catalog": 1},
+            "upgrade_required": []}]}))
+        .unwrap();
+        let inner = c.inner.clone();
+        tokio::spawn(async move {
+            let gen = inner.hub_up(0, conn).expect("the client runs");
+            inner.hub_machines(0, gen, list);
+        })
+        .await
+        .unwrap();
+        let mut got = Vec::new();
+        for _ in 0..2 {
+            let r = tokio::time::timeout(Duration::from_secs(5), seen.recv()).await;
+            got.push(r.expect("a report reaches the hub").unwrap());
+        }
+        let kinds: Vec<Vec<&str>> = got
+            .iter()
+            .map(|r| {
+                r.as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|x| x["route"].as_str().unwrap())
+                    .collect()
+            })
+            .collect();
+        assert_eq!(kinds, [vec![], vec!["via_hub"]], "{got:?}");
+        c.shutdown();
     }
 }

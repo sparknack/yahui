@@ -765,3 +765,30 @@ fn a_skill_as_recorded() {
     assert_eq!(serde_json::to_value(&t.display).unwrap(), json!({"type": "skill", "name": "release-notes"}));
     assert_eq!(t.summary.as_deref(), Some("release-notes"));
 }
+
+/// A finished sub-agent's `task` call, its result in `content` wrapped in
+/// `<task_result>` … `</task_result>` as the Test Run recording (2.4.2
+/// rows) has it: the task's summary is the text inside. A line before the
+/// wrapper is left out with it; a result without the wrapper is whole.
+#[test]
+fn a_sub_agents_summary_is_its_result_without_the_wrapper() {
+    let task = |call: &str, text: &str| {
+        json!({"type": "tool", "id": call, "name": "task",
+            "state": {"status": "completed", "input": {"description": "Find the docs", "prompt": "List the docs that describe the output.", "subagent_type": "explore"},
+                      "content": [{"type": "text", "text": text}],
+                      "metadata": {"model": {"providerID": "prov", "modelID": "model-s"}}},
+            "time": {"created": T0 + 8, "ran": T0 + 8, "completed": T0 + 9}})
+    };
+    let db = Db::new();
+    assistant_with(&db, &[
+        ("call_t1", task("call_t1", "<task_result>\nREADME.md:31 and docs/usage.md:12 describe only the text output.\n</task_result>")),
+        ("call_t2", task("call_t2", "task_id: ses_child2\n\n<task_result>\nNo docs describe it.\n</task_result>")),
+        ("call_t3", task("call_t3", "Nothing found.")),
+    ]);
+    let mut f = db.follower();
+    drain(&mut f);
+    let summary = |call: &str| f.projection().facts().tasks.get(call).and_then(|t| t.summary.as_ref()).and_then(|b| b.text.clone());
+    assert_eq!(summary("call_t1").as_deref(), Some("README.md:31 and docs/usage.md:12 describe only the text output."));
+    assert_eq!(summary("call_t2").as_deref(), Some("No docs describe it."));
+    assert_eq!(summary("call_t3").as_deref(), Some("Nothing found."));
+}

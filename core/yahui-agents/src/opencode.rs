@@ -487,6 +487,19 @@ fn content_text(v: &Value) -> String {
         .join("\n")
 }
 
+/// What a sub-agent handed back: the text inside the `<task_result>` …
+/// `</task_result>` wrapper its call's result carries (the last close, so a
+/// result that quotes the tag stays whole), else the whole text.
+fn task_result(text: &str) -> &str {
+    const OPEN: &str = "<task_result>";
+    const CLOSE: &str = "</task_result>";
+    let Some(a) = text.find(OPEN).map(|i| i + OPEN.len()) else { return text };
+    match text.rfind(CLOSE) {
+        Some(b) if b >= a => text[a..b].trim(),
+        _ => text,
+    }
+}
+
 /// Where a prompt's file came from: `source {type: "uri", uri}` (observed
 /// 2.4.2, a pasted image and an `@` mention alike), else the
 /// file object itself (`path`, `uri`, `url`). The pointer under the file
@@ -987,7 +1000,7 @@ impl Opencode {
                         let (cid, title, agent_type) = (call.to_owned(), s("description"), s("subagent_type").or_else(|| s("agent")));
                         let started = ts_of(d.pointer("/time/created").and_then(Value::as_u64));
                         let ended = if state.is_final() { ts_of(d.pointer("/time/completed").and_then(Value::as_u64)) } else { None };
-                        let summary = if state == TaskState::Completed && meta.get("status").is_none() && !text.is_empty() { Some(crate::content::bounded(&text)) } else { None };
+                        let summary = if state == TaskState::Completed && meta.get("status").is_none() && !text.is_empty() { Some(crate::content::bounded(task_result(&text))) } else { None };
                         let model = meta.pointer("/model/modelID").or_else(|| meta.pointer("/model/id")).and_then(Value::as_str).map(str::to_owned);
                         p.set_facts(|f| {
                             let t = f.tasks.entry(cid.clone()).or_insert_with(|| Task {

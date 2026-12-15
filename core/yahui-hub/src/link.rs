@@ -218,9 +218,12 @@ impl LinkConn {
         }
     }
 
-    /// Forwards a client's `forward.connect` for its stream `client_stream`
+    /// Forwards a client's request that opens a stream (`forward.connect`,
+    /// `attachment.write`, `files.stream`) for its stream `client_stream`
     /// (not in use on that client: checked by the caller). The stream is
-    /// routed before the request leaves, under a link id of the hub's.
+    /// routed before the request leaves, under a link id of the hub's. The
+    /// request is metered by its own method; the stream's frames always
+    /// count as `forward`.
     pub fn forward_connect(
         &self,
         client: &Arc<ClientShared>,
@@ -258,11 +261,12 @@ impl LinkConn {
             },
         );
         req["params"]["stream_id"] = json!(link_stream);
+        let purpose = Purpose::of_method(req["method"].as_str().unwrap_or(""), &req["params"]);
         let r = self.forward(
             client,
             req,
             PendingKind::ForwardConnect { link_stream },
-            Purpose::Forward,
+            purpose,
         );
         if r.is_err() {
             self.inner.lock().unwrap().streams.remove(&link_stream);
@@ -1439,6 +1443,27 @@ mod tests {
         let answer = json!({"jsonrpc": "2.0", "id": out["id"], "result": {"x": 1}});
         deliver(&l, answer);
         assert_eq!(written(&c), vec![json!({"jsonrpc": "2.0", "id": 8, "result": {"x": 1}})]);
+    }
+
+    /// A request that opens a stream is metered by its own method: only
+    /// `forward.connect` counts as `forward`.
+    #[test]
+    fn a_stream_opening_request_is_metered_by_its_method() {
+        let (l, mut rx) = link();
+        let c = client();
+        let cases = [
+            ("forward.connect", Purpose::Forward),
+            ("files.stream", Purpose::Other),
+            ("attachment.write", Purpose::Other),
+        ];
+        for (i, (method, want)) in cases.into_iter().enumerate() {
+            let req = json!({"jsonrpc": "2.0", "id": i, "method": method,
+                             "params": {"machine_id": "m_x", "stream_id": i}});
+            c.traces.arrive(&req);
+            l.forward_connect(&c, i as u64, req, Arc::downgrade(&l)).unwrap();
+            let (_, purpose) = rx.try_recv().unwrap();
+            assert_eq!(purpose, want, "{method}");
+        }
     }
 
     #[test]

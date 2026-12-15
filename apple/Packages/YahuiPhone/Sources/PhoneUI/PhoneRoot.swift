@@ -45,6 +45,9 @@ public struct PhoneRoot: View {
             }
             LockCover.shared.update(lock: env.lock)
         }
+        // Tailscale's sign-in session, over whatever is shown: it follows the model wherever its page is open
+        // (Settings, the pairing sheet, the iPad's settings), also once that page is gone.
+        .onChange(of: env.tailnet.signInSession, initial: true) { _, s in TailnetSignIn.shared.show(s, for: env.tailnet) }
         .onChange(of: env.lock.showsContent) { _, _ in LockCover.shared.update(lock: env.lock) }
         .onAppear { LockCover.shared.update(lock: env.lock) }
         // The layout shown hands over (`PhoneEnvironment.showsWindow`); the iPhone's stack set

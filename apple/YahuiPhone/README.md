@@ -96,8 +96,10 @@ and run it on an iPhone or iPad simulator.
 
 Yahui can join your tailnet by itself, without the Tailscale app and
 without a VPN configuration: Settings › Tailscale › Use Tailscale, then
-Sign In… (the sign-in page opens inside Yahui; it closes once you are
-in). Its routes read "Tailscale (Yahui)" in Settings › Machines and the
+Sign In… (after iOS asks whether Yahui may use the site to sign in, the
+page opens over Yahui and uses your sign-ins in Safari; it stays while
+you confirm in another app, and closes once you are in). Its routes read
+"Tailscale (Yahui)" in Settings › Machines and the
 network views; "Tailscale" alone is a tailnet address reached through the
 Tailscale app. Device Name is the node's name in the tailnet, kept as a
 DNS label (empty: `yahui-` and this device's name in Yahui, from Settings ›
@@ -131,7 +133,8 @@ test (`TailnetTests`, which signs in from a fresh install's pairing screen
 and then pairs) is skipped unless it is given a test control server
 and a pairing text of a test hub in that test tailnet (or the path of a
 file that holds one); `YAHUI_TAILNET_LOGIN=1` adds the sign-in through the
-in-app browser. The pairing text must name only the hub's MagicDNS name in
+system's web authentication session, its prompt allowed. The pairing text
+must name only the hub's MagicDNS name in
 the test network (`machine-a.example.ts.net:7443`), never a `100.64.x.y`
 address: on a Mac that runs Tailscale itself, the Simulator dials such an
 address into that real tailnet. The test fails at once when the text names

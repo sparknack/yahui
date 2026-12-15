@@ -28,8 +28,10 @@ import CryptoKit
     public private(set) var status: TailnetInfo
     /// The last start, sign-in or sign-out that failed, in the node's words.
     public private(set) var failure: String?
-    /// The sign-in page the browser sheet shows: set by Sign In, nil once the state leaves `needs_login`.
-    public private(set) var signInPage: URL?
+    /// The sign-in page in the system's web authentication session: opened by Sign In…, ended once the state
+    /// leaves `needs_login` and when the session ends by itself (`sessionEnded`). The background leaves it
+    /// open: a sign-in confirmed in another app is finished back on the same page.
+    public private(set) var signInSession: SignInSession?
     /// Runs when the node reaches `running` and when it leaves it: the hubs are checked again at once,
     /// with or without their `tailnet:` candidates.
     @ObservationIgnored public var onRunningChanged: (() -> Void)?
@@ -45,6 +47,15 @@ import CryptoKit
     @ObservationIgnored private var launchedOnce = false
     /// Sign In was tapped and the node has no page yet: it is shown when it comes.
     @ObservationIgnored private var wantsPage = false
+    /// The id of the last session opened.
+    @ObservationIgnored private var lastSession = 0
+
+    /// One sign-in session: the page it shows, and an id that tells it from the sessions before it, so the
+    /// end of one already replaced or ended is not taken for the end of the one open now.
+    public struct SignInSession: Equatable, Sendable {
+        public let id: Int
+        public let page: URL
+    }
 
     public init(node: any TailnetNode, storage: PreferenceStorage, defaultName: @escaping () -> String,
                 prepare: @escaping (String) throws -> String) {
@@ -107,7 +118,7 @@ import CryptoKit
             await start()
         } else {
             failure = nil
-            closePage()
+            endSession()
             // The status loop ends once it has taken the node's `off`.
             node.stop()
         }
@@ -130,10 +141,13 @@ import CryptoKit
         storage.save(label, forKey: Self.nameKey)
     }
 
-    /// Sign In…: the node's sign-in page in the browser sheet; the node is asked for one when it has none.
+    /// Sign In…: the node's sign-in page in a new session; the node is asked for one when it has none. A
+    /// session still taken for open is replaced, so one the system took away without ending it is not in the
+    /// way.
     public func signIn() async {
         guard status.state == .needsLogin else { return }
         failure = nil
+        signInSession = nil
         wantsPage = true
         if showPage(status) { return }
         do {
@@ -144,9 +158,17 @@ import CryptoKit
         }
     }
 
-    /// The sheet was closed by hand (Done, a swipe): not shown again until Sign In.
-    public func closePage() {
-        signInPage = nil
+    /// The session `id` ended by itself: Cancel, in the page or in the system's prompt before it, or it could
+    /// not be shown. Nothing opens again until Sign In…. The end of a session already replaced or ended
+    /// changes nothing.
+    public func sessionEnded(_ id: Int) {
+        guard signInSession?.id == id else { return }
+        endSession()
+    }
+
+    /// No session, and none opens when a page comes.
+    private func endSession() {
+        signInSession = nil
         wantsPage = false
     }
 
@@ -267,20 +289,21 @@ import CryptoKit
         let wasRunning = status.state == .running
         status = s
         if s.state != .needsLogin {
-            closePage()
+            endSession()
         } else if wantsPage {
             showPage(s)
         }
         if (s.state == .running) != wasRunning { onRunningChanged?() }
     }
 
-    /// Shows the status's sign-in page when none is shown; whether one is shown now. Only a web page:
-    /// the in-app browser takes nothing else.
+    /// Opens a session on the status's sign-in page when none is open; whether one is open now. Only a web
+    /// page: the session takes nothing else.
     @discardableResult private func showPage(_ s: TailnetInfo) -> Bool {
-        if signInPage == nil, let u = URL(string: s.authURL), ["http", "https"].contains(u.scheme?.lowercased() ?? "") {
-            signInPage = u
+        if signInSession == nil, let u = URL(string: s.authURL), ["http", "https"].contains(u.scheme?.lowercased() ?? "") {
+            lastSession += 1
+            signInSession = SignInSession(id: lastSession, page: u)
         }
-        return signInPage != nil
+        return signInSession != nil
     }
 
     /// Why a node call failed, in the node's words.

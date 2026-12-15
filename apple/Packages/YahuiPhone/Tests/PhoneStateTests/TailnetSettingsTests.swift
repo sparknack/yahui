@@ -156,8 +156,8 @@ private func settle() async {
         return s
     }
 
-    /// On: the node starts in its directory with its name. Sign In shows the page the node gave; the
-    /// sheet closes when the state leaves `needs_login`; reaching `running` checks the hubs again.
+    /// On: the node starts in its directory with its name. Sign In opens a session on the page the node
+    /// gave; it ends when the state leaves `needs_login`; reaching `running` checks the hubs again.
     @Test func turnOnSignInAndRun() async {
         let node = FakeTailnetNode()
         let storage = MemoryStorage()
@@ -169,22 +169,22 @@ private func settle() async {
         await until("starting") { s.status.state == .starting }
         node.asksForLogin(page: "https://login.example.com/a/1")
         await until("needs_login") { s.status.state == .needsLogin }
-        // No sheet until Sign In.
-        #expect(s.signInPage == nil)
+        // No session until Sign In.
+        #expect(s.signInSession == nil)
         await s.signIn()
-        #expect(s.signInPage == URL(string: "https://login.example.com/a/1"))
+        #expect(s.signInSession?.page == URL(string: "https://login.example.com/a/1"))
         #expect(!node.log.contains("login"))
         node.joins()
         await until("running") { s.status.state == .running }
-        #expect(s.signInPage == nil)
+        #expect(s.signInSession == nil)
         #expect(node.log.filter { $0 == "recheck" }.count == 1)
         #expect(s.status.tailnet == "example.ts.net" && s.status.shortName == "yahui-test-phone")
         #expect(s.status.address == "100.64.0.7")
         #expect(s.nodeState == .running && s.problem == nil)
     }
 
-    /// Sign In with no page yet asks the node for one and shows it when it comes. Closed by hand, a new
-    /// page is not shown until Sign In again; waiting for approval closes the sheet.
+    /// Sign In with no page yet asks the node for one and opens it when it comes. Cancelled, a new page is
+    /// not opened until Sign In again; waiting for approval ends the session.
     @Test func signInAsksTheNodeForAPage() async {
         let node = FakeTailnetNode()
         let s = settings(node)
@@ -193,25 +193,25 @@ private func settle() async {
         await until("needs_login") { s.status.state == .needsLogin }
         await s.signIn()
         #expect(node.log.contains("login"))
-        await until("the page") { s.signInPage != nil }
-        #expect(s.signInPage == URL(string: "https://login.example.com/a/2"))
-        s.closePage()
-        #expect(s.signInPage == nil)
+        await until("the page") { s.signInSession != nil }
+        #expect(s.signInSession?.page == URL(string: "https://login.example.com/a/2"))
+        s.sessionEnded(s.signInSession!.id)
+        #expect(s.signInSession == nil)
         node.publish { $0.authURL = "https://login.example.com/a/3" }
         await until("the new page in the status") { s.status.authURL.hasSuffix("/a/3") }
-        #expect(s.signInPage == nil)
+        #expect(s.signInSession == nil)
         await s.signIn()
-        #expect(s.signInPage == URL(string: "https://login.example.com/a/3"))
+        #expect(s.signInSession?.page == URL(string: "https://login.example.com/a/3"))
         node.publish { $0.state = .needsApproval; $0.authURL = "" }
         await until("needs_approval") { s.status.state == .needsApproval }
-        #expect(s.signInPage == nil)
+        #expect(s.signInSession == nil)
         #expect(s.nodeState == .needsApproval)
         // Sign In is only for `needs_login`.
         await s.signIn()
         #expect(node.log.filter { $0 == "login" }.count == 1)
     }
 
-    /// Only a web page opens in the in-app browser; for anything else the node is asked for a page.
+    /// Only a web page opens in the session; for anything else the node is asked for a page.
     @Test func onlyAWebPageIsShown() async {
         let node = FakeTailnetNode()
         let s = settings(node)
@@ -220,8 +220,111 @@ private func settle() async {
         await until("needs_login") { s.status.state == .needsLogin }
         await s.signIn()
         #expect(node.log.contains("login"))
-        await until("the web page") { s.signInPage != nil }
-        #expect(s.signInPage == URL(string: "https://login.example.com/a/2"))
+        await until("the web page") { s.signInSession != nil }
+        #expect(s.signInSession?.page == URL(string: "https://login.example.com/a/2"))
+    }
+
+    // MARK: - The sign-in session
+
+    /// Settings over a node waiting for a sign-in on `page`.
+    func waitingForSignIn(_ node: FakeTailnetNode, page: String = "https://login.example.com/a/1") async -> TailnetSettings {
+        let s = settings(node)
+        await s.setEnabled(true)
+        node.asksForLogin(page: page)
+        await until("needs_login") { s.status.state == .needsLogin }
+        return s
+    }
+
+    /// Cancel (in the page, or in the system's prompt before it) ends the session: a page the node gives
+    /// meanwhile opens nothing, and Sign In opens a new session, told apart from the one cancelled.
+    @Test func cancelEndsTheSessionUntilSignIn() async {
+        let node = FakeTailnetNode()
+        let s = await waitingForSignIn(node)
+        await s.signIn()
+        let first = s.signInSession
+        #expect(first?.page == URL(string: "https://login.example.com/a/1"))
+        s.sessionEnded(first!.id)
+        #expect(s.signInSession == nil)
+        node.publish { $0.authURL = "https://login.example.com/a/3" }
+        await until("the new page in the status") { s.status.authURL.hasSuffix("/a/3") }
+        await settle()
+        #expect(s.signInSession == nil)
+        await s.signIn()
+        #expect(s.signInSession?.page == URL(string: "https://login.example.com/a/3"))
+        #expect(s.signInSession?.id != first?.id)
+        #expect(!node.log.contains("login"))
+    }
+
+    /// Sign In while a session is taken for open (the system took it away without ending it) opens a new
+    /// one on the same page, without asking the node again.
+    @Test func signInReplacesTheSessionOpen() async {
+        let node = FakeTailnetNode()
+        let s = await waitingForSignIn(node)
+        await s.signIn()
+        let first = s.signInSession
+        await s.signIn()
+        #expect(s.signInSession != nil && s.signInSession?.id != first?.id)
+        #expect(s.signInSession?.page == first?.page)
+        #expect(!node.log.contains("login"))
+    }
+
+    /// The end of a session already replaced, or already ended by the app, changes nothing: the session open
+    /// now stays, until its own end.
+    @Test func aLateEndLeavesTheSessionOpen() async {
+        let node = FakeTailnetNode()
+        let s = await waitingForSignIn(node)
+        await s.signIn()
+        let first = s.signInSession!.id
+        await s.signIn()
+        let second = s.signInSession!.id
+        s.sessionEnded(first)
+        #expect(s.signInSession?.id == second)
+        s.sessionEnded(second)
+        #expect(s.signInSession == nil)
+        // Ended by the app (the node signed in), then the session's own end arrives.
+        await s.signIn()
+        let third = s.signInSession!.id
+        node.publish { $0.state = .needsApproval; $0.authURL = "" }
+        await until("needs_approval") { s.status.state == .needsApproval }
+        #expect(s.signInSession == nil)
+        s.sessionEnded(third)
+        node.asksForLogin(page: "https://login.example.com/a/4")
+        await until("needs_login again") { s.status.state == .needsLogin }
+        await s.signIn()
+        let fourth = s.signInSession
+        s.sessionEnded(third)
+        #expect(s.signInSession == fourth && fourth?.page == URL(string: "https://login.example.com/a/4"))
+    }
+
+    /// The background leaves the session open: away in another app (to confirm the sign-in there) and back,
+    /// the node is woken and the same session is still open; the sign-in done there ends it. Sign In after a
+    /// session lost meanwhile (the system took it away without telling the app) opens a new one on the same
+    /// page, without asking the node again.
+    @Test func theBackgroundLeavesTheSessionOpen() async {
+        let node = FakeTailnetNode()
+        let s = await waitingForSignIn(node)
+        await s.signIn()
+        let first = s.signInSession
+        #expect(first != nil)
+        // Back from the background: the app wakes the node, nothing else.
+        s.wake { node.record("recheck") }
+        #expect(Array(node.log.suffix(2)) == ["wake", "recheck"])
+        #expect(s.signInSession == first)
+        node.joins()
+        await until("running") { s.status.state == .running }
+        #expect(s.signInSession == nil)
+
+        let other = FakeTailnetNode()
+        let lost = await waitingForSignIn(other)
+        await lost.signIn()
+        let gone = lost.signInSession
+        lost.wake {}
+        // The session is gone from the screen; the model still takes it for open.
+        #expect(lost.signInSession == gone)
+        await lost.signIn()
+        #expect(lost.signInSession != nil && lost.signInSession?.id != gone?.id)
+        #expect(lost.signInSession?.page == gone?.page)
+        #expect(!other.log.contains("login"))
     }
 
     /// Off stops the node and keeps its identity: on again starts the same directory, with no sign-out.
@@ -425,7 +528,7 @@ private func settle() async {
         await s.signIn()
         // A failed action before the node's own failure.
         #expect(s.problem == "no sign-in page")
-        #expect(s.signInPage == nil)
+        #expect(s.signInSession == nil)
 
         let other = FakeTailnetNode()
         let full = settings(other, prepare: { _ in throw NoSpace() })

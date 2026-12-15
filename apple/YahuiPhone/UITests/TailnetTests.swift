@@ -8,12 +8,13 @@ import XCTest
 //                          Never a 100.64.x.y address: on a Mac that runs Tailscale itself, the Simulator
 //                          dials such an address into that real tailnet. The tests fail at once when the
 //                          text names an address that is not a .ts.net name.
-//   YAHUI_TAILNET_LOGIN=1  test 2 too: the sign-in through the in-app browser
+//   YAHUI_TAILNET_LOGIN=1  test 2 too: the sign-in through the system's web authentication session
 // 1. A fresh install, the pairing screen's Tailscale row: device name and control server typed, Use
 //    Tailscale on, running under the typed name; back on the pairing screen, paired through the node;
 //    Settings › Machines names the hub's route as Yahui's own node.
-// 2. Sign In: the control server's page in the in-app browser; the sheet closes once the node leaves
-//    needs_login; running. Off and on again: running with no new sign-in (the identity is kept).
+// 2. Sign In: the system's prompt allowed, the control server's page in the session; the app ends the
+//    session once the node leaves needs_login; running. Off and on again: running with no new sign-in (the
+//    identity is kept).
 // Each test starts from a reset app (no pairing, no settings); the node's own state is kept.
 
 final class TailnetTests: XCTestCase {
@@ -117,12 +118,16 @@ final class TailnetTests: XCTestCase {
                       "the device name kept as \(kept): \((field.value as? String) ?? "")")
     }
 
-    /// Sign In…: the sign-in page opens in the in-app browser over the page. The test control server
-    /// completes the sign-in once the page is loaded, so leaving needs_login proves the browser opened it;
-    /// the app then closes the browser. Told by the page, not by the browser's own controls: the state line
-    /// is back (needs_login has none) and nothing covers the page.
+    /// Sign In…: the system asks first whether Yahui may use the control server's site to sign in (its
+    /// prompt, outside the app: Continue), then the sign-in page opens in the session over the page. The test
+    /// control server completes the sign-in once the page is loaded, so leaving needs_login proves the
+    /// session opened it; the app then ends the session. Told by the page, not by the session's own
+    /// controls: the state line is back (needs_login has none) and nothing covers the page.
     func signIn() {
         el("tailnet.signIn").tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Continue"]
+        XCTAssertTrue(allow.waitForExistence(timeout: 15), "the system's prompt to sign in with the control server's site")
+        allow.tap()
         var covered = false
         let done = until(120) {
             if !covered, !self.pageUncovered {
@@ -131,7 +136,7 @@ final class TailnetTests: XCTestCase {
             }
             return self.pageUncovered && self.el("tailnet.state").exists && !self.el("tailnet.signIn").exists
         }
-        XCTAssertTrue(done, "the node left needs_login and the browser closed: \(problem())")
+        XCTAssertTrue(done, "the node left needs_login and the session ended: \(problem())")
     }
 
     /// Waits for `running` (the node's address shown), signing in when the node asks.
@@ -236,7 +241,7 @@ final class TailnetTests: XCTestCase {
         shot("t1-hub-route")
     }
 
-    // 2. Sign In through the in-app browser; off and on again needs no new sign-in.
+    // 2. Sign In through the system's web authentication session; off and on again needs no new sign-in.
     func test2SignInThroughTheBrowser() throws {
         try XCTSkipUnless(env["YAHUI_TAILNET_LOGIN"] == "1", "the test control server's sign-in page (YAHUI_TAILNET_LOGIN=1)")
         openTailscale()
@@ -244,12 +249,12 @@ final class TailnetTests: XCTestCase {
         setUse(true)
         XCTAssertTrue(until(60) { self.running || self.el("tailnet.signIn").exists || self.el("tailnet.signOut").exists },
                       "the node answered: \(problem())")
-        // Signed in by an earlier run: out first, so that the browser is needed.
+        // Signed in by an earlier run: out first, so that the session is needed.
         if el("tailnet.signOut").exists { el("tailnet.signOut").tap() }
         wait(el("tailnet.signIn"), 60, "Sign In… (needs_login)")
         signIn()
         XCTAssertTrue(until(60) { self.running }, "running after the sign-in: \(problem())")
-        XCTAssertTrue(toggle.isHittable, "the page is back, the browser gone")
+        XCTAssertTrue(toggle.isHittable, "the page is back, the session gone")
         shot("t2-running")
         setUse(false)
         XCTAssertTrue(el("tailnet.controlServer").isEnabled, "the control server is editable again while off")

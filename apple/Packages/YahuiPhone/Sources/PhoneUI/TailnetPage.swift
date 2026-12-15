@@ -1,8 +1,9 @@
 #if os(iOS)
 import AppState
+import AuthenticationServices
 import PhoneState
-import SafariServices
 import SwiftUI
+import UIKit
 
 /// Settings › Tailscale (docs/02-gateway/02.09): Use Tailscale, the node's state while it is on (Sign In…,
 /// waiting for approval, or the tailnet with this device's name and address and Sign Out), and the node's
@@ -58,13 +59,6 @@ struct TailnetSettingsView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(PL10n.t("settings.tailnet"))
         .navigationBarTitleDisplayMode(.inline)
-        // Sign-in in the app (it stays in the foreground, so the node keeps running); closed when the state
-        // leaves `needs_login`.
-        .sheet(isPresented: Binding(get: { tailnet.signInPage != nil }, set: { if !$0 { tailnet.closePage() } })) {
-            if let page = tailnet.signInPage {
-                SignInBrowser(url: page) { tailnet.closePage() }.ignoresSafeArea()
-            }
-        }
     }
 
     /// The state in the words the pairing screen's Tailscale row shows too (`TailnetSettings.stateWords`).
@@ -108,28 +102,59 @@ struct TailnetSettingsView: View {
     }
 }
 
-/// A page in the in-app browser; `done` when its own Done closes it.
-struct SignInBrowser: UIViewControllerRepresentable {
-    let url: URL
-    let done: () -> Void
+/// The node's sign-in page in the system's web authentication session. Not an ephemeral one: it shares
+/// Safari's website data, so a sign-in kept in Safari is used. It shows the session the model has open
+/// (`TailnetSettings.signInSession`), one at a time: a new one replaces the one before, none ends it. The app
+/// stays in the foreground under it, so the node keeps running. The control server's page never calls back:
+/// the session ends when the model ends it, or by itself (Cancel, in the page or in the system's prompt
+/// before it), and then the model is told (`sessionEnded`).
+@MainActor final class TailnetSignIn {
+    static let shared = TailnetSignIn()
+    /// A scheme no page uses: nothing the page does ends the session.
+    static let callbackScheme = "yahui-tailnet-signin"
 
-    func makeUIViewController(context: Context) -> SFSafariViewController {
-        let c = SFSafariViewController(url: url)
-        c.delegate = context.coordinator
-        return c
+    /// The last session started, kept until the next one starts (an ended one is not released while it is
+    /// still being dismissed), and the window it is shown over.
+    private var session: ASWebAuthenticationSession?
+    private var anchor: Anchor?
+    /// The model's session this one shows; nil once it ended.
+    private var shown: Int?
+    private weak var tailnet: TailnetSettings?
+
+    /// Follows the model's session: a new one starts, nil ends the one open.
+    func show(_ s: TailnetSettings.SignInSession?, for tailnet: TailnetSettings) {
+        guard s?.id != shown else { return }
+        session?.cancel()
+        shown = s?.id
+        self.tailnet = tailnet
+        guard let s else { return }
+        let id = s.id
+        guard let window = Self.appWindow() else {
+            tailnet.sessionEnded(id)
+            return
+        }
+        let session = ASWebAuthenticationSession(url: s.page, callback: .customScheme(Self.callbackScheme)) { @Sendable _, _ in
+            Task { @MainActor in TailnetSignIn.shared.tailnet?.sessionEnded(id) }
+        }
+        session.prefersEphemeralWebBrowserSession = false
+        let anchor = Anchor(window: window)
+        session.presentationContextProvider = anchor
+        self.session = session
+        self.anchor = anchor
+        if !session.start() { tailnet.sessionEnded(id) }
     }
 
-    func updateUIViewController(_ c: SFSafariViewController, context: Context) { context.coordinator.done = done }
+    /// The app's window, not the lock's cover above it (`LockCover`).
+    private static func appWindow() -> UIWindow? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+            .first { $0.windowLevel == .normal && !$0.isHidden }
+    }
 
-    func makeCoordinator() -> Coordinator { Coordinator(done: done) }
-
-    @MainActor final class Coordinator: NSObject, SFSafariViewControllerDelegate {
-        var done: () -> Void
-        init(done: @escaping () -> Void) { self.done = done }
-
-        nonisolated func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
-            MainActor.assumeIsolated { done() }
-        }
+    /// The window a session is shown over (kept here: the session holds its provider weakly).
+    @MainActor private final class Anchor: NSObject, ASWebAuthenticationPresentationContextProviding {
+        let window: UIWindow
+        init(window: UIWindow) { self.window = window }
+        func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { window }
     }
 }
 #endif

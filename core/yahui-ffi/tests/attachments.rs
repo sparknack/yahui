@@ -136,7 +136,7 @@ async fn attach_pasted_bytes_and_send() {
 
     let sent = watch
         .clone()
-        .send_prompt_with_attachments("see the screenshot".into(), vec![rec.attachment_id.clone()], None)
+        .send_prompt_with_attachments("see the screenshot".into(), vec![rec.attachment_id.clone()], false, None)
         .await
         .unwrap();
     assert_eq!(sent.receipt, "delivered", "{sent:?}");

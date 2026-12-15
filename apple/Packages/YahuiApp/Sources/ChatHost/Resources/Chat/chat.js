@@ -826,14 +826,32 @@
         [...box.children].forEach((k, i) => { if (blocks[i]) k.__raw = blocks[i].raw; });
       }
     }
-    // A fold's one live step (a call, or Thinking) changed: the old one rolls up, the new one in.
+    // A fold's one live step (a call, or Thinking) changed: the old one rolls up, the new one in. When both have
+    // the same mark (the ring) it stays where it is, over the rolling rows (theirs hidden), and turns on (RINGS).
     const lv = r.type === 'fold' ? d.el.querySelector('.wk-live[data-live]') : null;
     const cur = lv && lv.firstElementChild ? lv.firstElementChild.outerHTML : null;
-    if (lv && d.live && d.live.id !== lv.dataset.live && !reduceMotion())
-      lv.innerHTML = `<div class="wk-roll">${d.live.html}${cur}</div>`;
-    d.live = lv ? { id: lv.dataset.live, html: cur } : null;
+    const lead = lv && lv.firstElementChild ? lv.firstElementChild.querySelector(':scope > .lead') : null;
+    const mark = lead ? lead.innerHTML : '';
+    if (lv && d.live && d.live.id !== lv.dataset.live && !reduceMotion()) {
+      const held = !!mark && mark === d.live.mark;
+      lv.innerHTML = `<div class="wk-roll${held ? ' held' : ''}">${d.live.html}${cur}</div>` + (held ? `<span class="wk-mark"><span class="lead">${mark}</span></span>` : '');
+    }
+    d.live = lv ? { id: lv.dataset.live, html: cur, mark } : null;
     tickElapsed(d.el);
   };
+  /** Rings (the `yx-spin` animation: `.spin`, `.yx-spin`, a pending chip's, a launch's) turn with the document's
+   *  timeline, not from when they were drawn: a ring drawn again (a row, the dock, the sub-agent panel, a chip
+   *  redrawn; the live step changed) goes on from the angle the one before it had. One observer for every redraw:
+   *  when what was added holds a ring, the rings are set once, before the frame is drawn (its callback runs then);
+   *  a redraw without a ring costs a selector match on what it added. */
+  const RINGS = '.spin, .yx-spin, .chip.pend, .lc-ring';
+  new MutationObserver(ms => {
+    for (const m of ms) for (const n of m.addedNodes) {
+      if (n.nodeType !== 1 || !(n.matches(RINGS) || n.querySelector(RINGS))) continue;
+      for (const a of document.getAnimations()) if (a.animationName === 'yx-spin' && a.startTime !== 0) a.startTime = 0;
+      return;
+    }
+  }).observe(document.body, { childList: true, subtree: true });
 
   // ----------------------------------------------------------------
   // Page structure.

@@ -339,7 +339,7 @@ body:not(.sa-beside) #child .sa-panel:not([data-input="touch"] .kf-pane *) { bac
  * (the gap of a tool row's end). */
 .wk-h .meta > .end:not(:last-child) { margin-inline-end: 6px; }
 /* Work still running under a collapsed fold's summary: the live calls as rows, never folded away. */
-.wk-live { display: flex; flex-direction: column; padding-inline-start: 16px; min-width: 0; }
+.wk-live { position: relative; display: flex; flex-direction: column; padding-inline-start: 16px; min-width: 0; }
 .wk-live .wk-more, .wk-b > .wk-more { min-height: 22px; display: flex; align-items: center; padding-inline-start: 19px; color: var(--secondary); font-size: 12px; }
 /* "Edited N files" reading its list or a file's diffs: Loading…, or that the read failed and Retry, in the paths' column. */
 .chg .cw { min-height: 22px; display: flex; align-items: center; gap: 4px; padding-inline-start: 28px; color: var(--secondary); font-size: 12px; }
@@ -354,6 +354,9 @@ body:not(.sa-beside) #child .sa-panel:not([data-input="touch"] .kf-pane *) { bac
    The pointer moves the selection (chat.js), so hover and keys never show two rows. */
 #cmdmenu .cmdm .r[data-cmd], #cmdmenu .cmdm .r[data-setting] { cursor: default; }
 
+/* Both steps have the same mark (the ring): it stays in its place over the rolling rows (chat.js, VList.update). */
+.wk-roll.held > .wk-r > .lead { visibility: hidden; }
+.wk-mark { position: absolute; inset-inline-start: 16px; top: 0; bottom: 0; display: flex; align-items: center; pointer-events: none; }
 /* Jump to latest: the glyph is laid over the whole circle, centred on its box, not on a text line. */
 /* Centred on whole pixels (no fractional translate: crisp at 1x). */
 .transcript-latest#latest { display: block; left: round(down, calc(50% - 18px), 1px); right: auto; margin: 0; transform: none; }

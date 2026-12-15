@@ -433,7 +433,9 @@ impl HubStore {
     }
 
     /// Applies a manager's registry when it is newer than the copy held
-    /// (by revision). Returns the revision now held.
+    /// (by revision). Returns the revision now held. The comparison and the
+    /// write happen under the directory's lock, so of two syncs at once the
+    /// newer registry stays.
     pub fn apply_replica(&self, manager: &str, file: &DeviceFile) -> Result<u64, StoreError> {
         if !valid_manager(manager) {
             return Err(StoreError::Other(format!("invalid manager id {manager:?}")));
@@ -444,6 +446,7 @@ impl HubStore {
             .mode(0o700)
             .create(&dir)
             .map_err(io_err(&dir))?;
+        let _lock = lock_dir(&self.dir)?;
         let p = dir.join(format!("{manager}.json"));
         let held = read_json::<DeviceFile>(&p)?.map(|f| f.revision);
         if held.is_some_and(|h| h >= file.revision) {
@@ -551,10 +554,15 @@ impl HubStore {
         }
     }
 
+    /// Reads, changes and writes the registry under the directory's lock,
+    /// so a change made at the same time by another thread or process (the
+    /// running hub recording a pairing while a command revokes a device)
+    /// is read before this one is written, never overwritten by it.
     fn change_devices<T>(
         &self,
         f: impl FnOnce(&mut DeviceFile) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
+        let _lock = lock_dir(&self.dir)?;
         let mut file = self.load_devices()?;
         let out = f(&mut file)?;
         file.revision += 1;
@@ -766,6 +774,73 @@ mod tests {
                 assert_eq!(o.cert_sha256(), s.cert_sha256(), "round {round}");
                 assert_eq!(o.gateway_id(), s.gateway_id(), "round {round}");
             }
+        }
+    }
+
+    #[test]
+    fn concurrent_registry_changes_keep_every_device() {
+        // Each thread opens its own handle, as the running hub and a
+        // command would in two processes, and registers its own device.
+        const THREADS: usize = 16;
+        for round in 0..20 {
+            let t = tempfile::tempdir().unwrap();
+            let dir = t.path().join("hub");
+            HubStore::open(&dir).unwrap();
+            let start = std::sync::Barrier::new(THREADS);
+            let added: Vec<Device> = std::thread::scope(|s| {
+                let hs: Vec<_> = (0..THREADS)
+                    .map(|i| {
+                        let (dir, start) = (&dir, &start);
+                        s.spawn(move || {
+                            let store = HubStore::open(dir).unwrap();
+                            start.wait();
+                            store
+                                .add_device(
+                                    &format!("device {i}"),
+                                    "cli",
+                                    Permission::Read,
+                                    format!("key {i}").as_bytes(),
+                                )
+                                .unwrap()
+                        })
+                    })
+                    .collect();
+                hs.into_iter().map(|h| h.join().unwrap()).collect()
+            });
+            let f = HubStore::open(&dir).unwrap().load_devices().unwrap();
+            for d in &added {
+                assert_eq!(f.get(&d.id), Some(d), "round {round}");
+            }
+            assert_eq!(f.devices.len(), THREADS, "round {round}");
+            assert_eq!(f.revision, THREADS as u64, "round {round}");
+        }
+    }
+
+    #[test]
+    fn concurrent_replica_applies_keep_the_newest() {
+        const THREADS: u64 = 16;
+        for round in 0..20 {
+            let t = tempfile::tempdir().unwrap();
+            let dir = t.path().join("hub");
+            HubStore::open(&dir).unwrap();
+            let start = std::sync::Barrier::new(THREADS as usize);
+            std::thread::scope(|s| {
+                for revision in 1..=THREADS {
+                    let (dir, start) = (&dir, &start);
+                    s.spawn(move || {
+                        let store = HubStore::open(dir).unwrap();
+                        let file = DeviceFile {
+                            revision,
+                            devices: Vec::new(),
+                        };
+                        start.wait();
+                        store.apply_replica("gw_a", &file).unwrap();
+                    });
+                }
+            });
+            let held = HubStore::open(&dir).unwrap().load_replicas();
+            assert_eq!(held.len(), 1, "round {round}");
+            assert_eq!(held[0].1.revision, THREADS, "round {round}");
         }
     }
 

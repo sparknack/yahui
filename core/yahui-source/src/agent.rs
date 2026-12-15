@@ -390,7 +390,7 @@ struct Reader {
     /// The watches and how each reads.
     watches: Vec<(Arc<WatchQueue>, Viewer)>,
     /// The surface view as of the last patch, while a surface watch is
-    /// open (`crate::surface`).
+    /// open and the record is found (`crate::surface`).
     surface: Option<Surface>,
     /// The conversation revision clients see (one per patch).
     revision: u64,
@@ -618,6 +618,8 @@ struct Viewer {
 struct Out {
     ty: &'static str,
     full: Payload,
+    /// `None`: the event is the same in both views (a reset; a patch while
+    /// no record is read, which carries no items).
     surface: Option<Payload>,
 }
 
@@ -651,6 +653,21 @@ fn push_all(watches: &mut Vec<(Arc<WatchQueue>, Viewer)>, out: &Out) {
         };
         w.push(out.ty, data)
     });
+}
+
+/// Sends a reader's events ([`AgentService::advance`]) to its watches. A
+/// reset ends them all (`conversation_reset`): each client watches again,
+/// in the new generation.
+fn deliver(watches: &mut Vec<(Arc<WatchQueue>, Viewer)>, outs: Vec<Out>) {
+    for o in outs {
+        push_all(watches, &o);
+        if o.ty == AGENT_RESET {
+            for (w, _) in watches.iter() {
+                w.close_with_reason("conversation_reset");
+            }
+            watches.clear();
+        }
+    }
 }
 
 pub struct AgentService {
@@ -1782,7 +1799,14 @@ impl AgentService {
                 if let Some(c) = inner.convs.get_mut(id) {
                     c.path = Some(p.clone());
                 }
-                r.follower = Some(agents::follower(agent, &p, &session, r.base.clone()));
+                let f = agents::follower(agent, &p, &session, r.base.clone());
+                // The surface watches opened before the file was found hold
+                // its surface view with nothing read: what is read now
+                // reaches them as a surface patch from there.
+                if r.watches.iter().any(|(_, v)| v.surface) {
+                    r.surface = Some(Surface::new(f.projection(), None));
+                }
+                r.follower = Some(f);
             }
         }
         let mut changes = None;
@@ -2085,9 +2109,8 @@ impl AgentService {
             r.last_used = Instant::now();
             // Pending changes go to the existing watches first, so the
             // snapshot and every queue agree on the revision.
-            for o in this.advance(&id, &mut r) {
-                push_all(&mut r.watches, &o);
-            }
+            let outs = this.advance(&id, &mut r);
+            deliver(&mut r.watches, outs);
             if r.header.is_none() {
                 // A reset just happened: build the snapshot state again.
                 let _ = this.advance(&id, &mut r);
@@ -2223,11 +2246,7 @@ impl AgentService {
                     };
                     r.header = None;
                     r.surface = None;
-                    push_all(&mut r.watches, &reset);
-                    for (w, _) in &r.watches {
-                        w.close_with_reason("conversation_reset");
-                    }
-                    r.watches.clear();
+                    deliver(&mut r.watches, vec![reset]);
                     debug!(conversation = %p.conversation_id, %generation, "reread recovered a gap");
                     Ok(AgentRereadResult { outcome: RereadOutcome::Recovered, reason: None, generation })
                 }
@@ -2295,15 +2314,8 @@ impl AgentService {
                     continue;
                 }
                 r.last_used = Instant::now();
-                for o in this.advance(&id, &mut r) {
-                    push_all(&mut r.watches, &o);
-                    if o.ty == AGENT_RESET {
-                        for (w, _) in &r.watches {
-                            w.close_with_reason("conversation_reset");
-                        }
-                        r.watches.clear();
-                    }
-                }
+                let outs = this.advance(&id, &mut r);
+                deliver(&mut r.watches, outs);
             }
         })
         .await;
@@ -6843,6 +6855,80 @@ mod view_tests {
         assert!(!r.page.has_more);
         let stale = items(json!({"ids": ["t:toolu_1"], "generation": "other.0"})).await.unwrap_err();
         assert_eq!(stale.code, ApiErrorCode::ResyncRequired);
+    }
+
+    /// A surface watch opened before the conversation's first record (its
+    /// file not found yet) gets what is read once the file appears in the
+    /// surface view: runs, and the running call as a head without its input
+    /// and output. The full watch beside it gets every item whole.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_surface_watch_opened_before_the_first_record_gets_the_surface_view() {
+        let dir = tempfile::tempdir().unwrap();
+        let svc = service(dir.path(), 8).await;
+        // Known by its session only: the record is looked for under the home.
+        let c = Conv { agent: agents::find("claude").unwrap(), session_id: "c_1".into(), path: None, parent: None, terminal: None, binding: None, reader: None, turn_runs: false, signed_out: false };
+        svc.inner.lock().unwrap().convs.insert(ConversationId::from("c_1"), c);
+        let (surface, sq) = watch(&svc, "c_1", json!({"view": "surface"})).await.unwrap();
+        assert!(surface.snapshot.items.is_empty());
+        assert_eq!(surface.snapshot.page.index_state, IndexState::Building);
+        let (_, fq) = watch(&svc, "c_1", json!({})).await.unwrap();
+
+        let projects = dir.path().join(".claude/projects/-w");
+        std::fs::create_dir_all(&projects).unwrap();
+        let mut recs = turn(1, None, true);
+        recs.extend(turn(2, Some("e1"), false));
+        write(&projects.join("c_1.jsonl"), &recs);
+        svc.poll_tick().await;
+        let (ty, p) = events(&sq).pop().unwrap();
+        assert_eq!(ty, AGENT_PATCH);
+        assert_eq!(
+            patch_kinds(&p),
+            [
+                ("user_message".into(), false),
+                ("work".into(), false),
+                ("assistant_message".into(), false),
+                ("user_message".into(), false),
+                ("work".into(), false),
+                ("tool_call".into(), true),
+            ]
+        );
+        assert!(p["items"][5].get("input").is_none() && p["items"][5].get("output").is_none());
+        let (_, p) = events(&fq).pop().unwrap();
+        assert_eq!(
+            patch_kinds(&p),
+            [
+                ("user_message".into(), false),
+                ("tool_call".into(), false),
+                ("assistant_message".into(), false),
+                ("user_message".into(), false),
+                ("tool_call".into(), false),
+            ]
+        );
+        assert!(p["items"][1].get("input").is_some() && p["items"][1].get("output").is_some());
+    }
+
+    /// A reset found when another watch opens ends the watches open before
+    /// it, as every reset does: none gets the new generation's patches (a
+    /// surface watch would get them in the full view).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_reset_found_by_a_new_watch_ends_the_watches_open_before_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let svc = service(dir.path(), 8).await;
+        let path = conversation(&svc, dir.path(), "c_1", &turn(1, None, true));
+        let (_, sq) = watch(&svc, "c_1", json!({"view": "surface"})).await.unwrap();
+        assert!(events(&sq).is_empty());
+        // The record is cut back: the reader starts a new generation.
+        std::fs::write(&path, "").unwrap();
+        let (_, fq) = watch(&svc, "c_1", json!({})).await.unwrap();
+        write(&path, &turn(2, None, false));
+        svc.poll_tick().await;
+        let got: Vec<(&str, Option<String>)> = events(&sq).into_iter().map(|(ty, v)| (ty, v["reason"].as_str().map(str::to_owned))).collect();
+        assert_eq!(got, [(AGENT_RESET, Some("file_truncated".to_owned())), (yahui_protocol::catalog::event_type::WATCH_CLOSED, Some("conversation_reset".to_owned()))]);
+        assert!(sq.is_closed());
+        // The new watch reads on.
+        let (ty, p) = events(&fq).pop().unwrap();
+        assert_eq!(ty, AGENT_PATCH);
+        assert_eq!(patch_kinds(&p), [("user_message".into(), false), ("tool_call".into(), false)]);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

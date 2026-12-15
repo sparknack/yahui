@@ -541,9 +541,8 @@ impl AgentService {
         tokio::task::spawn_blocking(move || {
             let mut r = reader.lock().unwrap();
             r.last_used = Instant::now();
-            for o in this.advance(&id, &mut r) {
-                push_all(&mut r.watches, &o);
-            }
+            let outs = this.advance(&id, &mut r);
+            deliver(&mut r.watches, outs);
             let Some(p) = r.follower.as_ref().map(|f| f.projection()) else { return Recorded::default() };
             Recorded { setting: p.info().setting(&category).cloned(), refused: p.facts().setting_refused.clone().filter(|x| x.category == category) }
         })

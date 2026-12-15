@@ -21,7 +21,12 @@ import TerminalKit
 public struct SettingsView: View {
     let shell: Shell
     @State private var page: Page? = .appearance
+    #if os(macOS)
+    /// One more at each click on a page: the page list's key view takes the keyboard (`SettingsPageListKeys`).
+    @State private var listKeyboardClaims = 0
+    #else
     @FocusState private var navFocused: Bool
+    #endif
 
     public init(shell: Shell) { self.shell = shell }
 
@@ -55,10 +60,10 @@ public struct SettingsView: View {
         }
     }
 
-    private func step(_ by: Int) -> KeyPress.Result {
+    /// The page `by` pages from `page` (↑: -1, ↓: 1), within the list.
+    static func page(_ page: Page?, steppedBy by: Int) -> Page {
         let all = Page.shown, i = all.firstIndex(of: page ?? .appearance) ?? 0
-        page = all[max(0, min(all.count - 1, i + by))]
-        return .handled
+        return all[max(0, min(all.count - 1, i + by))]
     }
 
     public var body: some View {
@@ -69,7 +74,11 @@ public struct SettingsView: View {
                     ForEach(Page.shown) { p in
                         SettingsNavRow(page: p, selected: (page ?? .appearance) == p) {
                             page = p
+                            #if os(macOS)
+                            listKeyboardClaims += 1
+                            #else
                             navFocused = true
+                            #endif
                         }
                     }
                 }
@@ -77,11 +86,18 @@ public struct SettingsView: View {
                 .padding(.vertical, 6)
             }
             // ↑ / ↓ step through the pages once the list has the keyboard (a click on a page gives it).
+            #if os(macOS)
+            // An AppKit key view behind the list: SwiftUI's focus (`.focusable()`) never reached the list in a
+            // Settings window opened again (its window and views are kept between openings; a click there left
+            // the window itself the first responder, and ↓ did nothing).
+            .background(SettingsPageListKeys(claims: listKeyboardClaims) { by in page = Self.page(page, steppedBy: by) })
+            #else
             .focusable()
             .focused($navFocused)
             .focusEffectDisabled()
-            .onKeyPress(.upArrow) { step(-1) }
-            .onKeyPress(.downArrow) { step(1) }
+            .onKeyPress(.upArrow) { page = Self.page(page, steppedBy: -1); return .handled }
+            .onKeyPress(.downArrow) { page = Self.page(page, steppedBy: 1); return .handled }
+            #endif
             .navigationSplitViewColumnWidth(min: DesignTokens.Layout.macSettingsSidebarMin,
                                             ideal: DesignTokens.Layout.macSettingsSidebarIdeal,
                                             max: DesignTokens.Layout.macSettingsSidebarMax)
@@ -840,6 +856,41 @@ private struct SettingsNavRow: View {
             .debugFrame("settings-nav:\(page.rawValue)")
     }
 }
+
+#if os(macOS)
+/// The keys of Settings' page list on the Mac: a view behind the list that each click on a page (`claims`
+/// grew) makes the window's first responder; plain ↑ / ↓ step through the pages, every other key goes on.
+/// Clicks pass through it to the rows; it draws nothing (no focus ring, as the list had none).
+struct SettingsPageListKeys: NSViewRepresentable {
+    let claims: Int
+    let step: (Int) -> Void
+
+    final class KeyView: NSView {
+        var step: (Int) -> Void = { _ in }
+        var claims = 0
+        override var acceptsFirstResponder: Bool { true }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func keyDown(with event: NSEvent) {
+            let plain = event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
+            switch event.specialKey {
+            case .upArrow? where plain: step(-1)
+            case .downArrow? where plain: step(1)
+            default: super.keyDown(with: event)
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> KeyView { KeyView() }
+
+    func updateNSView(_ view: KeyView, context: Context) {
+        view.step = step
+        guard view.claims != claims else { return }
+        view.claims = claims
+        // After the click's own handling: the list holds the keyboard from here on.
+        DispatchQueue.main.async { _ = view.window?.makeFirstResponder(view) }
+    }
+}
+#endif
 
 /// Settings › Machines: read-only until machine management exists.
 private struct MachinesPage: View {

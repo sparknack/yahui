@@ -74,7 +74,8 @@
    *  happens then, or with no countdown the state itself (the source's message then on hover); `note`, whether the
    *  agent goes on by itself (`auto_continue`); `changes`: the words change when the countdown ends (the banner is
    *  drawn again then). scheduled: "continues automatically", counting down to `continues_at` when the agent names
-   *  it, else to the reset; once `continues_at` has passed, "about to continue". awaiting_user: the limit has reset
+   *  it, else to the reset; once that time has passed, "about to continue" (`passed`: that time, so the banner is
+   *  drawn again if the device's clock goes back before it). awaiting_user: the limit has reset
    *  and the agent waits for the user. unknown (or a word this page does not know): the reset only, nothing said
    *  about continuing. cancelled, or absent (the agent never goes on by itself): "won't continue automatically".
    *  With no time at all, only an explicit scheduled or cancelled is said. */
@@ -84,7 +85,8 @@
     const at = ac === 'scheduled' && l.continues_at ? l.continues_at : null;
     // When a scheduled limit goes on: the time the agent names, else the reset.
     const goes = ac === 'scheduled' ? at || l.resets_at || null : null;
-    if (goes && Date.parse(goes) <= now) return { until: null, lead: 'about to continue', note: '', changes: false };
+    // `passed`: the time that passed; the device's clock set back before it, the countdown comes back (drawn again).
+    if (goes && Date.parse(goes) <= now) return { until: null, lead: 'about to continue', note: '', changes: false, passed: goes };
     const until = at || l.resets_at || null;
     let note = ac === 'scheduled' ? (at ? '' : 'continues automatically')
       : ac == null || ac === 'cancelled' ? 'won’t continue automatically' : '';

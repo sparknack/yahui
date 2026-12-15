@@ -2,7 +2,8 @@
 // The usage-limit banner's words (render.js limitWords) by `auto_continue`
 // and the time now: scheduled "continues automatically" (counting down to
 // `continues_at` when the agent names it), "about to continue" once that
-// time has passed; awaiting_user: the limit has reset and the agent waits
+// time has passed (with that time: a clock set back before it brings the
+// countdown back); awaiting_user: the limit has reset and the agent waits
 // for the user; unknown (or a word this page does not know) the reset only,
 // nothing said about continuing; cancelled or absent (the agent never goes
 // on by itself) "won't continue automatically". Plain node; the drawn
@@ -38,8 +39,9 @@ test('the limit words follow auto_continue', () => {
   assert.deepEqual(w({auto_continue: 'unknown', continues_at: at, resets_at: reset}), {until: reset, lead: 'resets', note: '', changes: false});
 });
 
-test('scheduled, once continues_at has passed: about to continue, no countdown', () => {
-  const about = {until: null, lead: 'about to continue', note: '', changes: false};
+test('scheduled, once continues_at has passed: about to continue, no countdown; the time that passed with it', () => {
+  // `passed`: the device's clock set back before it, the banner is drawn again (the countdown comes back).
+  const about = {until: null, lead: 'about to continue', note: '', changes: false, passed: at};
   assert.deepEqual(R.limitWords({auto_continue: 'scheduled', continues_at: at, resets_at: reset}, after), about);
   // The moment itself counts as passed (the countdown reads 0:00).
   assert.deepEqual(R.limitWords({auto_continue: 'scheduled', continues_at: at}, Date.parse(at)), about);
@@ -50,7 +52,7 @@ test('scheduled, once continues_at has passed: about to continue, no countdown',
 });
 
 test('scheduled with no time of its own: about to continue once the reset has passed', () => {
-  const about = {until: null, lead: 'about to continue', note: '', changes: false};
+  const about = {until: null, lead: 'about to continue', note: '', changes: false, passed: reset};
   // Before the reset: the countdown to it, and its end changes the words.
   assert.deepEqual(R.limitWords({auto_continue: 'scheduled', resets_at: reset}, Date.parse(reset) - 1000),
     {until: reset, lead: 'resets', note: 'continues automatically', changes: true});

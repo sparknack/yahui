@@ -1656,14 +1656,15 @@
       const l = b.limit;
       // The countdown to the time it ends, and whether the agent goes on by itself then; or the state in words, the
       // source's message on hover (render.js limitWords). A countdown whose end changes the words draws the banner
-      // again then (`data-redraw`: tickElapsed).
+      // again then (`data-redraw`: tickElapsed); words drawn once a time had passed, when the device's clock goes back
+      // before it (`data-passed`).
       const w = R.limitWords(l, Date.now()), until = w.until;
       // The window by the name the host gives it (the header's `window_names`: the usage meter's rule), else as it is.
       const win = l.window ? ((store.header.window_names || {})[l.window] || l.window) : null;
       // A narrow dock cuts the end first: the clock time goes before the countdown and the words.
       const when = until ? `${w.lead} in <span class="cd" data-until="${e(until)}"${w.changes ? ' data-redraw' : ''}></span>${w.note ? ' · ' + w.note : ''} · ${e(R.fmtTime(until))}`
         : e((w.lead ? [w.lead, w.note] : [l.message, w.note]).filter(Boolean).join(' · '));
-      return `<div class="tb bad lim" role="status"${(until || w.lead) && l.message ? ` title="${e(l.message)}"` : ''}><b>${e(l.window ? l.window + ' limit' : 'Usage limit')}</b><span class="dt">${when}</span><span class="sp"></span></div>`;
+      return `<div class="tb bad lim" role="status"${(until || w.lead) && l.message ? ` title="${e(l.message)}"` : ''}><b>${e(win ? win + ' limit' : 'Usage limit')}</b><span class="dt"${w.passed ? ` data-passed="${e(w.passed)}"` : ''}>${when}</span><span class="sp"></span></div>`;
     }
     if (b.kind === 'retry') {
       const r = b.retry;
@@ -3868,6 +3869,12 @@
       el.textContent = R.fmtClock(Math.max(0, t - now));
       // A countdown whose end changes what the dock says (the limit banner's "about to continue"): drawn again.
       if (t <= now && el.dataset.redraw != null) { lastDock = null; schedule(true); }
+    }
+    // Words drawn once a time had passed (the limit banner's "about to continue"): the device's clock gone back
+    // before it, drawn again (the countdown comes back).
+    for (const el of root.querySelectorAll('[data-passed]')) {
+      const t = Date.parse(el.dataset.passed);
+      if (!isNaN(t) && t > now) { lastDock = null; schedule(true); }
     }
   }
   // Message times say the time alone for today's messages and add the date for older ones; a row

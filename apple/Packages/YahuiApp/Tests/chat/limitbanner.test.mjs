@@ -4,7 +4,8 @@
 // `auto_continue`: scheduled "continues automatically" (counting down to
 // `continues_at` when the agent names it), "about to continue" from the
 // moment that time passes, drawn again by the page's own clock with nothing
-// new from the source; awaiting_user: the limit has reset and the agent
+// new from the source (and the countdown again when the device's clock goes
+// back before that time); awaiting_user: the limit has reset and the agent
 // waits for the user, whose message the composer sends; unknown (or a word
 // the page does not know) the reset only, nothing said about continuing;
 // cancelled or absent (the agent never goes on by itself) "won't continue
@@ -93,7 +94,7 @@ for (const engine of ['chromium', 'webkit']) {
     } finally { await t.browser.close(); }
   });
 
-  test(`${engine}: once continues_at has passed the banner says it is about to continue, without a new message`, {skip: engine === 'webkit' ? skipWebKit : skip}, async () => {
+  test(`${engine}: once continues_at has passed the banner says it is about to continue, without a new message; the clock set back, the countdown again`, {skip: engine === 'webkit' ? skipWebKit : skip}, async () => {
     const t = await openPage({engine, width: 800, height: 700});
     try {
       const message = 'Invented limit words · back later';
@@ -118,6 +119,16 @@ for (const engine of ['chromium', 'webkit']) {
       assert.match(b.text, /^Usage limit\s*about to continue$/, b.text);
       assert.equal(b.cd, null, 'no countdown');
       assert.equal(b.title, message, 'the source’s words on hover');
+
+      // The device's clock goes back before continues_at; the source says nothing new: the countdown comes back by
+      // itself, and about to continue again once the time passes.
+      await t.page.clock.setFixedTime(new Date(now.getTime() + 30e3));
+      await t.page.waitForFunction(() => /continues automatically in/.test((document.querySelector('#dock-activity .tb.bad') || {}).textContent || ''), null, {timeout: 4000});
+      b = await read(t.page);
+      assert.equal(b.until, at, 'counts down to continues_at again');
+      assert.equal(b.cd, '0:30');
+      await t.page.clock.setFixedTime(new Date(now.getTime() + 62e3));
+      await t.page.waitForFunction(() => /about to continue/.test((document.querySelector('#dock-activity .tb.bad') || {}).textContent || ''), null, {timeout: 4000});
 
       // Drawn after the time: about to continue at once.
       await load(t.page, Object.assign({}, longConversation(2), {live: live({window: '300m', auto_continue: 'scheduled', continues_at: new Date(now.getTime() - 5e3).toISOString(), message})}));

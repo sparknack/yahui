@@ -265,9 +265,7 @@ public struct TrackedCommand: Identifiable, Equatable, Sendable {
             return .done(resultJSON: outcome.resultJSON)
         case .rejected:
             remove(id)
-            var code = outcome.errorCode ?? "rejected"
-            // `details.conflict` is not in the FFI result: the backend's own rule on the message.
-            if code == "name_taken", intent.kind == "worktree.create", Self.pathConflict(outcome.errorMessage) { code = "name_taken.path" }
+            let code = Self.failureCode(outcome.errorCode ?? "rejected", conflict: outcome.errorConflict)
             let reason = Self.reason(code: code, message: outcome.errorMessage)
             if reportFailure { reportFailed(intent, code: code, reason: reason, commandId: id, placed: outcome.errorPlaced) }
             return .failed(code: code, reason: reason)
@@ -441,7 +439,7 @@ public struct TrackedCommand: Identifiable, Equatable, Sendable {
         case .failed:
             remove(id)
             toasts.dismiss(key: toastKey(id))
-            let code = record.errorCode ?? "failed"
+            let code = Self.failureCode(record.errorCode ?? "failed", conflict: record.errorConflict)
             reportFailed(t.intent, code: code, reason: Self.reason(code: code, message: record.errorMessage), commandId: t.commandId,
                          placed: record.errorPlaced)
         case .outcomeUnknown:
@@ -558,12 +556,11 @@ public struct TrackedCommand: Identifiable, Equatable, Sendable {
         return L10n.t(key, name)
     }
 
-    /// A `worktree.create` `name_taken` about the folder, not the branch
-    /// (yahui-backend-herdr `name_conflict_kind`; nil message: the branch).
-    static func pathConflict(_ message: String?) -> Bool {
-        guard let m = message?.lowercased(), !m.isEmpty else { return false }
-        return !(m.contains("already checked out") || m.contains("already used by worktree") || m.contains("a branch named")
-                 || m.contains("branch"))
+    /// The code callers map: a `name_taken` whose `details.conflict` is `path`
+    /// (`worktree.create`: the folder) is `name_taken.path`; `branch`, or no
+    /// conflict named, stays `name_taken` (the branch).
+    static func failureCode(_ code: String, conflict: String?) -> String {
+        code == "name_taken" && conflict == "path" ? "name_taken.path" : code
     }
 
     /// Codes, ids and dotted kinds stay out of the UI.

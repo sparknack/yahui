@@ -635,6 +635,8 @@ public struct CommandRecordInfo: Equatable, Sendable {
     public var errorDiagnosis: ScreenDiagnosisValue?
     /// Where a composed `pane.move` that stopped part-way left the pane (`error.details.placed`).
     public var errorPlaced: String?
+    /// Which name a `worktree.create` `name_taken` is about (`error.details.conflict`: `branch`, `path`).
+    public var errorConflict: String?
     /// The objects the command acts on (what is marked pending), when reported.
     public var workspaceId: String?
     public var tabId: String?
@@ -673,6 +675,8 @@ public struct SubmitOutcome: Equatable, Sendable {
     /// Where a composed `pane.move` that stopped part-way left the pane (`error.details.placed`: `right`,
     /// `down`, `own_tab`, `new_tab`).
     public var errorPlaced: String?
+    /// Which name a `worktree.create` `name_taken` is about (`error.details.conflict`: `branch`, `path`).
+    public var errorConflict: String?
     /// No final record yet: the library follows the command and signals
     /// `commandResolved` once it is final.
     public var tracked: Bool

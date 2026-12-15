@@ -228,6 +228,38 @@ struct TrackerTests {
         #expect(t?.actions.map(\.kind) == [.show])
     }
 
+    /// A `worktree.create` refused with `name_taken`: `details.conflict` says
+    /// which name, never the message (each message here reads the other way).
+    @Test func theConflictSaysWhichNameIsTaken() async {
+        let c = managedClient()
+        var conflict: String? = "path"
+        var message = "fatal: a branch named 'feat-a' already exists"
+        c.submitResult = { _ in
+            var o = SubmitOutcome(commandId: "c6", status: .rejected, errorCode: "name_taken", errorMessage: message)
+            o.errorConflict = conflict
+            return o
+        }
+        let m = await startedModel(c)
+        let create = CommandIntent(machineId: "m1", runtimeId: "r1", kind: "worktree.create",
+                                   input: ["workspace_id": "w1", "branch": "feat-a"], target: CommandTarget(.workspace, "w1", machine: "m1"),
+                                   effect: .created(.workspace, resultKey: "workspace_id"), verb: .create, name: "feat-a")
+        #expect(await m.commands.perform(create, reportFailure: false).code == "name_taken.path", "path: the folder")
+        conflict = "branch"
+        message = "fatal: '/r/feat-a' already exists"
+        #expect(await m.commands.perform(create, reportFailure: false).code == "name_taken", "branch: the branch")
+        conflict = nil
+        #expect(await m.commands.perform(create, reportFailure: false).code == "name_taken", "none named: the branch")
+        // Pending, then its record fails: the record's conflict picks the reason.
+        var record = CommandRecordInfo(id: "c7", kind: "worktree.create", state: .failed, errorCode: "name_taken",
+                                       errorMessage: "fatal: a branch named 'feat-a' already exists")
+        record.errorConflict = "path"
+        c.records["c7"] = record
+        c.submitResult = { _ in SubmitOutcome(commandId: "c7", status: .outcomeUnknown, errorCode: "timeout") }
+        await m.commands.perform(create)
+        await settle { m.commands.tracked.isEmpty }
+        #expect(m.commands.toasts.toasts.map(\.message) == ["Couldn’t create “feat-a”: That folder is already used."])
+    }
+
     @Test func messagesNeverShowCodesOrIds() {
         #expect(CommandRunner.reason(code: "weird_code", message: "worktree_dirty happened") == "Herdr refused the change.")
         #expect(CommandRunner.reason(code: "x", message: "3f1c2a4e-1111-2222-3333-444455556666") == "Herdr refused the change.")
@@ -615,23 +647,35 @@ struct WorktreeFlowTests {
         #expect(m.window.selectedWorkspace?.workspaceId == "w7")
     }
 
+    /// `details.conflict` decides the field; each message here reads the other way.
     @Test func newWorktreeErrorsAreInline() async {
         let c = managedClient()
-        var message = "fatal: 'feat-a' is already used by worktree at '/r/feat-a'"
-        c.submitResult = { _ in SubmitOutcome(commandId: "c", status: .rejected, errorCode: "name_taken", errorMessage: message) }
+        var conflict: String? = "branch"
+        var message = "fatal: '/r/feat-a' already exists"
+        c.submitResult = { _ in
+            var o = SubmitOutcome(commandId: "c", status: .rejected, errorCode: "name_taken", errorMessage: message)
+            o.errorConflict = conflict
+            return o
+        }
         let m = await startedModel(c)
         m.openNewWorktree(w1)
         m.dialogs.newWorktree?.editBranch("feat-a")
         await m.submitNewWorktree()
-        #expect(m.dialogs.newWorktree?.branchError == "A worktree for “feat-a” already exists.")
+        #expect(m.dialogs.newWorktree?.branchError == "A worktree for “feat-a” already exists.", "details.conflict = branch: under Branch")
         #expect(m.dialogs.newWorktree?.offersOpenExisting == true)
         #expect(m.dialogs.newWorktree?.folderError == nil)
-        message = "fatal: '/r/feat-a' already exists"
+        conflict = "path"
+        message = "fatal: 'feat-a' is already used by worktree at '/r/feat-a'"
         await m.submitNewWorktree()
         #expect(m.dialogs.newWorktree?.folderError == "That folder is already used.", "details.conflict = path: under Folder")
         #expect(m.dialogs.newWorktree?.optionsExpanded == true)
         #expect(m.dialogs.newWorktree?.branchError == nil)
         #expect(m.dialogs.newWorktree?.primaryTitle == "Create Worktree", "no Trust and Create")
+        conflict = nil
+        message = "fatal: '/r/feat-a' already exists"
+        await m.submitNewWorktree()
+        #expect(m.dialogs.newWorktree?.branchError == "A worktree for “feat-a” already exists.", "no conflict named: under Branch")
+        #expect(m.dialogs.newWorktree?.folderError == nil)
         m.openExistingFromNewWorktree()
         #expect(m.dialogs.openWorktree?.filter == "feat-a")
     }

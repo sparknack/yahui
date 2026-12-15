@@ -1091,6 +1091,9 @@ pub struct CommandRecord {
     /// Where a composed `pane.move` that stopped part-way left the pane
     /// (`error.details.placed`: `right`, `down`, `own_tab`, `new_tab`).
     pub error_placed: Option<String>,
+    /// Which name a `worktree.create` `name_taken` is about
+    /// (`error.details.conflict`: `branch`, `path`).
+    pub error_conflict: Option<String>,
     /// The runtime the command was addressed to.
     pub runtime_id: Option<String>,
     /// The objects the command acts on (what to mark pending), from its
@@ -1118,6 +1121,7 @@ impl From<&yahui_protocol::command::Command> for CommandRecord {
             error_overridable: c.error.as_ref().is_some_and(refusal_overridable),
             error_diagnosis: c.error.as_ref().and_then(refusal_diagnosis),
             error_placed: c.error.as_ref().and_then(error_placed),
+            error_conflict: c.error.as_ref().and_then(error_conflict),
             runtime_id: c.target.runtime_id.as_ref().map(|x| x.to_string()),
             workspace_id: c.target.workspace_id.as_ref().map(|x| x.to_string()),
             tab_id: c.target.tab_id.as_ref().map(|x| x.to_string()),
@@ -1157,6 +1161,12 @@ pub(crate) fn error_placed(e: &yahui_protocol::error::ApiError) -> Option<String
     e.details.as_ref()?.get("placed")?.as_str().map(str::to_owned)
 }
 
+/// Which name a `worktree.create` `name_taken` is about
+/// (`error.details.conflict`), if the error says.
+pub(crate) fn error_conflict(e: &yahui_protocol::error::ApiError) -> Option<String> {
+    e.details.as_ref()?.get("conflict")?.as_str().map(str::to_owned)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SubmitResult {
     pub command_id: String,
@@ -1178,6 +1188,9 @@ pub struct SubmitResult {
     /// Where a composed `pane.move` that stopped part-way left the pane
     /// (`error.details.placed`: `right`, `down`, `own_tab`, `new_tab`).
     pub error_placed: Option<String>,
+    /// Which name a `worktree.create` `name_taken` is about
+    /// (`error.details.conflict`: `branch`, `path`).
+    pub error_conflict: Option<String>,
     /// The submission returned before the record was final (status
     /// `OutcomeUnknown`, code `timeout`): the library keeps following the
     /// command and ends it with exactly one `ClientEvent::CommandResolved`
@@ -1210,16 +1223,23 @@ impl SubmitResult {
             ),
         };
         // The refusal's details: the RPC error's, else the record's.
-        let (error_reason, error_overridable, error_diagnosis, error_placed) = match &api {
-            Some(a) => (refusal_reason(a), refusal_overridable(a), refusal_diagnosis(a), error_placed(a)),
+        let (error_reason, error_overridable, error_diagnosis, error_placed, error_conflict) = match &api {
+            Some(a) => (
+                refusal_reason(a),
+                refusal_overridable(a),
+                refusal_diagnosis(a),
+                error_placed(a),
+                error_conflict(a),
+            ),
             None => match &command {
                 Some(c) => (
                     c.error_reason.clone(),
                     c.error_overridable,
                     c.error_diagnosis.clone(),
                     c.error_placed.clone(),
+                    c.error_conflict.clone(),
                 ),
-                None => (None, false, None, None),
+                None => (None, false, None, None, None),
             },
         };
         SubmitResult {
@@ -1233,6 +1253,7 @@ impl SubmitResult {
             error_overridable,
             error_diagnosis,
             error_placed,
+            error_conflict,
             tracked,
         }
     }
@@ -2138,5 +2159,60 @@ mod placed_tests {
         let plain = failed_move(None).error.unwrap();
         assert_eq!(submitted(None, Some(plain)).error_placed, None);
         assert_eq!(submitted(None, None).error_placed, None);
+    }
+}
+
+#[cfg(test)]
+mod conflict_tests {
+    //! `error.details.conflict` of a `worktree.create` refused with
+    //! `name_taken` (docs/02-gateway/02.06-management-commands.md, error codes).
+    use super::*;
+    use serde_json::{json, Value};
+
+    /// A failed `worktree.create` record whose error has these details. The
+    /// message names the branch, so a reader of the text would say `branch`.
+    fn taken(details: Option<Value>) -> yahui_protocol::command::Command {
+        let mut error = json!({"code": "name_taken",
+            "message": "fatal: a branch named 'feature' already exists",
+            "retry": "user_action"});
+        if let Some(d) = details {
+            error["details"] = d;
+        }
+        serde_json::from_value(json!({"id": "cmd-1", "kind": "worktree.create", "state": "failed",
+            "created_at": "2026-01-01T00:00:00Z", "dispatch_deadline": "2026-01-01T00:00:05Z",
+            "updated_at": "2026-01-01T00:00:01Z", "target": {"runtime_id": "rt-herdr", "workspace_id": "ws-1"},
+            "result": null, "error": error}))
+        .unwrap()
+    }
+
+    fn submitted(command: Option<CommandRecord>, api: Option<yahui_protocol::error::ApiError>) -> SubmitResult {
+        SubmitResult::new("cmd-1".into(), "rt-herdr".into(), SubmitStatus::Rejected, command, None, api)
+    }
+
+    #[test]
+    fn a_record_carries_which_name_is_taken() {
+        let r = CommandRecord::from(&taken(Some(json!({"conflict": "path", "herdr_code": "worktree_create_failed"}))));
+        assert_eq!((r.error_code.as_deref(), r.error_conflict.as_deref()), (Some("name_taken"), Some("path")));
+        assert_eq!(submitted(Some(r), None).error_conflict.as_deref(), Some("path"));
+    }
+
+    #[test]
+    fn an_rpc_refusal_carries_which_name_is_taken() {
+        let e = taken(Some(json!({"conflict": "branch"}))).error.unwrap();
+        assert_eq!(submitted(None, Some(e)).error_conflict.as_deref(), Some("branch"));
+        let e = taken(Some(json!({"conflict": "path"}))).error.unwrap();
+        assert_eq!(submitted(None, Some(e)).error_conflict.as_deref(), Some("path"));
+    }
+
+    #[test]
+    fn an_error_without_conflict_has_none() {
+        for details in [None, Some(json!({"herdr_code": "worktree_create_failed"}))] {
+            let r = CommandRecord::from(&taken(details));
+            assert_eq!(r.error_conflict, None);
+            assert_eq!(submitted(Some(r), None).error_conflict, None);
+        }
+        let plain = taken(None).error.unwrap();
+        assert_eq!(submitted(None, Some(plain)).error_conflict, None);
+        assert_eq!(submitted(None, None).error_conflict, None);
     }
 }

@@ -7463,6 +7463,11 @@ public struct CommandRecord: Equatable, Hashable {
      */
     public var errorPlaced: String?
     /**
+     * Which name a `worktree.create` `name_taken` is about
+     * (`error.details.conflict`: `branch`, `path`).
+     */
+    public var errorConflict: String?
+    /**
      * The runtime the command was addressed to.
      */
     public var runtimeId: String?
@@ -7499,6 +7504,10 @@ public struct CommandRecord: Equatable, Hashable {
          * (`error.details.placed`: `right`, `down`, `own_tab`, `new_tab`).
          */errorPlaced: String?, 
         /**
+         * Which name a `worktree.create` `name_taken` is about
+         * (`error.details.conflict`: `branch`, `path`).
+         */errorConflict: String?, 
+        /**
          * The runtime the command was addressed to.
          */runtimeId: String?, 
         /**
@@ -7519,6 +7528,7 @@ public struct CommandRecord: Equatable, Hashable {
         self.errorOverridable = errorOverridable
         self.errorDiagnosis = errorDiagnosis
         self.errorPlaced = errorPlaced
+        self.errorConflict = errorConflict
         self.runtimeId = runtimeId
         self.workspaceId = workspaceId
         self.tabId = tabId
@@ -7554,6 +7564,7 @@ public struct FfiConverterTypeCommandRecord: FfiConverterRustBuffer {
                 errorOverridable: FfiConverterBool.read(from: &buf), 
                 errorDiagnosis: FfiConverterOptionTypeScreenDiagnosisRecord.read(from: &buf), 
                 errorPlaced: FfiConverterOptionString.read(from: &buf), 
+                errorConflict: FfiConverterOptionString.read(from: &buf), 
                 runtimeId: FfiConverterOptionString.read(from: &buf), 
                 workspaceId: FfiConverterOptionString.read(from: &buf), 
                 tabId: FfiConverterOptionString.read(from: &buf), 
@@ -7575,6 +7586,7 @@ public struct FfiConverterTypeCommandRecord: FfiConverterRustBuffer {
         FfiConverterBool.write(value.errorOverridable, into: &buf)
         FfiConverterOptionTypeScreenDiagnosisRecord.write(value.errorDiagnosis, into: &buf)
         FfiConverterOptionString.write(value.errorPlaced, into: &buf)
+        FfiConverterOptionString.write(value.errorConflict, into: &buf)
         FfiConverterOptionString.write(value.runtimeId, into: &buf)
         FfiConverterOptionString.write(value.workspaceId, into: &buf)
         FfiConverterOptionString.write(value.tabId, into: &buf)
@@ -12627,6 +12639,11 @@ public struct SubmitResult: Equatable, Hashable {
      */
     public var errorPlaced: String?
     /**
+     * Which name a `worktree.create` `name_taken` is about
+     * (`error.details.conflict`: `branch`, `path`).
+     */
+    public var errorConflict: String?
+    /**
      * The submission returned before the record was final (status
      * `OutcomeUnknown`, code `timeout`): the library keeps following the
      * command and ends it with exactly one `ClientEvent::CommandResolved`
@@ -12659,6 +12676,10 @@ public struct SubmitResult: Equatable, Hashable {
          * (`error.details.placed`: `right`, `down`, `own_tab`, `new_tab`).
          */errorPlaced: String?, 
         /**
+         * Which name a `worktree.create` `name_taken` is about
+         * (`error.details.conflict`: `branch`, `path`).
+         */errorConflict: String?, 
+        /**
          * The submission returned before the record was final (status
          * `OutcomeUnknown`, code `timeout`): the library keeps following the
          * command and ends it with exactly one `ClientEvent::CommandResolved`
@@ -12674,6 +12695,7 @@ public struct SubmitResult: Equatable, Hashable {
         self.errorOverridable = errorOverridable
         self.errorDiagnosis = errorDiagnosis
         self.errorPlaced = errorPlaced
+        self.errorConflict = errorConflict
         self.tracked = tracked
     }
 
@@ -12703,6 +12725,7 @@ public struct FfiConverterTypeSubmitResult: FfiConverterRustBuffer {
                 errorOverridable: FfiConverterBool.read(from: &buf), 
                 errorDiagnosis: FfiConverterOptionTypeScreenDiagnosisRecord.read(from: &buf), 
                 errorPlaced: FfiConverterOptionString.read(from: &buf), 
+                errorConflict: FfiConverterOptionString.read(from: &buf), 
                 tracked: FfiConverterBool.read(from: &buf)
         )
     }
@@ -12718,6 +12741,7 @@ public struct FfiConverterTypeSubmitResult: FfiConverterRustBuffer {
         FfiConverterBool.write(value.errorOverridable, into: &buf)
         FfiConverterOptionTypeScreenDiagnosisRecord.write(value.errorDiagnosis, into: &buf)
         FfiConverterOptionString.write(value.errorPlaced, into: &buf)
+        FfiConverterOptionString.write(value.errorConflict, into: &buf)
         FfiConverterBool.write(value.tracked, into: &buf)
     }
 }

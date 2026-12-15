@@ -191,6 +191,8 @@
     // The agent's picker changed nothing (it was closed again): why, with the terminal as the way out.
     if (why === 'value_not_offered') return { bad: true, text: `${a}'s picker doesn't offer that now · nothing was changed`, terminal: true, failed: true };
     if (why === 'picker_unreadable') return { bad: true, text: `Couldn't read ${a}'s picker · nothing was changed`, terminal: true, failed: true };
+    // The agent answered its own command with a refusal: its own line when the source read it.
+    if (why === 'agent_refused') return { bad: true, text: r.result.message ? `${a} refused: ${r.result.message}` : `${a} refused the change · nothing was changed`, terminal: true, failed: true };
     if (why) return { bad: true, text: `${a} changed nothing · check the terminal`, terminal: true, failed: true };
     if (r.receipt === 'delivered' && r.result && r.result.confirmed === false) return { bad: true, text: `${a} did not show the change yet · check the terminal`, terminal: true };
     return null;

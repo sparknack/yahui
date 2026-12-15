@@ -16,7 +16,7 @@ use std::borrow::Borrow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use yahui_protocol::agent::{
     AuthState, AutoContinue, Body, ContentId, Goal, Item, ItemBody, ItemId, LimitState, MediaBlock, Plan, QueueEntry, RetryState, Schedule,
-    SessionInfo, Task, TaskKind, TaskState, ToolCall, ToolDisplay, ToolState, Turn, TurnId, TurnOrigin, TurnOriginKind,
+    SessionInfo, SettingCategory, Task, TaskKind, TaskState, ToolCall, ToolDisplay, ToolState, Turn, TurnId, TurnOrigin, TurnOriginKind,
     TurnState, TurnSummary, Unsupported, PREVIEW_MAX_BYTES,
 };
 use yahui_protocol::{Position, Revision};
@@ -99,6 +99,20 @@ pub struct Facts {
     pub schedules: Vec<Schedule>,
     /// The agent's version as its record states it (Codex `cli_version`).
     pub agent_version: Option<String>,
+    /// The latest answer of the agent to its own setting command that
+    /// refused the change. Not on the wire: `setting.set` returns it
+    /// (`agent_refused`, `SettingResult.message`).
+    pub setting_refused: Option<SettingRefusal>,
+}
+
+/// The agent answered its own command for a setting with a refusal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingRefusal {
+    pub category: SettingCategory,
+    /// What the agent said: one line, bounded.
+    pub message: String,
+    /// The time of the record that holds the answer.
+    pub observed_at: Option<String>,
 }
 
 impl Facts {
@@ -398,6 +412,8 @@ impl Projection {
     /// and `height` the image's header states when there is
     /// ([`content::image_size`]: a few bytes decoded, not the image).
     pub fn image(&mut self, rec: &Rec, pointer: &str, mime: Option<&str>) -> MediaBlock {
+        let content = self.media(rec, pointer, mime);
+        let size = content.as_ref().and_then(|_| content::image_size(content::at(rec.value, pointer)));
         MediaBlock {
             content,
             mime: mime.map(str::to_owned),
@@ -412,8 +428,6 @@ impl Projection {
 
     fn locate(&mut self, rec: &Rec, pointer: &str, how: Render, mime: Option<String>) -> ContentId {
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-        let content = self.media(rec, pointer, mime);
-        let size = content.as_ref().and_then(|_| content::image_size(content::at(rec.value, pointer)));
         for b in pointer.bytes() {
             h ^= b as u64;
             h = h.wrapping_mul(0x1000_0000_01b3);

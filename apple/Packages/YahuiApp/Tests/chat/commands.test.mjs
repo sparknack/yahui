@@ -117,6 +117,16 @@ test('words after a setting change', () => {
   assert.ok(!C.settingNote({receipt: 'delivered', result: {confirmed: false}}, 'Pi').failed, 'without a reason: applied, not shown yet');
 });
 
+test("the agent refused its own command: its own line, else the words for a refusal; an unknown reason's message is not drawn", () => {
+  const said = C.settingNote({receipt: 'delivered', result: {confirmed: false, observed: 'high', from: 'screen', reason: 'agent_refused', message: 'The effort is fixed by the environment'}}, 'Pi');
+  assert.deepEqual(said, {bad: true, text: 'Pi refused: The effort is fixed by the environment', terminal: true, failed: true});
+  const mute = C.settingNote({receipt: 'delivered', result: {confirmed: false, observed: 'high', from: 'screen', reason: 'agent_refused'}}, 'Pi');
+  assert.deepEqual(mute, {bad: true, text: 'Pi refused the change · nothing was changed', terminal: true, failed: true});
+  assert.equal(C.settingNote({receipt: 'delivered', result: {confirmed: false, reason: 'agent_refused', message: 'No'}}).text, 'The agent refused: No', 'no name: the agent');
+  const newer = C.settingNote({receipt: 'delivered', result: {confirmed: false, reason: 'agent_away', message: 'Not now'}}, 'Pi');
+  assert.deepEqual(newer, {bad: true, text: 'Pi changed nothing · check the terminal', terminal: true, failed: true});
+});
+
 test("efforts per model: the effort menu keeps the model's, [] offers none, absent offers all", () => {
   const l = {settings: [
     {category: 'model', options: [{value: 'p/a', label: 'A', efforts: ['low', 'high']}, {value: 'p/c', efforts: []}, {value: 'p/d'}], switch: 'command', scope: 'default'},

@@ -8,7 +8,9 @@
 // effort menu (`[]`: no effort choice; absent: every effort), and a model change
 // whose model does not take the current effort asks for the first effort it
 // takes. `scope: default` says so in the menu. A picker that changed nothing
-// (`reason`) rolls back with its words and Open terminal. Chromium and WebKit.
+// (`reason`) rolls back with its words and Open terminal; an agent that refused
+// its own command (`agent_refused`) rolls back with its own line (`message`),
+// drawn as text and wrapped inside the column however long. Chromium and WebKit.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {openPage, load, longConversation, skip, skipWebKit} from './pagekit.mjs';
@@ -33,8 +35,8 @@ const perModel = {
   ],
 };
 
-async function setUp(engine, list = commands, model = 'a') {
-  const t = await openPage({engine});
+async function setUp(engine, list = commands, model = 'a', size = {}) {
+  const t = await openPage({engine, ...size});
   const c = longConversation(3);
   c.info = {settings: [{category: 'model', value: model}, {category: 'effort', value: 'low'}]};
   c.capabilities = {available: ['prompt.submit', 'setting.set'], unavailable: {}};
@@ -215,6 +217,77 @@ for (const engine of ['chromium', 'webkit']) {
         const note = await t.page.textContent('#cmdmenu .unkb.bad');
         assert.match(note, words);
         assert.equal(await t.page.locator('#cmdmenu .unkb.bad [data-act="open-terminal"]').count(), 1);
+        assert.deepEqual(t.errors, []);
+      } finally { await t.browser.close(); }
+    });
+  }
+
+  test(`${engine}: the agent refused its own command (agent_refused): the chip rolls back and the note says the agent's line as text, with Open terminal`, {skip: sk}, async () => {
+    const t = await setUp(engine);
+    try {
+      const note = () => t.page.evaluate(() => {
+        const n = document.querySelector('#cmdmenu .unkb.bad'), b = n.querySelector(':scope > b');
+        return {text: b.textContent, tags: b.children.length, acts: [...n.querySelectorAll('[data-act]')].map(a => a.dataset.act)};
+      });
+      await t.pick('model', 1);
+      await t.result({category: 'model', value: 'b', receipt: 'delivered', result: {confirmed: false, observed: 'a', from: 'screen', reason: 'agent_refused', message: 'Model B needs <b>a plan</b> & a newer login'}});
+      const c = await t.chip('model');
+      assert.equal(c.text, 'Model A', 'back on the observed value');
+      assert.match(c.cls, /\bfail\b/);
+      assert.doesNotMatch(c.cls, /\bunk\b/, 'not the quiet not-confirmed state');
+      assert.deepEqual(await note(), {text: 'Codex refused: Model B needs <b>a plan</b> & a newer login', tags: 0, acts: ['open-terminal', 'dismiss-setting']});
+      // The agent's line was not read: the words for a refusal.
+      await t.pick('effort', 1);
+      await t.result({category: 'effort', value: 'high', receipt: 'delivered', result: {confirmed: false, observed: 'low', from: 'screen', reason: 'agent_refused'}});
+      const e = await t.chip('effort');
+      assert.equal(e.text, 'low');
+      assert.match(e.cls, /\bfail\b/);
+      assert.deepEqual(await note(), {text: 'Codex refused the change · nothing was changed', tags: 0, acts: ['open-terminal', 'dismiss-setting']});
+      assert.deepEqual(t.errors, []);
+    } finally { await t.browser.close(); }
+  });
+
+  // The agent's line is one line of its own, bounded by the source, and may hold a long path: the note wraps inside the
+  // composer's column (the path breaks inside), the whole line shown; Open terminal and Dismiss follow under it, whole.
+  // A short line keeps one line with its links in a wide pane.
+  const LINES = {
+    short: 'The model is fixed by the environment',
+    long: 'Cannot change the model while a managed policy is active: it is pinned by /Users/example/projects/demo/.config/agent/managed-settings-for-this-workspace-and-its-children.json; edit that file to change',
+  };
+  for (const width of [900, 320]) {
+    test(`${engine}: ${width} px: the agent's line in the note wraps inside the composer's column, whole, its links under it`, {skip: sk}, async () => {
+      const t = await setUp(engine, commands, 'a', {width});
+      const facts = () => t.page.evaluate(() => {
+        const col = document.querySelector('.pdock-col'), cs = getComputedStyle(col), cb = col.getBoundingClientRect();
+        const n = document.querySelector('#cmdmenu .unkb.bad'), nb = n.getBoundingClientRect(), b = n.querySelector(':scope > b');
+        const bb = b.getBoundingClientRect(), links = [...n.querySelectorAll('.lnk')].map(a => a.getBoundingClientRect());
+        const within = r => r.left >= nb.left - 0.5 && r.right <= nb.right + 0.5;
+        const comp = document.querySelector('#composer').getBoundingClientRect();
+        return {text: b.textContent, inside: nb.left >= cb.left + parseFloat(cs.paddingLeft) - 0.5 && nb.right <= cb.right - parseFloat(cs.paddingRight) + 0.5,
+          parts: within(bb) && links.every(within), fits: n.scrollWidth <= n.clientWidth + 1, bTop: bb.top, bBottom: bb.bottom, bH: bb.height,
+          linkTops: links.map(r => r.top), linkH: links.map(r => r.height), composer: {w: comp.width, bottom: comp.bottom}, vh: innerHeight};
+      });
+      try {
+        const before = (await t.page.evaluate(() => document.querySelector('#composer').getBoundingClientRect().width));
+        for (const [name, line] of Object.entries(LINES)) {
+          await t.pick('model', 1);
+          await t.result({category: 'model', value: 'b', receipt: 'delivered', result: {confirmed: false, observed: 'a', from: 'screen', reason: 'agent_refused', message: line}});
+          const f = await facts();
+          if (process.env.YAHUI_SHOTS) await t.page.locator('.pdock-col').screenshot({path: `${process.env.YAHUI_SHOTS}/setting-refused-${engine}-${width}-${name}.png`});
+          const say = `${name}: ${JSON.stringify(f)}`;
+          assert.equal(f.text, `Codex refused: ${line}`, 'the whole line');
+          assert.ok(f.inside && f.parts && f.fits, `inside the column: ${say}`);
+          assert.equal(f.composer.w, before, `the composer keeps its width: ${say}`);
+          assert.ok(f.composer.bottom <= f.vh + 0.5, `the composer stays on the page: ${say}`);
+          const one = f.linkH[0];
+          assert.ok(f.linkH.every(h => Math.abs(h - one) <= 1), `each link one line: ${say}`);
+          if (name === 'long') {
+            assert.ok(f.bH > 1.5 * one, `the line wraps: ${say}`);
+            assert.ok(f.linkTops.every(y => y >= f.bBottom - 0.5), `the links under it: ${say}`);
+          } else if (width === 900) {
+            assert.ok(f.bH <= one + 1 && f.linkTops.every(y => Math.abs(y - f.bTop) <= 2), `one line with its links: ${say}`);
+          }
+        }
         assert.deepEqual(t.errors, []);
       } finally { await t.browser.close(); }
     });

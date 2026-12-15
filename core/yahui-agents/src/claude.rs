@@ -464,6 +464,20 @@ pub fn switched(out: &str) -> Vec<(SettingCategory, String)> {
     found
 }
 
+/// A local command's output that refuses the change its command asked for
+/// ([`switched`] reads the ones that made it): an environment variable fixes
+/// the value for the session, `NAME=value overrides …` anywhere in the
+/// first line (2.1.346, `/effort`'s picker applied with `s` while
+/// `CLAUDE_CODE_EFFORT_LEVEL` is set: `CLAUDE_CODE_EFFORT_LEVEL=low overrides
+/// this session — clear it and medium takes over`; nothing is changed).
+/// That line, trimmed and bounded.
+pub fn refused(out: &str) -> Option<String> {
+    let line = first_line(out)?;
+    let variable = |w: &str| w.split_once('=').is_some_and(|(n, v)| !n.is_empty() && !v.is_empty() && n.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_'));
+    let words: Vec<&str> = line.split_whitespace().collect();
+    words.windows(2).any(|w| variable(w[0]) && w[1] == "overrides").then_some(line)
+}
+
 /// A message's text: the string, or its blocks when all are text.
 fn plain_text(v: &Value) -> Option<String> {
     match v {
@@ -1382,6 +1396,20 @@ impl Claude {
         });
     }
 
+    /// The output `out` of command `name` (None: the command just echoed),
+    /// when that command is one of Claude Code's setting commands
+    /// (`CLAUDE_SWITCH`) and the output refuses the change ([`refused`]):
+    /// the refusal, for `setting.set` (`Facts::setting_refused`).
+    fn refused_setting(&self, p: &mut Projection, name: Option<&str>, out: &str, at: Option<&str>) {
+        let name = match (name, self.last_command.as_ref().and_then(|id| p.item(id)).map(|it| &it.body)) {
+            (Some(n), _) => n.to_owned(),
+            (None, Some(ItemBody::Command(c))) => c.name.clone(),
+            _ => return,
+        };
+        let (Some(category), Some(message)) = (crate::commands::setting_of(&crate::commands::CLAUDE_SWITCH, &name), refused(out)) else { return };
+        p.set_facts(|f| f.setting_refused = Some(crate::projection::SettingRefusal { category, message, observed_at: at.map(str::to_owned) }));
+    }
+
     fn setting(p: &mut Projection, category: SettingCategory, value: &str, at: Option<&str>) -> Option<String> {
         let prev = p.info().setting(&category).map(|s| s.value.clone());
         if prev.as_deref() == Some(value) {
@@ -1727,6 +1755,8 @@ impl Claude {
                     }
                     Self::switched_setting(p, c, &v, ts);
                 }
+                // Or the change refused.
+                self.refused_setting(p, None, out, ts);
                 // What the limit menu says of the wait.
                 if menu {
                     say_of_wait(p, out, ts);
@@ -2482,6 +2512,7 @@ impl Claude {
                         for (c, v) in switched(out) {
                             Self::switched_setting(p, c, &v, ts);
                         }
+                        self.refused_setting(p, rec.str("/commandRun/command"), out, ts);
                         // What the limit menu says of the wait, in its own output
                         // only (the command the record names, else the one just
                         // echoed).

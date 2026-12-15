@@ -1425,6 +1425,20 @@ pub fn picker_walk(def: &SwitchDef, category: &SettingCategory) -> Option<fn(&cr
     }
 }
 
+/// The setting a command of the agent changes (its picker's command, or
+/// the command word of a typed form; the first setting that uses it), so
+/// the agent's answer to that command is read as that setting's.
+pub fn setting_of(def: &SwitchDef, command: &str) -> Option<SettingCategory> {
+    let command = command.trim().trim_start_matches('/');
+    [(SettingCategory::Model, def.model), (SettingCategory::Effort, def.effort)].into_iter().find_map(|(c, apply)| {
+        let word = match apply? {
+            Apply::Picker { command, .. } => command,
+            Apply::Typed(form) => form.split_whitespace().next()?,
+        };
+        (word.trim_start_matches('/') == command).then_some(c)
+    })
+}
+
 fn json_file(p: &Path) -> Option<serde_json::Value> {
     let meta = fs::metadata(p).ok()?;
     if meta.len() > 4 * 1024 * 1024 {
@@ -1722,6 +1736,17 @@ mod tests {
         assert_eq!(switch_text(&AGY_SWITCH, &SettingCategory::Model, "x\n/quit"), None);
         assert!(picker_walk(&CLAUDE_SWITCH, &e).is_some() && picker_walk(&CODEX_SWITCH, &e).is_none());
         assert_eq!(switch_text(&PI_SWITCH, &SettingCategory::Mode, "plan"), None);
+    }
+
+    /// The setting whose command an answer is to: the picker's command or
+    /// a typed form's command word, with or without its slash.
+    #[test]
+    fn the_setting_a_command_changes() {
+        assert_eq!(setting_of(&CLAUDE_SWITCH, "/effort"), Some(SettingCategory::Effort));
+        assert_eq!(setting_of(&CLAUDE_SWITCH, "model"), Some(SettingCategory::Model));
+        assert_eq!(setting_of(&PI_SWITCH, "/thinking"), Some(SettingCategory::Effort));
+        assert_eq!(setting_of(&CLAUDE_SWITCH, "/config"), None);
+        assert_eq!(setting_of(&CLAUDE_SWITCH, "/effortless"), None);
     }
 
     /// Claude Code's `initialize` answer (the shape 2.1.332 printed, with

@@ -372,9 +372,9 @@ pub struct SettingSet {
 }
 
 open_enum! {
-    /// Why a `setting.set` that reached the agent's picker changed nothing.
-    /// The picker was closed again with the agent's own cancel key; the
-    /// setting is what it was.
+    /// Why a `setting.set` that reached the agent changed nothing: the
+    /// setting is what it was. A picker that was opened was closed again
+    /// with the agent's own cancel key.
     pub enum SettingNotApplied {
         /// The agent's picker does not offer the value now (the list was
         /// read earlier, or the agent's configuration changed since).
@@ -382,6 +382,10 @@ open_enum! {
         /// The picker did not open, could not be read, or its selection did
         /// not land on the value after the keys.
         PickerUnreadable => "picker_unreadable",
+        /// The agent answered its own command with a refusal (for example a
+        /// value fixed outside the conversation). `SettingResult.message`
+        /// carries what the agent said.
+        AgentRefused => "agent_refused",
     }
 }
 
@@ -399,11 +403,15 @@ pub struct SettingResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
     /// Present (with `confirmed: false`) when the source knows nothing was
-    /// changed: the agent's picker was left without choosing. Absent with
-    /// `confirmed: false`: the change was applied, and the agent did not
-    /// show it within the wait.
+    /// changed: the agent's picker was left without choosing, or the agent
+    /// refused. Absent with `confirmed: false`: the change was applied, and
+    /// the agent did not show it within the wait.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<SettingNotApplied>,
+    /// With `reason: agent_refused`: what the agent said, in its own words
+    /// (one line, bounded). Absent when the source could not read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
 }
 
 /// A typed intent.

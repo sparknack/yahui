@@ -323,7 +323,10 @@ body:not(.sa-beside) #child .sa-panel:not([data-input="touch"] .kf-pane *) { bac
 #cmdmenu .cmdm .ft .sp { flex: 1; }
 #cmdmenu .tb.hint { margin-bottom: 6px; white-space: normal; }
 #cmdmenu .tb.hint .ki { flex: none; }
-#cmdmenu .unkb { margin: 0 0 6px; }
+/* A setting change's note: a long one (the agent's own line) wraps, breaking inside a long word, and its links
+ * follow under it, as the lines under sent messages do. */
+#cmdmenu .unkb { margin: 0 0 6px; flex-wrap: wrap; }
+#cmdmenu .unkb > b { min-width: 0; overflow-wrap: anywhere; }
 #cmdmenu .chipm .r small { font-family: var(--font-mono); font-size: 11px; }
 #composer button.chip { border: 0; background: transparent; font: inherit; cursor: pointer; }
 #composer button.chip:hover:not(:disabled) { background: var(--neutral-hover); }

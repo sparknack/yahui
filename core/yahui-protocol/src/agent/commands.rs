@@ -224,15 +224,21 @@ mod tests {
     /// says why; an unconfirmed change that was applied carries no reason.
     #[test]
     fn a_setting_result_says_why_nothing_was_changed() {
-        for (r, w) in [(SettingNotApplied::ValueNotOffered, "value_not_offered"), (SettingNotApplied::PickerUnreadable, "picker_unreadable")] {
-            let res = SettingResult { confirmed: false, observed: Some("opus".into()), from: Some("screen".into()), reason: Some(r.clone()) };
+        for (r, w) in [(SettingNotApplied::ValueNotOffered, "value_not_offered"), (SettingNotApplied::PickerUnreadable, "picker_unreadable"), (SettingNotApplied::AgentRefused, "agent_refused")] {
+            let res = SettingResult { confirmed: false, observed: Some("opus".into()), from: Some("screen".into()), reason: Some(r.clone()), message: None };
             let v = serde_json::to_value(&res).unwrap();
             assert_eq!(v, json!({"confirmed": false, "observed": "opus", "from": "screen", "reason": w}));
             assert_eq!(serde_json::from_value::<SettingResult>(v).unwrap(), res);
         }
         let late: SettingResult = serde_json::from_value(json!({"confirmed": false, "from": "record"})).unwrap();
-        assert_eq!(late.reason, None);
-        assert!(serde_json::to_value(&late).unwrap().get("reason").is_none());
+        assert_eq!((late.reason.clone(), late.message.clone()), (None, None));
+        let late = serde_json::to_value(&late).unwrap();
+        assert!(late.get("reason").is_none() && late.get("message").is_none());
+        // A refusal carries the agent's own line.
+        let refused = json!({"confirmed": false, "observed": "high", "from": "screen", "reason": "agent_refused", "message": "The effort is fixed by the environment"});
+        let r: SettingResult = serde_json::from_value(refused.clone()).unwrap();
+        assert_eq!((r.reason.clone(), r.message.as_deref()), (Some(SettingNotApplied::AgentRefused), Some("The effort is fixed by the environment")));
+        assert_eq!(serde_json::to_value(&r).unwrap(), refused);
         let newer: SettingResult = serde_json::from_value(json!({"confirmed": false, "reason": "agent_busy"})).unwrap();
         assert_eq!(newer.reason, Some(SettingNotApplied::Unknown("agent_busy".into())));
         assert_eq!(serde_json::to_value(&newer).unwrap()["reason"], json!("agent_busy"));

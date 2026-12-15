@@ -2,7 +2,8 @@
 //! (the bound agent's slash commands and model / effort choices) and
 //! `setting.set` (the agent's own session-scoped command typed like a
 //! prompt, or the command that opens its picker, walked with keys; then
-//! confirmed from the record or the screen).
+//! confirmed from the record or the screen, or refused by the agent's
+//! answer in the record).
 //!
 //! # Bounds
 //!
@@ -43,6 +44,14 @@ const CATALOG_TIMEOUT: Duration = Duration::from_secs(20);
 /// How long a picker step may show nothing new, and a whole walk may take.
 const PICKER_STEP: Duration = Duration::from_secs(3);
 const PICKER_WALK: Duration = Duration::from_secs(30);
+
+/// What a conversation's record states of one setting: its value, and the
+/// agent's latest refusal of a change to it (`Facts::setting_refused`).
+#[derive(Debug, Clone, Default)]
+pub struct Recorded {
+    setting: Option<Setting>,
+    refused: Option<yahui_agents::projection::SettingRefusal>,
+}
 
 /// A cached catalog: the agent, its running version, the folder it was
 /// asked in.
@@ -361,11 +370,12 @@ impl AgentService {
         let Some(walk) = adm.def.switch.and_then(|sw| cmds::picker_walk(sw, &x.category)) else {
             return self.confirm_setting(adm, None).await;
         };
-        // What the record says before the walk: a picker's answer renews it.
+        // What the record says before the walk: a picker's answer renews it
+        // (or is a new refusal).
         let before = self.recorded_setting(&adm.conversation, &x.category).await;
         let (_, cwd, version, _) = match self.conv_place(&adm.conversation) {
             Ok(p) => p,
-            Err(_) => return SettingResult { confirmed: false, observed: None, from: None, reason: Some(SettingNotApplied::PickerUnreadable) },
+            Err(_) => return SettingResult { confirmed: false, observed: None, from: None, reason: Some(SettingNotApplied::PickerUnreadable), message: None },
         };
         let choices = self.settings_for(adm.def.0, cwd.as_deref(), version.as_deref()).await;
         let options = choices.into_iter().find(|c| c.category == x.category).map(|c| c.options).unwrap_or_default();
@@ -383,8 +393,8 @@ impl AgentService {
             Ok(()) => self.confirm_setting(adm, Some(before)).await,
             Err((reason, why)) => {
                 info!(terminal = %adm.terminal, reason = reason.as_str(), why, "setting not applied in the agent's picker");
-                let observed = self.recorded_setting(&adm.conversation, &x.category).await.map(|s| s.value);
-                SettingResult { confirmed: false, observed, from: Some("record".into()), reason: Some(reason) }
+                let observed = self.recorded_setting(&adm.conversation, &x.category).await.setting.map(|s| s.value);
+                SettingResult { confirmed: false, observed, from: Some("record".into()), reason: Some(reason), message: None }
             }
         }
     }
@@ -446,10 +456,17 @@ impl AgentService {
     /// `since` (what the record said before a picker walk), a record entry
     /// written since then also confirms it: the walk checked the row it
     /// applied, and a picker names a model by words the choices may not
-    /// hold (Claude Code: `router/…[1m]` for `default`).
-    pub async fn confirm_setting(self: &Arc<Self>, adm: &Admitted, since: Option<Option<Setting>>) -> SettingResult {
+    /// hold (Claude Code: `router/…[1m]` for `default`). A refusal of the
+    /// setting the record did not hold before (`since`, else when the wait
+    /// begins) ends the wait at once: `agent_refused` with the agent's line.
+    pub async fn confirm_setting(self: &Arc<Self>, adm: &Admitted, since: Option<Recorded>) -> SettingResult {
         let x = adm.setting.as_ref().expect("a setting");
         let on_screen = adm.def.switch.is_some_and(|s| s.confirm_on_screen) && adm.def.status_line.is_some();
+        let refused_before = match &since {
+            Some(b) => b.refused.clone(),
+            None if !on_screen => self.recorded_setting(&adm.conversation, &x.category).await.refused,
+            None => None,
+        };
         // A model may be shown or recorded under its display name.
         let want_label = if x.category == SettingCategory::Model {
             let (cwd, version) = self.conv_place(&adm.conversation).map(|p| (p.1, p.2)).unwrap_or((None, None));
@@ -471,23 +488,29 @@ impl AgentService {
             let mut seen = Vec::new();
             if !on_screen {
                 let now = self.recorded_setting(&adm.conversation, &x.category).await;
-                let renewed = since.as_ref().is_some_and(|b| now.is_some() && now.as_ref().map(|s| (&s.value, &s.observed_at)) != b.as_ref().map(|s| (&s.value, &s.observed_at)));
+                if let Some(refusal) = now.refused.filter(|r| Some(r) != refused_before.as_ref()) {
+                    info!(terminal = %adm.terminal, "the agent refused the setting");
+                    let observed = now.setting.map(|s| s.value);
+                    return SettingResult { confirmed: false, observed, from: Some("record".into()), reason: Some(SettingNotApplied::AgentRefused), message: Some(refusal.message) };
+                }
+                let now = now.setting;
+                let renewed = since.as_ref().is_some_and(|b| now.is_some() && now.as_ref().map(|s| (&s.value, &s.observed_at)) != b.setting.as_ref().map(|s| (&s.value, &s.observed_at)));
                 let r = now.map(|s| s.value);
                 if matches(&r) || renewed {
-                    return SettingResult { confirmed: true, observed: r, from: Some("record".into()), reason: None };
+                    return SettingResult { confirmed: true, observed: r, from: Some("record".into()), reason: None, message: None };
                 }
                 seen.push(("record", r));
             }
             if adm.def.status_line.is_some() {
                 let v = self.shown_setting(adm, &x.category).await;
                 if matches(&v) {
-                    return SettingResult { confirmed: true, observed: v, from: Some("screen".into()), reason: None };
+                    return SettingResult { confirmed: true, observed: v, from: Some("screen".into()), reason: None, message: None };
                 }
                 seen.push(("screen", v));
             }
             if Instant::now() >= deadline {
                 let (from, observed) = seen.into_iter().find(|(_, v)| v.is_some()).unwrap_or(("record", None));
-                return SettingResult { confirmed: false, observed, from: Some(from.into()), reason: None };
+                return SettingResult { confirmed: false, observed, from: Some(from.into()), reason: None, message: None };
             }
         }
     }
@@ -508,10 +531,10 @@ impl AgentService {
         line(&screen, &known).into_iter().find(|(c, _)| c == category).map(|(_, v)| v)
     }
 
-    /// The setting the record states now (the conversation's reader,
+    /// What the record states of a setting now (the conversation's reader,
     /// brought up to date; its watches get the patch).
-    async fn recorded_setting(self: &Arc<Self>, id: &ConversationId, category: &SettingCategory) -> Option<Setting> {
-        let reader = self.reader_for(id).ok()?;
+    async fn recorded_setting(self: &Arc<Self>, id: &ConversationId, category: &SettingCategory) -> Recorded {
+        let Ok(reader) = self.reader_for(id) else { return Recorded::default() };
         let this = self.clone();
         let id = id.clone();
         let category = category.clone();
@@ -521,11 +544,11 @@ impl AgentService {
             for o in this.advance(&id, &mut r) {
                 push_all(&mut r.watches, &o);
             }
-            r.follower.as_ref()?.projection().info().setting(&category).cloned()
+            let Some(p) = r.follower.as_ref().map(|f| f.projection()) else { return Recorded::default() };
+            Recorded { setting: p.info().setting(&category).cloned(), refused: p.facts().setting_refused.clone().filter(|x| x.category == category) }
         })
         .await
-        .ok()
-        .flatten()
+        .unwrap_or_default()
     }
 
     /// One screen read shortly after a prompt or command was typed (an

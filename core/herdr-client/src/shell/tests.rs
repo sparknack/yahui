@@ -187,6 +187,51 @@ fn styles_and_wide_glyphs_render() {
     assert_eq!(p.screen().cell(2, 2).unwrap().contents(), "x");
 }
 
+/// The split surface with `link` in pane R's row 1 hyperlinked to `uri`,
+/// rendered into pane frames (`L`, `R`).
+fn linked_frames(uri: &str) -> Vec<super::PaneFrame> {
+    let mut s = split_surface(1, &["abcd|wxyz", "efgh|link", "ijkl|mnop"]);
+    for c in &mut s.frame.cells[9 + 5..9 + 9] {
+        c.hyperlink = Some(0);
+    }
+    s.frame.hyperlinks = vec![uri.to_owned()];
+    pane_frames(&s)
+}
+
+#[test]
+fn hyperlinks_survive_the_crop_as_osc8() {
+    let frames = linked_frames("https://example.com/a?b=1");
+    let (l, r) = (&frames[0], &frames[1]);
+    // R: the link opens right before `link` and closes once the run ends
+    // (after the move to row 3, which is the same to a terminal).
+    let ansi = String::from_utf8_lossy(&r.ansi);
+    assert!(
+        ansi.contains("\x1b]8;;https://example.com/a?b=1\x1b\\link\x1b[3;1H\x1b]8;;\x1b\\mnop"),
+        "{ansi:?}"
+    );
+    assert_eq!(row_text(r, 1), "link");
+    // L holds no hyperlinked cell: only empty OSC 8 (resets), no URI.
+    let ansi = String::from_utf8_lossy(&l.ansi);
+    assert!(!ansi.contains("example.com"), "{ansi:?}");
+    for (at, _) in ansi.match_indices("\x1b]8;") {
+        assert!(ansi[at..].starts_with("\x1b]8;;\x1b\\"), "{ansi:?}");
+    }
+}
+
+#[test]
+fn hyperlink_uris_lose_their_control_characters() {
+    // An ST (ESC \) and a BEL would end the OSC early and print the rest.
+    let frames = linked_frames("https://example.com/c\x1b\\d\x07e");
+    let r = &frames[1];
+    assert!(!r.ansi.contains(&0x07), "{:?}", String::from_utf8_lossy(&r.ansi));
+    let ansi = String::from_utf8_lossy(&r.ansi);
+    assert!(
+        ansi.contains("\x1b]8;;https://example.com/c\\de\x1b\\link"),
+        "{ansi:?}"
+    );
+    assert_eq!(row_text(r, 1), "link");
+}
+
 fn feed(state: &mut ShellState, message: ServerMessage) -> super::state::Changes {
     state.handle(message)
 }

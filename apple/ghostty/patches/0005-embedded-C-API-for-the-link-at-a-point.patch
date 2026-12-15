@@ -1,0 +1,372 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Yahui <yahui@localhost>
+Date: Tue, 15 Dec 2026 14:30:00 +0000
+Subject: [PATCH 5/5] embedded: C API for the link at a point
+
+For hosts that open links by their own rules:
+
+- ghostty_surface_link_at: the link at a point of the surface, whatever
+  the modifiers held and the mouse capture: an OSC 8 hyperlink (its URI)
+  when link-osc8 is on, else a match of the configured links (the text
+  as on screen, no path resolution), with its first and last viewport
+  cells. Free it with ghostty_surface_free_link.
+- ghostty_surface_mods_changed: the modifiers changed with no key event
+  for the surface. It does what a key event does with them: the mouse
+  modifiers are updated and the link under the mouse is highlighted or
+  cleared (MOUSE_SHAPE, MOUSE_OVER_LINK). The modifier handling of
+  keyCallback moves into Surface.modsChangedCallback unchanged.
+---
+ include/ghostty.h      |  23 +++++
+ src/Surface.zig        | 195 +++++++++++++++++++++++++++++++++--------
+ src/apprt/embedded.zig |  70 +++++++++++++++
+ 3 files changed, 250 insertions(+), 38 deletions(-)
+
+diff --git a/include/ghostty.h b/include/ghostty.h
+index 4bbe11a..ea820ce 100644
+--- a/include/ghostty.h
++++ b/include/ghostty.h
+@@ -471,6 +471,21 @@ typedef struct {
+   uintptr_t text_len;
+ } ghostty_text_s;
+ 
++// A link at a point of a surface (ghostty_surface_link_at).
++typedef struct {
++  // An OSC 8 hyperlink; false: a match of the configured links.
++  bool osc8;
++  // OSC 8: the URI. Otherwise the matched text as on screen (a path is
++  // not resolved).
++  const char* GHOSTTY_NULL_UNSPECIFIED text;
++  uintptr_t text_len;
++  // The link's first and last cell in the viewport, both included.
++  uint16_t start_col;
++  uint16_t start_row;
++  uint16_t end_col;
++  uint16_t end_row;
++} ghostty_surface_link_s;
++
+ typedef enum {
+   GHOSTTY_POINT_ACTIVE,
+   GHOSTTY_POINT_VIEWPORT,
+@@ -1304,6 +1319,14 @@ GHOSTTY_API bool ghostty_surface_read_text(ghostty_surface_t,
+                                               ghostty_selection_s,
+                                               ghostty_text_s*);
+ GHOSTTY_API void ghostty_surface_free_text(ghostty_surface_t, ghostty_text_s*);
++GHOSTTY_API bool ghostty_surface_link_at(ghostty_surface_t,
++                                         double,
++                                         double,
++                                         ghostty_surface_link_s*);
++GHOSTTY_API void ghostty_surface_free_link(ghostty_surface_t,
++                                           ghostty_surface_link_s*);
++GHOSTTY_API void ghostty_surface_mods_changed(ghostty_surface_t,
++                                              ghostty_input_mods_e);
+ 
+ #ifdef __APPLE__
+ GHOSTTY_API void ghostty_surface_set_display_id(ghostty_surface_t, uint32_t);
+diff --git a/src/Surface.zig b/src/Surface.zig
+index 76d5675..7cb4b4f 100644
+--- a/src/Surface.zig
++++ b/src/Surface.zig
+@@ -1649,6 +1649,53 @@ fn modsChanged(self: *Surface, mods: input.Mods) void {
+     }
+ }
+ 
++/// Call this when the modifiers held change: for every key event, and
++/// from apprts for modifier changes they do not send as key events. Updates
++/// the mouse mods and the link highlight under the mouse (MOUSE_SHAPE and
++/// MOUSE_OVER_LINK). Does nothing if the mods did not change.
++///
++/// The renderer state mutex MUST NOT be held.
++pub fn modsChangedCallback(self: *Surface, mods: input.Mods) !void {
++    if (self.mouse.mods.equal(mods)) return;
++
++    // Update our modifiers, this will update mouse mods too
++    self.modsChanged(mods);
++
++    // We only refresh links if
++    // 1. mouse reporting is off
++    // OR
++    // 2. mouse reporting is on and we are not reporting shift to the terminal
++    if (self.io.terminal.flags.mouse_event == .none or
++        (self.mouse.mods.shift and !self.mouseShiftCapture(false)))
++    {
++        // Refresh our link state
++        const pos = self.rt_surface.getCursorPos() catch return;
++        self.renderer_state.mutex.lockUncancelable(global.io());
++        defer self.renderer_state.mutex.unlock(global.io());
++        self.mouseRefreshLinks(
++            pos,
++            self.posToViewport(pos.x, pos.y),
++            self.mouse.over_link,
++        ) catch |err| {
++            log.warn("failed to refresh links err={}", .{err});
++            return;
++        };
++    } else if (self.io.terminal.flags.mouse_event != .none and !self.mouse.mods.shift) {
++        // If we have mouse reports on and we don't have shift pressed, we reset state
++        _ = try self.rt_app.performAction(
++            .{ .surface = self },
++            .mouse_shape,
++            self.io.terminal.mouse_shape,
++        );
++        _ = try self.rt_app.performAction(
++            .{ .surface = self },
++            .mouse_over_link,
++            .{ .url = "" },
++        );
++        try self.queueRender();
++    }
++}
++
+ /// Call this whenever the mouse moves or mods changed. The time
+ /// at which this is called may matter for the correctness of other
+ /// mouse events (see cursorPosCallback) but this is shared logic
+@@ -2872,44 +2919,7 @@ pub fn keyCallback(
+ 
+     // If our mouse modifiers change we may need to change our
+     // link highlight state.
+-    if (!self.mouse.mods.equal(event.mods)) mouse_mods: {
+-        // Update our modifiers, this will update mouse mods too
+-        self.modsChanged(event.mods);
+-
+-        // We only refresh links if
+-        // 1. mouse reporting is off
+-        // OR
+-        // 2. mouse reporting is on and we are not reporting shift to the terminal
+-        if (self.io.terminal.flags.mouse_event == .none or
+-            (self.mouse.mods.shift and !self.mouseShiftCapture(false)))
+-        {
+-            // Refresh our link state
+-            const pos = self.rt_surface.getCursorPos() catch break :mouse_mods;
+-            self.renderer_state.mutex.lockUncancelable(global.io());
+-            defer self.renderer_state.mutex.unlock(global.io());
+-            self.mouseRefreshLinks(
+-                pos,
+-                self.posToViewport(pos.x, pos.y),
+-                self.mouse.over_link,
+-            ) catch |err| {
+-                log.warn("failed to refresh links err={}", .{err});
+-                break :mouse_mods;
+-            };
+-        } else if (self.io.terminal.flags.mouse_event != .none and !self.mouse.mods.shift) {
+-            // If we have mouse reports on and we don't have shift pressed, we reset state
+-            _ = try self.rt_app.performAction(
+-                .{ .surface = self },
+-                .mouse_shape,
+-                self.io.terminal.mouse_shape,
+-            );
+-            _ = try self.rt_app.performAction(
+-                .{ .surface = self },
+-                .mouse_over_link,
+-                .{ .url = "" },
+-            );
+-            try self.queueRender();
+-        }
+-    }
++    try self.modsChangedCallback(event.mods);
+ 
+     // Process the cursor state logic. This will update the cursor shape if
+     // needed, depending on the key state.
+@@ -4625,6 +4635,115 @@ fn osc8URI(self: *Surface, pin: terminal.Pin) ?[]const u8 {
+     return entry.uri.slice(page.memory);
+ }
+ 
++/// A link under a point of the surface, for apprts that open links
++/// themselves (see linkAt).
++pub const LinkAt = struct {
++    /// An OSC 8 hyperlink; false: a match of the configured links.
++    osc8: bool,
++
++    /// OSC 8: the URI. Otherwise the matched text as on screen (a path
++    /// is not resolved). Allocated with the allocator given to linkAt.
++    text: [:0]const u8,
++
++    /// The first and last cell of the link in the viewport (in reading
++    /// order). A link that continues outside the viewport ends at its
++    /// edge.
++    start: terminal.point.Coordinate,
++    end: terminal.point.Coordinate,
++};
++
++/// Returns the link at the surface position `pos` (pixels, as for
++/// cursorPosCallback), if any. Unlike hovering and clicking, this does not
++/// depend on the modifiers held or on mouse capture: an OSC 8 hyperlink
++/// when link-osc8 is on, else the first configured link (link-url, link)
++/// whose match contains the point. Nothing is opened.
++///
++/// The renderer state mutex MUST NOT be held.
++pub fn linkAt(
++    self: *Surface,
++    alloc: Allocator,
++    pos: apprt.CursorPos,
++) !?LinkAt {
++    if (pos.x < 0 or pos.y < 0) return null;
++
++    self.renderer_state.mutex.lockUncancelable(global.io());
++    defer self.renderer_state.mutex.unlock(global.io());
++
++    const screen: *terminal.Screen = self.renderer_state.terminal.screens.active;
++    const vp = self.posToViewport(pos.x, pos.y);
++    const pin = screen.pages.pin(.{ .viewport = vp }) orelse return null;
++
++    if (self.config.link_osc8 and pin.rowAndCell().cell.hyperlink) osc8: {
++        const uri = self.osc8URI(pin) orelse break :osc8;
++
++        // The run of cells around the point that carry the same link.
++        var start = vp;
++        while (true) {
++            const prev: terminal.point.Coordinate = if (start.x > 0)
++                .{ .x = start.x - 1, .y = start.y }
++            else if (start.y > 0)
++                .{ .x = screen.pages.cols - 1, .y = start.y - 1 }
++            else
++                break;
++            const p = screen.pages.pin(.{ .viewport = prev }) orelse break;
++            if (!sameHyperlink(pin, p)) break;
++            start = prev;
++        }
++        var end = vp;
++        while (true) {
++            const next: terminal.point.Coordinate = if (end.x + 1 < screen.pages.cols)
++                .{ .x = end.x + 1, .y = end.y }
++            else if (end.y + 1 < screen.pages.rows)
++                .{ .x = 0, .y = end.y + 1 }
++            else
++                break;
++            const p = screen.pages.pin(.{ .viewport = next }) orelse break;
++            if (!sameHyperlink(pin, p)) break;
++            end = next;
++        }
++
++        return .{
++            .osc8 = true,
++            .text = try alloc.dupeSentinel(u8, uri, 0),
++            .start = start,
++            .end = end,
++        };
++    }
++
++    const link = try self.linkAtPin(pin, null) orelse return null;
++    const text = try screen.selectionString(alloc, .{
++        .sel = link.selection,
++        .trim = false,
++    });
++    const tl = screen.pages.pointFromPin(.viewport, link.selection.topLeft(screen));
++    const br = screen.pages.pointFromPin(.viewport, link.selection.bottomRight(screen));
++    return .{
++        .osc8 = false,
++        .text = text,
++        .start = if (tl) |p| p.coord() else .{ .x = 0, .y = 0 },
++        .end = if (br) |p| p.coord() else .{
++            .x = screen.pages.cols - 1,
++            .y = screen.pages.rows - 1,
++        },
++    };
++}
++
++/// True if both cells carry the same OSC 8 hyperlink.
++fn sameHyperlink(a: terminal.Pin, b: terminal.Pin) bool {
++    const a_cell = a.rowAndCell().cell;
++    const b_cell = b.rowAndCell().cell;
++    if (!a_cell.hyperlink or !b_cell.hyperlink) return false;
++    const a_page = a.node.page();
++    const b_page = b.node.page();
++    const a_id = a_page.lookupHyperlink(a_cell) orelse return false;
++    const b_id = b_page.lookupHyperlink(b_cell) orelse return false;
++    return a_page.hyperlink_set.get(a_page.memory, a_id).eql(
++        a_page.memory,
++        b_page.hyperlink_set.get(b_page.memory, b_id),
++        b_page.memory,
++    );
++}
++
+ pub fn mousePressureCallback(
+     self: *Surface,
+     stage: input.MousePressureStage,
+diff --git a/src/apprt/embedded.zig b/src/apprt/embedded.zig
+index b837272..bd2e5d9 100644
+--- a/src/apprt/embedded.zig
++++ b/src/apprt/embedded.zig
+@@ -1644,6 +1644,25 @@ pub const CAPI = struct {
+         }
+     };
+ 
++    // ghostty_surface_link_s
++    const Link = extern struct {
++        osc8: bool,
++        text: ?[*:0]const u8,
++        text_len: usize,
++        start_col: u16,
++        start_row: u16,
++        end_col: u16,
++        end_row: u16,
++
++        pub fn deinit(self: *Link) void {
++            if (self.text) |ptr| {
++                global.alloc().free(ptr[0..self.text_len :0]);
++            }
++            self.text = null;
++            self.text_len = 0;
++        }
++    };
++
+     // ghostty_point_s
+     const Point = extern struct {
+         tag: Tag,
+@@ -2014,6 +2033,57 @@ pub const CAPI = struct {
+         ptr.deinit();
+     }
+ 
++    /// The link at a point of the surface (x and y as for
++    /// ghostty_surface_mouse_pos), whatever the modifiers held and the
++    /// mouse capture: an OSC 8 hyperlink when link-osc8 is on, else a
++    /// match of the configured links (link-url, link). Opens nothing and
++    /// sends no action. On true, result holds the link: free it with
++    /// ghostty_surface_free_link. Call on the main thread.
++    export fn ghostty_surface_link_at(
++        surface: *Surface,
++        x: f64,
++        y: f64,
++        result: *Link,
++    ) bool {
++        const pos = surface.cursorPosToPixels(.{
++            .x = @floatCast(x),
++            .y = @floatCast(y),
++        }) catch return false;
++        const found = surface.core_surface.linkAt(global.alloc(), pos) catch |err| {
++            log.warn("error finding the link at a point err={}", .{err});
++            return false;
++        };
++        const link = found orelse return false;
++        result.* = .{
++            .osc8 = link.osc8,
++            .text = link.text.ptr,
++            .text_len = link.text.len,
++            .start_col = link.start.x,
++            .start_row = @intCast(link.start.y),
++            .end_col = link.end.x,
++            .end_row = @intCast(link.end.y),
++        };
++        return true;
++    }
++
++    export fn ghostty_surface_free_link(_: *Surface, ptr: *Link) void {
++        ptr.deinit();
++    }
++
++    /// The modifiers held changed with no key event for the surface (a
++    /// host that does not send modifier keys to it). Does what a key event
++    /// does with them: the mouse modifiers are updated and the link under
++    /// the mouse is highlighted or cleared (MOUSE_SHAPE, MOUSE_OVER_LINK).
++    /// Call on the main thread.
++    export fn ghostty_surface_mods_changed(surface: *Surface, mods: c_int) void {
++        surface.core_surface.modsChangedCallback(@bitCast(@as(
++            input.Mods.Backing,
++            @truncate(@as(c_uint, @bitCast(mods))),
++        ))) catch |err| {
++            log.warn("error in mods changed callback err={}", .{err});
++        };
++    }
++
+     /// Tell the surface that it needs to schedule a render
+     export fn ghostty_surface_refresh(surface: *Surface) void {
+         surface.refresh();

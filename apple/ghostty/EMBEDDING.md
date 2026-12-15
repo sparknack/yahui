@@ -66,6 +66,7 @@ sequenceDiagram
 | Keys | `ghostty_surface_key_translation_mods`, `interpretKeyEvents`, then `ghostty_surface_key` with text and `composing`; `ghostty_surface_key_is_binding` in `performKeyEquivalent` | `keyDown`, `keyUp`, `flagsChanged`, `performKeyEquivalent`, `keyAction` |
 | IME | `NSTextInputClient`: `setMarkedText` → `ghostty_surface_preedit`; `insertText` → accumulated text; `firstRect` from `ghostty_surface_ime_point` | `extension Ghostty.SurfaceView: NSTextInputClient` |
 | Mouse | `ghostty_surface_mouse_pos` (points, y flipped, `-1,-1` on exit), `mouse_button`, `mouse_scroll`, `mouse_pressure`; tracking area | `mouseMoved`, `mouseDown`, `scrollWheel`, `updateTrackingAreas` |
+| Links | `ghostty_surface_link_at` and `ghostty_surface_free_link` (patch 0005): the link at a point (points as for `mouse_pos`) whatever modifiers are held, an OSC 8 URI or the matched text with its first and last viewport cells; `ghostty_surface_mods_changed` (patch 0005): a modifier change the view sends Ghostty no key for (rendered views), so the link under the mouse is highlighted or cleared without a move | `Ghostty.App.swift` (`openURL`, `setMouseShape`, `setMouseOverLink`) |
 | Copy / paste / select all | `ghostty_surface_binding_action("copy_to_clipboard")` etc. | `copy(_:)`, `paste(_:)`, `selectAll(_:)` |
 | Text for accessibility / find | `ghostty_surface_read_text`, `read_selection`, `free_text` | `cachedScreenContents`, accessibility extension |
 
@@ -109,6 +110,8 @@ Loaded from a file the app writes, never the user's Ghostty config.
 | `confirm-close-surface` | `false` | The app owns closing |
 | `title-report` | `false` | Keeps every query reply tagged REPLY |
 | `keybind` | `clear`, then only copy, paste, select all, font size | All other shortcuts belong to the app shell |
+| `link-url`, `link-osc8` | `true` | Plain URLs and paths and OSC 8 hyperlinks are links; the user may turn either off |
+| `link-previews` | `true` | The link under the mouse is always reported, so its target shows before it opens |
 | `font-family`, `font-size`, theme colours | from Yahui settings | |
 
 Settings › Terminal › Ghostty config adds the user's own entries last, in
@@ -118,7 +121,7 @@ the quick terminal, platform chrome (`window-*` but `window-vsync`,
 `macos-*` but `macos-option-as-alt`, `gtk-*`, …), the shell Ghostty would
 start (`command`, `env`, `shell-integration`, …), and key bindings to
 window, tab, split or app actions or with `global:`. Entries Yahui decides
-are not written either: `clipboard-read`, `config-file`. Ghostty checks
+are not written either: `clipboard-read`, `link-previews`, `config-file`. Ghostty checks
 the rest: the text, with the skipped entries blanked, is loaded into a
 config of its own, and each diagnostic `<path>:<line>:<key>: <message>`
 names the line it rejects. The settings list both kinds under the box.
@@ -132,12 +135,17 @@ control that changes rewrites its entries.
 ## Actions the host handles
 
 The `action_cb` switch in `Ghostty.App.swift` lists all actions. Yahui
-handles: `RENDER` (nothing to do on macOS), `SET_TITLE` and `PWD` (remote
-values, shown in the tab), `MOUSE_SHAPE`, `MOUSE_VISIBILITY`,
-`MOUSE_OVER_LINK`, `OPEN_URL`, `CELL_SIZE` (re-letterbox), `RING_BELL`,
-`DESKTOP_NOTIFICATION`, `COLOR_CHANGE`, `SCROLLBAR`, `SELECTION_CHANGED`,
-`PROGRESS_REPORT`, `KEY_SEQUENCE`, `RENDERER_HEALTH`, `CONFIG_CHANGE`, and
-the search actions if search is offered. Everything else returns false.
+handles the link actions in `GhosttyRuntime`, the same on macOS and iOS,
+before the app's `onAction`:
+
+| Action | What Yahui does |
+| --- | --- |
+| `OPEN_URL` | Returns true and opens nothing, so Ghostty's own opener never runs. Ghostty would resolve a path on this device's disk; the host opens links by its own rules from `link(at:)` (`ghostty_surface_link_at`) |
+| `MOUSE_OVER_LINK` | The surface's `onLinkHover` gets the URI or matched text, nil when the mouse leaves the link; called on the main queue after Ghostty's call has returned |
+| `MOUSE_SHAPE` | The surface's `linkPointer` is true while the shape is `POINTER` (the mouse is on a link with ⌘ held) |
+
+Every other action goes to `onAction`; the Mac app's returns false and
+the iPhone/iPad app sets none.
 
 ## Build options and linking
 

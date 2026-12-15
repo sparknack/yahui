@@ -695,7 +695,12 @@ pub struct OutputFrame {
     /// `full` when absent (the earlier wire only had full frames).
     #[serde(default = "full_kind")]
     pub kind: OutputKind,
-    /// ANSI bytes, base64 on the wire.
+    /// ANSI bytes, base64 on the wire. Hyperlinks travel inside them as OSC 8:
+    /// rendered frames keep the program's hyperlinks per cell, with control
+    /// characters removed from the URI by the encoder; appended stream bytes
+    /// carry them as the program wrote them, while a full stream frame is the
+    /// backend's repaint and can lack them (herdr-core's has none). A client
+    /// treats every URI as untrusted.
     pub data: Base64Bytes,
     /// Size of the terminal's content area the frame was drawn for.
     #[serde(default, skip_serializing_if = "Option::is_none")]

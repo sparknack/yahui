@@ -5362,7 +5362,7 @@ mod delivery_tests {
             subject: Vec::new(),
             options: ["Red", "Green"]
                 .iter()
-                .map(|l| yahui_agents::screen::ShownOption { label: (*l).into(), digit: None, key: None, description: None, takes_text: false, ends_agent: false })
+                .map(|l| yahui_agents::screen::ShownOption { label: (*l).into(), digit: None, key: None, description: None, takes_text: false, ends_agent: false, ..Default::default() })
                 .collect(),
             selected: Some(0),
             chosen: None,
@@ -5938,6 +5938,141 @@ mod delivery_tests {
         let r = rig("idle", true).await;
         r.svc.inner.lock().unwrap().bindings.get_mut(&r.id).unwrap().moved = Some(Moved::Unclear(NEWER.into()));
         assert_eq!(r.check_capability("c_1"), (false, None));
+    }
+
+    // -- Codex's trust prompts and hooks views (`request.answer`) ---------
+
+    use super::screen::codex_hooks as hooks;
+
+    /// Codex bound to `c_1`, waiting in `screen` (`blocked`).
+    async fn codex_waits_in(screen: &str) -> Rig {
+        let r = rig_for("codex", "blocked", true).await;
+        r.set_screen(json!({"text": screen}));
+        r
+    }
+
+    /// The id of the request a bound Codex's screen `text` is.
+    fn codex_request(text: &str) -> RequestId {
+        let s = if text.contains('\x1b') { yahui_agents::screen::Screen::from_ansi(text) } else { yahui_agents::screen::Screen::from_text(text) };
+        let ScreenState::Dialog { dialog } = yahui_agents::screen::codex::read(&s) else { panic!("not a dialog") };
+        screen::request_id("b_1", &dialog)
+    }
+
+    impl Rig {
+        /// The request the screen shows now (read through `agent.screen`).
+        async fn shown_request(&self) -> RequestId {
+            let p = serde_json::from_value(json!({"machine_id": "m_t", "terminal_id": self.id.as_str()})).unwrap();
+            self.svc.screen(p).await.unwrap().request_id.expect("a dialog")
+        }
+
+        /// `request.answer` with `option` for `request`.
+        async fn answer_with(&self, request: RequestId, option: &str) -> Result<AnswerResult, ApiError> {
+            let mut adm = self.admitted("");
+            adm.message = false;
+            adm.answer = Some(RequestAnswer { request_id: request, option_id: OptionId::from(option), text: None, answers: Vec::new() });
+            self.svc.answer(&adm).await
+        }
+
+        /// The keys pressed in the terminal.
+        fn pressed(&self) -> Vec<String> {
+            self.typed().into_iter().map(|(_, _, k)| k).collect()
+        }
+    }
+
+    /// Each option of Codex's hooks views is answered with exactly the keys
+    /// its form states: a row of the list by the arrows and Enter (the
+    /// event's hooks open), a key option by its key wherever the cursor is
+    /// (`t`, `esc`), a row of one event's hooks by the arrow alone (its
+    /// details show). A row shown but not offered (an event with nothing to
+    /// review; the hook whose details show, where Enter toggles a trusted
+    /// one) and an option that leaves the session (the folder trust's Back
+    /// and `⌃c quit`) are refused with nothing pressed. Before: `t` and
+    /// `esc` refused `option_gone`; a hidden row answered by arrows and
+    /// Enter (the trusted hook toggled); the selection refused
+    /// `request_changed` after its arrow.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_row_opens_the_view_a_key_option_presses_its_key_and_a_select_row_moves_only() {
+        let outcome = |r: Result<AnswerResult, ApiError>| r.map(|a| (a.outcome, a.confirmed)).map_err(|e| reason(&e));
+        let ok = || Ok((AnswerOutcome::Sent, Some(true)));
+        let gone = || Err(Some("option_gone".to_owned()));
+        let trust = hooks::fixture("v177-folder-trust.ansi");
+        // (screen, what its keys show, option, the outcome, the keys pressed)
+        let cases = [
+            (
+                hooks::list(0, 5),
+                json!([{"key": "down", "text": hooks::list(0, 6)}, {"key": "down", "text": hooks::list(0, 7)}, {"key": "enter", "text": hooks::view(0)}]),
+                "o8",
+                ok(),
+                vec!["down", "down", "enter"],
+            ),
+            (hooks::list(0, 5), json!([{"key": "t", "text": hooks::list_trusted()}]), "t", ok(), vec!["t"]),
+            (hooks::list(0, 5), json!([{"key": "esc", "text": hooks::fixture("idle-empty.ansi")}]), "esc", ok(), vec!["esc"]),
+            (hooks::list(0, 5), json!([]), "o1", gone(), vec![]),
+            (hooks::view(0), json!([{"key": "down", "text": hooks::view(1)}]), "o2", ok(), vec!["down"]),
+            (hooks::view(0), json!([{"key": "t", "text": hooks::view_trusted()}]), "t", ok(), vec!["t"]),
+            (hooks::view(0), json!([]), "o1", gone(), vec![]),
+            (hooks::view_trusted(), json!([]), "o1", gone(), vec![]),
+            (hooks::view_trusted(), json!([{"key": "esc", "text": hooks::list_trusted()}]), "esc", ok(), vec!["esc"]),
+            (trust.clone(), json!([]), "o2", gone(), vec![]),
+            (trust.clone(), json!([]), "ctrl+c", gone(), vec![]),
+        ];
+        let mut wrong = Vec::new();
+        for (i, (screen, on_key, option, want, keys)) in cases.into_iter().enumerate() {
+            let r = codex_waits_in(&screen).await;
+            r.set_screen(json!({"on_key": on_key}));
+            let request = r.shown_request().await;
+            let got = (outcome(r.answer_with(request, option).await), r.pressed());
+            if got != (want.clone(), keys.iter().map(|k| k.to_string()).collect()) {
+                wrong.push(format!("case {i} ({option}): {got:?}, not {want:?} with {keys:?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Show more walks the list down one row at a time, reading after each,
+    /// until a row to review that was not in view shows (Stop, five rows
+    /// down); no confirming key. A list that does not move: one arrow, then
+    /// `selection_not_confirmed`. Before: refused `option_gone`.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn show_more_walks_to_the_next_row_to_review() {
+        let r = codex_waits_in(&hooks::list(0, 5)).await;
+        let downs: Vec<Value> = [(0, 6), (0, 7), (1, 8), (2, 9), (3, 10)].iter().map(|&(top, at)| json!({"key": "down", "text": hooks::list(top, at)})).collect();
+        r.set_screen(json!({"on_key": downs}));
+        let request = r.shown_request().await;
+        let a = r.answer_with(request, "more").await.unwrap();
+        assert_eq!((a.outcome, a.confirmed), (AnswerOutcome::Sent, Some(true)));
+        assert_eq!(r.pressed(), ["down"; 5]);
+        assert_eq!(r.shown_request().await, codex_request(&hooks::list(3, 10)), "the list with Stop in view");
+
+        let r = codex_waits_in(&hooks::list(0, 5)).await;
+        r.set_screen(json!({"on_key": []}));
+        let request = r.shown_request().await;
+        let e = r.answer_with(request, "more").await.unwrap_err();
+        assert_eq!(reason(&e).as_deref(), Some("selection_not_confirmed"));
+        assert_eq!(r.pressed(), ["down"]);
+    }
+
+    /// An answer for a view the screen no longer shows (the user opened an
+    /// event's hooks in the terminal) presses nothing: `request_changed`,
+    /// naming the request shown now. A view that changes under a
+    /// selection's arrow: nothing more is pressed. (Pins: so before.)
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_answer_for_a_view_no_longer_shown_is_request_changed() {
+        let r = codex_waits_in(&hooks::list(0, 5)).await;
+        let list = r.shown_request().await;
+        r.set_screen(json!({"text": hooks::view(0)}));
+        let e = r.answer_with(list, "t").await.unwrap_err();
+        assert_eq!(reason(&e).as_deref(), Some("request_changed"));
+        assert_eq!(e.details.unwrap()["current_request_id"], codex_request(&hooks::view(0)).as_str());
+        assert!(r.pressed().is_empty(), "{:?}", r.pressed());
+
+        let r = codex_waits_in(&hooks::view(0)).await;
+        r.set_screen(json!({"on_key": [{"key": "down", "text": hooks::list(0, 5)}]}));
+        let request = r.shown_request().await;
+        let e = r.answer_with(request, "o2").await.unwrap_err();
+        assert_eq!(reason(&e).as_deref(), Some("request_changed"));
+        assert_eq!(e.details.unwrap()["current_request_id"], codex_request(&hooks::list(0, 5)).as_str());
+        assert_eq!(r.pressed(), ["down"]);
     }
 }
 

@@ -26,7 +26,7 @@
     "launch": {
       "id": "ln-1", "agent": "claude", "state": "asking",
       "ask": {
-        "id": "rq_8f2a61", "kind": "folder_trust", "title": "Accessing workspace",
+        "id": "rq_8f2a61", "kind": "trust", "title": "Accessing workspace",
         "message": {"text": "The agent will read, edit and run files in this folder."},
         "subject": {"paths": ["/Users/example/src/app"]},
         "options": [
@@ -46,7 +46,7 @@
     "launch": {
       "id": "ln-2", "agent": "codex", "state": "asking",
       "ask": {
-        "id": "rq_c41d07", "kind": "folder_trust", "title": "Folder access",
+        "id": "rq_c41d07", "kind": "trust", "title": "Folder access",
         "subject": {"paths": ["/Users/example/src/app"]},
         "options": [
           {"id": "o1", "label": "Trust and continue", "kind": "allow_always"},
@@ -70,6 +70,26 @@
         "options": [
           {"id": "o1", "label": "No, exit", "kind": "decline"},
           {"id": "o2", "label": "Yes, I accept", "kind": "allow_once"}
+        ]
+      }
+    }
+  },
+
+  "terminal_asking_hooks": {
+    "id": "term-9", "runtime_id": "rt-1", "lifecycle": "live", "parent_terminal_id": null,
+    "cwd": "/Users/example/src/app", "title": "codex", "status": null,
+    "agent": {"kind": "codex", "name": "Codex", "identified_by": "backend"}, "active_conversation_id": null,
+    "chat_binding": {"state": "unavailable", "revision": "1", "reason": "resolving"},
+    "write_gate": "free", "transcript_state": "unsupported", "capabilities": ["terminal.view"], "busy": true, "revision": "4",
+    "launch": {
+      "id": "ln-7", "agent": "codex", "state": "asking",
+      "ask": {
+        "id": "rq_5b0e2c", "kind": "trust", "title": "Hooks need review",
+        "message": {"text": "3 hooks are new or changed.\nHooks can run outside the sandbox after you trust them."},
+        "options": [
+          {"id": "o1", "label": "Review hooks", "kind": "open"},
+          {"id": "o2", "label": "Trust all and continue", "kind": "allow_always"},
+          {"id": "o3", "label": "Continue without trusting (hooks won't run)", "kind": "skip"}
         ]
       }
     }

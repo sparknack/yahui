@@ -37,8 +37,10 @@ pub enum LaunchState {
     /// The command line is typed; the agent shows nothing Yahui acts on yet.
     Starting,
     /// The agent shows a startup confirmation Yahui answers by keys
-    /// (`launch.answer`). `ask` has exactly one option of kind `decline`:
-    /// it ends the agent and leaves the terminal at its shell.
+    /// (`launch.answer`). `ask` offers at least one option that grants
+    /// nothing (kind decline, reject_once, reject_always, skip or cancel)
+    /// and at most one of kind decline: that one ends the agent and leaves
+    /// the terminal at its shell.
     Asking { ask: Request },
     /// The agent's input box is up and no session is bound yet: a message
     /// goes with `launch.send`.
@@ -229,7 +231,7 @@ mod tests {
 
         let a = launch_of("terminal_asking");
         let LaunchState::Asking { ask } = &a.state else { panic!("not asking: {a:?}") };
-        assert_eq!(ask.kind, RequestKind::FolderTrust);
+        assert_eq!(ask.kind, RequestKind::Trust);
         assert_eq!(ask.subject.as_ref().unwrap().paths, vec!["/Users/example/src/app".to_owned()]);
 
         let r = launch_of("terminal_ready");
@@ -296,16 +298,35 @@ mod tests {
         assert!(serde_json::from_value::<TerminalLaunch>(json!({"id": "x", "agent": "pi", "state": "needs_terminal"})).is_err());
     }
 
+    /// An ask always offers a way to grant nothing; at most one option ends
+    /// the agent (`decline`). Codex's hook prompt has none: continuing
+    /// without trusting is its refusal.
     #[test]
-    fn every_ask_has_exactly_one_decline_option() {
-        for key in ["terminal_asking", "terminal_asking_added_exit", "terminal_asking_yolo"] {
+    fn every_ask_grants_nothing_on_one_option_and_ends_the_agent_on_at_most_one() {
+        let grants_nothing =
+            [OptionKind::Decline, OptionKind::RejectOnce, OptionKind::RejectAlways, OptionKind::Skip, OptionKind::Cancel];
+        for key in ["terminal_asking", "terminal_asking_added_exit", "terminal_asking_yolo", "terminal_asking_hooks"] {
             let LaunchState::Asking { ask } = launch_of(key).state else { panic!("{key} not asking") };
+            assert!(ask.options.iter().any(|o| grants_nothing.contains(&o.kind)), "{key}: nothing to refuse with");
             let declines = ask.options.iter().filter(|o| o.kind == OptionKind::Decline).count();
-            assert_eq!(declines, 1, "{key}");
+            assert!(declines <= 1, "{key}: {declines} declines");
             assert!(ask.unavailable.is_none(), "{key}: an ask is answerable by keys");
         }
         let LaunchState::Asking { ask } = launch_of("terminal_asking_yolo").state else { unreachable!() };
         assert_eq!(ask.kind, RequestKind::YoloConfirm);
+    }
+
+    /// One kind for every trust prompt; an option that only opens another
+    /// view of the dialog is `open`.
+    #[test]
+    fn the_hook_prompt_is_a_trust_ask_whose_review_option_opens() {
+        let h = launch_of("terminal_asking_hooks");
+        let LaunchState::Asking { ask } = &h.state else { panic!("not asking: {h:?}") };
+        assert_eq!((&ask.kind, ask.title.as_deref()), (&RequestKind::Trust, Some("Hooks need review")));
+        let kinds: Vec<(&str, &OptionKind)> = ask.options.iter().map(|o| (o.id.as_str(), &o.kind)).collect();
+        assert_eq!(kinds, [("o1", &OptionKind::Open), ("o2", &OptionKind::AllowAlways), ("o3", &OptionKind::Skip)]);
+        assert_eq!((RequestKind::from("trust"), RequestKind::Trust.as_str()), (RequestKind::Trust, "trust"));
+        assert_eq!((OptionKind::from("open"), OptionKind::Open.as_str()), (OptionKind::Open, "open"));
     }
 
     #[test]

@@ -2,8 +2,10 @@
 //! startup reader, and prints one JSON line per screen: the state the
 //! reader gives (`input_empty`, `draft`, `menu`, `dialog`, …), what it
 //! names beyond that, the menu or dialog kind, the startup reader's word,
-//! and the screen's shape (`screen::shape`: its bottom rows as structure).
-//! No screen text is printed.
+//! for a startup ask the options it offers in order (each one's id, kind
+//! and the keys that carry it out from where the cursor is; `null` for a
+//! scroll), and the screen's shape (`screen::shape`: its bottom rows as
+//! structure). No screen text is printed.
 //!
 //!   cargo run -q -p yahui-agents --example read_screen -- KIND [--text] [FILE...]
 //!
@@ -52,8 +54,17 @@ fn read(def: &yahui_agents::agents::AgentDef, raw: &str, ansi: bool, file: &str)
         "detail": state.as_ref().map(detail),
         "launch": launch.as_ref().map(launch_word),
         "launch_why": launch.as_ref().and_then(launch_why),
+        "options": launch.as_ref().and_then(ask_options),
         "shape": shape::describe(&screen),
     })
+}
+
+/// A startup ask's options in its order: id, kind and the keys
+/// [`yahui_agents::launch::LaunchAsk::keys`] gives. `None`: not an ask.
+fn ask_options(l: &LaunchScreen) -> Option<serde_json::Value> {
+    let LaunchScreen::Ask(a) = l else { return None };
+    let options = a.options.iter().map(|o| serde_json::json!({"id": o.id, "kind": o.kind.as_str(), "keys": a.keys(&o.id)}));
+    Some(serde_json::Value::Array(options.collect()))
 }
 
 /// The menu or dialog kind, as the protocol words them.

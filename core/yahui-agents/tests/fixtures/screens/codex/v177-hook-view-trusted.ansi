@@ -1,0 +1,44 @@
+
+  [0m[38;2;99;168;248m>_ [0m[1mOpenAI Codex[0m[2m (v0.177.4)[0m
+     [0m[2m/Users/example/work/app[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  [0m[1mPreToolUse hooks[0m
+  [0m[2mTurn hooks on or off. Your changes are saved automatically.[0m
+
+[0m[1m[7m› [x] [0m[1m[2m[7m 1[0m[1m[7m  Unnamed hook                                                                                                  [0m
+
+  Event     PreToolUse
+  Matcher   Bash
+  Source    Project config - /Users/example/work/app/.codex/hooks.json
+  Command   ./scripts/check-shell.sh
+  Mode      Sync
+  Timeout   5s
+  Trust     Trusted
+
+
+  [0m[1mspace/enter[0m[2m toggle · [0m[1mesc[0m[2m back                                                                                         [0m
+

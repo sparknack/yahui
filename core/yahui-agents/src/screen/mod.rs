@@ -439,6 +439,11 @@ pub enum DialogKind {
     Question,
     PlanApproval,
     ModeExit,
+    /// The agent asks to trust what it would otherwise not load or run: the
+    /// folder it started in, or hooks (Codex's hook prompt, its hooks list
+    /// and one event's hooks). Its reader gives every option its kind
+    /// ([`ShownOption::kind`]).
+    Trust,
     Other,
 }
 
@@ -468,8 +473,34 @@ pub enum Confirm {
     ChooseThenSubmit,
 }
 
+/// How an option is carried out by keys.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OptionAct {
+    /// The cursor is moved to the option's row with the arrow keys, then the
+    /// dialog's [`Confirm`] answers.
+    #[default]
+    Row,
+    /// The cursor is moved to the row, and nothing more: the view shows that
+    /// row's details (Codex's hooks of one event). No confirming key.
+    Select,
+    /// This key, as the dialog's key legend names it (the backend's name:
+    /// `t`, `esc`, `ctrl+c`), wherever the cursor is.
+    Key(&'static str),
+    /// The list's next rows that need a choice, scrolled into view one row
+    /// at a time ([`ScrollWalk`]): toward the list's end when `down`, else
+    /// toward its start.
+    Scroll { down: bool },
+}
+
+impl OptionAct {
+    fn is_row(&self) -> bool {
+        *self == OptionAct::Row
+    }
+}
+
 /// One option as the dialog shows it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct ShownOption {
     pub label: String,
     /// The number shown before it ("1."), if any. Never pressed: the
@@ -488,10 +519,40 @@ pub struct ShownOption {
     /// (Claude Code's and agy's folder trust "No, exit") or leaves the
     /// session for another screen (Codex's folder trust "Back to Agent
     /// Command Center"). Never offered or pressed for a session's request.
-    /// At launch the two differ ([`crate::launch`]): an exit to the shell is
-    /// the ask's `decline`; an option that leaves elsewhere is never offered.
+    /// At launch the two differ ([`crate::launch`]): an exit to the shell
+    /// (its kind `decline`) is the ask's `decline`; an option that leaves
+    /// elsewhere is never offered.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub ends_agent: bool,
+    /// The kind its reader gives it, for a dialog the reader knows fully
+    /// (every [`DialogKind::Trust`] dialog). `None`: the source's words
+    /// decide.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<yahui_protocol::agent::OptionKind>,
+    /// How it is carried out.
+    #[serde(skip_serializing_if = "OptionAct::is_row")]
+    pub act: OptionAct,
+    /// A row the dialog shows but does not offer (a hooks list's event with
+    /// nothing to choose, the hook whose details are shown): it keeps its
+    /// place (option ids, arrow counts), never offered or pressed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
+}
+
+impl ShownOption {
+    /// The id the option is offered under, from its place `i` in
+    /// [`Dialog::options`]: a row `o<i+1>` (its place on the screen); an
+    /// option carried out by one key its dialog's legend names, that key
+    /// (`t`, `esc`, `ctrl+c`); a scroll, `more` (toward the list's end) or
+    /// `earlier`.
+    pub fn id(&self, i: usize) -> String {
+        match self.act {
+            OptionAct::Row | OptionAct::Select => format!("o{}", i + 1),
+            OptionAct::Key(k) => k.to_owned(),
+            OptionAct::Scroll { down: true } => "more".to_owned(),
+            OptionAct::Scroll { down: false } => "earlier".to_owned(),
+        }
+    }
 }
 
 /// A dialog read from the screen.
@@ -623,6 +684,37 @@ impl Dialog {
             && (self.selected.is_some() || self.on_submit || self.opens_with.is_some())
             && !self.options.is_empty()
     }
+
+    /// What a request read from this dialog says it is about (the launch's
+    /// ask and a session's request alike): the subject (`$ ` lines give the
+    /// command; `Folder: `, `Path: ` and `Destination: ` lines the paths)
+    /// and the message's paragraphs, to be joined by a blank line: each
+    /// `Reason: ` line, the question (a question dialog's question is not
+    /// its message), then for a trust dialog its other subject lines, as
+    /// shown, as one paragraph.
+    pub fn request_parts(&self) -> (yahui_protocol::agent::RequestSubject, Vec<String>) {
+        let mut subject = yahui_protocol::agent::RequestSubject::default();
+        let mut message: Vec<String> = Vec::new();
+        let mut rest: Vec<&str> = Vec::new();
+        for l in &self.subject {
+            if let Some(c) = l.strip_prefix("$ ") {
+                subject.command = Some(c.to_owned());
+            } else if let Some(p) = ["Folder: ", "Path: ", "Destination: "].iter().find_map(|k| l.strip_prefix(k)) {
+                subject.paths.push(p.to_owned());
+            } else if let Some(r) = l.strip_prefix("Reason: ") {
+                message.push(r.to_owned());
+            } else {
+                rest.push(l);
+            }
+        }
+        if let Some(q) = self.question.as_ref().filter(|_| self.kind != DialogKind::Question) {
+            message.push(q.clone());
+        }
+        if self.kind == DialogKind::Trust && !rest.is_empty() {
+            message.push(rest.join("\n"));
+        }
+        (subject, message)
+    }
 }
 
 /// White space collapsed to single spaces.
@@ -703,6 +795,10 @@ pub enum Move {
     Again,
     /// The screen is not what the walk expects: press nothing more.
     Stop(yahui_protocol::agent::NotSentReason, &'static str),
+    /// The screen shows what the walk was to reach, and no key confirms it
+    /// (a list scrolled to its next rows, [`ScrollWalk`]): press nothing
+    /// more.
+    Done,
 }
 
 /// Answering a dialog one screen at a time: given each screen read after
@@ -718,6 +814,76 @@ pub trait Walk: Send {
     /// Why the walk ends when the screen stays as it was after the last
     /// step.
     fn stalled(&self) -> (yahui_protocol::agent::NotSentReason, &'static str);
+}
+
+/// "Show more" or "Show earlier" of a list that offers only some of its rows
+/// ([`OptionAct::Scroll`], Codex's hooks list): ↓ (↑) one row at a time,
+/// with a read after each, until an offered row that was not in view comes
+/// into view, or the list no longer offers that scroll (its mark on that
+/// side is gone: the list's end), or after [`ScrollWalk::MAX`] presses.
+/// Each press only while the screen shows the same list (its kind, title and
+/// question): another view or none stops the walk.
+#[derive(Debug, Clone)]
+pub struct ScrollWalk {
+    kind: DialogKind,
+    title: String,
+    question: Option<String>,
+    down: bool,
+    /// The offered rows in view when the walk began.
+    seen: Vec<String>,
+    pressed: usize,
+    /// The selection and the rows as read after the last press.
+    last: Option<(Option<usize>, Vec<String>)>,
+}
+
+impl ScrollWalk {
+    /// The most arrow keys one walk presses.
+    pub const MAX: usize = 32;
+
+    /// The walk that scrolls list `d` (the request, checked) toward its end
+    /// (`down`) or its start.
+    pub fn new(d: &Dialog, down: bool) -> ScrollWalk {
+        ScrollWalk { kind: d.kind, title: squash(&d.title), question: d.question.as_deref().map(squash), down, seen: offered_rows(d), pressed: 0, last: None }
+    }
+}
+
+/// The rows a dialog offers (a row or a selection, not hidden), squashed.
+fn offered_rows(d: &Dialog) -> Vec<String> {
+    d.options.iter().filter(|o| !o.hidden && matches!(o.act, OptionAct::Row | OptionAct::Select)).map(|o| squash(&o.label)).collect()
+}
+
+impl Walk for ScrollWalk {
+    fn next(&mut self, s: &ScreenState) -> Move {
+        use yahui_protocol::agent::NotSentReason;
+        let Some(d) = s.dialog() else {
+            return Move::Stop(NotSentReason::RequestGone, "the list went away");
+        };
+        if d.kind != self.kind || squash(&d.title) != self.title || d.question.as_deref().map(squash) != self.question {
+            return Move::Stop(NotSentReason::RequestChanged, "another view is shown now");
+        }
+        let now = (d.selected, d.options.iter().map(|o| squash(&o.label)).collect::<Vec<_>>());
+        if self.pressed > 0 {
+            if offered_rows(d).iter().any(|r| !self.seen.contains(r)) {
+                return Move::Done;
+            }
+            if !d.options.iter().any(|o| !o.hidden && o.act == (OptionAct::Scroll { down: self.down })) {
+                return Move::Done;
+            }
+            if self.last.as_ref() == Some(&now) {
+                return Move::Again;
+            }
+            if self.pressed >= Self::MAX {
+                return Move::Done;
+            }
+        }
+        self.last = Some(now);
+        self.pressed += 1;
+        Move::Keys(vec![if self.down { "down" } else { "up" }])
+    }
+
+    fn stalled(&self) -> (yahui_protocol::agent::NotSentReason, &'static str) {
+        (yahui_protocol::agent::NotSentReason::SelectionNotConfirmed, "the list did not move")
+    }
 }
 
 /// One step of answering a dialog by keys. Between steps the source reads

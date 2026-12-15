@@ -7,11 +7,15 @@
 //!   state from any state that is not final; `starting` comes back only
 //!   from `asking` (the ask answered or gone).
 //! - The input box makes the launch `ready` only once every read for the
-//!   launch's ready hold ([`READY_HOLD`]) showed it: at `ready` a waiting
-//!   message is typed into whatever is in front, and an agent may draw a
-//!   box for a moment before a startup dialog. The adapters read the boxes
-//!   they know to be temporary as `starting` (Codex's composer while its
-//!   app server starts); the hold guards against ones not yet seen.
+//!   launch's ready hold ([`READY_HOLD`]) showed it empty (or `unreadable`:
+//!   a text-only read): at `ready` a waiting message is typed into whatever
+//!   is in front, and an agent may draw a box for a moment before a startup
+//!   dialog. The adapters read the boxes they know to be temporary as
+//!   `starting` (Codex's composer while its app server starts); the hold
+//!   guards against ones not yet seen. A box holding a draft, or a menu
+//!   over it, keeps the launch `starting` (a dialog read as a draft never
+//!   makes it `ready`): it ends in `launch_timeout` unless the empty box
+//!   shows.
 //! - A screen passed by keys (Codex's update menu) is pressed once per
 //!   sighting: not again until the screen changed.
 //! - An unrecognised screen unchanged for [`UNKNOWN_LIMIT`] while
@@ -24,7 +28,7 @@
 
 use super::adapter::LaunchScreen;
 use std::time::{Duration, Instant};
-use yahui_agents::screen::Dialog;
+use yahui_agents::screen::{Dialog, InputBox};
 use yahui_protocol::agent::{LaunchReason, LaunchState, RequestId, ScreenDiagnosis};
 
 /// How long a launch may be `starting` (asking time not counted).
@@ -118,13 +122,18 @@ impl Track {
         if !matches!(seen, LaunchScreen::Pass { .. }) {
             self.passed = None;
         }
-        if !matches!(seen, LaunchScreen::Ready { .. }) {
+        // The hold counts only reads of the empty box.
+        let empty_box = matches!(seen, LaunchScreen::Ready { input: Some(InputBox::Empty | InputBox::Unreadable) });
+        if !empty_box {
             self.ready_since = None;
         }
         let next = match seen {
             LaunchScreen::NeedsTerminal { reason: LaunchReason::AgentExited, .. } if self.declined => return Step::Remove,
             LaunchScreen::NeedsTerminal { reason, detail } => Some(LaunchState::NeedsTerminal { reason, detail, overridable: reason.overridable(), diagnosis: None }),
             LaunchScreen::Ready { .. } if self.state == LaunchState::Ready => None,
+            // A draft in the box, or a menu over it: not ready (a waiting
+            // message would be typed into it); an ask before it is gone.
+            LaunchScreen::Ready { .. } if !empty_box => matches!(self.state, LaunchState::Asking { .. }).then_some(LaunchState::Starting),
             LaunchScreen::Ready { .. } => {
                 let since = *self.ready_since.get_or_insert(now);
                 if now.saturating_duration_since(since) < self.hold {
@@ -196,7 +205,7 @@ mod tests {
     use super::*;
     use yahui_agents::launch::{Act, LaunchAsk, LaunchOption};
     use yahui_agents::screen::{Confirm, DialogKind, EscMeaning, ShownOption};
-    use yahui_protocol::agent::{OptionKind, RequestKind};
+    use yahui_protocol::agent::{OptionKind, RequestKind, RequestSubject};
 
     fn s(n: u64) -> Duration {
         Duration::from_secs(n)
@@ -207,8 +216,9 @@ mod tests {
         Track::new(t0, Duration::ZERO)
     }
 
+    /// The empty input box.
     fn ready() -> LaunchScreen {
-        LaunchScreen::Ready { input: None }
+        LaunchScreen::Ready { input: Some(InputBox::Empty) }
     }
 
     fn unknown(d: &str) -> LaunchScreen {
@@ -216,7 +226,7 @@ mod tests {
     }
 
     fn ask() -> LaunchScreen {
-        let opt = |l: &str| ShownOption { label: l.into(), digit: None, key: None, description: None, takes_text: false, ends_agent: false };
+        let opt = |l: &str| ShownOption { label: l.into(), digit: None, key: None, description: None, takes_text: false, ends_agent: false, ..Default::default() };
         let dialog = Dialog {
             kind: DialogKind::Other,
             title: "Accessing workspace:".into(),
@@ -237,10 +247,10 @@ mod tests {
             form: None,
         };
         LaunchScreen::Ask(LaunchAsk {
-            kind: RequestKind::FolderTrust,
+            kind: RequestKind::Trust,
             title: "Accessing workspace".into(),
             message: None,
-            paths: vec!["/Users/example/app".into()],
+            subject: RequestSubject { paths: vec!["/Users/example/app".into()], ..Default::default() },
             options: vec![
                 LaunchOption { id: "o1".into(), label: "No, exit".into(), kind: OptionKind::Decline, act: Act { choose: 0, then: None } },
                 LaunchOption { id: "o2".into(), label: "Yes, I trust this folder".into(), kind: OptionKind::AllowAlways, act: Act { choose: 1, then: None } },
@@ -259,13 +269,13 @@ mod tests {
         let mut t = track(t0);
         assert_eq!(t.see(LaunchScreen::Starting, 1, "ln_1", t0), Step::Keep);
         let Step::Set(LaunchState::Asking { ask: a }) = t.see(ask(), 2, "ln_1", t0 + s(1)) else { panic!("{:?}", t.state) };
-        assert_eq!(a.kind, RequestKind::FolderTrust);
+        assert_eq!(a.kind, RequestKind::Trust);
         assert_eq!(a.id, ask_id("ln_1", ask_dialog()), "the id is the launch's and the dialog's");
         assert_ne!(a.id, ask_id("ln_2", ask_dialog()));
         // The same dialog read again: nothing to publish.
         assert_eq!(t.see(ask(), 2, "ln_1", t0 + s(2)), Step::Keep);
         assert_eq!(t.see(LaunchScreen::Starting, 3, "ln_1", t0 + s(3)), Step::Set(LaunchState::Starting));
-        assert_eq!(t.see(LaunchScreen::Ready { input: None }, 4, "ln_1", t0 + s(4)), Step::Set(LaunchState::Ready));
+        assert_eq!(t.see(ready(),4, "ln_1", t0 + s(4)), Step::Set(LaunchState::Ready));
         // Ready stays through what the agent draws while it works.
         assert_eq!(t.see(unknown("Working"), 5, "ln_1", t0 + s(5)), Step::Keep);
         assert_eq!(t.see(unknown("Working"), 5, "ln_1", t0 + s(60)), Step::Keep);
@@ -332,7 +342,7 @@ mod tests {
             Step::Set(LaunchState::NeedsTerminal { reason: LaunchReason::LaunchTimeout, detail: None, overridable: true, diagnosis: None })
         );
         // Not final: the input box still makes it ready.
-        assert_eq!(t.see(LaunchScreen::Ready { input: None }, 4, "l", t0 + s(700)), Step::Set(LaunchState::Ready));
+        assert_eq!(t.see(ready(),4, "l", t0 + s(700)), Step::Set(LaunchState::Ready));
     }
 
     #[test]
@@ -347,7 +357,7 @@ mod tests {
             t.see(unknown("Loading."), 2, "l", t0 + s(9)),
             Step::Set(LaunchState::NeedsTerminal { reason: LaunchReason::ScreenUnknown, detail: Some("Loading.".into()), overridable: true, diagnosis: None })
         );
-        assert_eq!(t.see(LaunchScreen::Ready { input: None }, 3, "l", t0 + s(10)), Step::Set(LaunchState::Ready));
+        assert_eq!(t.see(ready(),3, "l", t0 + s(10)), Step::Set(LaunchState::Ready));
     }
 
     #[test]
@@ -375,10 +385,10 @@ mod tests {
 
         // Without a decline the agent exited: final.
         let mut t = track(t0);
-        t.see(LaunchScreen::Ready { input: None }, 1, "l", t0);
+        t.see(ready(),1, "l", t0);
         assert_eq!(t.see(exited(), 2, "l", t0 + s(1)), Step::Set(LaunchState::NeedsTerminal { reason: LaunchReason::AgentExited, detail: None, overridable: false, diagnosis: None }));
         assert!(t.state.is_final());
-        assert_eq!(t.see(LaunchScreen::Ready { input: None }, 3, "l", t0 + s(2)), Step::Keep, "final: only a new launch replaces it");
+        assert_eq!(t.see(ready(),3, "l", t0 + s(2)), Step::Keep, "final: only a new launch replaces it");
     }
 
     #[test]
@@ -391,10 +401,39 @@ mod tests {
         assert_eq!(t.see(unknown("Paste code here"), 2, "l", t0 + s(1)), Step::Keep);
         assert_eq!(t.see(unknown("Paste code here"), 2, "l", t0 + s(100)), Step::Keep);
         assert_eq!(t.timed_out(t0 + s(100)), Step::Keep);
-        assert_eq!(t.see(LaunchScreen::Ready { input: None }, 3, "l", t0 + s(101)), Step::Set(LaunchState::Ready));
+        assert_eq!(t.see(ready(),3, "l", t0 + s(101)), Step::Set(LaunchState::Ready));
         let nf = LaunchScreen::NeedsTerminal { reason: LaunchReason::CommandNotFound, detail: Some("zsh: command not found: claude".into()) };
         let mut t = track(t0);
         assert!(matches!(t.see(nf, 1, "l", t0), Step::Set(_)));
         assert!(t.state.is_final());
+    }
+
+    /// A box holding a draft (a startup dialog read as one) or a menu over
+    /// it never makes the launch `ready`, however long it shows: a waiting
+    /// message would be typed into whatever is in front. The launch stays
+    /// `starting` (an ask before it gone) and ends in `launch_timeout`; the
+    /// empty box held makes it `ready` still. Before: `ready` after the
+    /// hold.
+    #[test]
+    fn a_draft_held_one_second_does_not_make_the_launch_ready() {
+        let t0 = Instant::now();
+        for input in [Some(InputBox::Draft), None] {
+            let seen = || LaunchScreen::Ready { input };
+            let mut t = Track::new(t0, READY_HOLD);
+            assert_eq!(t.see(seen(), 1, "l", t0), Step::Keep, "{input:?}");
+            assert_eq!(t.see(seen(), 1, "l", t0 + READY_HOLD), Step::Keep, "{input:?}");
+            assert_eq!(t.see(seen(), 1, "l", t0 + s(10)), Step::Keep, "{input:?}");
+            assert_eq!(t.state, LaunchState::Starting, "{input:?}");
+            assert!(matches!(t.see(ask(), 2, "l", t0 + s(11)), Step::Set(LaunchState::Asking { .. })));
+            assert_eq!(t.see(seen(), 1, "l", t0 + s(12)), Step::Set(LaunchState::Starting), "{input:?}");
+            assert_eq!(
+                t.see(seen(), 1, "l", t0 + s(13) + START_LIMIT),
+                Step::Set(LaunchState::NeedsTerminal { reason: LaunchReason::LaunchTimeout, detail: None, overridable: true, diagnosis: None }),
+                "{input:?}"
+            );
+            let empty = || LaunchScreen::Ready { input: Some(InputBox::Empty) };
+            assert_eq!(t.see(empty(), 3, "l", t0 + s(50)), Step::Keep);
+            assert_eq!(t.see(empty(), 3, "l", t0 + s(50) + READY_HOLD), Step::Set(LaunchState::Ready));
+        }
     }
 }

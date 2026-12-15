@@ -513,7 +513,7 @@ fn dialog(s: &Screen, h: usize, kind: Hint) -> ScreenState {
                 // Permission options wrap under themselves.
                 (std::iter::once(o.label.as_str()).chain(o.desc.iter().map(String::as_str)).collect::<Vec<_>>().join(" "), None)
             };
-            ShownOption { label, digit: o.digit, key: None, description: desc.filter(|d| squash(d) != squash(&o.label)), takes_text, ends_agent: false }
+            ShownOption { label, digit: o.digit, key: None, description: desc.filter(|d| squash(d) != squash(&o.label)), takes_text, ends_agent: false, ..Default::default() }
         })
         .collect();
     if let Some(p) = pages.as_mut().filter(|p| p.on_review) {
@@ -860,6 +860,7 @@ fn confirm_dialog(b: &ConfirmBlock, title: String, question: Option<String>, sub
                 description: None,
                 takes_text: false,
                 ends_agent: l.to_ascii_lowercase().contains("exit"),
+                ..Default::default()
             })
             .collect(),
         answer_in_terminal: selected.is_none().then_some("selection_unreadable"),
@@ -915,7 +916,25 @@ fn trust(s: &Screen, h: usize) -> ScreenState {
     }
     let question = head.iter().find(|t| t.contains("trust")).cloned();
     let subject = head.get(1).map(|p| vec![format!("Folder: {p}")]).unwrap_or_default();
-    ScreenState::Dialog { dialog: confirm_dialog(&b, head.first().cloned().unwrap_or_default(), question, subject) }
+    let mut d = confirm_dialog(&b, head.first().cloned().unwrap_or_default(), question, subject);
+    d.kind = DialogKind::Trust;
+    startup_kinds(&mut d);
+    ScreenState::Dialog { dialog: d }
+}
+
+/// The kinds of a startup confirmation's options: "No, exit" ends Claude
+/// Code (the decline), "Yes, …" is kept for later launches.
+fn startup_kinds(d: &mut Dialog) {
+    use yahui_protocol::agent::OptionKind;
+    for o in &mut d.options {
+        o.kind = Some(if o.ends_agent {
+            OptionKind::Decline
+        } else if o.label.to_ascii_lowercase().starts_with("yes") {
+            OptionKind::AllowAlways
+        } else {
+            OptionKind::Other
+        });
+    }
 }
 
 /// The usage-limit menu above its hint row `h`, by its shape: numbered
@@ -971,7 +990,7 @@ fn limit_menu(s: &Screen, h: usize) -> Option<Dialog> {
         options: opts
             .iter()
             .enumerate()
-            .map(|(i, (_, l))| ShownOption { label: l.clone(), digit: Some(i as u32 + 1), key: None, description: None, takes_text: false, ends_agent: false })
+            .map(|(i, (_, l))| ShownOption { label: l.clone(), digit: Some(i as u32 + 1), key: None, description: None, takes_text: false, ends_agent: false, ..Default::default() })
             .collect(),
         selected: opts.iter().position(|o| o.0),
         chosen: None,
@@ -1001,15 +1020,15 @@ fn confirm_hint(s: &Screen) -> Option<usize> {
 ///
 /// | Screen | Read as |
 /// | --- | --- |
-/// | "Accessing workspace:" over "No, exit" / "Yes, I trust this folder" | `folder_trust`; "No, exit" is the decline |
+/// | "Accessing workspace:" over "No, exit" / "Yes, I trust this folder" | `trust`; "No, exit" is the decline |
 /// | the warning naming "Bypass Permissions mode" over "No, exit" / "Yes, I accept" (first `yolo` launch, after the trust) | `yolo_confirm`; "No, exit" is the decline |
 /// | "Select login method:" over numbered options | `signed_out` |
 /// | "Security notes" over "Press Enter to continue" | `first_run_setup` |
 /// | the text style choice (Auto, dark and light modes; numbered or not) | `first_run_setup` |
 /// | the input box | ready |
 pub fn launch(s: &Screen) -> crate::launch::LaunchScreen {
-    use crate::launch::{self as l, LaunchScreen, Role};
-    use yahui_protocol::agent::{LaunchReason, OptionKind, RequestKind};
+    use crate::launch::{self as l, LaunchScreen};
+    use yahui_protocol::agent::{LaunchReason, RequestKind};
     if let Some(h) = confirm_hint(s) {
         // The usage-limit menu has the same hint row: a session's dialog,
         // not a startup confirmation.
@@ -1024,31 +1043,18 @@ pub fn launch(s: &Screen) -> crate::launch::LaunchScreen {
             return LaunchScreen::Unknown { why: "dialog_unreadable", detail: l::prominent_line(s) };
         }
         let all = paras.join(" ").to_ascii_lowercase();
-        let roles: Vec<Role> = b
-            .opts
-            .iter()
-            .map(|(_, label)| {
-                let lower = label.to_ascii_lowercase();
-                if lower.contains("exit") {
-                    Role::Exit
-                } else if lower.starts_with("yes") {
-                    // Both answers are kept for later launches.
-                    Role::Offer(OptionKind::AllowAlways)
-                } else {
-                    Role::Offer(OptionKind::Other)
-                }
-            })
-            .collect();
         if all.contains("bypass permissions") {
-            let d = confirm_dialog(&b, paras[0].clone(), None, Vec::new());
-            return l::ask(RequestKind::YoloConfirm, d, Some(paras[1..].join("\n\n")), &roles, None);
+            // Both answers are kept for later launches.
+            let mut d = confirm_dialog(&b, paras[0].clone(), None, Vec::new());
+            startup_kinds(&mut d);
+            return l::ask(RequestKind::YoloConfirm, d, Some(paras[1..].join("\n\n")), None);
         }
         if all.contains("trust") {
             let ScreenState::Dialog { dialog } = trust(s, h) else {
                 return LaunchScreen::Unknown { why: "trust_dialog_unreadable", detail: l::clip(&paras[0]) };
             };
             let message = paras.get(2..).map(|p| p.join("\n\n"));
-            return l::ask(RequestKind::FolderTrust, dialog, message, &roles, None);
+            return l::ask(RequestKind::Trust, dialog, message, None);
         }
         return LaunchScreen::Unknown { why: "unknown_dialog", detail: paras.first().and_then(|p| l::clip(p)) };
     }

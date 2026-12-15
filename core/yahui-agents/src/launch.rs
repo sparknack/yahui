@@ -23,7 +23,7 @@
 //! `screen_unknown` and a long start into `launch_timeout`.
 
 use crate::agents::{AgentDef, AGENTS};
-use crate::screen::{self, squash, Dialog, InputBox, Screen, ScreenState};
+use crate::screen::{self, squash, Dialog, DialogKind, InputBox, OptionAct, Screen, ScreenState};
 use yahui_protocol::agent::{Body, LaunchReason, OptionId, OptionKind, Request, RequestId, RequestKind, RequestOption, RequestSubject};
 use yahui_protocol::catalog::Launcher;
 
@@ -158,7 +158,7 @@ pub const DETAIL_MAX: usize = 200;
 /// A startup confirmation as Yahui offers it (`Terminal.launch.ask`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LaunchAsk {
-    /// `folder_trust` or `yolo_confirm`.
+    /// `trust` or `yolo_confirm`.
     pub kind: RequestKind,
     /// The dialog as read. Its [`Dialog::fingerprint`] names the ask (the
     /// request id is derived from the launch id and it, so it stays the same
@@ -169,20 +169,23 @@ pub struct LaunchAsk {
     pub title: String,
     /// The dialog's text under the title, paragraphs joined by a blank line.
     pub message: Option<String>,
-    /// The folder it is about.
-    pub paths: Vec<String>,
-    /// What Yahui offers, in the agent's order, an exit Yahui adds last.
-    /// Exactly one has kind `decline`: it ends the agent and leaves the
-    /// terminal at its shell.
+    /// What it is about ([`Dialog::request_parts`]): the folder, a hook's
+    /// command and file.
+    pub subject: RequestSubject,
+    /// What Yahui offers, in the dialog's order, an exit Yahui adds last.
+    /// At least one grants nothing (kind `decline`, `reject_once`,
+    /// `reject_always`, `skip` or `cancel`), and at most one has kind
+    /// `decline`: it ends the agent and leaves the terminal at its shell.
     pub options: Vec<LaunchOption>,
 }
 
 /// One offered option of a [`LaunchAsk`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LaunchOption {
-    /// `o1`, `o2`, … for the dialog's own options (their place on the
-    /// screen, as for every request read from a screen); `exit` for the
-    /// exit Yahui adds.
+    /// The dialog's own options as every request read from a screen names
+    /// them ([`screen::ShownOption::id`]: `o1`, `o2`, … by their place on
+    /// the screen; a key's name; `more`, `earlier`); `exit` for the exit
+    /// Yahui adds.
     pub id: String,
     pub label: String,
     pub kind: OptionKind,
@@ -193,10 +196,12 @@ pub struct LaunchOption {
 /// How an option is carried out by keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Act {
-    /// The dialog's option (an index into `dialog.options`) the cursor is
-    /// moved to and Enter confirms, as `request.answer` does
-    /// ([`screen::answer_steps`]: arrows from `dialog.selected`, read again
-    /// and check the cursor landed, Enter, wait for the dialog to go).
+    /// The dialog's option (an index into `dialog.options`) that carries it
+    /// out, by that option's [`OptionAct`] ([`LaunchAsk::form`]): a row as
+    /// `request.answer` answers one ([`screen::answer_steps`]: arrows from
+    /// `dialog.selected`, read again and check the cursor landed, Enter,
+    /// wait for the dialog to go), a selection by the arrows alone, a key,
+    /// or a scroll ([`screen::ScrollWalk`]).
     pub choose: usize,
     /// An exit Yahui adds only: after that, once the screen shows
     /// [`Then::after`], [`Then::key`] ends the agent and the shell comes
@@ -214,8 +219,6 @@ pub struct Then {
 /// What the screen shows before [`Then::key`] is pressed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum After {
-    /// Anything but the dialog (Codex's session list after Back).
-    DialogGone,
     /// The agent's input box ([`LaunchScreen::Ready`]; pi after "Do not
     /// trust": Ctrl+D ends it only from an empty box).
     InputBox,
@@ -227,14 +230,30 @@ impl LaunchAsk {
         self.options.iter().find(|o| o.id == id)
     }
 
+    /// How offered option `id` is carried out ([`Act::choose`]).
+    pub fn form(&self, id: &str) -> Option<OptionAct> {
+        let o = self.option(id)?;
+        Some(self.dialog.options.get(o.act.choose).map_or(OptionAct::Row, |s| s.act))
+    }
+
     /// Every key option `id` presses, from where the cursor is now, in order
-    /// (the source presses them with reads between, [`Act`]). `None`: not
-    /// offered, or the cursor is not readable.
+    /// (the source presses them with reads between, [`Act`]): a row's arrows
+    /// and Enter, a selection's arrows, a key. `None`: not offered, the
+    /// cursor is not readable, or a walk carries it out (a scroll,
+    /// [`screen::ScrollWalk`]).
     pub fn keys(&self, id: &str) -> Option<Vec<&'static str>> {
         let o = self.option(id)?;
         let from = self.dialog.selected?;
-        let mut keys = screen::arrows_for(&self.dialog, from, o.act.choose);
-        keys.push("enter");
+        let mut keys = match self.form(id)? {
+            OptionAct::Row => {
+                let mut k = screen::arrows_for(&self.dialog, from, o.act.choose);
+                k.push("enter");
+                k
+            }
+            OptionAct::Select => screen::arrows_for(&self.dialog, from, o.act.choose),
+            OptionAct::Key(k) => vec![k],
+            OptionAct::Scroll { .. } => return None,
+        };
         if let Some(t) = o.act.then {
             keys.push(t.key);
         }
@@ -249,7 +268,7 @@ impl LaunchAsk {
             title: Some(self.title.clone()),
             message: self.message.clone().map(Body::inline),
             tool_call: None,
-            subject: (!self.paths.is_empty()).then(|| RequestSubject { paths: self.paths.clone(), ..Default::default() }),
+            subject: (self.subject != RequestSubject::default()).then(|| self.subject.clone()),
             options: self
                 .options
                 .iter()
@@ -257,7 +276,7 @@ impl LaunchAsk {
                     id: OptionId::from(o.id.clone()),
                     label: o.label.clone(),
                     kind: o.kind.clone(),
-                    description: None,
+                    description: self.dialog.options.get(o.act.choose).filter(|_| o.id != EXIT_OPTION).and_then(|s| s.description.clone()),
                     takes_text: None,
                     scope: None,
                     rule: None,
@@ -277,65 +296,65 @@ impl LaunchAsk {
     }
 }
 
-/// What one shown option of a startup dialog is at launch (the agent
-/// readers say; [`ask`] builds the offer).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Role {
-    /// Offered, with this kind.
-    Offer(OptionKind),
-    /// The agent's own way out: it ends the agent and the shell comes back
-    /// (Claude Code's and agy's "No, exit"). Offered as the `decline`.
-    Exit,
-    /// It leaves the agent somewhere other than its input box or the shell
-    /// (Codex's "Back to Agent Command Center"): not offered.
-    Hidden,
-}
-
 /// The id of the exit Yahui adds.
 pub const EXIT_OPTION: &str = "exit";
 /// The label of the exit Yahui adds.
 pub const EXIT_LABEL: &str = "No, exit";
 
-/// A startup dialog as an ask: `roles[i]` says what shown option `i` is;
-/// `added` is the exit Yahui adds where the agent has none of its own. A
-/// dialog whose cursor is not readable, or that would not have exactly one
-/// way out, is not an ask (Yahui cannot answer it by keys).
-pub(crate) fn ask(kind: RequestKind, dialog: Dialog, message: Option<String>, roles: &[Role], added: Option<Act>) -> LaunchScreen {
+/// Whether choosing an option of this kind grants nothing.
+fn grants_nothing(k: &OptionKind) -> bool {
+    matches!(k, OptionKind::Decline | OptionKind::RejectOnce | OptionKind::RejectAlways | OptionKind::Skip | OptionKind::Cancel)
+}
+
+/// A startup dialog as an ask. Each shown option is offered with the kind
+/// its reader gave it ([`screen::ShownOption::kind`], `other` without one),
+/// except a row shown but not offered (`hidden`) and an option that leaves
+/// the agent (`ends_agent`) other than its exit to the shell (kind
+/// `decline`). `added` is the exit Yahui adds where the agent has none of
+/// its own. `message`: the dialog's text as its launch reader words it,
+/// else the dialog's own ([`Dialog::request_parts`]). A dialog whose cursor
+/// is not readable, or that offers nothing that grants nothing, or more
+/// than one decline, is not an ask (Yahui cannot answer it by keys).
+pub(crate) fn ask(kind: RequestKind, dialog: Dialog, message: Option<String>, added: Option<Act>) -> LaunchScreen {
     let title = dialog.title.trim().trim_end_matches(':').trim_end().to_owned();
-    if dialog.selected.is_none() || roles.len() != dialog.options.len() {
+    if dialog.selected.is_none() {
         return LaunchScreen::Unknown { why: "selection_unreadable", detail: clip(&title) };
     }
     let mut options: Vec<LaunchOption> = Vec::new();
-    for (i, (o, role)) in dialog.options.iter().zip(roles).enumerate() {
-        let kind = match role {
-            Role::Offer(k) => k.clone(),
-            Role::Exit => OptionKind::Decline,
-            Role::Hidden => continue,
-        };
-        options.push(LaunchOption { id: format!("o{}", i + 1), label: o.label.clone(), kind, act: Act { choose: i, then: None } });
+    for (i, o) in dialog.options.iter().enumerate() {
+        let kind = o.kind.clone().unwrap_or(OptionKind::Other);
+        if o.hidden || (o.ends_agent && kind != OptionKind::Decline) {
+            continue;
+        }
+        options.push(LaunchOption { id: o.id(i), label: o.label.clone(), kind, act: Act { choose: i, then: None } });
     }
     if let Some(act) = added {
         options.push(LaunchOption { id: EXIT_OPTION.to_owned(), label: EXIT_LABEL.to_owned(), kind: OptionKind::Decline, act });
     }
-    if options.iter().filter(|o| o.kind == OptionKind::Decline).count() != 1 {
+    if !options.iter().any(|o| grants_nothing(&o.kind)) || options.iter().filter(|o| o.kind == OptionKind::Decline).count() > 1 {
         return LaunchScreen::Unknown { why: "no_way_out", detail: clip(&title) };
     }
-    let paths = dialog.subject.iter().filter_map(|l| l.strip_prefix("Folder: ")).map(str::to_owned).collect();
-    let message = message.filter(|m| !m.trim().is_empty());
-    LaunchScreen::Ask(LaunchAsk { kind, title, message, paths, options, dialog })
+    let (subject, parts) = dialog.request_parts();
+    let message = message.or_else(|| Some(parts.join("\n\n"))).filter(|m| !m.trim().is_empty());
+    LaunchScreen::Ask(LaunchAsk { kind, title, message, subject, options, dialog })
 }
 
 /// The launch reading of what an agent's ordinary screen reader saw: its
-/// input box or a menu over it is `ready`; a dialog the launch reader did
-/// not take, or nothing known, is unknown. So is a view without a session
-/// the launch reader did not read: before its session exists an agent's
-/// box is the launch reader's to report (opencode's home), and a view
-/// without one is not ready.
+/// input box or a menu over it is `ready`; a trust dialog its reader knows
+/// (Codex's hooks panel shown before the session is bound) is an ask; a
+/// dialog the launch reader did not take, or nothing known, is unknown. So
+/// is a view without a session the launch reader did not read: before its
+/// session exists an agent's box is the launch reader's to report
+/// (opencode's home), and a view without one is not ready.
 pub(crate) fn from_reader(s: &Screen, state: ScreenState) -> LaunchScreen {
     match state {
         ScreenState::Input { input } => LaunchScreen::Ready { input: Some(input) },
         ScreenState::Menu { .. } => LaunchScreen::Ready { input: None },
         ScreenState::NoSession { view } => LaunchScreen::Unknown { why: view, detail: prominent_line(s) },
+        ScreenState::Dialog { dialog } if dialog.kind == DialogKind::Trust => match dialog.answer_in_terminal {
+            None => ask(RequestKind::Trust, dialog, None, None),
+            Some(why) => LaunchScreen::Unknown { why, detail: clip(&dialog.title).or_else(|| prominent_line(s)) },
+        },
         ScreenState::Dialog { dialog } => LaunchScreen::Unknown { why: "unknown_dialog", detail: clip(&dialog.title).or_else(|| prominent_line(s)) },
         ScreenState::Unknown { why } => LaunchScreen::Unknown { why, detail: prominent_line(s) },
     }

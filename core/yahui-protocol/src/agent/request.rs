@@ -30,9 +30,11 @@ open_enum! {
         SignIn => "sign_in",
         /// Leave a mode the agent is in (omp "Exit plan mode?").
         ModeExit => "mode_exit",
-        /// Trust the folder the agent was started in (a launch's ask,
-        /// `Terminal.launch`).
-        FolderTrust => "folder_trust",
+        /// The agent asks to trust what it would otherwise not load or run:
+        /// the folder it started in (its files and settings), or hooks
+        /// (commands it runs outside its sandbox). A launch's ask
+        /// (`Terminal.launch`) or a conversation's request.
+        Trust => "trust",
         /// Accept the mode `agent.launch`'s `yolo` started the agent in,
         /// where the agent asks first (a launch's ask).
         YoloConfirm => "yolo_confirm",
@@ -55,6 +57,10 @@ open_enum! {
         Decline => "decline",
         Cancel => "cancel",
         Other => "other",
+        /// Choosing it shows another view of the same dialog (Codex's
+        /// "Review hooks", a row of its hooks list, another hook of an
+        /// event). It grants and refuses nothing.
+        Open => "open",
     }
 }
 

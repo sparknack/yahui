@@ -165,6 +165,15 @@ fn option_index(id: &str) -> Option<usize> {
 /// cancel: omp).
 const ESC_OPTION: &str = "esc";
 
+/// The options a session's request offers, with their places in
+/// [`Dialog::options`]: not a row shown but not offered (`hidden`), not one
+/// that leaves the session (`ends_agent`: nothing in Yahui ends the agent
+/// process). Each is offered under [`scr::ShownOption::id`] and answered
+/// by its form ([`AgentService::carry_out`]).
+pub(super) fn offered(d: &Dialog) -> impl Iterator<Item = (usize, &scr::ShownOption)> {
+    d.options.iter().enumerate().filter(|(_, o)| !o.hidden && !o.ends_agent)
+}
+
 /// The request a dialog is, with what the record says it is about.
 pub(super) fn request_of(id: RequestId, since: &str, d: &Dialog, record: Option<&yahui_agents::Projection>) -> Request {
     let kind = match d.kind {
@@ -172,27 +181,24 @@ pub(super) fn request_of(id: RequestId, since: &str, d: &Dialog, record: Option<
         DialogKind::Question => RequestKind::Question,
         DialogKind::PlanApproval => RequestKind::PlanApproval,
         DialogKind::ModeExit => RequestKind::ModeExit,
+        DialogKind::Trust => RequestKind::Trust,
         DialogKind::Other => RequestKind::Other,
     };
-    let mut options: Vec<RequestOption> = d
-        .options
-        .iter()
-        .enumerate()
-        // An option that ends the agent is never offered (00: nothing in
-        // Yahui ends the agent process); the others keep their screen
-        // order ids.
-        .filter(|(_, o)| !o.ends_agent)
+    let mut options: Vec<RequestOption> = offered(d)
         .map(|(i, o)| RequestOption {
-            id: option_id(i),
+            id: OptionId::from(o.id(i)),
             label: o.label.clone(),
-            kind: option_kind(d.kind, &o.label),
+            // The kind its reader gives it; else the words decide.
+            kind: o.kind.clone().unwrap_or_else(|| option_kind(d.kind, &o.label)),
             description: o.description.clone(),
             takes_text: o.takes_text.then_some(true),
             scope: None,
             rule: None,
         })
         .collect();
-    if d.esc == EscMeaning::Cancel {
+    // Esc where its meaning is a safe cancel, unless the dialog offers its
+    // own Esc option (a key its legend names).
+    if d.esc == EscMeaning::Cancel && !options.iter().any(|o| o.id.as_str() == ESC_OPTION) {
         options.push(RequestOption {
             id: OptionId::from(ESC_OPTION),
             label: "Cancel".into(),
@@ -203,19 +209,10 @@ pub(super) fn request_of(id: RequestId, since: &str, d: &Dialog, record: Option<
             rule: None,
         });
     }
-    let mut subject = RequestSubject::default();
-    // Why the agent asks ("Reason: …", its lines kept): the card's text
-    // before the question, as the screen shows them.
-    let mut why: Vec<&str> = Vec::new();
-    for l in &d.subject {
-        if let Some(c) = l.strip_prefix("$ ") {
-            subject.command = Some(c.to_owned());
-        } else if let Some(p) = l.strip_prefix("Destination: ") {
-            subject.paths.push(p.to_owned());
-        } else if let Some(r) = l.strip_prefix("Reason: ") {
-            why.push(r);
-        }
-    }
+    // What it is about (the command, the paths) and the card's text: why
+    // the agent asks, the question, a trust dialog's other lines, as the
+    // screen shows them (as a launch's ask has them).
+    let (subject, message) = d.request_parts();
     // A question form answered in one action: the record's questions, one
     // answer each, sent with the submit option (`check_pages` let it be
     // answered only when they are the dialog's: the one open call of the
@@ -286,13 +283,7 @@ pub(super) fn request_of(id: RequestId, since: &str, d: &Dialog, record: Option<
             id: QuestionId::from("q1"),
             text: d.question.clone().unwrap_or_default(),
             header: None,
-            options: d
-                .options
-                .iter()
-                .enumerate()
-                .filter(|(_, o)| !o.ends_agent)
-                .map(|(i, o)| QuestionOption { id: option_id(i), label: o.label.clone(), description: o.description.clone(), preview: None })
-                .collect(),
+            options: offered(d).map(|(i, o)| QuestionOption { id: OptionId::from(o.id(i)), label: o.label.clone(), description: o.description.clone(), preview: None }).collect(),
             multi_select: Some(false),
             allows_text: d.options.iter().any(|o| o.takes_text).then_some(true),
             secret: None,
@@ -314,11 +305,7 @@ pub(super) fn request_of(id: RequestId, since: &str, d: &Dialog, record: Option<
         kind,
         // A dialog whose question is all it says (Claude's usage-limit menu) has no title.
         title: (!d.title.is_empty()).then(|| d.title.clone()),
-        message: {
-            let question = d.question.as_deref().filter(|_| d.kind != DialogKind::Question);
-            let text: Vec<&str> = why.iter().copied().chain(question).collect();
-            (!text.is_empty()).then(|| Body::inline(text.join("\n\n")))
-        },
+        message: (!message.is_empty()).then(|| Body::inline(message.join("\n\n"))),
         // An asynchronous question is about its own call, not the latest running tool (the turn goes on:
         // a shell started after it was shown as "exec · Waiting for your answer", seen live).
         tool_call: matched.map(|c| c.item).or_else(|| record.and_then(|p| {
@@ -449,13 +436,14 @@ pub(super) fn fill_collapsed(d: &mut Dialog, record: Option<&yahui_agents::Proje
             description: o.description.clone(),
             takes_text: false,
             ends_agent: false,
+            ..Default::default()
         })
         .collect();
     if d.options.is_empty() {
         d.answer_in_terminal.get_or_insert("no_options");
     } else {
         let k = d.options.len() as u32 + 1;
-        d.options.push(scr::ShownOption { label: "Other".into(), digit: Some(k), key: None, description: None, takes_text: true, ends_agent: false });
+        d.options.push(scr::ShownOption { label: "Other".into(), digit: Some(k), key: None, description: None, takes_text: true, ends_agent: false, ..Default::default() });
     }
     d.subject = pending[1..].iter().map(|(_, q)| q.text.clone()).collect();
 }
@@ -1228,30 +1216,151 @@ impl AgentService {
         backend.agent_input(&adm.session, &adm.native, AgentInput::Key { key }).await
     }
 
-    /// Reads the dialog again after keys; it must be the same one.
-    async fn reread(&self, adm: &Admitted, reader: scr::Reader, fp: &str, token: &BindingToken) -> Result<Option<Dialog>, ApiError> {
-        tokio::time::sleep(KEY_SETTLE).await;
-        let (state, begun) = self.read_screen(&adm.terminal, &adm.session, &adm.native, reader).await?;
-        self.observe(&adm.terminal, Some(token), state.clone(), begun, None, 0);
-        Ok(match state {
-            ScreenState::Dialog { dialog } if dialog.fingerprint() == fp => Some(dialog),
-            ScreenState::Dialog { dialog } => {
-                return Err(not_sent(NotSentReason::RequestChanged, Some(request_id(token.as_str(), &dialog)), "another dialog is shown now"))
+    /// Carries out option `i` of dialog `d` (the request, checked; the
+    /// option offered) with exactly the keys its form states
+    /// ([`scr::OptionAct`]), for a session's request and a launch's ask
+    /// alike: a row by the arrows and the dialog's confirming key
+    /// ([`Self::press_row`]), a selection by the arrows alone
+    /// ([`Self::select_row`]), a key ([`Self::press_key`]), a scroll by a
+    /// [`scr::ScrollWalk`] ([`Self::answer_walk`]). Whatever the screen
+    /// does not confirm presses nothing more.
+    pub(super) async fn carry_out(&self, t: &impl Answering, d: Dialog, i: usize) -> Result<AnswerResult, ApiError> {
+        match d.options[i].act {
+            scr::OptionAct::Row => self.press_row(t, d, i).await,
+            scr::OptionAct::Select => self.select_row(t, &d, i).await,
+            scr::OptionAct::Key(k) => self.press_key(t, &d.fingerprint(), k).await,
+            scr::OptionAct::Scroll { down } => {
+                let walk = scr::ScrollWalk::new(&d, down);
+                self.answer_walk(t, Box::new(walk), d).await
             }
-            _ => None,
+        }
+    }
+
+    /// A row: the arrows to it from where the cursor is, a read until it
+    /// shows the cursor there, Enter (forms: choose, then Submit), the
+    /// dialog waited to go ([`scr::answer_steps`]).
+    async fn press_row(&self, t: &impl Answering, d: Dialog, target: usize) -> Result<AnswerResult, ApiError> {
+        let fp = d.fingerprint();
+        let mut cur = d;
+        for step in scr::answer_steps(&cur.clone(), target) {
+            match step {
+                AnswerStep::MoveTo(_) | AnswerStep::MoveToSubmit => {
+                    let to = if let AnswerStep::MoveTo(i) = step { i } else { cur.options.len() };
+                    let from = cur.selected.or(cur.on_submit.then_some(cur.options.len()));
+                    let Some(from) = from else {
+                        return Err(not_sent(NotSentReason::SelectionNotConfirmed, None, "the selection is not readable"));
+                    };
+                    for k in scr::arrows_for(&cur, from, to) {
+                        // An arrow answers nothing: any failure is a refusal.
+                        t.input(self, AgentInput::Key { key: k })
+                            .await
+                            .map_err(|_| not_sent(NotSentReason::SelectionNotConfirmed, None, "an arrow key was not delivered"))?;
+                    }
+                    let mut landed = None;
+                    for _ in 0..4 {
+                        match self.reread(t, &fp).await? {
+                            Reread::Same(now) if (step == AnswerStep::MoveToSubmit && now.on_submit) || now.selected == Some(to) => {
+                                landed = Some(now);
+                                break;
+                            }
+                            Reread::Same(_) | Reread::Failed => {}
+                            Reread::Gone => return Err(not_sent(NotSentReason::RequestGone, None, "the dialog went away")),
+                        }
+                    }
+                    cur = landed.ok_or_else(|| not_sent(NotSentReason::SelectionNotConfirmed, None, "the selection did not land on the option"))?;
+                }
+                AnswerStep::Choose => {
+                    t.input(self, AgentInput::Key { key: "enter" }).await?;
+                    let mut chosen = None;
+                    for _ in 0..4 {
+                        match self.reread(t, &fp).await? {
+                            Reread::Same(now) if now.chosen == Some(target) => {
+                                chosen = Some(now);
+                                break;
+                            }
+                            Reread::Same(_) | Reread::Failed => {}
+                            // Enter on the option ended the form: answered.
+                            Reread::Gone => return Ok(sent(true)),
+                        }
+                    }
+                    cur = chosen.ok_or_else(|| not_sent(NotSentReason::SelectionNotConfirmed, None, "the choice did not take"))?;
+                }
+                AnswerStep::Submit => return self.press_key(t, &fp, "enter").await,
+            }
+        }
+        unreachable!("answer steps end with Submit")
+    }
+
+    /// A selection (one event's other hook): the arrows to its row and no
+    /// confirming key. Sent once a read shows the same view with the cursor
+    /// on that row (by its label) and the view changed (that row's
+    /// details): confirmed; the cursor there and the view not changed yet:
+    /// not confirmed. Another view: `request_changed`; none:
+    /// `request_gone`; the cursor never there: `selection_not_confirmed`.
+    async fn select_row(&self, t: &impl Answering, d: &Dialog, to: usize) -> Result<AnswerResult, ApiError> {
+        let Some(from) = d.selected else {
+            return Err(not_sent(NotSentReason::SelectionNotConfirmed, None, "the selection is not readable"));
+        };
+        for k in scr::arrows_for(d, from, to) {
+            t.input(self, AgentInput::Key { key: k })
+                .await
+                .map_err(|_| not_sent(NotSentReason::SelectionNotConfirmed, None, "an arrow key was not delivered"))?;
+        }
+        let fp = d.fingerprint();
+        let label = scr::squash(&d.options[to].label);
+        let same_view = |n: &Dialog| {
+            n.kind == d.kind && scr::squash(&n.title) == scr::squash(&d.title) && n.question.as_deref().map(scr::squash) == d.question.as_deref().map(scr::squash)
+        };
+        let mut landed = false;
+        for _ in 0..4 {
+            tokio::time::sleep(KEY_SETTLE).await;
+            match t.read(self).await {
+                Ok(ScreenState::Dialog { dialog: n }) if same_view(&n) => {
+                    if n.selected == Some(to) && n.options.get(to).is_some_and(|o| scr::squash(&o.label) == label) {
+                        if n.fingerprint() != fp {
+                            return Ok(sent(true));
+                        }
+                        landed = true;
+                    }
+                }
+                Ok(ScreenState::Dialog { dialog: n }) => return Err(not_sent(NotSentReason::RequestChanged, Some(t.request_id(&n)), "another dialog is shown now")),
+                Ok(_) => return Err(not_sent(NotSentReason::RequestGone, None, "the dialog went away")),
+                Err(_) => {}
+            }
+        }
+        if landed {
+            Ok(sent(false))
+        } else {
+            Err(not_sent(NotSentReason::SelectionNotConfirmed, None, "the selection did not land on the option"))
+        }
+    }
+
+    /// Reads the dialog again after keys ([`KEY_SETTLE`]): the same one
+    /// (`fp`), none, or a read that failed; another dialog is
+    /// `request_changed`.
+    async fn reread(&self, t: &impl Answering, fp: &str) -> Result<Reread, ApiError> {
+        tokio::time::sleep(KEY_SETTLE).await;
+        Ok(match t.read(self).await {
+            Ok(ScreenState::Dialog { dialog }) if dialog.fingerprint() == fp => Reread::Same(dialog),
+            Ok(ScreenState::Dialog { dialog }) => return Err(not_sent(NotSentReason::RequestChanged, Some(t.request_id(&dialog)), "another dialog is shown now")),
+            Ok(_) => Reread::Gone,
+            Err(_) => Reread::Failed,
         })
     }
 
     /// Answers a request by keys (admitted: binding proved, gate held).
     /// Reads the screen, checks the dialog is the request and the option is
-    /// on it, moves the selection with the arrow keys, checks it landed,
-    /// presses Enter (forms: choose, then Submit), and waits for the dialog
-    /// to go. An error before the confirming key means nothing was answered;
-    /// a lost confirming key is `outcome_unknown`.
+    /// offered on it, and carries it out by its form
+    /// ([`Self::carry_out`]): a row by the arrows, the selection checked,
+    /// Enter (forms: choose, then Submit) and the dialog waited to go; a
+    /// selection by the arrows alone; a key; a scroll. An error before the
+    /// confirming key means nothing was answered; a lost confirming key is
+    /// `outcome_unknown`.
     pub async fn answer(&self, adm: &Admitted) -> Result<AnswerResult, ApiError> {
         let ans = adm.answer.as_ref().expect("an answer");
         let reader = adm.reader.expect("admitted with a screen reader");
         let token = adm.token.clone();
+        let t = Bound(adm);
         let (state, begun) = self
             .read_screen(&adm.terminal, &adm.session, &adm.native, reader)
             .await
@@ -1317,78 +1426,27 @@ impl AgentService {
             if !opened_matches(&d, &o) {
                 return Err(not_sent(NotSentReason::RequestChanged, Some(request_id(token.as_str(), &o)), "the opened question is not the request"));
             }
-            if let Some(t) = typed {
+            if let Some(text) = typed {
                 // The cursor onto "Other", the paste, the row read back, Enter.
-                let walk = scr::codex::OtherWalk::answer(&o, &t).map_err(|(r, m)| not_sent(r, None, m))?;
-                return self.answer_walk(adm, Box::new(walk), o).await;
+                let walk = scr::codex::OtherWalk::answer(&o, &text).map_err(|(r, m)| not_sent(r, None, m))?;
+                return self.answer_walk(&t, Box::new(walk), o).await;
             }
             d = o;
         }
-        let fp = d.fingerprint();
-        if oid == ESC_OPTION {
-            if d.esc != EscMeaning::Cancel {
-                return Err(not_sent(NotSentReason::OptionGone, None, "this dialog has no cancel"));
+        // The option the request offers under that id ([`offered`]: never a
+        // row shown but not offered, nor one that leaves the session); Esc
+        // where the dialog's Esc is a safe cancel and it offers none of its
+        // own.
+        let Some((target, _)) = offered(&d).find(|(i, o)| o.id(*i) == oid) else {
+            if oid == ESC_OPTION && d.esc == EscMeaning::Cancel {
+                return self.press_key(&t, &d.fingerprint(), "esc").await;
             }
-            return self.confirm(adm, reader, &fp, "esc").await;
-        }
-        let Some(target) = option_index(&oid).filter(|i| *i < d.options.len()) else {
             return Err(not_sent(NotSentReason::OptionGone, None, "no such option on the dialog"));
         };
-        if d.options[target].ends_agent {
-            return Err(not_sent(NotSentReason::OptionGone, None, "that option ends the agent; Yahui never chooses it"));
-        }
         if d.options[target].takes_text || ans.text.as_deref().is_some_and(|t| !t.is_empty()) || ans.answers.iter().any(|a| a.text.is_some()) {
             return Err(not_sent(NotSentReason::TextUnsupported, None, "Yahui does not type into a dialog's text entry; answer in the terminal"));
         }
-        let mut cur = d;
-        for step in scr::answer_steps(&cur.clone(), target) {
-            match step {
-                AnswerStep::MoveTo(_) | AnswerStep::MoveToSubmit => {
-                    let to = if let AnswerStep::MoveTo(i) = step { i } else { cur.options.len() };
-                    let from = cur.selected.or(cur.on_submit.then_some(cur.options.len()));
-                    let Some(from) = from else {
-                        return Err(not_sent(NotSentReason::SelectionNotConfirmed, None, "the selection is not readable"));
-                    };
-                    for k in scr::arrows_for(&cur, from, to) {
-                        // An arrow answers nothing: any failure is a refusal.
-                        self.key(adm, k)
-                            .await
-                            .map_err(|_| not_sent(NotSentReason::SelectionNotConfirmed, None, "an arrow key was not delivered"))?;
-                    }
-                    let mut landed = None;
-                    for _ in 0..4 {
-                        match self.reread(adm, reader, &fp, &token).await? {
-                            Some(now) if (step == AnswerStep::MoveToSubmit && now.on_submit) || now.selected == Some(to) => {
-                                landed = Some(now);
-                                break;
-                            }
-                            Some(_) => {}
-                            None => return Err(not_sent(NotSentReason::RequestGone, None, "the dialog went away")),
-                        }
-                    }
-                    cur = landed.ok_or_else(|| not_sent(NotSentReason::SelectionNotConfirmed, None, "the selection did not land on the option"))?;
-                }
-                AnswerStep::Choose => {
-                    self.key(adm, "enter").await?;
-                    let mut chosen = None;
-                    for _ in 0..4 {
-                        match self.reread(adm, reader, &fp, &token).await {
-                            Ok(Some(now)) if now.chosen == Some(target) => {
-                                chosen = Some(now);
-                                break;
-                            }
-                            Ok(Some(_)) => {}
-                            // Enter on the option ended the form: answered.
-                            Ok(None) => return Ok(AnswerResult { outcome: AnswerOutcome::Sent, reason: None, current_request_id: None, confirmed: Some(true) }),
-                            Err(e) => return Err(e),
-                        }
-                    }
-                    cur = chosen.ok_or_else(|| not_sent(NotSentReason::SelectionNotConfirmed, None, "the choice did not take"))?;
-                }
-                AnswerStep::Submit => return self.confirm(adm, reader, &fp, "enter").await,
-            }
-        }
-        unreachable!("answer steps end with Submit")
+        self.carry_out(&t, d, target).await
     }
 
     /// Answers a question form in one action (`answer_by: questions`; `d`
@@ -1425,7 +1483,7 @@ impl AgentService {
         } else {
             return Err(not_sent(NotSentReason::OptionGone, None, "these questions are answered together, with the submit option"));
         };
-        self.answer_walk(adm, Box::new(walk), d).await
+        self.answer_walk(&Bound(adm), Box::new(walk), d).await
     }
 
     /// Answers a question form of agy, Codex, opencode or omp in one action
@@ -1436,12 +1494,11 @@ impl AgentService {
     /// the keys ([`Self::answer_walk`]).
     async fn answer_form(&self, adm: &Admitted, d: Dialog) -> Result<AnswerResult, ApiError> {
         let ans = adm.answer.as_ref().expect("an answer");
-        let reader = adm.reader.expect("admitted with a screen reader");
         if ans.option_id.as_str() == ESC_OPTION && d.esc == EscMeaning::Cancel {
             if !ans.answers.is_empty() || ans.text.is_some() {
                 return Err(not_sent(NotSentReason::OptionGone, None, "this option takes no answers"));
             }
-            return self.confirm(adm, reader, &d.fingerprint(), "esc").await;
+            return self.press_key(&Bound(adm), &d.fingerprint(), "esc").await;
         }
         if ans.option_id.as_str() != SUBMIT_OPTION {
             return Err(not_sent(NotSentReason::OptionGone, None, "these questions are answered together, with the submit option"));
@@ -1460,31 +1517,32 @@ impl AgentService {
             }
         }
         let walk = scr::ask::AskWalk::answer(&d, &questions, &answers).map_err(|(r, m)| not_sent(r, None, m))?;
-        self.answer_walk(adm, Box::new(walk), d).await
+        self.answer_walk(&Bound(adm), Box::new(walk), d).await
     }
 
     /// Drives a walk ([`scr::Walk`]) from the dialog `d` (the request,
     /// checked): each step's keys or paste, a read after [`KEY_SETTLE`],
     /// again until [`PAGE_WAIT`] while the screen shows what it showed
-    /// before (a failed read counts as nothing new), and [`Self::confirm`]
+    /// before (a failed read counts as nothing new), and [`Self::press_key`]
     /// for the key that sends, the only confirming key. A lost key or paste
     /// before it is the walk's `stalled` reason (nothing sent); anything the
     /// walk does not expect presses nothing more (`answer_in_terminal`: the
-    /// dialog may hold choices, never sent). No read is recorded until the
-    /// walk is over (each page would show as another request); the last
-    /// read is recorded then.
-    async fn answer_walk(&self, adm: &Admitted, mut walk: Box<dyn scr::Walk>, d: Dialog) -> Result<AnswerResult, ApiError> {
-        let reader = adm.reader.expect("admitted with a screen reader");
-        let quiet = Quiet::mark(self, &adm.terminal);
+    /// dialog may hold choices, never sent). A walk that ends where the
+    /// screen shows what it was to reach is sent ([`scr::Move::Done`]: a
+    /// scrolled list). In a session no read is recorded until the walk is
+    /// over (each page would show as another request); the last read is
+    /// recorded then.
+    async fn answer_walk(&self, t: &impl Answering, mut walk: Box<dyn scr::Walk>, d: Dialog) -> Result<AnswerResult, ApiError> {
+        let quiet = t.quiet(self);
         let mut state = ScreenState::Dialog { dialog: d };
         let mut moved = Instant::now();
         let out = loop {
             match walk.next(&state) {
                 scr::Move::Keys(keys) => {
-                    debug!(terminal = %adm.terminal, keys = ?keys, "answer walk: keys");
+                    debug!(terminal = %t.terminal(), keys = ?keys, "answer walk: keys");
                     let mut lost = false;
                     for k in keys {
-                        if self.key(adm, k).await.is_err() {
+                        if t.input(self, AgentInput::Key { key: k }).await.is_err() {
                             lost = true;
                             break;
                         }
@@ -1496,9 +1554,8 @@ impl AgentService {
                     moved = Instant::now();
                 }
                 scr::Move::Type(text) => {
-                    debug!(terminal = %adm.terminal, chars = text.chars().count(), "answer walk: paste");
-                    let backend: Arc<dyn Backend> = self.engine.backend().clone();
-                    if backend.agent_input(&adm.session, &adm.native, AgentInput::Paste { text }).await.is_err() {
+                    debug!(terminal = %t.terminal(), chars = text.chars().count(), "answer walk: paste");
+                    if t.input(self, AgentInput::Paste { text }).await.is_err() {
                         let (r, m) = walk.stalled();
                         break Err(not_sent(r, None, m));
                     }
@@ -1510,48 +1567,112 @@ impl AgentService {
                     break Err(not_sent(r, None, m));
                 }
                 scr::Move::Stop(r, m) => {
-                    debug!(terminal = %adm.terminal, reason = r.as_str(), screen = state.word(), "answer walk: stopped");
+                    debug!(terminal = %t.terminal(), reason = r.as_str(), screen = state.word(), "answer walk: stopped");
                     break Err(not_sent(r, None, m));
                 }
                 scr::Move::Submit(k) => {
-                    debug!(terminal = %adm.terminal, key = k, "answer walk: sends");
+                    debug!(terminal = %t.terminal(), key = k, "answer walk: sends");
                     let fp = state.dialog().expect("the walk submits on a dialog").fingerprint();
-                    break self.confirm(adm, reader, &fp, k).await;
+                    break self.press_key(t, &fp, k).await;
                 }
+                scr::Move::Done => break Ok(sent(true)),
             }
             tokio::time::sleep(KEY_SETTLE).await;
             // A failed read is read again until the step's wait is over.
-            if let Ok((s, _)) = self.read_screen(&adm.terminal, &adm.session, &adm.native, reader).await {
+            if let Ok(s) = t.read(self).await {
                 state = s;
             }
         };
-        drop(quiet);
-        if let Ok((s, begun)) = self.read_screen(&adm.terminal, &adm.session, &adm.native, reader).await {
-            self.observe(&adm.terminal, Some(&adm.token), s, begun, None, 0);
+        if let Some(q) = quiet {
+            drop(q);
+            let _ = t.read(self).await;
         }
         out
     }
 
-    /// Presses the confirming key and waits for the dialog to go.
-    async fn confirm(&self, adm: &Admitted, reader: scr::Reader, fp: &str, key: &'static str) -> Result<AnswerResult, ApiError> {
-        self.key(adm, key).await?;
+    /// Presses `key` once and waits ([`CONFIRM_WAIT`] at most) for the
+    /// dialog (`fp`) to change or go: confirmed when it did. A key option,
+    /// and the confirming key of a row or a walk.
+    async fn press_key(&self, t: &impl Answering, fp: &str, key: &'static str) -> Result<AnswerResult, ApiError> {
+        t.input(self, AgentInput::Key { key }).await?;
         let deadline = Instant::now() + CONFIRM_WAIT;
         let mut gone = false;
         while Instant::now() < deadline {
             tokio::time::sleep(Duration::from_millis(250)).await;
-            match self.read_screen(&adm.terminal, &adm.session, &adm.native, reader).await {
-                Ok((s, begun)) => {
-                    let same = s.dialog().is_some_and(|d| d.fingerprint() == fp);
-                    self.observe(&adm.terminal, Some(&adm.token), s, begun, None, 0);
-                    if !same {
-                        gone = true;
-                        break;
-                    }
+            match t.read(self).await {
+                Ok(s) if s.dialog().is_some_and(|d| d.fingerprint() == fp) => {}
+                Ok(_) => {
+                    gone = true;
+                    break;
                 }
                 Err(_) => continue,
             }
         }
-        Ok(AnswerResult { outcome: AnswerOutcome::Sent, reason: None, current_request_id: None, confirmed: Some(gone) })
+        Ok(sent(gone))
+    }
+}
+
+/// An answer sent (its last key delivered); `confirmed`: the screen showed
+/// what it should make.
+fn sent(confirmed: bool) -> AnswerResult {
+    AnswerResult { outcome: AnswerOutcome::Sent, reason: None, current_request_id: None, confirmed: Some(confirmed) }
+}
+
+/// A read after an answer's keys ([`AgentService::reread`]).
+enum Reread {
+    /// The same dialog.
+    Same(Dialog),
+    /// No dialog.
+    Gone,
+    /// The read failed.
+    Failed,
+}
+
+/// Where an answer's keys go and how its screen is read: a session's
+/// request ([`Bound`], `request.answer`) or a launch's ask held for its
+/// answer (`launch.answer`). The steps that carry an option out are the
+/// same for both ([`AgentService::carry_out`]).
+pub(super) trait Answering: Sync {
+    fn terminal(&self) -> &TerminalId;
+    /// Types one input into the terminal.
+    fn input(&self, svc: &AgentService, input: AgentInput) -> impl std::future::Future<Output = Result<(), ApiError>> + Send;
+    /// One read of the screen as the answer's reader reads it (a
+    /// session's read is recorded, unless quiet).
+    fn read(&self, svc: &AgentService) -> impl std::future::Future<Output = Result<ScreenState, ApiError>> + Send;
+    /// The id of the request dialog `d` is.
+    fn request_id(&self, d: &Dialog) -> RequestId;
+    /// Keeps a session's reads from being recorded while a walk runs
+    /// ([`Quiet`]); `None` where reads are not recorded.
+    fn quiet<'s>(&self, svc: &'s AgentService) -> Option<Quiet<'s>>;
+}
+
+/// A session's request answered (`request.answer`, admitted): keys into
+/// the agent's terminal, reads recorded with the binding's token.
+pub(super) struct Bound<'a>(pub(super) &'a Admitted);
+
+impl Answering for Bound<'_> {
+    fn terminal(&self) -> &TerminalId {
+        &self.0.terminal
+    }
+
+    async fn input(&self, svc: &AgentService, input: AgentInput) -> Result<(), ApiError> {
+        let backend: Arc<dyn Backend> = svc.engine.backend().clone();
+        backend.agent_input(&self.0.session, &self.0.native, input).await
+    }
+
+    async fn read(&self, svc: &AgentService) -> Result<ScreenState, ApiError> {
+        let a = self.0;
+        let (state, begun) = svc.read_screen(&a.terminal, &a.session, &a.native, a.reader.expect("admitted with a screen reader")).await?;
+        svc.observe(&a.terminal, Some(&a.token), state.clone(), begun, None, 0);
+        Ok(state)
+    }
+
+    fn request_id(&self, d: &Dialog) -> RequestId {
+        request_id(self.0.token.as_str(), d)
+    }
+
+    fn quiet<'s>(&self, svc: &'s AgentService) -> Option<Quiet<'s>> {
+        Some(Quiet::mark(svc, &self.0.terminal))
     }
 }
 
@@ -1642,7 +1763,7 @@ mod tests {
             question: Some(q.into()),
             options: opts
                 .iter()
-                .map(|l| scr::ShownOption { label: (*l).into(), digit: None, key: None, description: None, takes_text: *l == "Other", ends_agent: false })
+                .map(|l| scr::ShownOption { label: (*l).into(), digit: None, key: None, description: None, takes_text: *l == "Other", ends_agent: false, ..Default::default() })
                 .collect(),
             selected: Some(0),
             opens_with: None,
@@ -2392,5 +2513,184 @@ mod tests {
         let ScreenState::Dialog { dialog } = scr::codex::read(&scr::Screen::from_text(&std::fs::read_to_string(screen).unwrap())) else { panic!("not a dialog") };
         let req = request_of(RequestId::from("rq_4"), "now", &dialog, None);
         assert_eq!(req.message.and_then(|b| b.text).as_deref(), Some("May I run ls -la with escalated permissions to test the approval dialog?"));
+    }
+
+    /// A request's options as (id, kind) pairs.
+    fn offered_ids(req: &Request) -> Vec<(&str, &str)> {
+        req.options.iter().map(|o| (o.id.as_str(), o.kind.as_str())).collect()
+    }
+
+    /// The dialog a screen shows to Codex's reader.
+    fn codex_dialog(text: &str) -> Dialog {
+        let s = if text.contains('\x1b') { scr::Screen::from_ansi(text) } else { scr::Screen::from_text(text) };
+        match scr::codex::read(&s) {
+            ScreenState::Dialog { dialog } => dialog,
+            other => panic!("not a dialog: {other:?}"),
+        }
+    }
+
+    /// A folder trust prompt read in a bound session is a `trust` request
+    /// that names its folder, with the kinds its reader gives; an option
+    /// that ends the agent (Codex's `⌃c quit`, Claude Code's "No, exit") is
+    /// not offered in a session. Before: no folder, kinds from the words.
+    #[test]
+    fn a_bound_folder_trust_request_carries_its_folder() {
+        let req = request_of(RequestId::from("rq_1"), "now", &codex_dialog(&codex_hooks::fixture("v177-folder-trust.ansi")), None);
+        assert_eq!((req.kind.clone(), req.title.as_deref()), (RequestKind::Trust, Some("Folder access")));
+        assert_eq!(req.subject.as_ref().map(|s| s.paths.clone()), Some(vec!["/Users/example/src/app".to_owned()]));
+        assert_eq!(offered_ids(&req), [("o1", "allow_always")]);
+        assert!(req.message.and_then(|b| b.text).is_some_and(|m| m.starts_with("Trust this folder? Codex can read, edit, and run files here")));
+
+        let claude = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../yahui-agents/tests/fixtures/screens/claude/folder-trust.txt");
+        let ScreenState::Dialog { dialog } = scr::claude::read(&scr::Screen::from_text(&std::fs::read_to_string(claude).unwrap())) else { panic!("not a dialog") };
+        let req = request_of(RequestId::from("rq_2"), "now", &dialog, None);
+        assert_eq!(req.kind, RequestKind::Trust);
+        assert_eq!(offered_ids(&req), [("o2", "allow_always")]);
+        assert_eq!(req.subject.map(|s| s.paths), Some(vec!["/Users/user/work/demo".to_owned()]));
+    }
+
+    /// Each view of Codex's hooks panel is a request that offers what its
+    /// reader offers, under its ids and kinds: rows shown but not offered
+    /// (events with nothing to review, the hook whose details show) are
+    /// left out with their places kept, the legend's keys are offered under
+    /// their names, the scroll as `more`; one event's request names the
+    /// hook's command and file. Before: every row offered as `o<n>`, the
+    /// keys and the scroll as further numbered rows, kinds from the words.
+    #[test]
+    fn a_hooks_view_offers_only_what_its_reader_offers() {
+        let req = request_of(RequestId::from("rq_1"), "now", &codex_dialog(&codex_hooks::list(0, 5)), None);
+        assert_eq!((req.kind.clone(), req.title.as_deref()), (RequestKind::Trust, Some("Hooks")));
+        assert_eq!(offered_ids(&req), [("o6", "open"), ("o8", "open"), ("more", "open"), ("t", "allow_always"), ("esc", "skip")]);
+        assert_eq!(req.message.and_then(|b| b.text).as_deref(), Some("Lifecycle hooks from config and enabled plugins.\n\n3 hooks need review before they can run."));
+
+        let req = request_of(RequestId::from("rq_2"), "now", &codex_dialog(&codex_hooks::view(0)), None);
+        assert_eq!(req.title.as_deref(), Some("SessionStart hooks"));
+        assert_eq!(offered_ids(&req), [("o2", "open"), ("t", "allow_always"), ("esc", "cancel")]);
+        let subject = req.subject.unwrap();
+        assert_eq!((subject.command.as_deref(), subject.paths), (Some("/Users/example/bin/notify session-start"), vec!["/Users/example/.codex/hooks.json".to_owned()]));
+
+        // The trusted hook under the cursor: Enter would toggle it. Back only.
+        let req = request_of(RequestId::from("rq_3"), "now", &codex_dialog(&codex_hooks::view_trusted()), None);
+        assert_eq!(offered_ids(&req), [("esc", "cancel")]);
+    }
+}
+
+/// Codex 0.177's hook screens as the source's tests draw them, in the
+/// shapes of the readers' `v177-hooks-*` and `v177-hook-view*` fixtures,
+/// as text (the fake backend moves a text screen's cursor): the hook
+/// prompt, the hooks list and one event's hooks.
+#[cfg(test)]
+pub(super) mod codex_hooks {
+    /// A screen fixture of Codex's reader, as written.
+    pub(in crate::agent) fn fixture(name: &str) -> String {
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../yahui-agents/tests/fixtures/screens/codex").join(name);
+        std::fs::read_to_string(p).unwrap()
+    }
+
+    /// The hook prompt, the cursor on option `cursor` (from 0).
+    pub(in crate::agent) fn prompt(cursor: usize) -> String {
+        let mut rows: Vec<String> = ["", "  Hooks need review", "  3 hooks are new or changed.", "  Hooks can run outside the sandbox after you trust them.", "", ""].map(String::from).to_vec();
+        for (i, o) in ["Review hooks", "Trust all and continue", "Continue without trusting (hooks won't run)"].iter().enumerate() {
+            rows.push(format!("{} {}. {o}", if i == cursor { "›" } else { " " }, i + 1));
+        }
+        rows.push(String::new());
+        rows.push("  enter confirm · esc skip".into());
+        rows.join("\n")
+    }
+
+    /// The list's events and the hooks each has to review: three, the last
+    /// (Stop) below the list's fold.
+    pub(in crate::agent) const EVENTS: [(&str, usize); 12] = [
+        ("PreToolUse", 0),
+        ("PermissionRequest", 0),
+        ("PostToolUse", 0),
+        ("PreCompact", 0),
+        ("PostCompact", 0),
+        ("SessionStart", 1),
+        ("SessionEnd", 0),
+        ("UserPromptSubmit", 1),
+        ("SubagentStart", 0),
+        ("SubagentStop", 0),
+        ("Stop", 1),
+        ("Interrupt", 0),
+    ];
+
+    /// The panel at the bottom of the session's screen.
+    fn panel(rows: Vec<String>) -> String {
+        let mut s = vec![String::new(); 25];
+        s[1] = "  >_ OpenAI Codex (v0.177.4)".into();
+        s[2] = "     /Users/example/work/app".into();
+        s.extend(rows);
+        s.join("\n")
+    }
+
+    /// The hooks list: eight event rows from `top` (`↑` and `↓` where rows
+    /// are out of view), the cursor on event `cursor`.
+    pub(in crate::agent) fn list(top: usize, cursor: usize) -> String {
+        let review: usize = EVENTS.iter().map(|e| e.1).sum();
+        let mut rows: Vec<String> = vec![
+            "  Hooks".into(),
+            "  Lifecycle hooks from config and enabled plugins.".into(),
+            String::new(),
+            format!("  ⚠ {review} hooks need review before they can run."),
+            String::new(),
+            "  Event                 Installed   Active      Review      Description".into(),
+            if top > 0 { "↑" } else { "" }.into(),
+        ];
+        for (i, (name, n)) in EVENTS.iter().enumerate().skip(top).take(8) {
+            rows.push(format!("{}{name:<22}{n:<12}{:<12}{n:<12}When it happens", if i == cursor { "› " } else { "  " }, 0));
+        }
+        rows.push(if top + 8 < EVENTS.len() { "↓" } else { "" }.into());
+        rows.push(String::new());
+        rows.push("  t trust all · enter review · esc close".into());
+        panel(rows)
+    }
+
+    /// The hooks list once every hook is trusted.
+    pub(in crate::agent) fn list_trusted() -> String {
+        let mut rows: Vec<String> = vec!["  Hooks".into(), "  Lifecycle hooks from config and enabled plugins.".into(), String::new(), "  Event                 Installed   Active      Description".into(), String::new()];
+        for (i, (name, n)) in EVENTS.iter().enumerate().take(8) {
+            rows.push(format!("{}{name:<22}{n:<12}{n:<12}When it happens", if i == 5 { "› " } else { "  " }));
+        }
+        rows.extend(["↓", "", "  enter details · esc close"].map(String::from));
+        panel(rows)
+    }
+
+    /// SessionStart's two hooks to review, the cursor and the details on
+    /// hook `cursor` (0 or 1).
+    pub(in crate::agent) fn view(cursor: usize) -> String {
+        let hooks = [("Unnamed hook", "/Users/example/bin/notify session-start"), ("Nightly notes", "/Users/example/bin/notes --start")];
+        let mut rows: Vec<String> = vec!["  SessionStart hooks".into(), "  2 hooks need review before they can run.".into(), String::new()];
+        for (i, (name, _)) in hooks.iter().enumerate() {
+            rows.push(format!("{}[!]  {}  {name} · new", if i == cursor { "› " } else { "  " }, i + 1));
+        }
+        rows.push(String::new());
+        rows.push("  Event     SessionStart".into());
+        rows.push("  Source    User config - /Users/example/.codex/hooks.json".into());
+        rows.push(format!("  Command   {}", hooks[cursor].1));
+        rows.extend(["  Mode      Sync", "  Timeout   10s", "  Trust     New hook - review required", "", "", "  t trust · esc back"].map(String::from));
+        panel(rows)
+    }
+
+    /// One event's hooks after its only hook was trusted: the hook under
+    /// the cursor, its toggle the legend's.
+    pub(in crate::agent) fn view_trusted() -> String {
+        let rows = [
+            "  SessionStart hooks",
+            "  Turn hooks on or off. Your changes are saved automatically.",
+            "",
+            "› [x]  1  Unnamed hook",
+            "",
+            "  Event     SessionStart",
+            "  Source    User config - /Users/example/.codex/hooks.json",
+            "  Command   /Users/example/bin/notify session-start",
+            "  Mode      Sync",
+            "  Timeout   10s",
+            "  Trust     Trusted",
+            "",
+            "",
+            "  space/enter toggle · esc back",
+        ];
+        panel(rows.map(String::from).to_vec())
     }
 }

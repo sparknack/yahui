@@ -459,7 +459,7 @@ fn act(run: &mut Run, f: &mut Follower, d: &AgentDef, rec: &Recording, path: &Pa
                         run.player.run(&mut run.term).unwrap();
                         played = true;
                     }
-                    Move::Again | Move::Stop(..) => break last,
+                    Move::Again | Move::Stop(..) | Move::Done => break last,
                 }
             }
         }

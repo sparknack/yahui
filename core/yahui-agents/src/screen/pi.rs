@@ -515,7 +515,7 @@ fn omp_choice(s: &Screen, top: usize, end: usize, kind: DialogKind, title: Strin
     for i in first..=last {
         let label = inner(i).trim_start();
         let label = label.strip_prefix("❯ ").unwrap_or(label).trim().to_owned();
-        d.options.push(ShownOption { label, digit: None, key: None, description: None, takes_text: false, ends_agent: false });
+        d.options.push(ShownOption { label, digit: None, key: None, description: None, takes_text: false, ends_agent: false, ..Default::default() });
     }
     d.selected = Some(cursor - first);
     let mut question: Vec<&str> = (top + 1..first)
@@ -603,7 +603,7 @@ fn omp_ask(s: &Screen, top: usize, end: usize, esc: EscMeaning, hint: Option<&st
             if cursor {
                 d.selected = Some(row);
             }
-            d.options.push(ShownOption { label: label.to_owned(), digit: None, key: None, description: None, takes_text: other.is_some(), ends_agent: false });
+            d.options.push(ShownOption { label: label.to_owned(), digit: None, key: None, description: None, takes_text: other.is_some(), ends_agent: false, ..Default::default() });
             after_option = true;
             continue;
         }
@@ -634,7 +634,7 @@ fn omp_ask(s: &Screen, top: usize, end: usize, esc: EscMeaning, hint: Option<&st
                     field.rows.push(row);
                     marks.push(on);
                     texts.push(None);
-                    d.options.push(ShownOption { label: label.to_owned(), digit: None, key: None, description: None, takes_text: false, ends_agent: false });
+                    d.options.push(ShownOption { label: label.to_owned(), digit: None, key: None, description: None, takes_text: false, ends_agent: false, ..Default::default() });
                 }
                 fields.push(field);
                 words.clear();
@@ -661,7 +661,7 @@ fn omp_ask(s: &Screen, top: usize, end: usize, esc: EscMeaning, hint: Option<&st
             if cursor {
                 d.selected = Some(row);
             }
-            d.options.push(ShownOption { label: label.clone(), digit: None, key: None, description: None, takes_text: true, ends_agent: false });
+            d.options.push(ShownOption { label: label.clone(), digit: None, key: None, description: None, takes_text: true, ends_agent: false, ..Default::default() });
             fields.push(ask::Field { question: label, multi: false, rows: vec![row], other: None, text: true });
             words.clear();
             continue;
@@ -818,30 +818,16 @@ const PI_LEVELS: &[&str] = &["off", "minimal", "low", "medium", "high", "xhigh",
 ///
 /// | Screen | Read as |
 /// | --- | --- |
-/// | "Trust project folder?" (a folder with project settings, packages or extensions) | `folder_trust`: pi's five options offered; the exit Yahui adds is "Do not trust (this session only)" (nothing saved), then Ctrl+D at the empty input box |
+/// | "Trust project folder?" (a folder with project settings, packages or extensions) | `trust`: pi's five options offered; the exit Yahui adds is "Do not trust (this session only)" (nothing saved), then Ctrl+D at the empty input box |
 /// | the input box, with or without a "No models available" warning above it | ready (pi without credentials still opens its box) |
 pub fn launch_pi(s: &Screen) -> crate::launch::LaunchScreen {
-    use crate::launch::{self as l, Act, After, Role, Then};
-    use yahui_protocol::agent::{OptionKind, RequestKind};
+    use crate::launch::{self as l, Act, After, Then};
+    use yahui_protocol::agent::RequestKind;
     if let Some((d, message)) = pi_trust(s) {
-        let roles: Vec<Role> = d
-            .options
-            .iter()
-            .map(|o| {
-                let lower = o.label.to_ascii_lowercase();
-                let once = lower.contains("this session only");
-                Role::Offer(match (lower.starts_with("do not trust"), once) {
-                    (true, true) => OptionKind::RejectOnce,
-                    (true, false) => OptionKind::RejectAlways,
-                    (false, true) => OptionKind::AllowOnce,
-                    (false, false) => OptionKind::AllowAlways,
-                })
-            })
-            .collect();
         let pick = |want: &str| d.options.iter().position(|o| o.label.eq_ignore_ascii_case(want));
         let out = pick("Do not trust (this session only)").or_else(|| pick("Do not trust"));
         let added = out.map(|i| Act { choose: i, then: Some(Then { after: After::InputBox, key: "ctrl+d" }) });
-        return l::ask(RequestKind::FolderTrust, d, message, &roles, added);
+        return l::ask(RequestKind::Trust, d, message, added);
     }
     l::from_reader(s, read_pi(s))
 }
@@ -883,11 +869,22 @@ fn pi_trust(s: &Screen) -> Option<(Dialog, Option<String>)> {
     }
     let folder = (title + 1..first).map(|i| unbox(s.text(i))).find(|t| !t.is_empty()).filter(|t| t.starts_with('/') || t.starts_with('~'));
     let selected = opts.iter().position(|o| o.0);
-    let mut d = blank_dialog(DialogKind::Other, unbox(s.text(title)), EscMeaning::Unknown);
+    let mut d = blank_dialog(DialogKind::Trust, unbox(s.text(title)), EscMeaning::Unknown);
     d.subject = folder.iter().map(|f| format!("Folder: {f}")).collect();
     d.options = opts
         .iter()
-        .map(|(_, label)| ShownOption { label: label.clone(), digit: None, key: None, description: None, takes_text: false, ends_agent: false })
+        .map(|(_, label)| {
+            use yahui_protocol::agent::OptionKind;
+            let lower = label.to_ascii_lowercase();
+            let once = lower.contains("this session only");
+            let kind = match (lower.starts_with("do not trust"), once) {
+                (true, true) => OptionKind::RejectOnce,
+                (true, false) => OptionKind::RejectAlways,
+                (false, true) => OptionKind::AllowOnce,
+                (false, false) => OptionKind::AllowAlways,
+            };
+            ShownOption { label: label.clone(), kind: Some(kind), ..Default::default() }
+        })
         .collect();
     d.selected = selected;
     d.answer_in_terminal = selected.is_none().then_some("selection_unreadable");

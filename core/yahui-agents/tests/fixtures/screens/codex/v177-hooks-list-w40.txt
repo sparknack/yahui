@@ -1,0 +1,43 @@
+
+  >_ OpenAI Codex (v0.177.4)
+     /Users/example/work/app
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  Hooks
+  Lifecycle hooks from config and
+  enabled plugins.
+
+  ⚠ 3 hooks need review before they
+  can run.
+
+  Event               Active/Installed
+
+  PreToolUse          0/0
+  PermissionRequest   0/0
+  PostToolUse         0/0
+  PreCompact          0/0
+  PostCompact         0/0
+› SessionStart        0/1 !
+  SessionEnd          0/0
+  UserPromptSubmit    0/1 !
+↓
+
+  t trust all · enter review · esc close

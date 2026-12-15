@@ -451,7 +451,7 @@ fn dialog(s: &Screen, h: usize, hint_text: &str, entry: Option<String>) -> Scree
                 .enumerate()
                 .map(|(i, (_, d, l))| {
                     let (label, takes_text) = if form.is_some() { (option_mark(l).2.to_owned(), i == last) } else { (l.clone(), l.starts_with("Write-in")) };
-                    ShownOption { label, digit: *d, key: None, description: None, takes_text, ends_agent: false }
+                    ShownOption { label, digit: *d, key: None, description: None, takes_text, ends_agent: false, ..Default::default() }
                 })
                 .collect(),
             selected,
@@ -476,8 +476,10 @@ fn dialog(s: &Screen, h: usize, hint_text: &str, entry: Option<String>) -> Scree
 /// The folder trust dialog: "Accessing workspace:", the folder, "Do you
 /// trust the contents of this project?", "> Yes, I trust this folder" /
 /// "No, exit" above `↑/↓ Navigate · enter Confirm`. "No, exit" ends agy:
-/// never offered or pressed.
+/// never offered or pressed in a session, the decline at launch; "Yes, …"
+/// is kept for later launches.
 fn trust(s: &Screen, h: usize) -> ScreenState {
+    use yahui_protocol::agent::OptionKind;
     let mut opts: Vec<(bool, String)> = Vec::new();
     let mut r = h;
     while r > 0 {
@@ -507,13 +509,24 @@ fn trust(s: &Screen, h: usize) -> ScreenState {
     let selected = opts.iter().position(|o| o.0);
     ScreenState::Dialog {
         dialog: Dialog {
-            kind: DialogKind::Other,
+            kind: DialogKind::Trust,
             title: head.first().cloned().unwrap_or_default(),
             question: Some(question),
             subject: folder.map(|f| vec![format!("Folder: {f}")]).unwrap_or_default(),
             options: opts
                 .iter()
-                .map(|(_, l)| ShownOption { label: l.clone(), digit: None, key: None, description: None, takes_text: false, ends_agent: l.to_ascii_lowercase().contains("exit") })
+                .map(|(_, l)| {
+                    let lower = l.to_ascii_lowercase();
+                    let exit = lower.contains("exit");
+                    let kind = if exit {
+                        OptionKind::Decline
+                    } else if lower.starts_with("yes") {
+                        OptionKind::AllowAlways
+                    } else {
+                        OptionKind::Other
+                    };
+                    ShownOption { label: l.clone(), ends_agent: exit, kind: Some(kind), ..Default::default() }
+                })
                 .collect(),
             answer_in_terminal: selected.is_none().then_some("selection_unreadable"),
             opens_with: None,
@@ -536,13 +549,13 @@ fn trust(s: &Screen, h: usize) -> ScreenState {
 ///
 /// | Screen | Read as |
 /// | --- | --- |
-/// | folder trust ("Accessing workspace:", `enter Confirm`) | `folder_trust`; "No, exit" is the decline |
+/// | folder trust ("Accessing workspace:", `enter Confirm`) | `trust`; "No, exit" is the decline |
 /// | "You are currently not signed in", "Select login method" | `signed_out` |
 /// | the colour scheme with "[Next]" under it; terms and data use with "[Previous]" and "[Done]" | `first_run_setup` |
 /// | the input box | ready |
 pub fn launch(s: &Screen) -> crate::launch::LaunchScreen {
-    use crate::launch::{self as l, LaunchScreen, Role};
-    use yahui_protocol::agent::{LaunchReason, OptionKind, RequestKind};
+    use crate::launch::{self as l, LaunchScreen};
+    use yahui_protocol::agent::{LaunchReason, RequestKind};
     if s.last_nonblank().is_none() {
         return LaunchScreen::Unknown { why: "empty_screen", detail: None };
     }
@@ -561,25 +574,11 @@ pub fn launch(s: &Screen) -> crate::launch::LaunchScreen {
             let ScreenState::Dialog { dialog } = trust(s, h) else {
                 return LaunchScreen::Unknown { why: "trust_dialog_unreadable", detail: l::prominent_line(s) };
             };
-            let roles: Vec<Role> = dialog
-                .options
-                .iter()
-                .map(|o| {
-                    let lower = o.label.to_ascii_lowercase();
-                    if lower.contains("exit") {
-                        Role::Exit
-                    } else if lower.starts_with("yes") {
-                        Role::Offer(OptionKind::AllowAlways)
-                    } else {
-                        Role::Offer(OptionKind::Other)
-                    }
-                })
-                .collect();
             // The text between the folder and the options.
             let opts_top = (0..h).rev().take_while(|i| s.rows[*i].is_blank() || s.text(*i).starts_with("> ") || s.text(*i).starts_with("  ")).last().unwrap_or(h);
             let title = (opts_top.saturating_sub(14)..opts_top).find(|i| s.text(*i).trim().starts_with("Accessing workspace"));
             let message = title.map(|t| l::paragraphs(s, t, opts_top)).and_then(|p| p.get(2..).map(|m| m.join("\n\n")));
-            return l::ask(RequestKind::FolderTrust, dialog, message, &roles, None);
+            return l::ask(RequestKind::Trust, dialog, message, None);
         }
     }
     // The sign-in page: its rows anywhere on the live screen.

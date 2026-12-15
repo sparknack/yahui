@@ -1,0 +1,44 @@
+
+  [0m[38;2;99;168;248m>_ [0m[1mOpenAI Codex[0m[2m (v0.177.4)[0m
+     [0m[2m/Users/example/work/app[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  [0m[1mPreToolUse hooks[0m
+  [0m[38;5;3m2 hooks need review before they can run.[0m
+
+[0m[1m[7m› [!] [0m[1m[2m[7m 1[0m[1m[7m  Unnamed hook · new                                                                                            [0m
+[0m[38;5;3m  [!] [0m[2m[38;5;3m 2[0m[38;5;3m  Shell guard · new[0m
+
+  Event     PreToolUse
+  Matcher   Bash
+  Source    Project config - /Users/example/work/app/.codex/hooks.json
+  Command   ./scripts/check-shell.sh
+  Mode      Sync
+  Timeout   5s
+  Trust     New hook - review required
+
+
+  [0m[1mt[0m[2m trust · [0m[1mesc[0m[2m back                                                                                                    [0m
+

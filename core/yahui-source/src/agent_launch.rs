@@ -51,7 +51,7 @@
 //! start, every [`probe::PROBE_EVERY`], and right after a launch found no
 //! such command.
 
-use super::screen::{not_sent, CONFIRM_WAIT, KEY_SETTLE, READ_TIMEOUT};
+use super::screen::{not_sent, Answering, Quiet, CONFIRM_WAIT, READ_TIMEOUT};
 use super::*;
 use crate::launch::adapter::{self, After, Def, LaunchScreen, Shell};
 use crate::launch::probe;
@@ -108,6 +108,42 @@ struct Held {
     native: String,
     command: String,
     before: Option<Arc<Screen>>,
+}
+
+/// A launch's ask answered (`launch.answer`, the launch held): keys as the
+/// launch types them ([`Backend::launch_input`]), the screen as its launch
+/// reader reads it (an ask is its dialog; anything else is no dialog),
+/// nothing recorded.
+struct Launching<'a> {
+    h: &'a Held,
+    terminal: &'a TerminalId,
+    launch: &'a LaunchId,
+}
+
+impl Answering for Launching<'_> {
+    fn terminal(&self) -> &TerminalId {
+        self.terminal
+    }
+
+    async fn input(&self, svc: &AgentService, input: AgentInput) -> Result<(), ApiError> {
+        let backend: Arc<dyn Backend> = svc.engine.backend().clone();
+        backend.launch_input(&self.h.session, &self.h.native, input).await
+    }
+
+    async fn read(&self, svc: &AgentService) -> Result<ScreenState, ApiError> {
+        Ok(match svc.read_held(self.h).await? {
+            LaunchScreen::Ask(a) => ScreenState::Dialog { dialog: a.dialog },
+            _ => ScreenState::Unknown { why: "no_ask" },
+        })
+    }
+
+    fn request_id(&self, d: &scr::Dialog) -> RequestId {
+        track::ask_id(self.launch.as_str(), d)
+    }
+
+    fn quiet<'s>(&self, _: &'s AgentService) -> Option<Quiet<'s>> {
+        None
+    }
 }
 
 fn refused(r: LaunchRefusal, msg: &str) -> ApiError {
@@ -561,14 +597,15 @@ impl AgentService {
     }
 
     /// `launch.answer`: as `request.answer` for one option without text
-    /// (the screen read, the dialog checked to be the ask, arrows, the
-    /// selection checked, Enter, the dialog waited to go); then, for the
+    /// (the screen read, the dialog checked to be the ask, the option
+    /// carried out by its form: [`AgentService::carry_out`]); then, for the
     /// exit Yahui adds, the key that ends the agent once the screen shows
     /// what it acts on. The launch is `starting` again after it. A refusal
-    /// before Enter answered nothing; a lost Enter is `outcome_unknown`.
+    /// before the confirming key answered nothing; a lost confirming key is
+    /// `outcome_unknown`.
     async fn launch_answer(self: &Arc<Self>, command: &CommandId, terminal: &TerminalId, c: &LaunchAnswer) -> Result<AnswerResult, ApiError> {
         let h = self.hold_launch(command, terminal, &c.launch_id, false, false)?;
-        let r = self.answer_held(&h, c).await;
+        let r = self.answer_held(&h, terminal, c).await;
         self.release_launch(terminal, &c.launch_id, |l| {
             if let Ok((_, declined)) = &r {
                 l.track.declined |= *declined;
@@ -582,12 +619,8 @@ impl AgentService {
         r.map(|(a, _)| a)
     }
 
-    async fn answer_held(&self, h: &Held, c: &LaunchAnswer) -> Result<(AnswerResult, bool), ApiError> {
-        let backend: Arc<dyn Backend> = self.engine.backend().clone();
-        let key = |k: &'static str| {
-            let backend = backend.clone();
-            async move { backend.launch_input(&h.session, &h.native, AgentInput::Key { key: k }).await }
-        };
+    async fn answer_held(&self, h: &Held, terminal: &TerminalId, c: &LaunchAnswer) -> Result<(AnswerResult, bool), ApiError> {
+        let t = Launching { h, terminal, launch: &c.launch_id };
         let ask = match self.read_held(h).await {
             Ok(LaunchScreen::Ask(a)) => a,
             Ok(LaunchScreen::Unknown { .. }) => return Err(not_sent(NotSentReason::DialogUnreadable, None, "the screen shows nothing Yahui can read")),
@@ -601,52 +634,20 @@ impl AgentService {
         let Some(o) = ask.option(c.option_id.as_str()).cloned() else {
             return Err(not_sent(NotSentReason::OptionGone, None, "no such option on the dialog"));
         };
+        // Codex's `⌃c quit` and an agent's own exit are the decline: the
+        // shell back ends the launch.
         let declined = o.kind == OptionKind::Decline;
-        let fp = ask.dialog.fingerprint();
-        let Some(from) = ask.dialog.selected else {
-            return Err(not_sent(NotSentReason::SelectionNotConfirmed, None, "the selection is not readable"));
-        };
-        let to = o.act.choose;
-        if from != to {
-            for k in scr::arrows_for(&ask.dialog, from, to) {
-                // An arrow answers nothing: any failure is a refusal.
-                key(k).await.map_err(|_| not_sent(NotSentReason::SelectionNotConfirmed, None, "an arrow key was not delivered"))?;
-            }
-            let mut landed = false;
-            for _ in 0..4 {
-                tokio::time::sleep(KEY_SETTLE).await;
-                match self.read_held(h).await {
-                    Ok(LaunchScreen::Ask(a)) if a.dialog.fingerprint() == fp => {
-                        if a.dialog.selected == Some(to) {
-                            landed = true;
-                            break;
-                        }
-                    }
-                    Ok(LaunchScreen::Ask(a)) => {
-                        return Err(not_sent(NotSentReason::RequestChanged, Some(track::ask_id(c.launch_id.as_str(), &a.dialog)), "another dialog is shown now"))
-                    }
-                    Ok(_) => return Err(not_sent(NotSentReason::RequestGone, None, "the dialog went away")),
-                    Err(_) => {}
-                }
-            }
-            if !landed {
-                return Err(not_sent(NotSentReason::SelectionNotConfirmed, None, "the selection did not land on the option"));
-            }
-        }
-        key("enter").await?;
-        let gone = self.wait_held(h, |s| !matches!(s, LaunchScreen::Ask(a) if a.dialog.fingerprint() == fp)).await;
-        let mut confirmed = gone;
+        let mut r = self.carry_out(&t, ask.dialog, o.act.choose).await?;
         if let Some(then) = o.act.then {
             // The key that ends the agent, once the screen shows what it acts on.
             let there = match then.after {
-                After::DialogGone => gone,
                 After::InputBox => {
                     self.wait_held(h, |s| matches!(s, LaunchScreen::Ready { input: Some(InputBox::Empty | InputBox::Unreadable) })).await
                 }
             };
-            confirmed = there && key(then.key).await.is_ok();
+            r.confirmed = Some(there && t.input(self, AgentInput::Key { key: then.key }).await.is_ok());
         }
-        Ok((AnswerResult { outcome: AnswerOutcome::Sent, reason: None, current_request_id: None, confirmed: Some(confirmed) }, declined))
+        Ok((r, declined))
     }
 
     /// `launch.send`: as `prompt.submit` for text alone: the text checked,
@@ -972,7 +973,7 @@ mod tests {
         w.screen(&claude_trust(), Some(""));
         let l = w.watch("asking", |l| l.is_some_and(|l| l.state.word() == "asking")).await.unwrap();
         let LaunchState::Asking { ask } = &l.state else { unreachable!() };
-        assert_eq!(ask.kind, RequestKind::FolderTrust);
+        assert_eq!(ask.kind, RequestKind::Trust);
         let opts: Vec<(&str, &str)> = ask.options.iter().map(|o| (o.id.as_str(), o.kind.as_str())).collect();
         assert_eq!(opts.iter().filter(|o| o.1 == "decline").count(), 1, "{opts:?}");
         let yes = ask.options.iter().find(|o| o.kind != OptionKind::Decline).unwrap().id.clone();
@@ -1062,10 +1063,10 @@ mod tests {
         assert_eq!(r.details.unwrap()["reason"], "not_ready");
         assert!(w.keys().is_empty(), "nothing typed: {:?}", w.keys());
 
-        w.screen(include_str!("../../yahui-agents/tests/fixtures/screens/codex/folder-trust.txt"), None);
+        w.screen(include_str!("../../yahui-agents/tests/fixtures/screens/codex/v177-folder-trust.ansi"), None);
         let l = w.watch("asking", |l| l.is_some_and(|l| l.state.word() == "asking")).await.unwrap();
         let LaunchState::Asking { ask } = &l.state else { unreachable!() };
-        assert_eq!(ask.kind, RequestKind::FolderTrust);
+        assert_eq!(ask.kind, RequestKind::Trust);
     }
 
     /// Send anyway at launch (03.03 §9): a screen the launch reader does
@@ -1159,6 +1160,234 @@ mod tests {
         let l2 = w.term().await.launch.unwrap();
         assert_ne!(l2.id, l.id);
         assert_eq!(l2.state, LaunchState::Starting);
+    }
+
+    // Codex's trust prompts and hooks views at launch (`launch.answer`):
+    // each option with exactly the keys its form states.
+
+    use crate::agent::screen::codex_hooks as hooks;
+
+    impl World {
+        /// Codex launched: its line typed at the shell's prompt.
+        async fn codex(&self) {
+            self.screen(PROMPT, None);
+            self.launch(1, "codex", false).await.expect("typed");
+        }
+
+        /// The launch's ask titled `title` once the fake shows `screen`
+        /// (`fake.set_screen`'s fields).
+        async fn asks(&self, screen: serde_json::Value, title: &str) -> (LaunchId, Request) {
+            self.ctl("fake.set_screen", screen);
+            let l = self.watch(title, |l| l.is_some_and(|l| matches!(&l.state, LaunchState::Asking { ask } if ask.title.as_deref() == Some(title)))).await.unwrap();
+            let LaunchState::Asking { ask } = l.state else { unreachable!() };
+            (l.id, ask)
+        }
+
+        /// `launch.answer` with `option` for `ask` of `launch`.
+        async fn answer(&self, n: u32, launch: &LaunchId, ask: &RequestId, option: &str) -> Result<AnswerResult, ApiError> {
+            let t = self.public().await;
+            let cmd = CommandId::from(format!("a-{n}"));
+            let c = ManagementCommand::LaunchAnswer(LaunchAnswer {
+                terminal_id: TerminalId::from("term-1"),
+                launch_id: launch.clone(),
+                request_id: ask.clone(),
+                option_id: OptionId::from(option),
+            });
+            let r = self.svc.launch_command(&cmd, &self.rt(), &t, &c, Instant::now()).await;
+            self.svc.finish(&t, &cmd, Delivered::Settled);
+            r.map(|r| match r {
+                ManagementResult::LaunchAnswered(a) => a,
+                other => panic!("{other:?}"),
+            })
+        }
+    }
+
+    /// The options a request offers: (id, kind).
+    fn offered(r: &Request) -> Vec<(String, String)> {
+        r.options.iter().map(|o| (o.id.as_str().to_owned(), o.kind.as_str().to_owned())).collect()
+    }
+
+    fn pairs(p: &[(&str, &str)]) -> Vec<(String, String)> {
+        p.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+    }
+
+    /// The id of the ask Codex's screen `text` is for `launch`.
+    fn codex_ask(launch: &LaunchId, text: &str) -> RequestId {
+        let ScreenState::Dialog { dialog } = scr::codex::read(&Screen::from_text(text)) else { panic!("not a dialog") };
+        track::ask_id(launch.as_str(), &dialog)
+    }
+
+    /// Codex 0.177's hook prompt at launch: a trust ask whose rows are each
+    /// answered by the arrows to it and Enter (the cursor on the first).
+    /// A pin: rows were answered so before.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn hooks_prompt_is_asked_and_each_option_presses_its_keys() {
+        let w = world().await;
+        w.codex().await;
+        for (n, (option, keys)) in [("o1", vec!["enter"]), ("o2", vec!["down", "enter"]), ("o3", vec!["down", "down", "enter"])].into_iter().enumerate() {
+            let (launch, ask) = w.asks(json!({"text": hooks::prompt(0), "after": ""}), "Hooks need review").await;
+            assert_eq!(offered(&ask), pairs(&[("o1", "open"), ("o2", "allow_always"), ("o3", "skip")]));
+            let before = w.keys().len();
+            let a = w.answer(n as u32, &launch, &ask.id, option).await.unwrap();
+            assert_eq!((a.outcome, a.confirmed), (AnswerOutcome::Sent, Some(true)), "{option}");
+            assert_eq!(w.keys()[before..], keys, "{option}");
+        }
+    }
+
+    /// "Review hooks" before the session is bound: Enter, then the hooks
+    /// list is the launch's ask. Once the binder binds Codex's session the
+    /// launch is over, and the conversation's request is the same list:
+    /// the same options under the same ids and kinds (the rows to review,
+    /// Show more, the legend's keys; the other rows not offered). Before:
+    /// the conversation offered every row, the scroll and the keys as rows
+    /// `o1` to `o11`.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn review_hooks_hands_over_to_the_conversation_request() {
+        let w = world().await;
+        w.codex().await;
+        let (launch, ask) = w.asks(json!({"text": hooks::prompt(0), "after": hooks::list(0, 5)}), "Hooks need review").await;
+        let a = w.answer(1, &launch, &ask.id, "o1").await.unwrap();
+        assert_eq!((a.confirmed, w.keys()), (Some(true), vec!["enter".to_owned()]));
+        let l = w.watch("the list", |l| l.is_some_and(|l| matches!(&l.state, LaunchState::Asking { ask } if ask.title.as_deref() == Some("Hooks")))).await.unwrap();
+        let LaunchState::Asking { ask: list } = l.state else { unreachable!() };
+        let want = pairs(&[("o6", "open"), ("o8", "open"), ("more", "open"), ("t", "allow_always"), ("esc", "skip")]);
+        assert_eq!(offered(&list), want);
+
+        // The binder binds Codex's session; it waits in the list.
+        w.ctl("fake.set_terminal", json!({"agent": "codex", "status": "blocked"}));
+        w.engine.refresh_all().await;
+        let t = w.public().await;
+        {
+            let mut inner = w.svc.inner.lock().unwrap();
+            let def = agents::find("codex").unwrap();
+            inner.bindings.insert(
+                t.clone(),
+                Bind {
+                    agent: def,
+                    process: None,
+                    conversation: Some(ConversationId::from("c_1")),
+                    token: Some(BindingToken::from("b_1")),
+                    reason: "test",
+                    revision: 1,
+                    observed_at: String::new(),
+                    moved: None,
+                    detected: false,
+                    status: None,
+                    times: Default::default(),
+                    shell_seen: None,
+                },
+            );
+            inner.convs.insert(
+                ConversationId::from("c_1"),
+                Conv { agent: def, session_id: "s1".into(), path: None, parent: None, terminal: Some(t.clone()), binding: Some(BindingToken::from("b_1")), reader: None, turn_runs: false, signed_out: false },
+            );
+        }
+        w.engine.republish();
+        assert!(w.term().await.launch.is_none(), "the launch ends at binding");
+        let p: AgentWatchParams = serde_json::from_value(json!({"machine_id": "m_t", "conversation_id": "c_1"})).unwrap();
+        let (res, _q) = w.svc.watch(p, Arc::new(Notify::new()), false).await.unwrap();
+        let live = res.snapshot.live.expect("live");
+        let [req] = live.requests.as_slice() else { panic!("{:?}", live.requests) };
+        assert_eq!((req.kind.clone(), req.title.as_deref(), req.unavailable), (RequestKind::Trust, Some("Hooks"), None));
+        assert_eq!(offered(req), want);
+        assert_eq!(req.options, list.options, "the options as at launch");
+        assert_eq!(req.message.as_ref().and_then(|b| b.text.clone()), list.message.as_ref().and_then(|b| b.text.clone()));
+    }
+
+    /// At launch, the hooks views' options by their forms: a key option
+    /// presses its key wherever the cursor is (`t` Trust all, `esc` Back),
+    /// a row of one event's hooks is selected by the arrow alone (its
+    /// details show; no Enter), a row of the list by the arrows and Enter.
+    /// Before: the arrows to the key option's place in the list, then
+    /// `selection_not_confirmed`; the selection's arrow, then
+    /// `request_changed`.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn at_launch_a_key_option_presses_its_key_and_a_select_row_moves_only() {
+        let w = world().await;
+        w.codex().await;
+        // (screen, what its keys show, its title, option, the keys pressed)
+        let cases = [
+            (hooks::list(0, 5), json!([{"key": "t", "text": hooks::list_trusted()}]), "Hooks", "t", vec!["t"]),
+            (hooks::view(0), json!([{"key": "esc", "text": hooks::list(0, 5)}]), "SessionStart hooks", "esc", vec!["esc"]),
+            (hooks::view(0), json!([{"key": "down", "text": hooks::view(1)}]), "SessionStart hooks", "o2", vec!["down"]),
+            (
+                hooks::list(0, 5),
+                json!([{"key": "down", "text": hooks::list(0, 6)}, {"key": "down", "text": hooks::list(0, 7)}, {"key": "enter", "text": hooks::view(0)}]),
+                "Hooks",
+                "o8",
+                vec!["down", "down", "enter"],
+            ),
+        ];
+        for (n, (screen, on_key, title, option, keys)) in cases.into_iter().enumerate() {
+            let (launch, ask) = w.asks(json!({"text": screen, "on_key": on_key}), title).await;
+            let before = w.keys().len();
+            let a = w.answer(n as u32, &launch, &ask.id, option).await.unwrap();
+            assert_eq!((a.outcome, a.confirmed), (AnswerOutcome::Sent, Some(true)), "{option}");
+            assert_eq!(w.keys()[before..], keys, "{option}");
+        }
+    }
+
+    /// Show more at launch walks the list down until a row to review that
+    /// was not in view shows (five rows down); a list that does not move:
+    /// one arrow, then `selection_not_confirmed`. Before: the arrows to the
+    /// option's place, then `request_changed` (the list had scrolled).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn at_launch_show_more_walks_to_the_next_row_to_review() {
+        let w = world().await;
+        w.codex().await;
+        let downs: Vec<serde_json::Value> = [(0, 6), (0, 7), (1, 8), (2, 9), (3, 10)].iter().map(|&(top, at)| json!({"key": "down", "text": hooks::list(top, at)})).collect();
+        let (launch, ask) = w.asks(json!({"text": hooks::list(0, 5), "on_key": downs}), "Hooks").await;
+        let a = w.answer(1, &launch, &ask.id, "more").await.unwrap();
+        assert_eq!((a.outcome, a.confirmed), (AnswerOutcome::Sent, Some(true)));
+        assert_eq!(w.keys(), ["down"; 5]);
+        assert_eq!(w.fake_screen(), hooks::list(3, 10), "Stop in view");
+
+        let (launch, ask) = w.asks(json!({"text": hooks::list(0, 5), "on_key": []}), "Hooks").await;
+        let e = w.answer(2, &launch, &ask.id, "more").await.unwrap_err();
+        assert_eq!(e.details.unwrap()["reason"], "selection_not_confirmed");
+        assert_eq!(w.keys(), ["down"; 6]);
+    }
+
+    /// Codex 0.177's folder trust names its own way out: `⌃c quit`, the
+    /// ask's decline, presses Ctrl+C and nothing else; the shell back, the
+    /// launch is removed (not `agent_exited`). Before: the arrows to the
+    /// option's place, then `selection_not_confirmed`.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn codex_quit_declines_and_the_returned_shell_removes_the_launch() {
+        let w = world().await;
+        w.codex().await;
+        let line = adapter::definition("codex").unwrap().line(false).command;
+        let shell_back = format!("{PROMPT} {line}\n{PROMPT}");
+        let screen = json!({"text": hooks::fixture("v177-folder-trust.ansi"), "on_key": [{"key": "ctrl+c", "text": shell_back}]});
+        let (launch, ask) = w.asks(screen, "Folder access").await;
+        assert_eq!(offered(&ask), pairs(&[("o1", "allow_always"), ("ctrl+c", "decline")]));
+        let a = w.answer(1, &launch, &ask.id, "ctrl+c").await.unwrap();
+        assert_eq!((a.outcome, a.confirmed), (AnswerOutcome::Sent, Some(true)));
+        assert_eq!(w.keys(), ["ctrl+c"]);
+        w.ctl("fake.set_terminal", json!({"busy": false}));
+        w.watch("removed", |l| l.is_none()).await;
+    }
+
+    /// An answer for a view the screen no longer shows presses nothing:
+    /// `request_changed`, naming the ask shown now. A view that changes
+    /// under a selection's arrow: nothing more is pressed. (Pins: so
+    /// before.)
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn at_launch_an_answer_for_a_view_no_longer_shown_is_request_changed() {
+        let w = world().await;
+        w.codex().await;
+        let (launch, list) = w.asks(json!({"text": hooks::list(0, 5)}), "Hooks").await;
+        w.screen(&hooks::view(0), None);
+        let e = w.answer(1, &launch, &list.id, "t").await.unwrap_err();
+        let d = e.details.unwrap();
+        assert_eq!((d["reason"].as_str(), d["current_request_id"].as_str()), (Some("request_changed"), Some(codex_ask(&launch, &hooks::view(0)).as_str())));
+        assert!(w.keys().is_empty(), "{:?}", w.keys());
+
+        let (launch, view) = w.asks(json!({"text": hooks::view(0), "on_key": [{"key": "down", "text": hooks::list(0, 5)}]}), "SessionStart hooks").await;
+        let e = w.answer(2, &launch, &view.id, "o2").await.unwrap_err();
+        let d = e.details.unwrap();
+        assert_eq!((d["reason"].as_str(), d["current_request_id"].as_str()), (Some("request_changed"), Some(codex_ask(&launch, &hooks::list(0, 5)).as_str())));
+        assert_eq!(w.keys(), ["down"]);
     }
 
     // The schedule, with the service running as the source runs it. The

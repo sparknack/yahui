@@ -353,7 +353,7 @@ fn permission(s: &Screen, first: usize, end: usize) -> Option<Dialog> {
         subject,
         options: opts
             .into_iter()
-            .map(|(_, label)| ShownOption { label, digit: None, key: None, description: None, takes_text: false, ends_agent: false })
+            .map(|(_, label)| ShownOption { label, digit: None, key: None, description: None, takes_text: false, ends_agent: false, ..Default::default() })
             .collect(),
         selected,
         chosen: None,
@@ -434,6 +434,7 @@ fn question(s: &Screen, first: usize, end: usize, hint: &str) -> Option<Dialog> 
             description: (!desc.is_empty()).then(|| desc.join(" ")),
             takes_text,
             ends_agent: false,
+            ..Default::default()
         });
     }
     // The option under the cursor has its number in another colour than

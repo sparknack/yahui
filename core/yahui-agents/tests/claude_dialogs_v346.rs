@@ -188,7 +188,7 @@ fn plan_approval() {
 #[test]
 fn folder_trust_on_screen_never_offers_exit() {
     let first = dialog(claude::read(&text("trust346")));
-    assert_eq!(first.kind, DialogKind::Other);
+    assert_eq!(first.kind, DialogKind::Trust);
     assert_eq!(labels(&first), ["No, exit", "Yes, I trust this folder"]);
     assert!(first.options[0].ends_agent && !first.options[1].ends_agent);
     assert_eq!((first.selected, first.esc), (Some(0), EscMeaning::Unknown));
@@ -199,8 +199,8 @@ fn folder_trust_on_screen_never_offers_exit() {
 #[test]
 fn folder_trust_at_launch() {
     let a = ask(launch(&text("trust346")));
-    assert_eq!((&a.kind, a.title.as_str()), (&RequestKind::FolderTrust, "Accessing workspace"));
-    assert_eq!(a.paths, ["/Users/example/work/demo"]);
+    assert_eq!((&a.kind, a.title.as_str()), (&RequestKind::Trust, "Accessing workspace"));
+    assert_eq!(a.subject.paths, ["/Users/example/work/demo"]);
     assert!(a.message.as_deref().unwrap().starts_with("Quick safety check:"), "{:?}", a.message);
     assert_eq!(offered(&a), [("o1", "No, exit", OptionKind::Decline), ("o2", "Yes, I trust this folder", OptionKind::AllowAlways)]);
     assert_eq!(a.keys("o2").unwrap(), ["down", "enter"]);
@@ -216,7 +216,7 @@ fn bypass_warning_at_launch() {
     for (name, s) in both("bypass346") {
         let a = ask(launch(&s));
         assert_eq!((&a.kind, a.title.as_str()), (&RequestKind::YoloConfirm, "WARNING: Claude Code running in Bypass Permissions mode"), "{name}");
-        assert!(a.paths.is_empty(), "{name}");
+        assert!(a.subject.paths.is_empty(), "{name}");
         assert!(a.message.as_deref().unwrap().starts_with("In this mode the agent runs commands"), "{name}: {:?}", a.message);
         assert_eq!(offered(&a), [("o1", "No, exit", OptionKind::Decline), ("o2", "Yes, I accept", OptionKind::AllowAlways)], "{name}");
         assert_eq!(a.keys("o2").unwrap(), ["down", "enter"], "{name}");

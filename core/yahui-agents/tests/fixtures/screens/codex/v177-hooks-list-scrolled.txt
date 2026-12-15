@@ -1,0 +1,43 @@
+
+  >_ OpenAI Codex (v0.177.4)
+     /Users/example/work/app
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  Hooks
+  Lifecycle hooks from config and enabled plugins.
+
+  ⚠ 4 hooks need review before they can run.
+
+  Event                 Installed   Active      Review      Description
+↑
+  PostCompact           0           0           0           After context compaction
+  SessionStart          1           0           1           When a new session starts
+  SessionEnd            0           0           0           Right before a session ends
+  UserPromptSubmit      1           0           1           When the user submits a prompt
+  SubagentStart         0           0           0           When a subagent is created
+  SubagentStop          0           0           0           Right before a subagent ends its turn
+  Stop                  1           0           1           Right before Codex ends its turn
+› Interrupt             0           0           0           Right before an interrupted turn is aborted
+↓
+
+  t trust all · enter review · esc close

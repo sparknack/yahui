@@ -1,0 +1,43 @@
+
+  >_ OpenAI Codex (v0.177.4)
+     /Users/example/work/app
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  SessionStart hooks
+  2 hooks need review before they can
+  run.
+
+  [!]  1  Unnamed hook · new
+› [!]  2  Nightly notes · new
+
+  Event     SessionStart
+  Source    User config - /Users/
+            example/.codex/hooks.json
+  Command   notes-hook start
+  Mode      Sync
+  Timeout   10s
+  Trust     New hook - review required
+
+
+  t trust · esc back

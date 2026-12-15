@@ -15,7 +15,7 @@ Wire fields and examples for starting an agent in a terminal's shell. Design and
 | launch | `id` | assigned by the source at acceptance |
 | launch | `agent` | the launcher's `agent` |
 | launch | `state` | `starting` · `asking` · `ready` · `needs_terminal` |
-| launch, `asking` | `ask` | a request (03.03 §6), kind `folder_trust` or `yolo_confirm`, exactly one option of kind `decline` (ends the agent, back to the shell) |
+| launch, `asking` | `ask` | a request (03.03 §6), kind `trust` or `yolo_confirm`; at least one option grants nothing (kind `decline`, `reject_once`, `reject_always`, `skip` or `cancel`), at most one has kind `decline` (ends the agent, back to the shell) |
 | launch, `needs_terminal` | `reason` | `signed_out` · `first_run_setup` · `screen_unknown` · `launch_timeout` · `command_not_found` (final) · `agent_exited` (final) |
 | launch, `needs_terminal` | `detail` | optional: the screen's most prominent line, at most 200 characters |
 | launch, `needs_terminal` | `overridable` | `true`: a waiting message may be sent anyway (`launch.send` with `force`); only with `screen_unknown` or `launch_timeout`; left out when false |
@@ -74,21 +74,33 @@ The new tab's terminal is created, then the agent is started in it:
 
 ```json
 {"id": "ln-1", "agent": "claude", "state": "asking",
- "ask": {"id": "rq_8f2a61", "kind": "folder_trust", "title": "Accessing workspace",
+ "ask": {"id": "rq_8f2a61", "kind": "trust", "title": "Accessing workspace",
          "message": {"text": "The agent will read, edit and run files in this folder."},
          "subject": {"paths": ["/Users/example/src/app"]},
          "options": [{"id": "o1", "label": "No, exit", "kind": "decline"},
                      {"id": "o2", "label": "Yes, I trust this folder", "kind": "allow_always"}]}}
 ```
 
-An agent whose trust dialog has no way back to the shell gets one from the source:
+Codex's folder trust ends Codex with the quit key its key legend names (`⌃c quit`); the option's id is the key's name. An agent whose trust dialog has no way back to the shell gets one from the source (id `exit`: pi).
 
 ```json
 {"id": "ln-2", "agent": "codex", "state": "asking",
- "ask": {"id": "rq_c41d07", "kind": "folder_trust", "title": "Folder access",
+ "ask": {"id": "rq_c41d07", "kind": "trust", "title": "Folder access",
+         "message": {"text": "Trust this folder? Codex can read, edit, and run files here, subject to your permission settings."},
          "subject": {"paths": ["/Users/example/src/app"]},
          "options": [{"id": "o1", "label": "Trust and continue", "kind": "allow_always"},
-                     {"id": "exit", "label": "No, exit", "kind": "decline"}]}}
+                     {"id": "ctrl+c", "label": "Quit", "kind": "decline"}]}}
+```
+
+Codex's hook review, when hooks are new or changed. No option ends Codex: continuing without trusting is the refusal, and Review hooks opens Codex's hooks panel, which the bound conversation then shows as its request (03.03 §6):
+
+```json
+{"id": "ln-7", "agent": "codex", "state": "asking",
+ "ask": {"id": "rq_5b0e2c", "kind": "trust", "title": "Hooks need review",
+         "message": {"text": "3 hooks are new or changed.\nHooks can run outside the sandbox after you trust them."},
+         "options": [{"id": "o1", "label": "Review hooks", "kind": "open"},
+                     {"id": "o2", "label": "Trust all and continue", "kind": "allow_always"},
+                     {"id": "o3", "label": "Continue without trusting (hooks won't run)", "kind": "skip"}]}}
 ```
 
 The answer, and a message for an agent that is up but has no session yet:

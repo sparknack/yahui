@@ -1,6 +1,7 @@
 //! Records the readers used to drop or show raw: Claude Code's Task* todo
 //! tools, its `<teammate-message>` entries, `Skill` calls and server-side
-//! web searches, Codex's `!` shell commands and review mode items, agy's
+//! web searches, its `api-request-route` records and `auto_mode`
+//! attachments, Codex's `!` shell commands and review mode items, agy's
 //! `schedule` timers.
 //!
 //! Every record is CONSTRUCTED, hand-written in the shapes the agents'
@@ -310,6 +311,34 @@ fn claude_server_web_search_is_a_web_search() {
     let e = tool(&f, "t:srvtoolu_02");
     assert_eq!(display(&f, "t:srvtoolu_02"), json!({"type":"web","op":"search","query":"verbosity levels"}));
     assert_eq!((e.state, e.error.as_deref()), (ToolState::Failed, Some("max_uses_exceeded")));
+}
+
+/// Claude Code 2.1.346 writes an `api-request-route` record before each API
+/// request (`type`, `provider`, `credential`, `sessionId`; no uuid) and, after
+/// a prompt, an `auto_mode` attachment whose fields are all booleans. The
+/// first is request bookkeeping as `api-request` is, the second model
+/// context as `plan_mode` is: both hidden, no item.
+#[test]
+fn claude_request_routes_and_auto_mode_are_hidden() {
+    let dir = tempfile::tempdir().unwrap();
+    let route = json!({"type": "api-request-route", "provider": "provider", "credential": "placeholder", "sessionId": "s1"});
+    let f = read(
+        dir.path(),
+        "a.jsonl",
+        &[
+            prompt("u1", "Tidy the help text"),
+            cc("m1", "2026-01-02T03:00:00.000Z", json!({"type": "attachment", "attachment": {"type": "auto_mode", "autoModeConsentFlow": false,
+                "finishExposedWork": true, "stopOwnProgramsOnly": true, "bashFirst": false, "steerOnly": false, "bypass": false}})),
+            route.clone(),
+            cc("a1", "2026-01-02T03:00:01.000Z", json!({"type": "assistant", "message": {"id": "m-a1", "model": "model-x", "role": "assistant",
+                "stop_reason": "end_turn", "content": [{"type": "text", "text": "Tidied."}]}})),
+            route,
+        ],
+        claude::factory,
+    );
+    let s = f.stats();
+    assert_eq!((s.hidden.get("bookkeeping"), s.hidden.get("model_context")), (Some(&2), Some(&1)), "{s:?}");
+    assert!(f.projection().items_in_order().iter().all(|i| !matches!(i.body, ItemBody::Unsupported(_))));
 }
 
 // ---------------------------------------------------------------------

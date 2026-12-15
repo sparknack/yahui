@@ -8,7 +8,8 @@
 //! blocks of one message become one `assistant_message` item, a `tool_use`
 //! and its `tool_result` one `tool_call` item. The `parentUuid` chain is not
 //! used to prune branches: parallel tool results branch it on every turn,
-//! and rewinds were not observed.
+//! and rewinds were not observed. It only says which message a `file`
+//! attachment belongs to.
 
 use crate::content::{first_line, Render};
 use crate::follower::{Child, Format, Outcome};
@@ -54,6 +55,8 @@ const MODEL_CONTEXT: &[&str] = &[
     // The plan carried into the context after a compaction (2.1.332).
     "plan_file_reference",
     "todo_reminder",
+    // How auto mode behaves, for the model (2.1.346: boolean fields only).
+    "auto_mode",
 ];
 const BOOKKEEPING_ATTACHMENTS: &[&str] = &[
     "deferred_tools_record",
@@ -74,6 +77,9 @@ const BOOKKEEPING_TYPES: &[&str] = &[
     "api-request",
     "api-request-blob",
     "api-request-shape",
+    // Where the next API request goes (2.1.346: `provider`, `credential`;
+    // one before each request, no uuid).
+    "api-request-route",
     "bridge-session",
     "agent-setting",
     // The session moved into a background job (2.1.337): names the job's
@@ -103,7 +109,12 @@ pub struct Claude {
     dir: PathBuf,
     /// Tool item ids by call id, with the tool name.
     tools: HashMap<String, String>,
-    last_user: Option<ItemId>,
+    /// The user's message each record belongs to, by uuid: a prompt (typed
+    /// or steered) owns itself; an attachment or a hidden user record
+    /// belongs to the message its parent (`parentUuid`) belongs to. A
+    /// compaction's summary owns nothing, so the files it attaches again
+    /// are no one's mention.
+    message_of: HashMap<String, ItemId>,
     last_command: Option<ItemId>,
     last_compaction: Option<ItemId>,
     mode: Option<String>,
@@ -909,7 +920,7 @@ impl Claude {
         Claude {
             dir: path.with_extension(""),
             tools: HashMap::new(),
-            last_user: None,
+            message_of: HashMap::new(),
             last_command: None,
             last_compaction: None,
             mode: None,
@@ -1704,6 +1715,9 @@ impl Claude {
             context_report(p, rec, pointer);
             return Outcome::Hidden("model_context");
         }
+        if meta {
+            self.inherit(rec);
+        }
         if meta || origin == Some("coordinator") {
             return Outcome::Hidden("model_context");
         }
@@ -1811,8 +1825,17 @@ impl Claude {
                 command_id: None,
             }),
         );
-        self.last_user = Some(id);
+        self.message_of.insert(uuid, id);
         Outcome::Mapped
+    }
+
+    /// A record that only adds context to its parent (an attachment, a
+    /// hidden user record) belongs to the message its parent belongs to.
+    fn inherit(&mut self, rec: &Rec) {
+        let message = rec.str("/parentUuid").and_then(|p| self.message_of.get(p)).cloned();
+        if let (Some(uuid), Some(message)) = (rec.str("/uuid"), message) {
+            self.message_of.insert(uuid.to_owned(), message);
+        }
     }
 
     fn interrupt(&mut self, p: &mut Projection, ts: Option<&str>) {
@@ -2617,6 +2640,11 @@ impl Claude {
         let ts = rec.str("/timestamp");
         let uuid = rec.str("/uuid").unwrap_or_default().to_owned();
         let kind = rec.str("/attachment/type").unwrap_or("");
+        // A queued command is a message of its own; any other attachment
+        // adds context to the message before it.
+        if kind != "queued_command" {
+            self.inherit(rec);
+        }
         if MODEL_CONTEXT.contains(&kind) {
             return Outcome::Hidden("model_context");
         }
@@ -2674,7 +2702,7 @@ impl Claude {
                         command_id: None,
                     }),
                 );
-                self.last_user = Some(id);
+                self.message_of.insert(uuid, id);
                 Outcome::Mapped
             }
             "task_status" => {
@@ -2723,7 +2751,10 @@ impl Claude {
                     .or_else(|| rec.str("/attachment/filename"))
                     .unwrap_or_default()
                     .to_owned();
-                match self.last_user.clone() {
+                // A mention of the message the file belongs to (`message_of`).
+                // A file under a compaction's summary, or under anything
+                // that is not the user's message, is model context.
+                match rec.str("/parentUuid").and_then(|p| self.message_of.get(p)).cloned() {
                     Some(id) => {
                         p.update(&id, |b| {
                             if let ItemBody::UserMessage(m) = b {

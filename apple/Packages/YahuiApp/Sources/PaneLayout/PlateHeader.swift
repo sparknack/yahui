@@ -31,7 +31,8 @@ public enum HeaderControl: CaseIterable, Sendable {
 /// With a pointer (the Mac, an iPad with a trackpad): Split Right, Split Down,
 /// Maximize and Close Pane, shown on the focused plate and on hover; hidden
 /// controls take no clicks. A double-click on the title renames; dragging the
-/// header moves or swaps the pane.
+/// header moves or swaps the pane, unless the press was on one of its controls
+/// (`headerControl`: the press is that control's).
 ///
 /// By touch: every plate, folded ones too, shows ••• (the pane menu, Close
 /// Pane… with its confirmation included), quieter on a plate that is not
@@ -132,6 +133,7 @@ struct PlateHeader: View {
                let t = model.commands.tracked.first(where: { $0.intent.target.id == paneId && $0.state == .unknown }) {
                 Button(L10n.t("menu.checkAgain")) { Task { await model.commands.checkAgain(t.id) } }
                     .linkButtonStyle().controlSize(.small)
+                    .headerControl()
             }
             Spacer(minLength: 0)
             if folded {
@@ -278,6 +280,7 @@ struct PlateHeader: View {
         // clicked only while shown. They stay in the accessibility tree.
         .opacity(visible ? 1 : 0)
         .allowsHitTesting(visible)
+        .headerControl(visible)
         .animation(reduceMotion ? nil : .timingCurve(DesignTokens.Easing.easeStandard, duration: DesignTokens.Motion.durFast),
                    value: visible)
         .layoutPriority(3)
@@ -321,7 +324,9 @@ private struct DoubleTapRename: ViewModifier {
 
 /// With a pointer, the header's own gestures: dragging moves or swaps the
 /// pane (it begins the grid's `PaneDragHandler` drag), the context menu is
-/// the pane menu. By touch they are `PlateHandle`'s.
+/// the pane menu. By touch they are `PlateHandle`'s. The drag sees the whole
+/// header, its buttons too: it is told where the controls are (`headerControl`)
+/// and begins nothing from a press on one.
 private struct PointerHeaderGestures<MenuContent: View>: ViewModifier {
     let enabled: Bool
     let renaming: Bool
@@ -331,15 +336,35 @@ private struct PointerHeaderGestures<MenuContent: View>: ViewModifier {
 
     func body(content: Content) -> some View {
         if enabled {
+            let (drag, paneId) = (drag, paneId)
             content
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
                     .onChanged { v in drag.changed(paneId, v.location, from: v.startLocation) }
                     .onEnded { v in drag.ended(paneId, v.location, from: v.startLocation) },
                          including: renaming ? .subviews : .all)
+                .onPreferenceChange(HeaderControls.self) { frames in drag.controls(paneId, at: frames) }
                 .contextMenu { menu() }
         } else {
             content
+        }
+    }
+}
+
+/// Where a pointer header's controls are, in the global space (the drag gesture's).
+private struct HeaderControls: SwiftUI.PreferenceKey {
+    static let defaultValue: [CGRect] = []
+    static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) { value += nextValue() }
+}
+
+extension View {
+    /// A control of the plate header (a button, a group of them): a press on it is its own, never the start
+    /// of a pane drag. `active`: it takes clicks now (an unfocused plate's hidden controls do not).
+    fileprivate func headerControl(_ active: Bool = true) -> some View {
+        background {
+            GeometryReader { g in
+                Color.clear.preference(key: HeaderControls.self, value: active ? [g.frame(in: .global)] : [])
+            }
         }
     }
 }

@@ -40,6 +40,8 @@ import UniformTypeIdentifiers
     private var start: CGPoint?
     /// The header's gesture of a drag Esc ended, by where it started: the rest of it begins nothing.
     private var spent: CGPoint?
+    /// Each header's controls (its buttons) that take clicks now, in the window's space, by pane.
+    private var controls: [String: [CGRect]] = [:]
 
     init() {
         // The tab capsules (`CapsuleTab`) and ＋ (`TabStrip`) record their frames in the window's space.
@@ -63,15 +65,26 @@ import UniformTypeIdentifiers
         session.show(plates.mapValues { $0.offsetBy(dx: gridFrame.minX, dy: gridFrame.minY) }, of: tabId)
     }
 
+    /// The header of `paneId` has controls that take clicks at `frames` (the window's space; empty: none now).
+    func controls(_ paneId: String, at frames: [CGRect]) {
+        controls[paneId] = frames.isEmpty ? nil : frames
+    }
+
+    /// A header's drag that started at `start` moves its pane unless it started on one of the header's
+    /// `controls`: a press on a button is that button's, whichever way the pointer goes from there.
+    nonisolated static func begins(at start: CGPoint, controls: [CGRect]) -> Bool {
+        !controls.contains { $0.contains(start) }
+    }
+
     /// The header's drag of `paneId` moved to `point` (the window's space); it started at `start`. Its
-    /// first move begins the drag.
+    /// first move begins the drag, unless it started on one of the header's controls.
     func changed(_ paneId: String, _ point: CGPoint, from start: CGPoint) {
         if let dragged = session.paneId {
             // On the Mac the window tracks it.
             if dragged == paneId, !tracked { session.moved(to: point) }
             return
         }
-        guard start != spent, let model else { return }
+        guard start != spent, Self.begins(at: start, controls: controls[paneId] ?? []), let model else { return }
         spent = nil
         self.start = start
         session.begin(paneId, model: model, at: point, springs: track())

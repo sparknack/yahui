@@ -64,6 +64,43 @@ struct PaneDragHandlerTests {
         #expect(d.dragging == nil && m.window.selectedTabs["w1"] == "t1", "let go over nothing: back")
     }
 
+    /// A press on one of the header's controls (Copy Herdr Address, Close…) and a move past the drag's
+    /// threshold is that control's press: no drag begins, all through the gesture. From the title or the
+    /// empty header a drag begins as before, and so it does where the controls are hidden (they take no
+    /// clicks then).
+    @Test func aPressOnAHeaderControlBeginsNoDrag() {
+        let (m, d) = handler(window: nil)
+        defer { withExtendedLifetime(m) {} }
+        let copy = CGRect(x: 300, y: 6, width: 22, height: 22), close = CGRect(x: 370, y: 6, width: 22, height: 22)
+        d.controls("p1", at: [copy, close])
+        let onCopy = CGPoint(x: 311, y: 17), onClose = CGPoint(x: 381, y: 17)
+        d.changed("p1", CGPoint(x: 250, y: 17), from: onCopy)
+        d.changed("p1", CGPoint(x: 120, y: 40), from: onCopy)
+        #expect(d.dragging == nil, "pressed on Copy Herdr Address")
+        d.ended("p1", CGPoint(x: 120, y: 40), from: onCopy)
+        d.changed("p1", CGPoint(x: 300, y: 80), from: onClose)
+        #expect(d.dragging == nil, "pressed on Close")
+        d.ended("p1", CGPoint(x: 300, y: 80), from: onClose)
+        d.changed("p1", CGPoint(x: 90, y: 60), from: Self.start)
+        #expect(d.dragging == "p1", "from the title")
+        d.cancel()
+        d.changed("p1", CGPoint(x: 250, y: 17), from: CGPoint(x: 200, y: 17))
+        #expect(d.dragging == "p1", "from the empty header between the title and the controls")
+        d.cancel()
+        d.controls("p1", at: [])
+        d.changed("p1", CGPoint(x: 250, y: 17), from: onCopy)
+        #expect(d.dragging == "p1", "the controls hidden: the header there drags")
+        d.cancel()
+    }
+
+    @Test func aDragBeginsOutsideTheControlsOnly() {
+        let controls = [CGRect(x: 300, y: 6, width: 22, height: 22)]
+        #expect(!PaneDragHandler.begins(at: CGPoint(x: 300, y: 6), controls: controls), "the control's corner")
+        #expect(!PaneDragHandler.begins(at: CGPoint(x: 311, y: 17), controls: controls))
+        #expect(PaneDragHandler.begins(at: CGPoint(x: 299, y: 17), controls: controls))
+        #expect(PaneDragHandler.begins(at: CGPoint(x: 311, y: 17), controls: []), "no controls")
+    }
+
     @Test func theWindowSpaceIsTopLeftInTheContentView() {
         #expect(PointerTracking.windowSpace(CGPoint(x: 10, y: 20), height: 600, flipped: true) == CGPoint(x: 10, y: 20))
         #expect(PointerTracking.windowSpace(CGPoint(x: 10, y: 20), height: 600, flipped: false) == CGPoint(x: 10, y: 580))

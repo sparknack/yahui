@@ -125,6 +125,14 @@ pub(crate) struct OwnerState {
     relay: Mutex<BTreeMap<String, RelayRun>>,
     admission: Mutex<Admission>,
     pub(crate) book: Mutex<Book>,
+    /// Orders the changes of the device listener: a change of the
+    /// listening setting together with its apply ([`Hub::set_listening`]),
+    /// and each rebind to the interfaces ([`Hub::follow_interfaces`]). Of
+    /// two at once, the listener ends on the setting written last.
+    listen_step: Mutex<()>,
+    /// The same for the relay settings and their listeners
+    /// ([`Hub::set_relay`]).
+    relay_step: Mutex<()>,
     listener: Mutex<Listener>,
     addresses: Mutex<Vec<String>>,
     tailscale: Mutex<Option<String>>,
@@ -235,6 +243,53 @@ impl Hub {
                 state: st_rx,
             },
         );
+    }
+
+    /// `hub.set_relay`: writes a relay setting (`manager` `None`: this
+    /// hub's own; `settings` `None`: none) and applies it to its listener
+    /// as one step, so the listener follows the setting written last.
+    /// Asked again for what already runs (a manager's periodic sync), the
+    /// listener keeps its connection; one that gave up (credential refused)
+    /// is restarted at once: the user has just fixed the relay.
+    pub(crate) fn set_relay(
+        self: &Arc<Self>,
+        manager: Option<&str>,
+        settings: Option<RelaySettings>,
+    ) -> Result<(), RpcError> {
+        let whose = manager.unwrap_or_default();
+        let _step = self.owner.relay_step.lock().unwrap();
+        let running = |s: &RelaySettings| {
+            self.owner.relay.lock().unwrap().get(whose).is_some_and(|r| {
+                r.settings == *s
+                    && !matches!(*r.state.borrow(), yahui_relay::ListenState::Failed(_))
+            })
+        };
+        match settings {
+            None => {
+                let had = self
+                    .store()
+                    .change_relay(manager, |r| r.take().is_some())
+                    .map_err(store_err)?;
+                if had || self.owner.relay.lock().unwrap().contains_key(whose) {
+                    self.apply_relay(whose, None);
+                    self.tell_devices_where();
+                    info!(manager = %whose, "relay removed");
+                }
+            }
+            Some(s) => {
+                let changed = self
+                    .store()
+                    .change_relay(manager, |r| r.replace(s.clone()).as_ref() != Some(&s))
+                    .map_err(store_err)?;
+                if running(&s) || (!s.enabled && !changed) {
+                    return Ok(());
+                }
+                info!(url = %s.url, enabled = s.enabled, manager = %whose, "relay set");
+                self.apply_relay(whose, Some(s));
+                self.tell_devices_where();
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn stop_relay(&self) {
@@ -429,6 +484,49 @@ impl Hub {
         self.refresh_addresses();
     }
 
+    /// `hub.set_listening`: writes the setting and applies it to the
+    /// listener as one step, so the listener follows the setting written
+    /// last. Asked again for what already runs (a manager's periodic sync),
+    /// nothing changes and no device is dropped.
+    pub(crate) fn set_listening(
+        self: &Arc<Self>,
+        enabled: bool,
+        port: Option<u16>,
+    ) -> Result<(), RpcError> {
+        if self.config().listen.is_some() {
+            return Err(biz_error(
+                ApiErrorCode::CapabilityUnavailable,
+                "this hub listens on the address it was started with",
+                Retry::Never,
+            ));
+        }
+        let _step = self.owner.listen_step.lock().unwrap();
+        let (s, changed) = self
+            .store()
+            .change_listen(|s| {
+                let before = s.clone();
+                s.enabled = enabled;
+                if let Some(port) = port {
+                    s.port = port;
+                }
+                (s.clone(), *s != before)
+            })
+            .map_err(store_err)?;
+        let running = !self.bound().is_empty();
+        if !changed && enabled == running {
+            return Ok(());
+        }
+        self.apply_listen(&s)
+            .map_err(|e| biz_error(ApiErrorCode::ResourceLimit, e, Retry::UserAction))
+    }
+
+    /// Brings the listener in line with the interfaces now, ordered with
+    /// the changes of the setting ([`Hub::set_listening`]).
+    pub(crate) fn follow_interfaces(self: &Arc<Self>) {
+        let _step = self.owner.listen_step.lock().unwrap();
+        let _ = self.rebind();
+    }
+
     /// Applies the owner's setting: one listener per private or Tailscale
     /// interface address, all on one port. Never the unspecified address
     /// and never a globally routable one (by design: no setting changes
@@ -582,7 +680,7 @@ impl Hub {
                         .flatten();
                 *self.owner.tailscale.lock().unwrap() = name;
             }
-            let _ = self.rebind();
+            self.follow_interfaces();
             self.refresh_addresses();
             tokio::time::sleep(self.config().address_poll).await;
         }
@@ -1041,71 +1139,24 @@ impl Hub {
                 let enabled = p["enabled"]
                     .as_bool()
                     .ok_or_else(|| bad_params("enabled is required"))?;
-                if self.config().listen.is_some() {
-                    return Err(biz_error(
-                        ApiErrorCode::CapabilityUnavailable,
-                        "this hub listens on the address it was started with",
-                        Retry::Never,
-                    ));
-                }
                 let port = p["port"]
                     .as_u64()
                     .map(u16::try_from)
                     .transpose()
                     .map_err(|_| bad_params("port"))?;
-                let (s, changed) = self
-                    .store()
-                    .change_listen(|s| {
-                        let before = s.clone();
-                        s.enabled = enabled;
-                        if let Some(port) = port {
-                            s.port = port;
-                        }
-                        (s.clone(), *s != before)
-                    })
-                    .map_err(store_err)?;
-                // Asked again for what already runs (a manager's periodic
-                // sync): nothing changes and no device is dropped.
-                let running = !self.bound().is_empty();
-                if !changed && enabled == running {
-                    return Ok(self.status());
-                }
-                if let Err(e) = self.apply_listen(&s) {
-                    return Err(biz_error(ApiErrorCode::ResourceLimit, e, Retry::UserAction));
-                }
+                self.set_listening(enabled, port)?;
                 Ok(self.status())
             })(),
             HUB_SET_RELAY => (|| {
                 // `manager`: a managing hub's relay (a machine hub keeps one
                 // per manager); absent: this hub's own.
                 let manager = match p["manager"].as_str() {
-                    Some(m) if crate::store::valid_manager(m) => Some(m.to_owned()),
+                    Some(m) if crate::store::valid_manager(m) => Some(m),
                     Some(_) => return Err(bad_params("manager is not a gateway id")),
                     None => None,
                 };
-                let whose = manager.clone().unwrap_or_default();
-                let save = |s: Option<&RelaySettings>| match &manager {
-                    Some(m) => self.store().save_manager_relay(m, s),
-                    None => self.store().save_relay(s),
-                };
-                let stored = || match &manager {
-                    Some(m) => self
-                        .store()
-                        .load_manager_relays()
-                        .into_iter()
-                        .find(|(x, _)| x == m)
-                        .map(|(_, r)| r),
-                    None => self.store().load_relay(),
-                };
                 if p["clear"].as_bool() == Some(true) {
-                    let had =
-                        stored().is_some() || self.owner.relay.lock().unwrap().contains_key(&whose);
-                    if had {
-                        save(None).map_err(store_err)?;
-                        self.apply_relay(&whose, None);
-                        self.tell_devices_where();
-                        info!(manager = %whose, "relay removed");
-                    }
+                    self.set_relay(manager, None)?;
                     return Ok(self.status());
                 }
                 let field = |k: &str| {
@@ -1128,27 +1179,7 @@ impl Hub {
                 if s.token.len() < 16 {
                     return Err(bad_params("token is too short"));
                 }
-                // Asked again for what already runs (a manager's periodic
-                // sync): the listener keeps its connection.
-                // A listener that gave up (credential refused) is
-                // restarted at once: the owner has just fixed the relay.
-                let same = self
-                    .owner
-                    .relay
-                    .lock()
-                    .unwrap()
-                    .get(&whose)
-                    .is_some_and(|r| {
-                        r.settings == s
-                            && !matches!(*r.state.borrow(), yahui_relay::ListenState::Failed(_))
-                    });
-                if same || (!s.enabled && stored().as_ref() == Some(&s)) {
-                    return Ok(self.status());
-                }
-                save(Some(&s)).map_err(store_err)?;
-                info!(url = %s.url, enabled = s.enabled, manager = %whose, "relay set");
-                self.apply_relay(&whose, Some(s));
-                self.tell_devices_where();
+                self.set_relay(manager, Some(s))?;
                 Ok(self.status())
             })(),
             HUB_STOP => {
@@ -1347,5 +1378,200 @@ impl Hub {
                 "unknown_device",
             ),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hub::HubConfig;
+    use std::sync::mpsc;
+    use std::thread::JoinHandle;
+
+    /// A point where one call can be held: once armed, the next call that
+    /// passes it says so and waits until released.
+    #[derive(Default)]
+    struct Hold(Mutex<Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>>);
+
+    impl Hold {
+        /// (the call has reached the point, release it)
+        fn arm(&self) -> (mpsc::Receiver<()>, mpsc::Sender<()>) {
+            let (reached_tx, reached) = mpsc::channel();
+            let (release, release_rx) = mpsc::channel();
+            *self.0.lock().unwrap() = Some((reached_tx, release_rx));
+            (reached, release)
+        }
+
+        fn pass(&self) {
+            let armed = self.0.lock().unwrap().take();
+            if let Some((reached, release)) = armed {
+                let _ = reached.send(());
+                let _ = release.recv_timeout(Duration::from_secs(10));
+            }
+        }
+    }
+
+    /// The log of one thread: its event `message` passes `hold` (the hub
+    /// logs "relay set" between writing a relay setting and applying it).
+    struct HoldAtLog {
+        message: &'static str,
+        hold: Arc<Hold>,
+    }
+
+    impl tracing::Subscriber for HoldAtLog {
+        fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+            true
+        }
+        fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+            tracing::span::Id::from_u64(1)
+        }
+        fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+        fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+        fn event(&self, e: &tracing::Event<'_>) {
+            struct Message(String);
+            impl tracing::field::Visit for Message {
+                fn record_debug(&mut self, f: &tracing::field::Field, v: &dyn std::fmt::Debug) {
+                    if f.name() == "message" {
+                        self.0 = format!("{v:?}");
+                    }
+                }
+            }
+            let mut m = Message(String::new());
+            e.record(&mut m);
+            if m.0 == self.message {
+                self.hold.pass();
+            }
+        }
+        fn enter(&self, _: &tracing::span::Id) {}
+        fn exit(&self, _: &tracing::span::Id) {}
+    }
+
+    /// A hub whose listener follows the setting, on loopback only; its
+    /// interface lookup passes `interfaces`.
+    fn hub(rt: &tokio::runtime::Runtime, dir: &std::path::Path, interfaces: Arc<Hold>) -> Arc<Hub> {
+        let _in = rt.enter();
+        let mut cfg = HubConfig::new(dir.to_owned(), "127.0.0.1:0".parse().unwrap());
+        cfg.listen = None;
+        cfg.listen_settings = true;
+        cfg.offer_loopback = true;
+        cfg.interface_ips = Arc::new(move || {
+            interfaces.pass();
+            vec!["127.0.0.1".parse().unwrap()]
+        });
+        Hub::new(cfg).unwrap()
+    }
+
+    fn on_thread<T: Send + 'static>(
+        rt: &tokio::runtime::Runtime,
+        f: impl FnOnce() -> T + Send + 'static,
+    ) -> JoinHandle<T> {
+        let h = rt.handle().clone();
+        std::thread::spawn(move || {
+            let _in = h.enter();
+            f()
+        })
+    }
+
+    /// Gives `t` a second to end; it may be waiting for another change.
+    fn settle<T>(t: &JoinHandle<T>) {
+        let until = std::time::Instant::now() + Duration::from_secs(1);
+        while !t.is_finished() && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn two_listen_changes_at_once_leave_the_listener_on_the_one_written_last() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let interfaces = Arc::new(Hold::default());
+        let hub = hub(&rt, dir.path(), interfaces.clone());
+        // "On" is written and held while it binds; "off" comes meanwhile
+        // and is written last.
+        let (reached, release) = interfaces.arm();
+        let h = hub.clone();
+        let on = on_thread(&rt, move || h.set_listening(true, Some(0)));
+        reached
+            .recv_timeout(Duration::from_secs(10))
+            .expect("turning on reached the binding");
+        let h = hub.clone();
+        let off = on_thread(&rt, move || h.set_listening(false, None));
+        settle(&off);
+        release.send(()).unwrap();
+        on.join().unwrap().unwrap();
+        off.join().unwrap().unwrap();
+        assert!(!hub.store().load_listen().enabled);
+        assert_eq!(hub.bound(), Vec::<SocketAddr>::new(), "listening although turned off");
+    }
+
+    #[test]
+    fn a_rebind_while_listening_is_turned_off_leaves_it_off() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let interfaces = Arc::new(Hold::default());
+        let hub = hub(&rt, dir.path(), interfaces.clone());
+        on_thread(&rt, {
+            let h = hub.clone();
+            move || h.set_listening(true, Some(0))
+        })
+        .join()
+        .unwrap()
+        .unwrap();
+        assert_eq!(hub.bound().len(), 1);
+        // The address loop looks at the interfaces and is held there;
+        // listening is turned off meanwhile.
+        let (reached, release) = interfaces.arm();
+        let h = hub.clone();
+        let rebind = on_thread(&rt, move || h.follow_interfaces());
+        reached
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the rebind reached the interfaces");
+        let h = hub.clone();
+        let off = on_thread(&rt, move || h.set_listening(false, None));
+        settle(&off);
+        release.send(()).unwrap();
+        rebind.join().unwrap();
+        off.join().unwrap().unwrap();
+        assert!(!hub.store().load_listen().enabled);
+        assert_eq!(hub.bound(), Vec::<SocketAddr>::new(), "listening although turned off");
+    }
+
+    #[test]
+    fn two_relay_changes_at_once_leave_the_listener_on_the_one_written_last() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let hub = hub(&rt, dir.path(), Arc::new(Hold::default()));
+        // A relay nobody runs: the listener only tries to connect.
+        let relay = RelaySettings {
+            url: "http://127.0.0.1:9".into(),
+            token: "t".repeat(43),
+            relay_id: "1".repeat(32),
+            enabled: true,
+        };
+        // Setting the relay is held between its write and its apply;
+        // removing it comes meanwhile and is written last.
+        let hold = Arc::new(Hold::default());
+        let (reached, release) = hold.arm();
+        let log = HoldAtLog {
+            message: "relay set",
+            hold: hold.clone(),
+        };
+        let h = hub.clone();
+        let set = on_thread(&rt, move || {
+            tracing::subscriber::with_default(log, || h.set_relay(None, Some(relay)))
+        });
+        reached
+            .recv_timeout(Duration::from_secs(10))
+            .expect("setting the relay was written");
+        let h = hub.clone();
+        let clear = on_thread(&rt, move || h.set_relay(None, None));
+        settle(&clear);
+        release.send(()).unwrap();
+        set.join().unwrap().unwrap();
+        clear.join().unwrap().unwrap();
+        assert_eq!(hub.store().load_relay(), None);
+        let listening = hub.relay_for_devices(None).is_some();
+        hub.stop_relay();
+        assert!(!listening, "a relay listener although the relay was removed");
     }
 }

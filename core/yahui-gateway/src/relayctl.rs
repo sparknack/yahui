@@ -605,7 +605,9 @@ fn apply(home: &Home, s: Option<&RelaySettings>) -> Result<Option<Value>, String
         Ok(mut c) => c.call("hub.set_relay", params).map(Some),
         Err(_) => {
             let store = HubStore::open(&home.hub_state()).map_err(|e| e.to_string())?;
-            store.save_relay(s).map_err(|e| e.to_string())?;
+            store
+                .change_relay(None, |r| *r = s.cloned())
+                .map_err(|e| e.to_string())?;
             Ok(None)
         }
     }
@@ -624,8 +626,78 @@ fn stored(home: &Home) -> Result<(HubStore, Option<RelaySettings>), String> {
     Ok((store, r))
 }
 
-/// What `show` and the others print: never the credential.
+/// What `show` and the others print: never the credential. `in_use`:
+/// devices of this folder's hub reach it through the relay now; `summary`:
+/// whether a relay is configured and in use, in one line.
 fn describe(home: &Home, s: Option<&RelaySettings>, status: Option<&Value>) -> Value {
+    let machine_hub = crate::machinehub::is_machine_hub(&home.root);
+    let mut v = if machine_hub {
+        // Only what is set here: no Worker project or kit is written into
+        // a machine hub's folder.
+        let live = status
+            .cloned()
+            .or_else(|| crate::hubctl::running_status(home).map(|v| v["relay"].clone()));
+        json!({
+            "event": "relay",
+            "configured": s.is_some(),
+            "pending": false,
+            "url": s.map(|s| s.url.clone()),
+            "relay_id": s.map(|s| s.relay_id.clone()),
+            "enabled": s.map(|s| s.enabled),
+            "state": live.as_ref().and_then(|v| v["state"].as_str().map(str::to_owned)),
+            "error": live.as_ref().and_then(|v| v["error"].as_str().map(str::to_owned)),
+        })
+    } else {
+        describe_kind(home, s, status)
+    };
+    let (in_use, summary) = usage(home, machine_hub, &v);
+    v["in_use"] = json!(in_use);
+    v["summary"] = json!(summary);
+    v
+}
+
+/// [`describe`]'s `in_use` and `summary`, from the rest of what it prints.
+fn usage(home: &Home, machine_hub: bool, v: &Value) -> (bool, String) {
+    let configured = v["configured"] == true;
+    let url = v["url"].as_str().unwrap_or("its URL");
+    let state = v["state"].as_str();
+    if machine_hub {
+        let line = if configured {
+            format!("The relay at {url} is configured in a machine hub's folder and not in use: no device learns of it here. Remove it with relay remove, and set up the relay in the Yahui app's folder.")
+        } else {
+            "No relay is configured: this is a machine hub's folder, which uses the relay of each Mac that manages this machine.".to_owned()
+        };
+        return (false, line);
+    }
+    if !configured {
+        let started = v["pending"] == true || kind_path(home).exists();
+        let line = match (started, v["role"] == "member") {
+            (false, _) => "No relay is configured.",
+            (true, true) => "No relay is configured yet: the set-up waits for the relay's operator to add this Mac (relay check sets it up then).",
+            (true, false) => "No relay is configured yet: a set-up was started but has no relay URL (relay setup --url URL finishes it).",
+        };
+        return (false, line.to_owned());
+    }
+    if v["enabled"] == false {
+        return (false, format!("The relay at {url} is configured but turned off: not in use."));
+    }
+    let line = match state {
+        Some("connected") => return (true, format!("The relay at {url} is configured and in use.")),
+        None => format!("The relay at {url} is configured; not in use while the hub is not running."),
+        Some("connecting") => format!("The relay at {url} is configured; the hub is connecting to it."),
+        Some("unauthorized") => format!("The relay at {url} is configured but not in use: it does not accept this Mac's credential."),
+        Some("over_quota") if v["kind"] == "selfhost" => format!("The relay at {url} is configured but not in use: it is busy."),
+        Some("over_quota") => format!("The relay at {url} is configured but not in use: its daily quota is used up."),
+        Some("failed") => format!(
+            "The relay at {url} is configured but not in use: {}.",
+            v["error"].as_str().unwrap_or("the hub cannot reach it")
+        ),
+        Some(_) => format!("The relay at {url} is configured but the running hub does not use it."),
+    };
+    (false, line)
+}
+
+fn describe_kind(home: &Home, s: Option<&RelaySettings>, status: Option<&Value>) -> Value {
     let next = load_next(home);
     let mut hashes: Vec<String> = Vec::new();
     if let Some(n) = &next {
@@ -820,6 +892,23 @@ pub fn prepare(
 
 type Failure = (&'static str, String, &'static str);
 
+/// A relay set up in a machine hub's folder reaches no device (devices
+/// use the relay of the Mac they paired with): `setup`, `join`, `prepare`
+/// and a set-up prompt are refused there before anything is written.
+fn refuse_machine_hub(home: &Home) -> Result<(), Failure> {
+    if !crate::machinehub::is_machine_hub(&home.root) {
+        return Ok(());
+    }
+    Err((
+        "machine_hub",
+        format!(
+            "{} is a machine hub's folder: another Mac manages this machine through it, and a relay set up here reaches no device.",
+            home.root.display()
+        ),
+        "Set up the relay in the Yahui app's folder (Settings › Remote Access, or relay setup without --home): devices use the relay of the Mac they paired with.",
+    ))
+}
+
 fn prepare_value(
     home: &Home,
     kind: Kind,
@@ -827,6 +916,7 @@ fn prepare_value(
     ssh: Option<&str>,
     arch: &str,
 ) -> Result<Value, Failure> {
+    refuse_machine_hub(home)?;
     if let Some(t) = ssh.filter(|t| !valid_ssh_target(t)) {
         return Err((
             "bad_ssh",
@@ -895,6 +985,7 @@ pub fn join(home: &Home, url: &str) -> ExitCode {
 }
 
 fn join_value(home: &Home, url: &str) -> Result<Value, Failure> {
+    refuse_machine_hub(home)?;
     let url = normalize_url(url).map_err(|e| {
         (
             "bad_url",
@@ -933,6 +1024,9 @@ fn join_value(home: &Home, url: &str) -> Result<Value, Failure> {
 /// `relay setup --url URL`: a new relay (or a new URL for the same one: the
 /// credential and the relay id are kept).
 pub fn setup(home: &Home, url: &str) -> ExitCode {
+    if let Err((code, msg, remedy)) = refuse_machine_hub(home) {
+        return fail(code, msg, remedy);
+    }
     let url = match normalize_url(url) {
         Ok(u) => u,
         Err(e) => {
@@ -1067,6 +1161,21 @@ pub fn rotate(home: &Home, finish: bool) -> ExitCode {
 }
 
 pub fn remove(home: &Home) -> ExitCode {
+    if crate::machinehub::is_machine_hub(&home.root) {
+        // Forgotten in this folder only, with no Worker or server command:
+        // the relay itself may be the one the Yahui app uses.
+        let r = apply(home, None)
+            .and_then(|_| save_next(home, None))
+            .and_then(|_| write_secrets(home, &[]))
+            .and_then(|_| save_kind(home, None));
+        return match r {
+            Ok(()) => {
+                emit(describe(home, None, None));
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail("failed", e, ""),
+        };
+    }
     let kind = load_kind(home);
     // A member's hashes, for the reminder to the operator.
     let member_hashes: Vec<String> = {
@@ -1331,6 +1440,9 @@ pub fn prompt(home: &Home, a: PromptArgs) -> ExitCode {
 }
 
 fn prompt_value(home: &Home, a: &PromptArgs) -> Result<Value, Failure> {
+    if a.task == Task::Setup {
+        refuse_machine_hub(home)?;
+    }
     if let Some(d) = a.domain.as_deref().filter(|d| !valid_domain(d)) {
         return Err((
             "bad_domain",

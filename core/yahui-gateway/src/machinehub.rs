@@ -379,6 +379,20 @@ fn managers(home: &MachineHome) -> Vec<String> {
     v
 }
 
+/// Whether `root` is a machine hub's folder: a Mac manages this machine
+/// through it (that Mac's registry copy or listening wish is there). A
+/// relay of the folder's own reaches no device there: a device learns the
+/// relay of the hub it paired with, and a machine hub pairs none.
+pub fn is_machine_hub(root: &Path) -> bool {
+    let hub = root.join("hub");
+    ["replicas", "managers"].iter().any(|d| {
+        std::fs::read_dir(hub.join(d)).is_ok_and(|rd| {
+            rd.flatten()
+                .any(|e| e.path().extension().is_some_and(|x| x == "json"))
+        })
+    })
+}
+
 /// Applies what all managers want to a running hub (listening).
 fn apply_combined(home: &MachineHome) -> Result<(), String> {
     let (listen, port) = combined(&load_wishes(home));
@@ -519,7 +533,7 @@ pub fn forget(home: &MachineHome, manager: &str, delete: bool) -> ExitCode {
         let _ = OwnerConn::connect(&home.socket(), Duration::from_secs(5))
             .and_then(|mut c| c.call("hub.set_relay", json!({"manager": manager, "clear": true})));
     } else {
-        let _ = s.save_manager_relay(manager, None);
+        let _ = s.change_relay(Some(manager), |r| *r = None);
     }
     let left = managers(home);
     let app_here = app_home_here();

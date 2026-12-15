@@ -19,12 +19,14 @@
 //!
 //! An exclusive lock on the directory orders whatever reads a file to write
 //! it: the first open (identity and certificate), a replica's apply, and
-//! every change of `devices.json`, `device-activity.json`, `listen.json` and
-//! `machines.json`, which reads the file, changes it and writes it back under
-//! the lock (`HubStore::change_json`; the store has no other way to write
-//! them). Of two changes at once, by two threads or two processes, neither
-//! overwrites the other. A thread holds the lock once at a time: asking for
-//! it again while holding it fails at once instead of waiting for itself.
+//! every change of `devices.json`, `device-activity.json`, `listen.json`,
+//! `machines.json`, `relay.json` and `relays/<manager>.json`, which reads the
+//! file, changes it and writes it back under the lock
+//! (`HubStore::change_json`, `HubStore::change_relay`; the store has no
+//! other way to write them). Of two changes at once, by two threads or two
+//! processes, neither overwrites the other. A thread holds the lock once at
+//! a time: asking for it again while holding it fails at once instead of
+//! waiting for itself.
 
 use base64::Engine;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
@@ -343,6 +345,7 @@ const DEVICES: &str = "devices.json";
 const ACTIVITY: &str = "device-activity.json";
 const LISTEN: &str = "listen.json";
 const MACHINES: &str = "machines.json";
+const RELAY: &str = "relay.json";
 
 /// The opened state directory.
 #[derive(Debug, Clone)]
@@ -583,40 +586,35 @@ impl HubStore {
         out
     }
 
-    /// Sets (or, with `None`, removes) a manager's relay.
-    pub fn save_manager_relay(
+    /// Reads the file `name` with `read`, lets `f` change the value and
+    /// writes it back with `write` when it changed, all under the
+    /// directory's lock: a change made at the same time by another thread or
+    /// process (the running hub recording a pairing while a command revokes
+    /// a device) is read before this one is written, never overwritten by
+    /// it. `f` runs under the lock, so a store call in it that takes the
+    /// lock fails.
+    fn change_file<T, R>(
         &self,
-        manager: &str,
-        r: Option<&RelaySettings>,
-    ) -> Result<(), StoreError> {
-        if !valid_manager(manager) {
-            return Err(StoreError::Other(format!("invalid manager id {manager:?}")));
+        name: &str,
+        read: impl FnOnce(&Path) -> Result<T, StoreError>,
+        write: impl FnOnce(&Path, &T) -> Result<(), StoreError>,
+        f: impl FnOnce(&mut T) -> Result<R, StoreError>,
+    ) -> Result<R, StoreError>
+    where
+        T: Clone + PartialEq,
+    {
+        let _lock = lock_dir(&self.dir)?;
+        let path = self.dir.join(name);
+        let mut value = read(&path)?;
+        let before = value.clone();
+        let out = f(&mut value)?;
+        if value != before {
+            write(&path, &value)?;
         }
-        let dir = self.relays_dir();
-        let p = dir.join(format!("{manager}.json"));
-        match r {
-            Some(r) => {
-                std::fs::DirBuilder::new()
-                    .recursive(true)
-                    .mode(0o700)
-                    .create(&dir)
-                    .map_err(io_err(&dir))?;
-                write_json(&p, r)
-            }
-            None => match std::fs::remove_file(&p) {
-                Ok(()) => Ok(()),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-                Err(e) => Err(StoreError::Io(p, e)),
-            },
-        }
+        Ok(out)
     }
 
-    /// Reads the file `name` with `read`, lets `f` change the value and
-    /// writes it back when it changed, all under the directory's lock: a
-    /// change made at the same time by another thread or process (the
-    /// running hub recording a pairing while a command revokes a device) is
-    /// read before this one is written, never overwritten by it. `f` runs
-    /// under the lock, so a store call in it that takes the lock fails.
+    /// [`HubStore::change_file`] of a JSON file.
     fn change_json<T, R>(
         &self,
         name: &str,
@@ -626,15 +624,7 @@ impl HubStore {
     where
         T: Serialize + Clone + PartialEq,
     {
-        let _lock = lock_dir(&self.dir)?;
-        let path = self.dir.join(name);
-        let mut value = read(&path)?;
-        let before = value.clone();
-        let out = f(&mut value)?;
-        if value != before {
-            write_json(&path, &value)?;
-        }
-        Ok(out)
+        self.change_file(name, read, write_json, f)
     }
 
     /// Reads, changes and writes the registry under the lock (a new revision).
@@ -745,19 +735,40 @@ impl HubStore {
     }
 
     pub fn load_relay(&self) -> Option<RelaySettings> {
-        read_json(&self.dir.join("relay.json")).ok().flatten()
+        read_json(&self.dir.join(RELAY)).ok().flatten()
     }
 
-    pub fn save_relay(&self, r: Option<&RelaySettings>) -> Result<(), StoreError> {
-        let p = self.dir.join("relay.json");
-        match r {
-            Some(r) => write_json(&p, r),
-            None => match std::fs::remove_file(&p) {
+    /// Reads, changes and writes a relay setting under the lock: this hub's
+    /// own (`manager` `None`, `relay.json`) or a managing hub's
+    /// (`relays/<manager>.json`). `None` is no relay: the file is removed. A
+    /// file that cannot be read counts as none.
+    pub fn change_relay<R>(
+        &self,
+        manager: Option<&str>,
+        f: impl FnOnce(&mut Option<RelaySettings>) -> R,
+    ) -> Result<R, StoreError> {
+        let name = match manager {
+            None => RELAY.to_owned(),
+            Some(m) if valid_manager(m) => {
+                let dir = self.relays_dir();
+                std::fs::DirBuilder::new()
+                    .recursive(true)
+                    .mode(0o700)
+                    .create(&dir)
+                    .map_err(io_err(&dir))?;
+                format!("relays/{m}.json")
+            }
+            Some(m) => return Err(StoreError::Other(format!("invalid manager id {m:?}"))),
+        };
+        let write = |p: &Path, r: &Option<RelaySettings>| match r {
+            Some(r) => write_json(p, r),
+            None => match std::fs::remove_file(p) {
                 Ok(()) => Ok(()),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-                Err(e) => Err(StoreError::Io(p, e)),
+                Err(e) => Err(StoreError::Io(p.to_owned(), e)),
             },
-        }
+        };
+        self.change_file(&name, |p| Ok(read_json(p).ok().flatten()), write, |r| Ok(f(r)))
     }
 
     pub fn load_machine_cache(&self) -> BTreeMap<String, String> {
@@ -1128,10 +1139,68 @@ mod tests {
             relay_id: "0".repeat(32),
             enabled: true,
         };
-        s.save_manager_relay("gw_a", Some(&r)).unwrap();
+        s.change_relay(Some("gw_a"), |x| *x = Some(r.clone()))
+            .unwrap();
         assert_eq!(s.load_manager_relays(), vec![("gw_a".to_owned(), r)]);
-        assert!(s.save_manager_relay("../x", None).is_err());
-        s.save_manager_relay("gw_a", None).unwrap();
+        assert_eq!(s.load_relay(), None);
+        assert!(s.change_relay(Some("../x"), |x| *x = None).is_err());
+        s.change_relay(Some("gw_a"), |x| *x = None).unwrap();
         assert!(s.load_manager_relays().is_empty());
+    }
+
+    #[test]
+    fn concurrent_relay_changes_keep_every_change() {
+        // Each change adds one character to the credential, of this hub's
+        // own relay and of a manager's: a lost one leaves it shorter.
+        let start = RelaySettings {
+            url: "https://relay.example.invalid".into(),
+            token: "t".repeat(16),
+            relay_id: "0".repeat(32),
+            enabled: true,
+        };
+        for round in 0..20 {
+            let t = tempfile::tempdir().unwrap();
+            let dir = t.path().join("hub");
+            let first = HubStore::open(&dir).unwrap();
+            for m in [None, Some("gw_a")] {
+                first.change_relay(m, |r| *r = Some(start.clone())).unwrap();
+            }
+            let s = changed_at_once(&dir, |store, i| {
+                let m = (i % 2 == 1).then_some("gw_a");
+                store
+                    .change_relay(m, |r| r.as_mut().unwrap().token.push('x'))
+                    .unwrap();
+            });
+            let own = s.load_relay().unwrap();
+            let theirs = &s.load_manager_relays()[0].1;
+            assert_eq!(own.token.len(), 16 + THREADS / 2, "round {round}");
+            assert_eq!(theirs.token.len(), 16 + THREADS / 2, "round {round}");
+            assert_eq!(own.relay_id, start.relay_id);
+        }
+    }
+
+    #[test]
+    fn a_relay_set_to_none_removes_its_file() {
+        let t = tempfile::tempdir().unwrap();
+        let s = HubStore::open(t.path()).unwrap();
+        let r = RelaySettings {
+            url: "https://relay.example.invalid".into(),
+            token: "t".repeat(16),
+            relay_id: "0".repeat(32),
+            enabled: true,
+        };
+        s.change_relay(None, |x| *x = Some(r.clone())).unwrap();
+        assert!(t.path().join(RELAY).is_file());
+        // Unchanged: nothing written; `take` says what was there.
+        assert_eq!(s.change_relay(None, |x| x.clone()).unwrap(), Some(r.clone()));
+        assert!(s.change_relay(None, |x| x.take().is_some()).unwrap());
+        assert!(!t.path().join(RELAY).exists());
+        assert!(!s.change_relay(None, |x| x.take().is_some()).unwrap());
+        // A damaged file counts as none and is replaced by the next setting.
+        std::fs::write(t.path().join(RELAY), "{").unwrap();
+        assert_eq!(s.load_relay(), None);
+        assert!(!s.change_relay(None, |x| x.take().is_some()).unwrap());
+        s.change_relay(None, |x| *x = Some(r.clone())).unwrap();
+        assert_eq!(s.load_relay(), Some(r));
     }
 }

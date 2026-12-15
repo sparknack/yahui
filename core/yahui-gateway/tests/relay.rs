@@ -1226,3 +1226,169 @@ fn a_member_joins_an_operators_relay_and_users_stay_apart() {
         1
     );
 }
+
+/// A machine hub's folder (`~/.yahui` of a machine a Mac manages) takes no
+/// relay of its own: one there reaches no device. Setting one up there is
+/// refused and writes nothing; one an earlier gateway wrote is shown as not
+/// in use and is removed without a Worker or server command. `relay show`
+/// says in `in_use` and one `summary` line whether a relay is configured
+/// and in use: none, a set-up not finished, refused by the relay, in use,
+/// the hub stopped.
+#[test]
+fn a_machine_hubs_folder_takes_no_relay_and_show_says_whether_one_is_in_use() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let _ctx = rt.enter();
+    let relay = rt
+        .block_on(TestRelay::start("127.0.0.1:0".parse().unwrap(), vec![]))
+        .unwrap();
+    let url = relay.url();
+    let w = World::new();
+    let said = |v: &Value| {
+        let summary = v["summary"].as_str().unwrap_or_else(|| panic!("{v}"));
+        (v["configured"].clone(), v["in_use"].clone(), summary.to_owned())
+    };
+    let s = w.last(&["relay", "show"]);
+    assert_eq!(
+        said(&s),
+        (json!(false), json!(false), "No relay is configured.".into()),
+        "{s}"
+    );
+
+    // The machine's folder becomes its hub's: the Mac's registry copy is there.
+    assert_eq!(w.last(&["hub-ctl", "start"])["event"], "ready");
+    let done = w.last(&["machines", "add", "--target", "me@box"]);
+    assert_eq!(done["event"], "done", "{done}");
+    let md = w.remote_dir();
+    wait("the Mac's registry on the machine", || {
+        std::fs::read_dir(md.join("hub/replicas"))
+            .ok()?
+            .flatten()
+            .next()
+            .map(|_| ())
+    });
+    let in_machine = |args: &[&str]| -> (bool, Value) {
+        let mut c = Command::new(gateway());
+        w.env(&mut c);
+        let out = c
+            .args(args)
+            .arg("--home")
+            .arg(&md)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let last = String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter_map(|l| serde_json::from_str(l).ok())
+            .last()
+            .unwrap_or(Value::Null);
+        (out.status.success(), last)
+    };
+    for args in [
+        vec!["relay", "setup", "--url", url.as_str()],
+        vec!["relay", "join", "--url", "https://relay.example.com"],
+        vec!["relay", "prepare"],
+        vec!["relay", "prepare", "--kind", "selfhost"],
+        vec!["relay", "prompt", "--kind", "cloudflare"],
+    ] {
+        let (ok, v) = in_machine(&args);
+        assert!(!ok, "{args:?} succeeded in a machine hub's folder: {v}");
+        assert_eq!(v["code"], "machine_hub", "{args:?}: {v}");
+        assert!(
+            v["remedy"].as_str().unwrap().contains("Yahui app's folder"),
+            "{v}"
+        );
+    }
+    let (ok, v) = in_machine(&["relay", "show"]);
+    assert!(ok, "{v}");
+    assert_eq!((&v["configured"], &v["in_use"]), (&json!(false), &json!(false)), "{v}");
+    assert!(
+        v["summary"].as_str().unwrap().contains("machine hub's folder"),
+        "{v}"
+    );
+    for f in [
+        "hub/relay.json",
+        "hub/relay-kind.json",
+        "hub/relay-next.json",
+        "hub/relay-secrets.json",
+        "relay",
+    ] {
+        assert!(!md.join(f).exists(), "{f} written in the machine hub's folder");
+    }
+    // A relay an earlier gateway set up there: configured, not in use, and
+    // removed from the folder only.
+    let stray = json!({"url": "https://relay.example.com", "token": "t".repeat(43),
+                       "relay_id": "2".repeat(32), "enabled": true});
+    std::fs::write(md.join("hub/relay.json"), stray.to_string()).unwrap();
+    let (_, v) = in_machine(&["relay", "show"]);
+    assert_eq!((&v["configured"], &v["in_use"]), (&json!(true), &json!(false)), "{v}");
+    assert!(v["summary"].as_str().unwrap().contains("not in use"), "{v}");
+    let (ok, v) = in_machine(&["relay", "remove"]);
+    assert!(ok, "{v}");
+    assert_eq!(v["configured"], false, "{v}");
+    assert!(
+        v.get("delete_command").is_none() && v.get("stop_command").is_none(),
+        "{v}"
+    );
+    assert!(!md.join("hub/relay.json").exists());
+    assert!(!md.join("relay").exists(), "nothing of the Worker written there");
+
+    // The app's folder: a set-up started, not finished.
+    let pre = w.last(&["relay", "prepare"]);
+    assert_eq!(pre["pending"], true, "{pre}");
+    let (configured, in_use, summary) = said(&pre);
+    assert_eq!((configured, in_use), (json!(false), json!(false)), "{pre}");
+    assert!(
+        summary.starts_with("No relay is configured yet: a set-up was started"),
+        "{pre}"
+    );
+    // Set up, but the relay does not take the credential yet.
+    let r = w.last(&["relay", "setup", "--url", &url]);
+    assert_eq!(r["configured"], true, "{r}");
+    wait("the listener refused", || {
+        (w.relay_state()["state"] == "unauthorized").then_some(())
+    });
+    let s = w.last(&["relay", "show"]);
+    assert_eq!(
+        said(&s),
+        (
+            json!(true),
+            json!(false),
+            format!("The relay at {url} is configured but not in use: it does not accept this Mac's credential.")
+        ),
+        "{s}"
+    );
+    // The relay takes it: in use.
+    let secrets: Value =
+        serde_json::from_slice(&std::fs::read(pre["secrets_file"].as_str().unwrap()).unwrap())
+            .unwrap();
+    relay.set_hashes(vec![secrets["RELAY_TOKEN_SHA256"]
+        .as_str()
+        .unwrap()
+        .to_owned()]);
+    let c = w.last(&["relay", "check"]);
+    assert_eq!(c["credential_accepted"], true, "{c}");
+    let s = wait("the relay in use", || {
+        let s = w.last(&["relay", "show"]);
+        (s["in_use"] == true).then_some(s)
+    });
+    assert_eq!(
+        said(&s),
+        (
+            json!(true),
+            json!(true),
+            format!("The relay at {url} is configured and in use.")
+        )
+    );
+    // The hub stopped: configured, not in use.
+    assert_eq!(w.last(&["hub-ctl", "stop"])["was_running"], true);
+    let s = w.last(&["relay", "show"]);
+    assert_eq!(
+        said(&s),
+        (
+            json!(true),
+            json!(false),
+            format!("The relay at {url} is configured; not in use while the hub is not running.")
+        ),
+        "{s}"
+    );
+}

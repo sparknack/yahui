@@ -274,7 +274,8 @@ struct TerminalPane: View {
                                      if active { report(a) } else { warm(tid) }
                                  }
                              },
-                             onKeyBar: { c in DispatchQueue.main.async { if active { caption = c } } })
+                             onKeyBar: { c in DispatchQueue.main.async { if active { caption = c } } },
+                             linkOwner: TerminalLinkOwner(model: env.model, machineId: machineId))
             if !shown, !active {
                 TerminalProgress(PL10n.t("terminal.connecting"))
             } else if !shown {

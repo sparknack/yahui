@@ -9,10 +9,20 @@ public typealias PlatformView = UIView
 import AppState
 import DesignSystem
 import Foundation
+import Observation
 import TerminalSession
 
 // Session surfaces, shared by the Mac and iPhone/iPad (moved from
 // PaneLayout/TerminalSurfaces.swift; only the hosting view differs).
+
+/// The link under the pointer while ⌘ is held (Ghostty's MOUSE_OVER_LINK), what a plate's link
+/// pill shows: the URI of an OSC 8 hyperlink or the matched text (for a plain link the terminal
+/// wrapped, the row's part at once, then the whole link once resolved); nil: none.
+@MainActor @Observable public final class TerminalLinkHover {
+    public var text: String?
+
+    public init() {}
+}
 
 /// A `TerminalSurfaceView` as a session's surface, wired by mode
 /// (architecture §11.5): stream views let Ghostty encode keys and send its
@@ -58,6 +68,8 @@ import TerminalSession
     private var copyGeneration = 0
     /// How the last copy got its text (checks): "drawn", "asked", "fallback".
     public private(set) var lastCopy: String?
+    /// The link the pointer is over with ⌘ held, while the surface is shown and bound (its plate's pill).
+    public let linkHover = TerminalLinkHover()
 
     init(terminalId: String, mode: ViewMode, runtime: GhosttyRuntime) {
         self.terminalId = terminalId
@@ -72,6 +84,49 @@ import TerminalSession
                 if isFocused { self?.focusedHandler?(id) }
             }
         }
+        view.onLinkHover = { [weak self] text in
+            MainActor.assumeIsolated { self?.linkHovered(text) }
+        }
+    }
+
+    /// A hover the library reported: the link's text on its row, and the link at the pointer then.
+    private struct LinkHoverReport: Equatable {
+        var text: String
+        var hit: TerminalLinkHit?
+    }
+    /// The report the pill shows now, and how many reports and ends came so far (a resolve's answer is its report's only).
+    private var hoverReport: LinkHoverReport?
+    private var hoverReports = 0
+
+    /// The library reported the link under the pointer (nil: none). The pill shows the row's text at once; then the
+    /// link at the pointer is resolved (`linkResolver`: a plain link the terminal wrapped is its whole text) and the
+    /// pill shows the answer while the hover is still that one. The same report again (the pointer moving along the
+    /// link) leaves the pill as it is.
+    private func linkHovered(_ text: String?) {
+        let report = text.map { LinkHoverReport(text: $0, hit: view.pointerLink) }
+        guard report != hoverReport else { return }
+        hoverReport = report
+        hoverReports += 1
+        if linkHover.text != text { linkHover.text = text }
+        guard let report, let hit = report.hit, hit.text == report.text, let resolve = view.linkResolver else { return }
+        let asked = hoverReports
+        Task { @MainActor [weak self] in
+            let resolved = await resolve(hit)
+            guard let self, self.hoverReports == asked, self.linkHover.text == report.text, resolved != report.text,
+                  self.view.pointerLink == hit else { return }
+            self.linkHover.text = resolved
+        }
+    }
+
+    /// No link shown (no session, the view hidden): an answer on its way changes nothing, and a context menu
+    /// waiting for its link does not open.
+    private func endLinkHover() {
+        hoverReport = nil
+        hoverReports += 1
+        linkHover.text = nil
+        #if os(macOS)
+        view.cancelLinkMenu()
+        #endif
     }
 
     /// Connects the surface's input to a session (`send`) and its focus to the app.
@@ -136,6 +191,9 @@ import TerminalSession
         view.onSemanticKey = nil
         view.onSemanticMouse = nil
         view.mouseReporting = false
+        view.onLink = nil
+        view.linkResolver = nil
+        endLinkHover()
     }
 
     public func reset() { view.resetTerminal() }
@@ -146,6 +204,20 @@ import TerminalSession
     }
 
     public func setSelectionReader(_ reader: TerminalSelectionReader?) { selectionReader = reader }
+
+    /// The view's links (`TerminalSurfaceHosting.onLink`) go to the session.
+    public func setLinkHandler(_ handler: TerminalLinkHandler?) {
+        guard let handler else {
+            view.onLink = nil
+            return
+        }
+        view.onLink = { hit, intent in MainActor.assumeIsolated { handler(hit, intent) } }
+    }
+
+    /// What the view's links stand for before they are opened (`TerminalSurfaceHosting.linkResolver`): the
+    /// session's answer, which the hovered link's pill and the touch link menu's title show, and the Mac's
+    /// right-click menu is built for.
+    public func setLinkResolver(_ resolver: TerminalLinkResolver?) { view.linkResolver = resolver }
 
     /// A copy of the local selection on a rendered view: the text as the
     /// terminal holds it (wrapped lines joined) when the view reads
@@ -238,7 +310,12 @@ import TerminalSession
     public func setHidden(_ h: Bool) {
         guard h != hidden else { return }
         hidden = h
-        if h { onPark?(self) } else { view.setOccluded(false) }
+        if h {
+            endLinkHover()
+            onPark?(self)
+        } else {
+            view.setOccluded(false)
+        }
     }
 
     /// The iPhone's tab pager shows this surface beside the shown tab while

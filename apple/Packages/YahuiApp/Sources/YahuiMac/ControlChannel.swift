@@ -852,7 +852,9 @@ import TerminalSession
                     "frames": h.frames, "resets": h.view.resetCount, "drawn_focused": h.view.surfaceFocused,
                     "cursor_shown": h.cursorShown.map { $0 ? "shown" : "hidden" } ?? "", "sessions": h.sessions,
                     "selection": h.view.selectionText() ?? "", "mouse_reporting": h.view.mouseReporting,
-                    "last_mouse": h.view.lastSemanticMouse, "hidden": h.hidden]
+                    "last_mouse": h.view.lastSemanticMouse, "hidden": h.hidden,
+                    // The link under the pointer with ⌘ held (its plate's pill), and the pointing hand's cell rects over it.
+                    "link_hover": h.linkHover.text ?? "", "link_pointer": h.view.linkPointer, "link_rects": h.view.linkCursorRects.count]
         }
         // The shown session's surfaces; surfaces of hidden views (connected,
         // taking output) and surfaces kept from closed views (their last
@@ -860,6 +862,8 @@ import TerminalSession
         out["surfaces"] = shell.surfaces.all.filter { !shell.surfaces.isKept($0.terminalId) && !$0.hidden }.map(surfaceDump)
         out["hidden_surfaces"] = shell.surfaces.all.filter { $0.hidden }.map(surfaceDump)
         out["kept_surfaces"] = shell.surfaces.all.filter { shell.surfaces.isKept($0.terminalId) }.map(surfaceDump)
+        // The app's cursor is the pointing hand (a terminal's link under the pointer with ⌘ held).
+        out["pointing_hand"] = NSCursor.current == NSCursor.pointingHand
         var frames: [String: Any] = [:]
         for (k, r) in DebugFrames.shared.frames { if let s = screenRect(r, in: frameWindow(k, shell)) { frames[k] = s } }
         out["frames"] = frames

@@ -103,6 +103,7 @@ struct YahuiMacApp: App {
         }
         runtime.onAction = { @Sendable _, _ in false }
         model = AppModel(storage: storage)
+        model.openExternal = AppEnvironment.openExternal
         // Latency traces describe this device so (Settings › Latency debug).
         model.traces.device = ("mac", TraceBook.buildWord(Bundle.main.infoDictionary), nil)
         shell = Shell(model: model, runtime: runtime)
@@ -111,6 +112,12 @@ struct YahuiMacApp: App {
         if let s = launch.windowSize { shell.initialContentSize = CGSize(width: s.width, height: s.height) }
         let m = model
         preloadNetwork = PreloadNetworkMonitor { [weak m] n in m?.preloads.network = n }
+    }
+
+    /// Where a web link opens (`AppModel.openExternal`): the walkthrough's hook (`--control`), else the
+    /// default browser or mail app.
+    static func openExternal(_ u: URL) {
+        if !ChatTestHooks.open(u) { NSWorkspace.shared.open(u) }
     }
 
     /// The app's own hub (nil when started from an invite file).

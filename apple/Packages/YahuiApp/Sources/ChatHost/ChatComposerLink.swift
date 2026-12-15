@@ -89,7 +89,7 @@ import UniformTypeIdentifiers
     /// The field took the keyboard: the page's popovers over it close.
     public func focused() { page("focused") }
     /// A session link (its pull request): as a link of the page.
-    public func open(_ url: String) { controller?.openWeb(url) }
+    public func open(_ url: String) { controller?.open(link: url) }
     /// Text dropped on the box, at the draft's end: a quote dragged out of a transcript as a Markdown quote.
     func dropText(_ text: String, quote: Bool) { page("drop", ChatWebController.js(text), quote ? "true" : "false") }
 }

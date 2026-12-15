@@ -118,30 +118,20 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
                           conversationId: session?.conversationId)
     }
 
-    /// A web link of a message: a loopback address of another machine through a forward (Mac: the
-    /// default browser; iPhone and iPad: the in-app web sheet, where the forward lives), else as is.
-    func openWeb(_ s: String) {
-        guard let model, let u0 = URL(string: s), ["http", "https", "mailto", "ws", "wss"].contains(u0.scheme?.lowercased() ?? "") else { return }
-        if model.forwards.plan(s, machineId: machineId) != nil {
-            let mid = machineId
-            Task {
-                guard let r = await model.forwards.open(s, machineId: mid), let u = URL(string: r) else { return }
-                #if os(macOS)
-                if !ChatTestHooks.open(u) { NSWorkspace.shared.open(u) }
-                #else
-                _ = u
-                let f = model.forwards.forwards.first { $0.machineId == mid && r.contains(":\($0.localPort)") }
-                model.forwards.webSheet = ForwardStore.WebSheet(url: r, forwardId: f?.id)
-                #endif
-            }
-            return
-        }
-        guard ["http", "https", "mailto"].contains(u0.scheme?.lowercased() ?? "") else { return }
-        #if os(macOS)
-        NSWorkspace.shared.open(u0)
-        #else
-        UIApplication.shared.open(u0)
-        #endif
+    /// Where this page's links are (`AppModel.openLink`): its machine, its pane's workspace and
+    /// terminal, its conversation.
+    var linkSource: LinkSource {
+        let pane = model?.catalog.catalog(machineId)?.pane(paneId)
+        return LinkSource(machineId: machineId, workspaceId: pane?.workspaceId, terminalId: pane?.terminalId,
+                          conversationId: session?.conversationId)
+    }
+
+    /// A link of this page (a web link, or a file link as its message wrote it), opened by the rules
+    /// of `AppModel.openLink`; `line`: where a file shows when the link names none.
+    func open(link raw: String, line: Int? = nil) {
+        guard let model else { return }
+        let source = linkSource
+        Task { await model.openLink(raw, from: source, line: line) }
     }
 
     func copyText(_ s: String) {
@@ -464,26 +454,11 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
             }
         case "openTerminal": model?.showTerminal(machineId, paneId)
         case "openLink":
-            // A file on the pane's machine (`kind: local`, absolute `path`): the
-            // page sends it only when that machine is this Mac (meta.machineLocal);
-            // it opens with the file's default app. Web links: the browser.
-            if m["kind"] as? String == "local", let link = m["link"] as? String, let model {
-                // The file viewer, pinned at the line: resolved on this conversation's machine, for
-                // this terminal/conversation (a remote machine never opens a same-named local file).
-                let pane = model.catalog.catalog(machineId)?.pane(paneId)
-                let conversation = session?.conversationId
-                let line = (m["line"] as? NSNumber)?.intValue
-                let mid = machineId
-                Task { await model.openFileLink(machineId: mid, link: link, workspaceId: pane?.workspaceId, terminalId: pane?.terminalId,
-                                                conversationId: conversation, line: line) }
-            } else if m["kind"] as? String == "local" {
-                #if os(macOS)
-                if let p = m["path"] as? String, p.hasPrefix("/"), model?.isThisMac(machineId) == true {
-                    NSWorkspace.shared.open(URL(fileURLWithPath: p))
-                }
-                #endif
-            } else if let s = m["url"] as? String {
-                openWeb(s)
+            // A web link (`url`), or a file link as the message wrote it (`kind: local`, `link`; its
+            // `line`): the rules of `AppModel.openLink`. A file opens in the viewer, resolved on this
+            // conversation's machine for this terminal/conversation, never with the system's opener.
+            if let raw = m["kind"] as? String == "local" ? m["link"] as? String : m["url"] as? String {
+                open(link: raw, line: (m["line"] as? NSNumber)?.intValue)
             }
         case "copyForwarded":
             // Copy Forwarded Address: the forward made (or reused), its address copied.
@@ -1280,32 +1255,72 @@ public final class ChatPhoneWebView: WKWebView {
     }
 }
 
-/// A link's long press on the iPhone/iPad: the page's own
-/// right-click menu does not open on touch, so the web view's menu is
-/// Yahui's: Copy Link Address first, then Open (web links in the browser;
-/// a file link of another machine cannot open here, so it only copies).
+/// A link's long press on the iPhone/iPad: the page's own right-click menu does not open on touch,
+/// so the web view's menu is Yahui's, titled with the target (`LinkRules.display`), its items
+/// `LinkRules.menu`'s: Copy Link Address first, then the open item (`AppModel.openLink`: the
+/// browser, the web sheet through a forward, or the file viewer on the conversation's machine).
 extension ChatWebController: WKUIDelegate {
     public func webView(_ webView: WKWebView, contextMenuConfigurationFor elementInfo: WKContextMenuElementInfo) async
         -> UIContextMenuConfiguration? {
-        guard let url = elementInfo.linkURL else { return nil }
-        let text = url.isFileURL ? url.path : url.absoluteString
-        let web = ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "")
-        let forwarded = web && model?.forwards.plan(url.absoluteString, machineId: machineId) != nil
+        guard let url = elementInfo.linkURL, let model else { return nil }
+        let raw = ChatPageLink.written(url, page: Self.page)
+        let source = linkSource
+        let target = LinkRules.classify(raw) { model.forwards.plan($0, machineId: source.machineId) != nil }
+        let forwardId = model.forwards.plan(raw, machineId: source.machineId)?.remotePort
+            .flatMap { model.forwards.forward(machineId: source.machineId, remotePort: $0)?.id }
+        let address = LinkRules.address(raw, target: target, cwd: linkCwd)
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
-            var items: [UIMenuElement] = [
-                UIAction(title: "Copy Link Address", image: UIImage(systemName: CopyIcon.symbol)) { _ in UIPasteboard.general.string = text }
-            ]
-            if forwarded {
-                // A loopback address of another machine: through a forward, in the app (Safari can't reach it).
-                items.append(UIAction(title: "Open Through Forward", image: UIImage(systemName: "arrow.left.arrow.right")) { [weak self] _ in
-                    Task { @MainActor in self?.openWeb(url.absoluteString) }
-                })
-                items.append(UIAction(title: L10n.t("forward.onlyInYahui"), image: UIImage(systemName: "info.circle"), attributes: .disabled) { _ in })
-            } else if web {
-                items.append(UIAction(title: "Open Link", image: UIImage(systemName: "safari")) { _ in UIApplication.shared.open(url) })
+            var items: [UIMenuElement] = []
+            for item in LinkRules.menu(target, forwardExists: forwardId != nil) {
+                switch item {
+                case .copyAddress:
+                    items.append(UIAction(title: item.title, image: UIImage(systemName: CopyIcon.symbol)) { _ in UIPasteboard.general.string = address })
+                case .openLink, .openFile, .openThroughForward:
+                    let symbol = item == .openLink ? "safari" : item == .openFile ? "doc" : "arrow.left.arrow.right"
+                    items.append(UIAction(title: item.title, image: UIImage(systemName: symbol)) { _ in
+                        Task { @MainActor in await model.openLink(raw, from: source) }
+                    })
+                    // A forward lives in the app: Safari can't reach it.
+                    if item == .openThroughForward {
+                        items.append(UIAction(title: L10n.t("forward.onlyInYahui"), image: UIImage(systemName: "info.circle"), attributes: .disabled) { _ in })
+                    }
+                case .copyForwarded:
+                    items.append(UIAction(title: item.title, image: UIImage(systemName: CopyIcon.symbol)) { _ in
+                        Task { @MainActor in
+                            if let u = await model.forwards.forwardedAddress(raw, machineId: source.machineId) { UIPasteboard.general.string = u }
+                        }
+                    })
+                case .stopForwarding:
+                    items.append(UIAction(title: item.title, image: UIImage(systemName: "stop.circle")) { _ in
+                        Task { @MainActor in if let forwardId { model.forwards.stop(forwardId) } }
+                    })
+                }
             }
-            return UIMenu(title: text, children: items)
+            return UIMenu(title: LinkRules.display(raw), children: items)
         }
+    }
+
+    /// The conversation's folder (its header's `info.cwd`), which the page joins a relative link with.
+    var linkCwd: String? {
+        guard let json = session?.header?.infoJSON.data(using: .utf8),
+              let info = (try? JSONSerialization.jsonObject(with: json)) as? [String: Any] else { return nil }
+        return info["cwd"] as? String
     }
 }
 #endif
+
+/// A link of the chat page as its message wrote it, from the URL WebKit gives for it (the touch
+/// menu's `linkURL`). WebKit resolves a relative link against the page's own file
+/// (`file:///…/Chat/src/a.rs:12`): that folder is taken off again. Another file URL is its path (an
+/// absolute path, or a `file:` link), its `#L12` kept; any other URL is as it is.
+enum ChatPageLink {
+    static func written(_ url: URL, page: URL?) -> String {
+        guard url.isFileURL else { return url.absoluteString }
+        let s = url.absoluteString
+        if let dir = page?.deletingLastPathComponent().absoluteString, s.hasPrefix(dir) {
+            let rest = String(s.dropFirst(dir.count))
+            return rest.removingPercentEncoding ?? rest
+        }
+        return url.path(percentEncoded: false) + (url.fragment.map { "#" + $0 } ?? "")
+    }
+}

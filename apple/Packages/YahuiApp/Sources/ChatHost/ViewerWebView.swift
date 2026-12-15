@@ -276,26 +276,11 @@ import WebKit
 
     private func openLink(_ m: [String: Any]) {
         if m["kind"] as? String == "web" {
-            // A loopback address in a file of another machine: that machine's service, through a forward.
-            if let s = m["url"] as? String, let tab = m["tabId"] as? String, let f = panel?.file(tab), let model,
-               model.forwards.plan(s, machineId: f.machineId) != nil {
-                Task {
-                    guard let r = await model.forwards.open(s, machineId: f.machineId), let u = URL(string: r) else { return }
-                    #if os(macOS)
-                    if !ChatTestHooks.open(u) { NSWorkspace.shared.open(u) }
-                    #else
-                    _ = u
-                    model.forwards.webSheet = ForwardStore.WebSheet(url: r, forwardId: nil)
-                    #endif
-                }
-                return
-            }
-            guard let s = m["url"] as? String, let u = URL(string: s), ["http", "https", "mailto"].contains(u.scheme?.lowercased() ?? "") else { return }
-            #if os(macOS)
-            NSWorkspace.shared.open(u)
-            #else
-            UIApplication.shared.open(u)
-            #endif
+            // The rules of `AppModel.openLink`, on the file's machine (a loopback address there: that
+            // machine's service, through a forward).
+            guard let s = m["url"] as? String, let tab = m["tabId"] as? String, let f = panel?.file(tab), let model else { return }
+            let source = LinkSource(machineId: f.machineId, workspaceId: f.scope.workspaceId)
+            Task { await model.openLink(s, from: source) }
             return
         }
         // A file the open file links to, on the same machine: a relative path in the same root;

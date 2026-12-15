@@ -1045,6 +1045,92 @@ final class PadFlowTests: XCTestCase {
         XCTAssertTrue(waitFor(5) { self.focusedPlate() == termPlate }, "from the chat plate: the terminal plate focused (\(keyReport()))")
     }
 
+    // 9cf. A link in a terminal plate by touch. On a plate that is not focused, a long press on the link shows
+    // its menu, titled with the target, and focuses the plate without the keyboard (T4); a long press beside it
+    // on the focused plate shows the edit menu as before (T2); Open Link opens the browser (T1); Open File shows
+    // the path's file in the window's viewer (T3).
+    func test9cfTerminalLinks() throws {
+        app.launch()
+        openRich()
+        let web = app.webViews.firstMatch, term = el("terminal.surface")
+        XCTAssertTrue(web.waitForExistence(timeout: 30) && term.waitForExistence(timeout: 30), "the two plates")
+        var rows = try showLinks(term)
+        focus(web.frame)
+        XCTAssertFalse(focused(term.frame), "the terminal plate not focused")
+        XCTAssertFalse(keyboardUp, "no keyboard to start with")
+        try cell(term, 10, rows.link).press(forDuration: 1.0)
+        XCTAssertTrue(menuItem("Copy Link Address").waitForExistence(timeout: 5), "the link's menu on a plate not focused")
+        XCTAssertTrue(text("https://example.com/a").exists, "the menu's title: the target")
+        XCTAssertTrue(menuItem("Open Link").exists, "Open Link")
+        XCTAssertFalse(menuItem("Open File").exists, "no Open File for a web link")
+        shot("pad-23c-terminal-link-menu")
+        web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(waitFor(5) { !self.menuItem("Copy Link Address").exists }, "a tap outside closes the menu")
+        XCTAssertTrue(focused(term.frame), "the plate focused by the long press on its link")
+        XCTAssertFalse(hasFocus(term) || keyboardUp, "no keyboard after the long press on a link")
+        // Beside the link on the focused plate: the edit menu as before.
+        UIPasteboard.general.string = "echo pad-pasted"
+        try cell(term, 7, rows.plain).press(forDuration: 1.2)
+        XCTAssertTrue(menuItem("Paste").waitForExistence(timeout: 5), "the edit menu beside the link")
+        XCTAssertFalse(menuItem("Copy Link Address").exists, "no link menu on plain text")
+        shot("pad-23d-edit-menu-beside-link")
+        menuItem("Paste").tap()
+        app.typeText("\n")
+        XCTAssertTrue(waitFor(10) { (term.value as? String ?? "").contains("pad-pasted") }, "the paste reached the shell")
+        if app.buttons["hide keyboard"].waitForExistence(timeout: 3) { app.buttons["hide keyboard"].tap() }
+        XCTAssertTrue(waitFor(5) { !self.keyboardUp }, "the keyboard down")
+        // Open Link: the browser.
+        rows = try showLinks(term)
+        try cell(term, 10, rows.link).press(forDuration: 1.0)
+        XCTAssertTrue(menuItem("Open Link").waitForExistence(timeout: 5), "the link's menu")
+        menuItem("Open Link").tap()
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15), "Open Link: the browser")
+        shot("pad-23e-open-link-browser")
+        app.activate()
+        XCTAssertTrue(term.waitForExistence(timeout: 15), "the terminal plate again")
+        // A path on the terminal's machine: Open File, the window's viewer.
+        try cell(term, 10, rows.path).press(forDuration: 1.0)
+        XCTAssertTrue(menuItem("Open File").waitForExistence(timeout: 5), "the path's menu")
+        XCTAssertTrue(text("./src/main.rs:12").exists, "the menu's title: the path")
+        XCTAssertFalse(menuItem("Open Link").exists, "no Open Link for a path")
+        menuItem("Open File").tap()
+        let viewer = app.webViews.matching(NSPredicate(format: "label == 'File viewer'")).firstMatch
+        XCTAssertTrue(viewer.waitForExistence(timeout: 15), "Open File: the window's viewer")
+        XCTAssertTrue(waitFor(15) { viewer.staticTexts.allElementsBoundByIndex.contains { $0.label.contains("line 6") } },
+                      "the file's text around line 12")
+        shot("pad-23f-terminal-path-viewer")
+    }
+
+    /// Clears the shell plate's screen and prints a plain line, an OSC 8 link (`docs`, to
+    /// https://example.com/a, columns 9–12) and a path (`./src/main.rs:12`, columns 4–19); the rows they are on.
+    func showLinks(_ term: XCUIElement) throws -> (plain: Int, link: Int, path: Int) {
+        try run("clear; printf 'some plain text here\\nopen the \\e]8;;https://example.com/a\\e\\\\docs\\e]8;;\\e\\\\ page\\nsee ./src/main.rs:12 now\\n'")
+        var lines: [String] = []
+        XCTAssertTrue(waitFor(15) {
+            lines = (term.value as? String ?? "").components(separatedBy: "\n")
+            return lines.contains { $0.hasPrefix("open the docs page") } && !lines.contains { $0.contains("printf") }
+        }, "the lines on the screen: \(lines)")
+        func row(_ s: String) throws -> Int { try XCTUnwrap(lines.firstIndex { $0.hasPrefix(s) }, "\(s) on the screen: \(lines)") }
+        return (try row("some plain text here"), try row("open the docs page"), try row("see ./src/main.rs:12"))
+    }
+
+    /// The middle of cell (`col`, `row`) of the terminal `term`, the cell size from the app's geometry (the
+    /// stack's control directory).
+    func cell(_ term: XCUIElement, _ col: Int, _ row: Int) throws -> XCUICoordinate {
+        let dir = try XCTUnwrap(env["YAHUI_CTL"], "no control directory (YAHUI_CTL)")
+        let out = dir + "/geometry.out"
+        try? FileManager.default.removeItem(atPath: out)
+        FileManager.default.createFile(atPath: dir + "/geometry", contents: Data())
+        _ = waitFor(10) { FileManager.default.fileExists(atPath: out) }
+        let json = FileManager.default.contents(atPath: out).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        let s = try XCTUnwrap((json?["surfaces"] as? [[String: Any]])?.first { (($0["scale"] as? Double) ?? 0) > 0 && $0["cell_px"] != nil },
+                              "a terminal's cell size in the app's geometry")
+        let px = try XCTUnwrap(s["cell_px"] as? [Double]), scale = try XCTUnwrap(s["scale"] as? Double)
+        return term.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: (Double(col) + 0.5) * px[0] / scale, dy: (Double(row) + 0.5) * px[1] / scale))
+    }
+
     // MARK: - Touch: folding
 
     // 9d. Too many panes for the area: some fold to their header lines

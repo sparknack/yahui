@@ -39,7 +39,9 @@ public final class GhosttyRuntime {
 
     /// Yahui's Ghostty config: transparent default background over the pane's
     /// material, no padding so the view size maps to cells exactly, no
-    /// close confirmation, and only the app shell's few terminal shortcuts.
+    /// close confirmation, only the app shell's few terminal shortcuts, and
+    /// links found in the text and OSC 8 hyperlinks, the one under the
+    /// pointer always reported (Yahui shows its target and opens it itself).
     public static let defaultConfig = """
         background-opacity = 0
         background-blur = false
@@ -54,6 +56,9 @@ public final class GhosttyRuntime {
         copy-on-select = none
         clipboard-read = deny
         clipboard-write = allow
+        link-url = true
+        link-osc8 = true
+        link-previews = true
         keybind = clear
         keybind = super+c=copy_to_clipboard
         keybind = super+v=paste_from_clipboard
@@ -97,6 +102,7 @@ public final class GhosttyRuntime {
             action_cb: { app, target, action in
                 guard let ud = ghostty_app_userdata(app) else { return false }
                 let me = Unmanaged<GhosttyRuntime>.fromOpaque(ud).takeUnretainedValue()
+                if let handled = me.linkAction(target, action) { return handled }
                 return me.onAction?(target, action) ?? false
             },
             read_clipboard_cb: { _, _, _, _, _, _ in GHOSTTY_CLIPBOARD_READ_UNAVAILABLE },
@@ -227,6 +233,36 @@ public final class GhosttyRuntime {
     func register(_ surface: TerminalSurfaceView) {
         surfaces.add(surface)
         if configs.count > 1 { surface.applyConfig(config) }
+    }
+
+    /// Ghostty's link actions, on both platforms: Yahui opens links by its
+    /// own rules, so OPEN_URL (a ⌘-click on a link) is taken and opens
+    /// nothing; the hovered link and the pointer shape go to the surface's
+    /// core. nil: not a link action.
+    func linkAction(_ target: ghostty_target_s, _ action: ghostty_action_s) -> Bool? {
+        switch action.tag {
+        case GHOSTTY_ACTION_OPEN_URL:
+            return true
+        case GHOSTTY_ACTION_MOUSE_OVER_LINK:
+            let l = action.action.mouse_over_link
+            // len 0: the mouse left the link (the pointer is not read).
+            let url = l.len > 0 ? String(decoding: UnsafeRawBufferPointer(start: l.url, count: Int(l.len)), as: UTF8.self) : ""
+            // After Ghostty's call returns: the handler may call back into the surface.
+            let hovered = self.core(of: target)
+            DispatchQueue.main.async { [weak hovered] in hovered?.onLinkHover?(url.isEmpty ? nil : url) }
+            return true
+        case GHOSTTY_ACTION_MOUSE_SHAPE:
+            core(of: target)?.linkPointer = action.action.mouse_shape == GHOSTTY_MOUSE_SHAPE_POINTER
+            return true
+        default:
+            return nil
+        }
+    }
+
+    /// The core of the registered surface an action targets.
+    private func core(of target: ghostty_target_s) -> GhosttySurfaceCore? {
+        guard target.tag == GHOSTTY_TARGET_SURFACE, let s = target.target.surface else { return nil }
+        return surfaces.allObjects.first { $0.surface == s }?.core
     }
 
     /// The size of one cell in points (from a probe surface at the main screen's scale).

@@ -4,6 +4,7 @@ import AppState
 import Carbon
 import DesignSystem
 import GhosttyKit
+import TerminalSession
 
 /// The current keyboard input source (an input method switching it takes the key).
 enum KeyboardLayoutID {
@@ -144,6 +145,8 @@ public final class TerminalSurfaceView: NSView, NSTextInputClient, TerminalSurfa
 
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        // A context menu waiting for its link opens in no window but the one it was asked in.
+        cancelLinkMenu()
         viewDidChangeBackingProperties()
         if let s = surface, let screen = window?.screen,
            let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 {
@@ -471,8 +474,10 @@ public final class TerminalSurfaceView: NSView, NSTextInputClient, TerminalSurfa
 
     /// Modifier-only presses and releases (Kitty's report-all-keys mode).
     /// Stream views: Ghostty encodes them. Rendered views: the protocol has
-    /// no modifier key names, so they are not sent.
+    /// no modifier key names, so they are not sent. In both, the link under
+    /// the pointer follows ⌘ at once, without a move (`linkModsChanged`).
     public override func flagsChanged(with event: NSEvent) {
+        defer { linkModsChanged(event.modifierFlags) }
         guard inputRoute == .encode else { return }
         let bit: UInt32
         switch event.keyCode {
@@ -604,10 +609,14 @@ public final class TerminalSurfaceView: NSView, NSTextInputClient, TerminalSurfa
                                             modifiers: Self.semanticMods(event.modifierFlags), lines: lines))
     }
 
+    /// The pointer to Ghostty, with the modifiers of `LinkMods`: with ⌘ held Ghostty underlines and
+    /// reports the link under it and asks for the pointing hand.
     private func mousePos(_ event: NSEvent) {
         guard let s = surface else { return }
-        let p = convert(event.locationInWindow, from: nil)
-        ghostty_surface_mouse_pos(s, p.x, frame.height - p.y, Self.mods(event.modifierFlags))
+        let p = topLeft(event)
+        pointerPoint = p
+        ghostty_surface_mouse_pos(s, p.x, p.y, pointerMods(event.modifierFlags))
+        updateLinkCursor()
     }
 
     private func button(_ event: NSEvent, _ state: ghostty_input_mouse_state_e, _ b: ghostty_input_mouse_button_e, _ index: UInt8) {
@@ -644,10 +653,23 @@ public final class TerminalSurfaceView: NSView, NSTextInputClient, TerminalSurfa
 
     public override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
+        // ⌘ on a link: the press is the link's (neither Ghostty nor the program sees it); it opens on the release.
+        if LinkMods.linkMode(Self.mods(event.modifierFlags)), let hit = link(at: topLeft(event)) {
+            linkPress = LinkPress(hit: hit, at: event.locationInWindow)
+            return
+        }
         button(event, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT, 0)
     }
 
-    public override func mouseUp(with event: NSEvent) { button(event, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT, 0) }
+    public override func mouseUp(with event: NSEvent) {
+        if let press = linkPress {
+            linkPress = nil
+            // Released over the same link, and no drag cancelled it.
+            if let hit = press.hit, link(at: topLeft(event)) == hit { onLink?(hit, .open) }
+            return
+        }
+        button(event, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT, 0)
+    }
 
     /// Stream views: the program asked for the mouse (Ghostty reports the
     /// right button to it); ⇧ always opens the menu, as on rendered views.
@@ -658,11 +680,16 @@ public final class TerminalSurfaceView: NSView, NSTextInputClient, TerminalSurfa
 
     /// The pane's menu (`PaneContextMenu`) is the hosting view's, and it opens
     /// for that view: opened for this one, a text input view, AppKit added
-    /// AutoFill to it at display time (the pane menu has no such item).
-    private func hostMenu(for event: NSEvent) -> (NSMenu, NSView)? {
+    /// AutoFill to it at display time (the pane menu has no such item). A
+    /// `TerminalMenuHost` builds it for the link under the click.
+    private func hostMenu(for event: NSEvent, link: TerminalMenuLink?) -> (NSMenu, NSView)? {
         var v = superview
         while let s = v {
-            if let m = s.menu(for: event) { return (m, s) }
+            if let h = s as? TerminalMenuHost {
+                if let m = h.terminalMenu(for: event, link: link) { return (m, s) }
+            } else if let m = s.menu(for: event) {
+                return (m, s)
+            }
             if s === window?.contentView { break }
             v = s.superview
         }
@@ -670,13 +697,16 @@ public final class TerminalSurfaceView: NSView, NSTextInputClient, TerminalSurfa
     }
 
     public override func rightMouseDown(with event: NSEvent) {
-        // Without reporting, the right button opens the pane's context menu.
+        // Without reporting, the right button opens the pane's context menu; over a link, once its
+        // session resolved it (`LinkMenuWait`).
         guard reportsSemantically(event) || encodesRightButton(event) else {
-            if let (menu, host) = hostMenu(for: event) {
-                ContextMenuTidy.apply(menu)
-                NSMenu.popUpContextMenu(menu, with: event, for: host)
-            } else {
-                super.rightMouseDown(with: event)
+            let resolve = linkResolver
+            switch menuWait.click(linkUnder(event), resolves: resolve != nil) {
+            case .open(let link):
+                watchMenuWait()
+                if !popUpMenu(for: event, link: link, now: true) { super.rightMouseDown(with: event) }
+            case .resolve(let hit, let request):
+                if let resolve { awaitMenuLink(resolve, hit, request, event) }
             }
             return
         }
@@ -699,11 +729,28 @@ public final class TerminalSurfaceView: NSView, NSTextInputClient, TerminalSurfa
     }
 
     public override func mouseMoved(with event: NSEvent) {
-        if reportsSemantically(event) { semanticMouse(.move, event); return }
+        // ⌘ held: the pointer is Ghostty's (the link under it), also while the program reads the mouse.
+        if !LinkMods.linkMode(Self.mods(event.modifierFlags)), reportsSemantically(event) { semanticMouse(.move, event); return }
         mousePos(event)
     }
 
+    /// The pointer left the view: Ghostty ends the link under it (upstream's -1, -1).
+    public override func mouseExited(with event: NSEvent) {
+        guard NSEvent.pressedMouseButtons == 0, let s = surface else { return }
+        pointerPoint = nil
+        ghostty_surface_mouse_pos(s, -1, -1, pointerMods(event.modifierFlags))
+        updateLinkCursor()
+    }
+
     public override func mouseDragged(with event: NSEvent) {
+        if let press = linkPress {
+            // A drag of more than 4 pt cancels the link's click; Ghostty, which saw no press, keeps showing links.
+            if press.hit != nil, hypot(event.locationInWindow.x - press.at.x, event.locationInWindow.y - press.at.y) > 4 {
+                linkPress?.hit = nil
+            }
+            mousePos(event)
+            return
+        }
         if buttonsDown.contains(0) { semanticMouse(.drag, event, button: 0); return }
         mousePos(event)
     }
@@ -747,6 +794,147 @@ public final class TerminalSurfaceView: NSView, NSTextInputClient, TerminalSurfa
         if event.hasPreciseScrollingDeltas { x *= 2; y *= 2 }
         // Scroll mods: bit 0 = precision.
         ghostty_surface_mouse_scroll(s, x, y, event.hasPreciseScrollingDeltas ? 1 : 0)
+    }
+
+    // MARK: - Links (⌘ over a link, ⌘-click; `LinkMods`)
+
+    /// A left press on a link in link mode: the link it opens on the release (nil once a drag cancelled it).
+    private struct LinkPress {
+        var hit: TerminalLinkHit?
+        let at: NSPoint
+    }
+    private var linkPress: LinkPress?
+    /// Where the pointer last went to Ghostty (points from the top left); nil: it left the view.
+    private var pointerPoint: CGPoint?
+    /// The cells of the link Ghostty shows the pointing hand over (view rects, one per row).
+    public private(set) var linkCursorRects: [NSRect] = []
+
+    /// An event's point in the view, from its top left (as Ghostty takes it).
+    private func topLeft(_ event: NSEvent) -> CGPoint {
+        let p = convert(event.locationInWindow, from: nil)
+        return CGPoint(x: p.x, y: frame.height - p.y)
+    }
+
+    /// The modifiers Ghostty gets with the pointer (`LinkMods`).
+    private func pointerMods(_ flags: NSEvent.ModifierFlags) -> ghostty_input_mods_e {
+        let real = Self.mods(flags)
+        guard LinkMods.linkMode(real), let s = surface else { return real }
+        return LinkMods.forGhostty(real: real, captured: ghostty_surface_mouse_captured(s))
+    }
+
+    /// The link under an event's point (a right-click's), whatever modifiers are held; nil outside the view.
+    public func linkUnder(_ event: NSEvent) -> TerminalLinkHit? {
+        let p = convert(event.locationInWindow, from: nil)
+        guard bounds.contains(p) else { return nil }
+        return link(at: CGPoint(x: p.x, y: frame.height - p.y))
+    }
+
+    /// The link at the pointer's last point, whatever modifiers are held; nil while the pointer is outside the view.
+    public var pointerLink: TerminalLinkHit? { pointerPoint.flatMap { link(at: $0) } }
+
+    /// The right click whose menu waits for its link (`LinkMenuWait`).
+    private var menuWait = LinkMenuWait()
+    /// Installed while a menu waits: a click, a key press or a scroll anywhere in the app cancels it.
+    private var menuWaitMonitor: Any?
+
+    /// Asks the session what the right-clicked link stands for; the answer opens the menu while that
+    /// click is still the one waited for. The menu opens from the run loop, as an event's handler opens
+    /// one: a menu's tracking loop run inside this main-queue job would not run the main queue (CFRunLoop
+    /// does not service it from a loop nested in its callout), so the main actor would wait until the
+    /// menu closed.
+    private func awaitMenuLink(_ resolve: @escaping TerminalLinkResolver, _ hit: TerminalLinkHit, _ request: Int, _ event: NSEvent) {
+        watchMenuWait()
+        nonisolated(unsafe) let e = event
+        Task { @MainActor [weak self] in
+            let text = await resolve(hit)
+            guard self != nil else { return }
+            RunLoop.main.perform(inModes: [.default]) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, let link = self.menuWait.answered(request, text: text) else { return }
+                    self.watchMenuWait()
+                    self.popUpMenu(for: e, link: link, now: false)
+                }
+            }
+        }
+    }
+
+    /// The menu waiting for its link opens nothing (a click, a key press or a scroll, the view leaving
+    /// its window, its host unbinding or hiding it).
+    public func cancelLinkMenu() {
+        menuWait.cancel()
+        watchMenuWait()
+    }
+
+    private func watchMenuWait() {
+        if menuWait.isWaiting, menuWaitMonitor == nil {
+            menuWaitMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown,
+                                                                          .scrollWheel]) { [weak self] event in
+                MainActor.assumeIsolated { self?.cancelLinkMenu() }
+                return event
+            }
+        } else if !menuWait.isWaiting, let m = menuWaitMonitor {
+            NSEvent.removeMonitor(m)
+            menuWaitMonitor = nil
+        }
+    }
+
+    /// Opens the pane's context menu for a right click (`hostMenu`), for the link under it. `now`: in
+    /// the click's handler, with its event (`NSMenu.popUpContextMenu`, documented for the mouse-down
+    /// handler); later, once the link is resolved, at the click's place in the host
+    /// (`popUp(positioning:at:in:)`, which takes a location instead of an event). False: no view above
+    /// has a menu.
+    @discardableResult
+    private func popUpMenu(for event: NSEvent, link: TerminalMenuLink?, now: Bool) -> Bool {
+        guard let (menu, host) = hostMenu(for: event, link: link) else { return false }
+        ContextMenuTidy.apply(menu)
+        if now {
+            NSMenu.popUpContextMenu(menu, with: event, for: host)
+        } else {
+            _ = menu.popUp(positioning: nil, at: host.convert(event.locationInWindow, from: nil), in: host)
+        }
+        return true
+    }
+
+    /// The modifiers changed: Ghostty looks again for the link under the pointer, where the pointer is
+    /// now (moves the program took left Ghostty's point behind).
+    private func linkModsChanged(_ flags: NSEvent.ModifierFlags) {
+        guard let s = surface else { return }
+        let mods = pointerMods(flags)
+        if let w = window {
+            let p = convert(w.mouseLocationOutsideOfEventStream, from: nil)
+            if bounds.contains(p) {
+                pointerPoint = CGPoint(x: p.x, y: frame.height - p.y)
+                ghostty_surface_mouse_pos(s, p.x, frame.height - p.y, mods)
+            }
+        }
+        modsChanged(mods)
+        updateLinkCursor()
+    }
+
+    /// The pointing hand while Ghostty asks for it (`linkPointer`), over the link's cells.
+    private func updateLinkCursor() {
+        var rects: [NSRect] = []
+        if linkPointer, let p = pointerPoint, let hit = link(at: p) { rects = cellRects(hit) }
+        guard rects != linkCursorRects else { return }
+        linkCursorRects = rects
+        window?.invalidateCursorRects(for: self)
+    }
+
+    public override func resetCursorRects() {
+        super.resetCursorRects()
+        for r in linkCursorRects { addCursorRect(r, cursor: .pointingHand) }
+    }
+
+    /// A link's cells as view rects, one per row: its first row from its first cell, its last row
+    /// to its last cell, rows between whole.
+    func cellRects(_ hit: TerminalLinkHit) -> [NSRect] {
+        guard let z = viewSize(), z.cellWidthPx > 0, z.cellHeightPx > 0, hit.end.row >= hit.start.row else { return [] }
+        let cell = convertFromBacking(NSSize(width: z.cellWidthPx, height: z.cellHeightPx))
+        return (hit.start.row...hit.end.row).map { row in
+            let x0 = row == hit.start.row ? CGFloat(hit.start.col) * cell.width : 0
+            let x1 = row == hit.end.row ? CGFloat(hit.end.col + 1) * cell.width : bounds.width
+            return NSRect(x: x0, y: frame.height - CGFloat(row + 1) * cell.height, width: max(0, x1 - x0), height: cell.height)
+        }
     }
 
     // MARK: - NSTextInputClient (IME)
@@ -842,5 +1030,11 @@ extension TerminalSurfaceView: NSMenuItemValidation {
         if item.action == #selector(copy(_:)) { return hasLocalSelection }
         return true
     }
+}
+
+/// A view above a terminal view that has the terminal's context menu (the pane's host): built for a
+/// right click, with the link under it, if any, and the text that link stands for.
+@MainActor public protocol TerminalMenuHost: AnyObject {
+    func terminalMenu(for event: NSEvent, link: TerminalMenuLink?) -> NSMenu?
 }
 #endif

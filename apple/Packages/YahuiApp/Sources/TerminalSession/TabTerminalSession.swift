@@ -31,11 +31,18 @@ import Observation
     /// How a copy asks the view for a selection's text (rendered views; the
     /// reader answers nil when the view does not read selections).
     func setSelectionReader(_ reader: TerminalSelectionReader?)
+    /// Where the view's links go (a ⌘-click, its link menu): the session's `link` for this terminal.
+    func setLinkHandler(_ handler: TerminalLinkHandler?)
+    /// What the view's links stand for before they are opened (its hovered link's pill, its link
+    /// menu's title): the session's `resolveLink` for this terminal.
+    func setLinkResolver(_ resolver: TerminalLinkResolver?)
 }
 
 extension TerminalSurface {
     public func noteFrame(_ facts: TerminalFrameFacts?) {}
     public func setSelectionReader(_ reader: TerminalSelectionReader?) {}
+    public func setLinkHandler(_ handler: TerminalLinkHandler?) {}
+    public func setLinkResolver(_ resolver: TerminalLinkResolver?) {}
     public func setMouseReporting(_ on: Bool) {}
     public func release() { close() }
     public func setHidden(_ hidden: Bool) {}
@@ -125,6 +132,9 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
     @ObservationIgnored public var onOpen: (@MainActor (TabTerminalSession) -> Void)?
     /// A member terminal's first output was drawn (latency traces: the pane's first screen).
     @ObservationIgnored public var onPainted: (@MainActor (String) -> Void)?
+    /// A member terminal's link to open, copy or show the menu of (terminal, the link's text as
+    /// `resolveLink` gave it, what the user asked).
+    @ObservationIgnored public var onOpenLink: (@MainActor (String, String, LinkIntent) -> Void)?
     /// The trace the view's open carries (latency traces: the pane opened or created), read at the open.
     @ObservationIgnored public var trace: (@MainActor () -> String?)?
     /// The view takes `visibility` (from its description).
@@ -618,6 +628,8 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
         let s = makeSurface(tid, mode ?? .stream) { [weak self] input in self?.send(tid, input) }
         surfaces[tid] = s
         s.setSelectionReader { [weak self] request in await self?.readSelection(tid, request) }
+        s.setLinkHandler { [weak self] hit, intent in self?.link(tid, hit, intent) }
+        s.setLinkResolver { [weak self] hit in await self?.resolveLink(terminalId: tid, hit) ?? hit.text }
         if mouseReporting.contains(tid) { s.setMouseReporting(true) }
         if hidden && !showPending { s.setHidden(true) }
         if !surfaceIds.contains(tid) { surfaceIds.append(tid) }
@@ -631,6 +643,37 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
     public func readSelection(_ terminalId: String, _ request: TerminalSelectionRequest) async -> String? {
         guard phase == .open, readSelectionSupported, mode == .rendered, let view else { return nil }
         return await view.readSelection(terminalId: terminalId, request)
+    }
+
+    // MARK: - Links
+
+    /// A link of a member terminal's view: its text as `resolveLink` gives it goes to `onOpenLink`
+    /// with what the user asked. Links are not input: they go out whatever the view's state.
+    public func link(_ terminalId: String, _ hit: TerminalLinkHit, _ intent: LinkIntent) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let text = await self.resolveLink(terminalId: terminalId, hit)
+            self.onOpenLink?(terminalId, text, intent)
+        }
+    }
+
+    /// The text a link stands for: the hit's text, or for a plain link a rendered view found at a
+    /// row's edge, the whole link the terminal wrapped across the rows around (`WrappedLink`: two
+    /// reads of the terminal's own lines at the frame the surface shows; the hit's text when a
+    /// read is refused or late, or the frame moved meanwhile).
+    public func resolveLink(terminalId: String, _ hit: TerminalLinkHit) async -> String {
+        guard phase == .open, mode == .rendered, readSelectionSupported, let view,
+              let frame = surfaces[terminalId] as? any TerminalFrameSource, let grid = frame.grid,
+              let facts = frame.frameFacts,
+              let reads = WrappedLink.reads(hit, cols: grid.cols, rows: grid.rows, facts: facts)
+        else { return hit.text }
+        let answers = await WrappedLink.within(WrappedLink.deadline) {
+            async let before = view.readSelection(terminalId: terminalId, reads.before)
+            async let after = view.readSelection(terminalId: terminalId, reads.after)
+            return await (before, after)
+        }
+        return WrappedLink.join(hit, cols: grid.cols, asked: facts, shown: frame.frameFacts,
+                                before: answers?.0, after: answers?.1)
     }
 
     // MARK: - Input
@@ -742,6 +785,9 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
     /// screen drawn (machine, terminal). `follow(_:)` sets both.
     @ObservationIgnored public var traceFor: (@MainActor (String, String) -> String?)?
     @ObservationIgnored public var onPainted: (@MainActor (String, String) -> Void)?
+    /// A terminal's link to open, copy or show the menu of, from any session here: machine,
+    /// terminal, the link's text (`TabTerminalSession.resolveLink`), what the user asked.
+    @ObservationIgnored public var onOpenLink: (@MainActor (String, String, String, LinkIntent) -> Void)?
     /// The gate every session's size passes (`TabTerminalSession.rest`), set before the first one is made.
     @ObservationIgnored public var rest: LayoutRest?
 
@@ -858,6 +904,7 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
         s.onNotice = { [weak self] t, m in self?.onNotice?(t, m) }
         s.trace = { [weak self] in self?.traceFor?(machineId, tabId) }
         s.onPainted = { [weak self] tid in self?.onPainted?(machineId, tid) }
+        s.onOpenLink = { [weak self] tid, text, intent in self?.onOpenLink?(machineId, tid, text, intent) }
         s.onEnded = { [weak self] s in self?.forget(s) }
         s.onLimit = { [weak self] in self?.evictOldest() ?? false }
         return s

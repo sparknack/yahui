@@ -141,6 +141,47 @@ public final class GhosttySurfaceCore {
         return String(decoding: UnsafeRawBufferPointer(start: p, count: Int(text.text_len)), as: UTF8.self)
     }
 
+    // MARK: - Links (main thread)
+
+    /// Ghostty's link under the mouse while ⌘ is held (MOUSE_OVER_LINK): the
+    /// URI of an OSC 8 hyperlink or the matched text; nil when the mouse
+    /// left it or ⌘ went up. Called on the main queue after the Ghostty call
+    /// that found it has returned, so it may call back into the surface.
+    public var onLinkHover: ((String?) -> Void)?
+    /// Ghostty asks for the pointing hand (MOUSE_SHAPE `POINTER`: the mouse
+    /// is on a link with ⌘ held). Set during the call that changed it
+    /// (`ghostty_surface_mouse_pos`, `modsChanged`, a key).
+    public internal(set) var linkPointer = false
+    /// Where the view sends a link the user opens, copies or asks the menu of (its gestures and
+    /// menus call it on the main thread; the host sets it: `HostedSurface`).
+    public var onLink: ((TerminalLinkHit, LinkIntent) -> Void)?
+    /// What a link stands for before it is opened (the hovered link's pill, the touch link menu's
+    /// title, the Mac's right-click menu): its session's answer; nil while the view has no session.
+    /// The host sets it: `HostedSurface`.
+    public var linkResolver: TerminalLinkResolver?
+
+    /// The link at `point` (points from the view's top left, as for
+    /// `ghostty_surface_mouse_pos`) whatever modifiers are held, or nil.
+    /// Opens nothing.
+    public func link(at point: CGPoint) -> TerminalLinkHit? {
+        guard let s = surface else { return nil }
+        var l = ghostty_surface_link_s()
+        guard ghostty_surface_link_at(s, Double(point.x), Double(point.y), &l) else { return nil }
+        defer { ghostty_surface_free_link(s, &l) }
+        let text = l.text.map { String(decoding: UnsafeRawBufferPointer(start: $0, count: Int(l.text_len)), as: UTF8.self) } ?? ""
+        return TerminalLinkHit(text: text, osc8: l.osc8,
+                               start: ViewportCell(col: Int(l.start_col), row: Int(l.start_row)),
+                               end: ViewportCell(col: Int(l.end_col), row: Int(l.end_row)))
+    }
+
+    /// The modifiers held changed with no key event for Ghostty (rendered
+    /// views send it no modifier keys): it highlights or clears the link
+    /// under the mouse at the last `ghostty_surface_mouse_pos` point.
+    public func modsChanged(_ mods: ghostty_input_mods_e) {
+        guard let s = surface else { return }
+        ghostty_surface_mods_changed(s, mods)
+    }
+
     // MARK: - Keys that are not platform events
 
     /// One key from the key bar or the software keyboard, through Ghostty's
@@ -240,6 +281,34 @@ extension TerminalSurfaceHosting {
 
     /// The local selection's text (nil without one).
     public func selectionText() -> String? { core.selectionText() }
+
+    /// Ghostty's link under the mouse while ⌘ is held (`GhosttySurfaceCore.onLinkHover`).
+    public var onLinkHover: ((String?) -> Void)? {
+        get { core.onLinkHover }
+        set { core.onLinkHover = newValue }
+    }
+
+    /// Ghostty asks for the pointing hand over a link (`GhosttySurfaceCore.linkPointer`).
+    public var linkPointer: Bool { core.linkPointer }
+
+    /// A link the user opens, copies or asks the menu of (`GhosttySurfaceCore.onLink`): the view
+    /// calls it, the host sets it.
+    public var onLink: ((TerminalLinkHit, LinkIntent) -> Void)? {
+        get { core.onLink }
+        set { core.onLink = newValue }
+    }
+
+    /// What a link stands for before it is opened (`GhosttySurfaceCore.linkResolver`): the host sets it.
+    public var linkResolver: TerminalLinkResolver? {
+        get { core.linkResolver }
+        set { core.linkResolver = newValue }
+    }
+
+    /// The link at a point of the view (points from its top left), whatever modifiers are held.
+    public func link(at point: CGPoint) -> TerminalLinkHit? { core.link(at: point) }
+
+    /// Modifiers changed with no key event for Ghostty: it refreshes the link under the mouse.
+    public func modsChanged(_ mods: ghostty_input_mods_e) { core.modsChanged(mods) }
 
     public func setOccluded(_ occluded: Bool) {
         if let s = surface { ghostty_surface_set_occlusion(s, !occluded) }

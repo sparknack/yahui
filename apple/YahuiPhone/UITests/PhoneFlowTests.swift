@@ -1565,6 +1565,200 @@ final class PhoneFlowTests: XCTestCase {
         XCTAssertTrue(waitFor(5) { !sheet.exists }, "Done closes it")
     }
 
+    /// A link's long press in the chat (the page's own menu does not open on touch): Yahui's menu, titled
+    /// with the link as the message wrote it. A file link: Copy Link Address, Open File, which opens the
+    /// file sheet. A localhost link of the Mac (another machine to the phone): Copy Link Address, Open
+    /// Through Forward with "Only available inside Yahui", Copy Forwarded Address.
+    func test9gbChatLinkMenu() throws {
+        launch()
+        openChatWorkspace()
+        select(tab: "rich")
+        let web = wait(app.webViews.firstMatch, 15, "the chat page")
+        XCTAssertTrue(waitFor(20) { web.staticTexts.count > 3 })
+        let file = "a[data-link=\"src/main.rs#L12\"]"
+        revealAnswer(file)
+        XCTAssertTrue(pressPage(web, file), "the file link on the page")
+        wait(linkMenuItem("Copy Link Address"), 5, "the link's menu")
+        let everywhere = app.staticTexts.matching(NSPredicate(format: "label == %@", "src/main.rs#L12")).count
+        let onThePage = web.staticTexts.matching(NSPredicate(format: "label == %@", "src/main.rs#L12")).count
+        XCTAssertTrue(everywhere > onThePage, "the menu's title: the link as the message wrote it")
+        XCTAssertTrue(linkMenuItem("Open File").exists, "Open File")
+        XCTAssertFalse(linkMenuItem("Open Link").exists, "no Open Link for a file")
+        shot("gb1-file-link-menu")
+        linkMenuItem("Open File").tap()
+        let sheet = app.navigationBars["main.rs"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 15), "Open File: the sheet with the file's name")
+        el("fileSheet.close").tap()
+        XCTAssertTrue(waitFor(5) { !sheet.exists }, "Done closes it")
+        let forward = "a[data-link*='localhost:\(env["YAHUI_FORWARD_PORT"] ?? "47811")']"
+        revealAnswer(forward)
+        XCTAssertTrue(pressPage(web, forward), "the localhost link on the page")
+        wait(linkMenuItem("Copy Link Address"), 5, "the link's menu")
+        for t in ["Open Through Forward", "Only available inside Yahui", "Copy Forwarded Address"] {
+            XCTAssertTrue(linkMenuItem(t).exists, t)
+        }
+        XCTAssertFalse(linkMenuItem("Open Link").exists, "no Open Link for a forwarded link")
+        XCTAssertFalse(linkMenuItem("Stop Forwarding").exists, "no Stop Forwarding while no forward exists")
+        shot("gb2-forward-link-menu")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+        XCTAssertTrue(waitFor(5) { !self.linkMenuItem("Copy Link Address").exists }, "a tap outside closes the menu")
+    }
+
+    /// An item of the shown context menu (a menu item or a button, by the system's version).
+    func linkMenuItem(_ label: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND (elementType == %d OR elementType == %d)", label,
+                                                             XCUIElement.ElementType.menuItem.rawValue, XCUIElement.ElementType.button.rawValue)).firstMatch
+    }
+
+    /// Long-presses the page element `selector` where the page draws it (as `tapPage`).
+    @discardableResult
+    func pressPage(_ web: XCUIElement, _ selector: String) -> Bool {
+        let js = "yahuiChat.frames(\(String(data: try! JSONEncoder().encode(selector), encoding: .utf8)!))"
+        guard let s = page(js), let d = s.data(using: .utf8),
+              let a = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]], let f = a.first,
+              let x = f["x"] as? Double, let y = f["y"] as? Double,
+              let w = f["w"] as? Double, let h = f["h"] as? Double, w > 0, h > 0 else { return false }
+        let k = pagePoints(web)
+        let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+        origin.withOffset(CGVector(dx: Double(web.frame.minX) + (x + w / 2) * k, dy: Double(web.frame.minY) + (y + h / 2) * k))
+            .press(forDuration: 1.0)
+        return true
+    }
+
+    /// A link in the terminal by touch. A long press on it shows its menu, titled with the target, the link
+    /// lifted (screenshots); a long press beside it shows the edit menu as before; a tap on it brings up the
+    /// keyboard and opens nothing. Copy Link Address copies the target (pasted back through the edit menu),
+    /// Open Link opens the browser, Open File the file sheet. A tap outside closes the menu; a drag that
+    /// leaves the link before the menu shows opens none.
+    func test9gcTerminalLinks() throws {
+        launch()
+        openChatWorkspace()
+        select(tab: "rich")
+        openSwitcher()
+        let tiles = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'switcher.tile.'"))
+        try XCTUnwrap(tiles.allElementsBoundByIndex.first { !$0.label.contains("Claude") }).tap()
+        let term = wait(el("terminal.surface"), 30, "the shell's terminal")
+        func screen() -> String { term.value as? String ?? "" }
+        func hideKeyboard() {
+            if el("terminal.hideKeyboard").waitForExistence(timeout: 5) { el("terminal.hideKeyboard").tap() }
+            XCTAssertTrue(waitFor(5) { !self.app.keyboards.firstMatch.exists }, "the keyboard hid")
+        }
+        var rows = try showLinks(term)
+        // The web link's menu (T1).
+        try cell(term, 10, rows.link).press(forDuration: 1.0)
+        wait(linkMenuItem("Copy Link Address"), 5, "the terminal link's menu")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", "https://example.com/a")).count > 0, "the menu's title: the target")
+        XCTAssertTrue(linkMenuItem("Open Link").exists, "Open Link")
+        XCTAssertFalse(linkMenuItem("Open File").exists, "no Open File for a web link")
+        shot("gc1-terminal-link-menu")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+        XCTAssertTrue(waitFor(5) { !self.linkMenuItem("Copy Link Address").exists }, "a tap outside closes the menu")
+        // Copy Link Address; beside the link the edit menu as before (T2), its Paste gives the target back.
+        try cell(term, 10, rows.link).press(forDuration: 1.0)
+        wait(linkMenuItem("Copy Link Address"), 5, "the link's menu again").tap()
+        XCTAssertTrue(waitFor(5) { !self.linkMenuItem("Copy Link Address").exists }, "the menu closed after Copy")
+        try cell(term, 7, rows.plain).press(forDuration: 1.2)
+        let paste = wait(linkMenuItem("Paste"), 5, "the edit menu beside the link")
+        XCTAssertFalse(linkMenuItem("Copy Link Address").exists, "no link menu on plain text")
+        shot("gc2-edit-menu-beside-link")
+        paste.tap()
+        XCTAssertTrue(waitFor(10) { screen().contains("https://example.com/a") }, "Copy Link Address copied the target: \(screen())")
+        wait(el("terminal.mod.2"), 5, "⌃ on the key bar").tap()
+        app.typeText("c")
+        hideKeyboard()
+        // A tap on the link opens nothing.
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        rows = try showLinks(term)
+        try cell(term, 10, rows.link).tap()
+        sleep(2)
+        XCTAssertEqual(app.state, .runningForeground, "a tap on a link opened nothing")
+        XCTAssertNotEqual(safari.state, .runningForeground, "no browser after a tap")
+        hideKeyboard()
+        // Open Link: the browser (T1).
+        rows = try showLinks(term)
+        try cell(term, 10, rows.link).press(forDuration: 1.0)
+        wait(linkMenuItem("Open Link"), 5, "Open Link").tap()
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15), "Open Link: the browser")
+        shot("gc3-open-link-browser")
+        app.activate()
+        wait(term, 15, "the terminal again")
+        // A path on the terminal's machine: Open File, the file sheet (T3).
+        try cell(term, 10, rows.path).press(forDuration: 1.0)
+        wait(linkMenuItem("Open File"), 5, "the path's menu")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", "./src/main.rs:12")).count > 0, "the menu's title: the path")
+        XCTAssertFalse(linkMenuItem("Open Link").exists, "no Open Link for a path")
+        shot("gc4-terminal-path-menu")
+        linkMenuItem("Open File").tap()
+        let sheet = app.navigationBars["main.rs"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 15), "Open File: the sheet with the file's name")
+        let viewer = app.webViews.matching(NSPredicate(format: "label == 'File viewer'")).firstMatch
+        XCTAssertTrue(waitFor(15) { viewer.staticTexts.allElementsBoundByIndex.contains { $0.label.contains("line 6") } },
+                      "the file's text around line 12")
+        shot("gc5-terminal-path-file-sheet")
+        el("fileSheet.close").tap()
+        XCTAssertTrue(waitFor(5) { !sheet.exists }, "Done closes it")
+        // A drag that leaves the link before the menu shows: no menu.
+        let start = try cell(term, 10, rows.link)
+        start.press(forDuration: 0.15, thenDragTo: start.withOffset(CGVector(dx: 140, dy: 0)))
+        XCTAssertFalse(linkMenuItem("Copy Link Address").waitForExistence(timeout: 2), "no menu after a drag away from the link")
+        // A URL the terminal wrapped: the menu on its second row (`aaaa/b.html`, a path by itself) shows that row at once,
+        // then the whole URL as its title, with Open Link instead of Open File.
+        let wrapped = try showWrappedLink(term)
+        try cell(term, 3, wrapped.row + 1).press(forDuration: 1.0)
+        wait(linkMenuItem("Copy Link Address"), 5, "the wrapped link's menu")
+        XCTAssertTrue(waitFor(5) { self.app.staticTexts.matching(NSPredicate(format: "label == %@", wrapped.url)).count > 0 },
+                      "the menu's title: the whole URL")
+        XCTAssertTrue(waitFor(5) { self.linkMenuItem("Open Link").exists && !self.linkMenuItem("Open File").exists },
+                      "the whole URL's item: Open Link")
+        shot("gc6-wrapped-link-menu")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+        XCTAssertTrue(waitFor(5) { !self.linkMenuItem("Copy Link Address").exists }, "a tap outside closes the menu")
+        // Back to the chat pane for the later tests.
+        openSwitcher()
+        try XCTUnwrap(tiles.allElementsBoundByIndex.first { $0.label.contains("Claude") }).tap()
+    }
+
+    /// Clears the shell's screen and prints a plain line, an OSC 8 link (`docs`, to https://example.com/a,
+    /// columns 9–12) and a path (`./src/main.rs:12`, columns 4–19); the rows they are on.
+    func showLinks(_ term: XCUIElement) throws -> (plain: Int, link: Int, path: Int) {
+        try run("clear; printf 'some plain text here\\nopen the \\e]8;;https://example.com/a\\e\\\\docs\\e]8;;\\e\\\\ page\\nsee ./src/main.rs:12 now\\n'")
+        var lines: [String] = []
+        XCTAssertTrue(waitFor(15) {
+            lines = (term.value as? String ?? "").components(separatedBy: "\n")
+            return lines.contains { $0.hasPrefix("open the docs page") } && !lines.contains { $0.contains("printf") }
+        }, "the lines on the screen: \(lines)")
+        func row(_ s: String) throws -> Int { try XCTUnwrap(lines.firstIndex { $0.hasPrefix(s) }, "\(s) on the screen: \(lines)") }
+        return (try row("some plain text here"), try row("open the docs page"), try row("see ./src/main.rs:12"))
+    }
+
+    /// Clears the shell's screen and prints a URL 4 characters wider than the terminal's grid, then `/b.html`: the
+    /// terminal wraps it, its second row is `aaaa/b.html`. The URL and the row it starts on.
+    func showWrappedLink(_ term: XCUIElement) throws -> (url: String, row: Int) {
+        let s = try XCTUnwrap((geometryJSON()["surfaces"] as? [[String: Any]])?.first { $0["host"] != nil && $0["pinned"] != nil },
+                              "the shown terminal's grid in the app's geometry")
+        let cols = Int(try XCTUnwrap((s["pinned"] as? [Double])?.first))
+        let url = "https://example.com/" + String(repeating: "a", count: max(4, cols - 16)) + "/b.html"
+        let firstRow = String(url.prefix(cols))
+        try run("clear; echo \(url)")
+        var lines: [String] = []
+        XCTAssertTrue(waitFor(15) {
+            lines = (term.value as? String ?? "").components(separatedBy: "\n")
+            return lines.contains { $0.hasPrefix(firstRow) } && !lines.contains { $0.contains("echo") }
+        }, "the wrapped URL on the screen (\(cols) columns): \(lines)")
+        let row = try XCTUnwrap(lines.firstIndex { $0.hasPrefix(firstRow) }, "the URL's first row: \(lines)")
+        XCTAssertTrue(lines.indices.contains(row + 1) && lines[row + 1].hasPrefix("aaaa/b.html"), "its second row: \(lines)")
+        return (url, row)
+    }
+
+    /// The middle of cell (`col`, `row`) of the terminal `term`, the cell size from the app's geometry.
+    func cell(_ term: XCUIElement, _ col: Int, _ row: Int) throws -> XCUICoordinate {
+        let s = try XCTUnwrap((geometryJSON()["surfaces"] as? [[String: Any]])?.first { (($0["scale"] as? Double) ?? 0) > 0 && $0["cell_px"] != nil },
+                              "a terminal's cell size in the app's geometry")
+        let px = try XCTUnwrap(s["cell_px"] as? [Double]), scale = try XCTUnwrap(s["scale"] as? Double)
+        return term.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: (Double(col) + 0.5) * px[0] / scale, dy: (Double(row) + 0.5) * px[1] / scale))
+    }
+
     /// The pane menu's Changes…: the sheet with the workspace's changes, a file's unified diff pushed in it.
     func test9hChangesSheet() throws {
         launch()

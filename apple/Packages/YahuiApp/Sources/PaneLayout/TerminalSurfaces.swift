@@ -18,7 +18,7 @@ import TerminalSession
 /// window becomes key and when a sheet ends. It takes the keyboard from
 /// nothing or from another pane's view (`KeyboardHandoff.focusedPaneTakes`);
 /// a text field being edited keeps it.
-public final class SurfaceContainerView: NSView {
+public final class SurfaceContainerView: NSView, TerminalMenuHost {
     private(set) weak var hosted: HostedSurface?
     /// This pane's terminal should have the keyboard focus.
     var wantsFocus = false { didSet { if wantsFocus, !oldValue { claimFocusSoon() } } }
@@ -29,12 +29,22 @@ public final class SurfaceContainerView: NSView {
     /// terminal instead of renaming the row).
     var stillWants: (@MainActor () -> Bool)?
     /// The pane's context menu (`PaneContextMenu`): a right-click the
-    /// terminal does not report to its program ends up here.
-    var contextMenu: (@MainActor () -> NSMenu?)?
+    /// terminal does not report to its program ends up here
+    /// (`terminalMenu`), with the link under it, if any.
+    var contextMenu: (@MainActor (PaneMenuLink?) -> NSMenu?)?
     private var observers: [NSObjectProtocol] = []
 
+    /// A right-click beside the letterboxed grid: no link.
     public override func menu(for event: NSEvent) -> NSMenu? {
-        contextMenu?() ?? super.menu(for: event)
+        contextMenu?(nil) ?? super.menu(for: event)
+    }
+
+    /// A right-click in the terminal, for the link under it as its session resolved it; the link's Copy
+    /// and Open go to the view's `onLink`.
+    public func terminalMenu(for event: NSEvent, link: TerminalMenuLink?) -> NSMenu? {
+        let v = hosted?.view
+        let pane = link.map { l in PaneMenuLink(hit: l.hit, text: l.text) { [weak v] intent in v?.onLink?(l.hit, intent) } }
+        return contextMenu?(pane) ?? super.menu(for: event)
     }
 
     public override var isFlipped: Bool { true }
@@ -113,7 +123,7 @@ struct TerminalPaneContent: NSViewRepresentable {
     let surface: HostedSurface?
     let focused: Bool
     var stillWants: (@MainActor () -> Bool)? = nil
-    var contextMenu: (@MainActor () -> NSMenu?)? = nil
+    var contextMenu: (@MainActor (PaneMenuLink?) -> NSMenu?)? = nil
 
     func makeNSView(context: Context) -> SurfaceContainerView { SurfaceContainerView(frame: .zero) }
 
@@ -156,6 +166,8 @@ struct TerminalPaneContent: View {
     var tapFocusesOnly: (@MainActor () -> Bool)? = nil
     var onFocusTap: (@MainActor () -> Void)? = nil
     var clipTop: Double = 0
+    /// The plate's machine, for the terminal's link menu.
+    var linkOwner: TerminalLinkOwner? = nil
     @State private var caption: String?
 
     var body: some View {
@@ -167,7 +179,7 @@ struct TerminalPaneContent: View {
                              pressFocusesOnly: { [stillWants] in !(stillWants?() ?? true) },
                              wantsFocus: focused,
                              claims: { [stillWants] v in (stillWants?() ?? true) && PaneKeyboard.takes(own: v) },
-                             clipTop: clipTop)
+                             clipTop: clipTop, linkOwner: linkOwner)
             TerminalCaption(caption)
         }
     }

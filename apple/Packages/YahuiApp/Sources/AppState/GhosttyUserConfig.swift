@@ -30,8 +30,9 @@ public enum GhosttyUserConfig {
         /// Windows, tabs, splits, the quick terminal, the shell Ghostty would
         /// start, platform chrome: nothing of it exists around a Yahui pane.
         case noEffect
-        /// Yahui decides it: programs never read the clipboard; no other
-        /// config file is read.
+        /// Yahui decides it: programs never read the clipboard; the link
+        /// under the pointer always shows its target; no other config file
+        /// is read.
         case setByYahui
         /// Ghostty has no such setting.
         case unknown
@@ -115,7 +116,7 @@ public enum GhosttyUserConfig {
 
     // MARK: Rules
 
-    private static let setByYahui: Set<String> = ["clipboard-read", "config-file", "config-default-files"]
+    private static let setByYahui: Set<String> = ["clipboard-read", "link-previews", "config-file", "config-default-files"]
 
     /// Names under a skipped prefix that do apply.
     private static let applied: Set<String> = ["window-vsync", "macos-option-as-alt"]

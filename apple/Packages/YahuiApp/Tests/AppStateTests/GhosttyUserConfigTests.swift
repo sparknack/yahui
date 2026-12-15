@@ -24,7 +24,7 @@ import Testing
                      "keybind = ctrl+==new_window"] {
             #expect(reason(line) == .noEffect, "\(line)")
         }
-        for line in ["clipboard-read = allow", "config-file = ~/other.conf"] {
+        for line in ["clipboard-read = allow", "config-file = ~/other.conf", "link-previews = false"] {
             #expect(reason(line) == .setByYahui, "\(line)")
         }
         for line in ["macos-option-as-alt = left", "window-vsync = false", "font-size = 14", "palette = 1=#ff0000", "cursor-style = bar",

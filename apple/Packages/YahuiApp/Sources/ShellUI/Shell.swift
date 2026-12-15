@@ -142,6 +142,11 @@ import TerminalSession
         // A terminal's size reaches the runtime only while the layout is at rest.
         pool.rest = .shared
         pool.onNotice = { [weak model] title, message in model?.commands.notice(title, message) }
+        // A terminal's link (a ⌘-click, its menu) by the link rules, for the terminal's machine.
+        pool.onOpenLink = { [weak model] machineId, terminalId, text, intent in
+            guard let model else { return }
+            Shell.terminalLink(text, intent, machineId: machineId, terminalId: terminalId, model: model)
+        }
         // Latency traces: the views carry the trace of the pane they open for and say when it is drawn.
         pool.follow(model.traces)
         let sessions = SharedSessionPool(pool: pool)
@@ -168,6 +173,27 @@ import TerminalSession
         }
         guard let pane = model.catalog.catalog(machineId)?.pane(paneId), let tid = pane.terminalId else { return false }
         return pool.drawn(machineId: machineId, tabId: pane.tabId, terminalId: tid)
+    }
+
+    /// A terminal's link, its text as its session resolved it (`TerminalSessionPool.onOpenLink`):
+    /// opened by the link rules (`AppModel.openLink`) on the terminal's machine, for the workspace of
+    /// the pane that shows it and the terminal (a relative path is the terminal's), or its address
+    /// copied (a relative path joined with the terminal's folder). The link menu is the view's own:
+    /// its items come back as `.open` and `.copy`.
+    static func terminalLink(_ text: String, _ intent: LinkIntent, machineId: String, terminalId: String, model: AppModel) {
+        let catalog = model.catalog.catalog(machineId)
+        switch intent {
+        case .open:
+            let workspaceId = catalog?.panes.first(where: { $0.terminalId == terminalId })?.workspaceId
+                ?? catalog?.terminal(terminalId)?.workspaceId
+            let source = LinkSource(machineId: machineId, workspaceId: workspaceId, terminalId: terminalId)
+            Task { await model.openLink(text, from: source) }
+        case .copy:
+            let target = LinkRules.classify(text) { model.forwards.plan($0, machineId: machineId) != nil }
+            Platform.copy(LinkRules.address(text, target: target, cwd: catalog?.terminal(terminalId)?.cwd))
+        case .menu:
+            break
+        }
     }
 
     /// The displayed tab, whether its view should be open, and whether the window draws a terminal of it.

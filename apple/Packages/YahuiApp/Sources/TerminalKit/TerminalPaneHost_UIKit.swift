@@ -24,6 +24,8 @@ public final class SurfaceHostView: UIView {
     var tapFocusesOnly: (() -> Bool)? { didSet { hosted?.view.tapFocusesOnly = tapFocusesOnly } }
     var onFocusTap: (() -> Void)? { didSet { hosted?.view.onFocusTap = onFocusTap } }
     var pressFocusesOnly: (() -> Bool)? { didSet { hosted?.view.pressFocusesOnly = pressFocusesOnly } }
+    /// Given to the hosted terminal (`TerminalSurfaceView.linkOwner`): the pane's machine, for its link menu.
+    var linkOwner: TerminalLinkOwner? { didSet { hosted?.view.linkOwner = linkOwner } }
     /// This pane is the focused one: its terminal should have the keyboard.
     var wantsFocus = false { didSet { if wantsFocus, !oldValue { claimSoon() } } }
     /// Asked when a claim runs, with the terminal: whether it takes the keyboard now. Nil: never claims (iPhone).
@@ -55,6 +57,7 @@ public final class SurfaceHostView: UIView {
             old.tapFocusesOnly = nil
             old.onFocusTap = nil
             old.pressFocusesOnly = nil
+            old.linkOwner = nil
             old.removeFromSuperview()
         }
         hosted = s
@@ -66,6 +69,7 @@ public final class SurfaceHostView: UIView {
         s.view.tapFocusesOnly = tapFocusesOnly
         s.view.onFocusTap = onFocusTap
         s.view.pressFocusesOnly = pressFocusesOnly
+        s.view.linkOwner = linkOwner
         onKeyBar?(s.view.keyBar.caption)
         setNeedsLayout()
         if focusOnHost {
@@ -164,16 +168,19 @@ public struct TerminalPaneHost: UIViewRepresentable {
     let claims: (@MainActor (TerminalSurfaceView) -> Bool)?
     /// iPad plates: `SurfaceHostView.clipTop`.
     let clipTop: CGFloat
+    /// The pane's machine and the app, for the terminal's link menu (`TerminalLinkOwner`).
+    let linkOwner: TerminalLinkOwner?
 
     public init(surface: HostedSurface?, focusOnShow: Bool, interactive: Bool = true,
                 onArea: @escaping (CGSize) -> Void, onKeyBar: @escaping (String?) -> Void,
                 tapFocusesOnly: (@MainActor () -> Bool)? = nil, onFocusTap: (@MainActor () -> Void)? = nil,
                 pressFocusesOnly: (@MainActor () -> Bool)? = nil,
-                wantsFocus: Bool = false, claims: (@MainActor (TerminalSurfaceView) -> Bool)? = nil, clipTop: CGFloat = 0) {
+                wantsFocus: Bool = false, claims: (@MainActor (TerminalSurfaceView) -> Bool)? = nil, clipTop: CGFloat = 0,
+                linkOwner: TerminalLinkOwner? = nil) {
         self.surface = surface; self.focusOnShow = focusOnShow; self.interactive = interactive
         self.onArea = onArea; self.onKeyBar = onKeyBar
         self.tapFocusesOnly = tapFocusesOnly; self.onFocusTap = onFocusTap; self.pressFocusesOnly = pressFocusesOnly
-        self.wantsFocus = wantsFocus; self.claims = claims; self.clipTop = clipTop
+        self.wantsFocus = wantsFocus; self.claims = claims; self.clipTop = clipTop; self.linkOwner = linkOwner
     }
 
     public func makeUIView(context: Context) -> SurfaceHostView { SurfaceHostView(frame: .zero) }
@@ -189,6 +196,7 @@ public struct TerminalPaneHost: UIViewRepresentable {
         view.accessibilityElementsHidden = !interactive
         view.isUserInteractionEnabled = interactive
         view.clipTop = clipTop
+        view.linkOwner = linkOwner
         view.host(surface)
         view.wantsFocus = wantsFocus && surface != nil
     }

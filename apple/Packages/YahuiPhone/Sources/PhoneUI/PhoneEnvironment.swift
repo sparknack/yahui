@@ -165,6 +165,8 @@ public final class KeychainVault: InviteVault {
         // The agent choice of New Tab, Split and Start Agent… (AgentPickTouchSheet: the
         // iPhone's medium sheet, the iPad's form sheet); no ⌥ to invert it.
         model.offersAgentPick = true
+        // A web link (`AppModel.openLink`): Safari or the default browser, the mail app for mailto.
+        model.openExternal = { UIApplication.shared.open($0) }
         nav = PhoneNavigation(storage: storage)
         recents = RecentWorkspaces(storage: storage)
         // Project icons from GitHub: fetched and cached by this device only.

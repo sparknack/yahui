@@ -779,6 +779,7 @@ struct PanePlate: View {
                     .modifier(PlateRoom(room: contentRoom, focused: focused))
                     .opacity(badge == .folds ? DesignTokens.Opacity.foldPreview : 1)
                     .overlay { if let badge { BadgeView(badge: badge, terminal: isTerminal) } }
+                    .overlay { if let linkHover { LinkPill(hover: linkHover, model: model, machineId: machineId, maxWidth: width * 0.6) } }
                     .contentShape(Rectangle())
                     .simultaneousGesture(TapGesture().onEnded { tapped() })
             }
@@ -804,6 +805,11 @@ struct PanePlate: View {
         case .terminal, .newTerminal: true
         default: false
         }
+    }
+
+    /// The link under the pointer in the plate's terminal (its pill), while the plate shows one.
+    private var linkHover: TerminalLinkHover? {
+        if case .terminal(let tid) = content { surfaces.surface(tid)?.linkHover } else { nil }
     }
 
     /// The room under the header for the content, its bottom inset included. Nil on the Mac: no keyboard
@@ -844,8 +850,9 @@ struct PanePlate: View {
     private var paneMenuItems: @MainActor () -> [NSMenuItem] {
         { [model, machineId, paneId] in PaneContextMenu.items(model: model, machineId: machineId, paneId: paneId) }
     }
-    private var paneMenu: @MainActor () -> NSMenu? {
-        { [model, machineId, paneId] in PaneContextMenu.menu(model: model, machineId: machineId, paneId: paneId) }
+    /// A terminal's: with the link under the right-click, if any.
+    private var paneMenu: @MainActor (PaneMenuLink?) -> NSMenu? {
+        { [model, machineId, paneId] link in PaneContextMenu.menu(model: model, machineId: machineId, paneId: paneId, link: link) }
     }
     #else
     private var paneMenuItems: (@MainActor () -> Void)? { nil }
@@ -915,7 +922,7 @@ struct PanePlate: View {
             #if os(iOS)
             TerminalPaneContent(surface: surfaces.surface(tid), focused: focused && model.focusArea == .panes,
                                 stillWants: stillWants, contextMenu: paneMenu, tapFocusesOnly: tapFocusesOnly, onFocusTap: { focus() },
-                                clipTop: keyboardClip)
+                                clipTop: keyboardClip, linkOwner: TerminalLinkOwner(model: model, machineId: machineId))
                 .debugFrame("terminal:\(paneId)")
             #else
             TerminalPaneContent(surface: surfaces.surface(tid), focused: focused && model.focusArea == .panes,
@@ -989,7 +996,6 @@ private struct PlateRoom: ViewModifier {
 private struct BadgeView: View {
     let badge: PlateBadge
     let terminal: Bool
-    @Environment(\.theme) private var theme
 
     var body: some View {
         let text: String? = switch badge {
@@ -1000,11 +1006,7 @@ private struct BadgeView: View {
         if let text {
             Text(text)
                 .font(.yahui(.macCaption).monospacedDigit())
-                .foregroundStyle(theme.color(.nativeCanvas))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(Capsule().fill(theme.color(.nativeText).opacity(0.75)))
-                .allowsHitTesting(false)
+                .plateCapsule()
         }
     }
 }

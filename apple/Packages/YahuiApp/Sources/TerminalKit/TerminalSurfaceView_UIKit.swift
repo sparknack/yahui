@@ -1,5 +1,8 @@
 #if os(iOS)
+import AppState
+import DesignSystem
 import GhosttyKit
+import TerminalSession
 import UIKit
 
 /// One terminal drawn by Ghostty and fed by the host (manual IO): the
@@ -18,6 +21,13 @@ import UIKit
 /// (`inputAccessoryView`, `TerminalKeyBarView`), paste from the edit menu
 /// or ⌘V, one-finger pan for scrollback (stream views: Ghostty's own
 /// scrollback; rendered views: the wheel goes to the backend, as on the Mac).
+///
+/// Links (`link(at:)`): a long press on one, or a secondary click, shows its
+/// menu, titled with the target, the link's cells lifted
+/// (`UIContextMenuInteraction`); a long press elsewhere keeps the edit menu.
+/// A tap never opens a link. With an iPad's pointer and ⌘ held (`LinkMods`),
+/// Ghostty underlines the link under the pointer and reports it
+/// (`onLinkHover`), and a ⌘-click opens it.
 ///
 /// Threads (see `GhosttySurfaceCore`): UI calls on the main thread;
 /// `feed`, `resetTerminal` and `setGrid` run on `ioQueue`.
@@ -54,6 +64,20 @@ public final class TerminalSurfaceView: UIView, TerminalSurfaceHosting {
     public var pressFocusesOnly: (() -> Bool)?
     /// The touch now in progress only focuses (`tapFocusesOnly` when it began).
     private var focusOnlyTouch = false
+    /// The terminal's machine and the app, for the link menu (`TerminalLinkOwner`); set by the pane's host.
+    public var linkOwner: TerminalLinkOwner?
+    /// A link's long press and its secondary click: the link menu. Elsewhere it declines (the long
+    /// press shows the edit menu).
+    private(set) lazy var linkMenuInteraction = UIContextMenuInteraction(delegate: self)
+    /// The link whose menu is shown or being lifted (its cells are the preview), and the target the menu shows.
+    private(set) var menuText = LinkMenuText()
+    var menuLink: TerminalLinkHit? { menuText.hit }
+    /// iPad pointer: where it is over the view (nil: not over it), and whether Ghostty has it in link mode.
+    private var hoverPoint: CGPoint?
+    private var hoverLinkMode = false
+    /// The ⌘-click on a link the pointer's primary button made (`linkClicked`), and what lets it begin.
+    private var linkClickHit: TerminalLinkHit?
+    private lazy var linkClickGate = LinkClickGate(view: self)
     /// The key bar's modifiers as the last terminal left them when the keyboard
     /// moved on: the next terminal to take the keyboard takes them (latched
     /// and locked modifiers stay when focus and keyboard move together).
@@ -89,12 +113,21 @@ public final class TerminalSurfaceView: UIView, TerminalSurfaceHosting {
         // Focused only while first responder (the drawn focus and the keyboard agree).
         setSurfaceFocus(false)
         pushSize()
-        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped(_:))))
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
+        addGestureRecognizer(tap)
         let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
         pan.maximumNumberOfTouches = 1
         addGestureRecognizer(pan)
         addInteraction(UIEditMenuInteraction(delegate: nil))
         addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(longPressed(_:))))
+        addInteraction(linkMenuInteraction)
+        addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(hovered(_:))))
+        // A ⌘-click on a link opens it; any other tap or click goes on as a tap.
+        let linkClick = UITapGestureRecognizer(target: self, action: #selector(linkClicked(_:)))
+        linkClick.buttonMaskRequired = .primary
+        linkClick.delegate = linkClickGate
+        addGestureRecognizer(linkClick)
+        tap.require(toFail: linkClick)
         runtime.register(self)
     }
 
@@ -306,6 +339,7 @@ public final class TerminalSurfaceView: UIView, TerminalSurfaceHosting {
         for press in presses {
             guard let key = press.key, marked.isEmpty, handlePress(key) else { rest.insert(press); continue }
         }
+        modifierPresses(presses, down: true)
         if !rest.isEmpty { super.pressesBegan(rest, with: event) }
     }
 
@@ -315,12 +349,44 @@ public final class TerminalSurfaceView: UIView, TerminalSurfaceHosting {
             if let key = press.key, pressedKeys.removeValue(forKey: key.keyCode.rawValue) != nil { continue }
             rest.insert(press)
         }
+        modifierPresses(presses, down: false)
         if !rest.isEmpty { super.pressesEnded(rest, with: event) }
     }
 
     public override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         for press in presses { if let key = press.key { pressedKeys.removeValue(forKey: key.keyCode.rawValue) } }
+        modifierPresses(presses, down: false)
         super.pressesCancelled(presses, with: event)
+    }
+
+    /// A modifier key went down or up: the pointer's link mode follows with the pointer still
+    /// (`pointerMods`). The key's own flag is added or taken away: the flags a press carries are
+    /// the ones held with it.
+    private func modifierPresses(_ presses: Set<UIPress>, down: Bool) {
+        for press in presses {
+            guard let key = press.key, let own = Self.modifierFlag(key.keyCode) else { continue }
+            pointerMods(down ? key.modifierFlags.union(own) : key.modifierFlags.subtracting(own))
+        }
+    }
+
+    static func modifierFlag(_ code: UIKeyboardHIDUsage) -> UIKeyModifierFlags? {
+        switch code {
+        case .keyboardLeftGUI, .keyboardRightGUI: .command
+        case .keyboardLeftShift, .keyboardRightShift: .shift
+        case .keyboardLeftControl, .keyboardRightControl: .control
+        case .keyboardLeftAlt, .keyboardRightAlt: .alternate
+        default: nil
+        }
+    }
+
+    /// Ghostty's modifiers for the ones held.
+    static func ghosttyMods(_ f: UIKeyModifierFlags) -> ghostty_input_mods_e {
+        var m: TerminalKeys.Mods = []
+        if f.contains(.shift) { m.insert(.shift) }
+        if f.contains(.control) { m.insert(.control) }
+        if f.contains(.alternate) { m.insert(.alt) }
+        if f.contains(.command) { m.insert(.command) }
+        return ghostty_input_mods_e(m.ghostty | (f.contains(.alphaShift) ? GHOSTTY_MODS_CAPS.rawValue : 0))
     }
 
     /// A hardware key: named keys and chords with ⌃ or ⌥ go out here; ⌘V
@@ -404,6 +470,8 @@ public final class TerminalSurfaceView: UIView, TerminalSurfaceHosting {
 
     @objc private func longPressed(_ g: UILongPressGestureRecognizer) {
         guard g.state == .began, let menu = interactions.compactMap({ $0 as? UIEditMenuInteraction }).first else { return }
+        // On a link the press is its menu's (`linkMenuInteraction`): no edit menu, no keyboard.
+        if link(at: g.location(in: self)) != nil { return }
         if !isFirstResponder, pressFocusesOnly?() == true {
             focusOnlyTouch = false
             onFocusTap?()
@@ -438,6 +506,137 @@ public final class TerminalSurfaceView: UIView, TerminalSurfaceHosting {
         return (UInt16(col), UInt16(row))
     }
 
+    // MARK: - Links: the iPad pointer
+
+    @objc private func hovered(_ g: UIHoverGestureRecognizer) {
+        switch g.state {
+        case .began, .changed: hoverPoint = g.location(in: self)
+        default: hoverPoint = nil
+        }
+        pointerMods(g.modifierFlags)
+    }
+
+    /// The link at the pointer's place, whatever modifiers are held; nil while no pointer is over the view.
+    public var pointerLink: TerminalLinkHit? { hoverPoint.flatMap { link(at: $0) } }
+
+    /// The pointer's link mode with the modifiers held now (`LinkMods`: ⌘ without ⌃ and ⌥). In it,
+    /// Ghostty gets the pointer's place with link mode's modifiers: it underlines the link there and
+    /// reports it (`onLinkHover`, the plate's pill). Out of it (⌘ up, the pointer gone) the new
+    /// modifiers clear the link. Outside link mode Ghostty gets no pointer places, so a hover sends
+    /// the program nothing.
+    private func pointerMods(_ flags: UIKeyModifierFlags) {
+        guard let s = surface else { return }
+        let real = Self.ghosttyMods(flags)
+        if let p = hoverPoint, LinkMods.linkMode(real) {
+            let mods = LinkMods.forGhostty(real: real, captured: ghostty_surface_mouse_captured(s))
+            ghostty_surface_mouse_pos(s, p.x, p.y, mods)
+            // ⌘ pressed with the pointer still: Ghostty ignores a mouse_pos at its last place.
+            if !hoverLinkMode { core.modsChanged(mods) }
+            hoverLinkMode = true
+        } else if hoverLinkMode {
+            hoverLinkMode = false
+            core.modsChanged(hoverPoint == nil ? GHOSTTY_MODS_NONE : real)
+        }
+    }
+
+    /// The link a ⌘-click of the pointer's primary button is on (`LinkClickGate`), else nil: the
+    /// click goes on as a tap.
+    fileprivate func linkClickBegins(_ g: UIGestureRecognizer) -> Bool {
+        linkClickHit = nil
+        guard LinkMods.linkMode(Self.ghosttyMods(g.modifierFlags)), let hit = link(at: g.location(in: self)) else { return false }
+        linkClickHit = hit
+        return true
+    }
+
+    /// A ⌘-click on a link: opened (the program does not see the click), the pane focused as by a click.
+    @objc private func linkClicked(_ g: UITapGestureRecognizer) {
+        guard let hit = linkClickHit else { return }
+        linkClickHit = nil
+        onLink?(hit, .open)
+        if focusOnlyTouch {
+            focusOnlyTouch = false
+            onFocusTap?()
+        } else if !isFirstResponder {
+            becomeFirstResponder()
+        }
+    }
+
+    // MARK: - Links: the menu
+
+    /// The link's menu for its target `raw` (the row's text, or what its session resolved it to:
+    /// `menuText`): titled with it (`LinkRules.display`), Copy Link Address first, then the open item
+    /// (`LinkRules.menu`); a forwarded link has "Only available inside Yahui" after its open item, Copy
+    /// Forwarded Address, and Stop Forwarding while its forward exists. Copy and the open items go to
+    /// the session (`onLink`), which resolves the link first.
+    func linkMenu(_ hit: TerminalLinkHit, text raw: String) -> UIMenu {
+        let model = linkOwner?.model
+        let machineId = linkOwner?.machineId ?? ""
+        let target = LinkRules.classify(raw) { model?.forwards.plan($0, machineId: machineId) != nil }
+        let forwardId = model?.forwards.plan(raw, machineId: machineId)?.remotePort
+            .flatMap { model?.forwards.forward(machineId: machineId, remotePort: $0)?.id }
+        func action(_ item: LinkMenuItem, _ symbol: String, _ run: @escaping () -> Void) -> UIAction {
+            UIAction(title: item.title, image: UIImage(systemName: symbol)) { _ in run() }
+        }
+        var items: [UIMenuElement] = []
+        for item in LinkRules.menu(target, forwardExists: forwardId != nil) {
+            switch item {
+            case .copyAddress:
+                items.append(action(item, CopyIcon.symbol) { [weak self] in self?.onLink?(hit, .copy) })
+            case .openLink, .openFile, .openThroughForward:
+                let symbol = item == .openLink ? "safari" : item == .openFile ? "doc" : "arrow.left.arrow.right"
+                items.append(action(item, symbol) { [weak self] in self?.onLink?(hit, .open) })
+                // A forward lives in the app: Safari can't reach it.
+                if item == .openThroughForward {
+                    items.append(UIAction(title: L10n.t("forward.onlyInYahui"), image: UIImage(systemName: "info.circle"),
+                                          attributes: .disabled) { _ in })
+                }
+            case .copyForwarded:
+                items.append(action(item, CopyIcon.symbol) {
+                    Task { @MainActor in
+                        if let u = await model?.forwards.forwardedAddress(raw, machineId: machineId) { UIPasteboard.general.string = u }
+                    }
+                })
+            case .stopForwarding:
+                items.append(action(item, "stop.circle") { if let forwardId { model?.forwards.stop(forwardId) } })
+            }
+        }
+        return UIMenu(title: LinkRules.display(raw), children: items)
+    }
+
+    /// The menu's link as its session resolves it (`linkResolver`: a plain link the terminal wrapped is its
+    /// whole text). An answer that changes what the menu shown for that link stands for retitles it, its items
+    /// with it; the lifted cells stay the pressed row's.
+    private func resolveMenuLink(_ hit: TerminalLinkHit) {
+        guard let resolve = linkResolver else { return }
+        Task { @MainActor [weak self] in
+            let text = await resolve(hit)
+            guard let self, self.menuText.resolved(text, for: hit) else { return }
+            self.linkMenuInteraction.updateVisibleMenu { _ in self.linkMenu(hit, text: text) }
+        }
+    }
+
+    /// The link's cells as the menu's preview: the link lifts, on the terminal's background, not the
+    /// whole terminal.
+    fileprivate func linkPreview() -> UITargetedPreview? {
+        guard let hit = menuLink, window != nil, let z = viewSize(), z.cellWidthPx > 0, z.cellHeightPx > 0 else { return nil }
+        let sc = scale
+        let rects = LinkPreview.rects(start: hit.start, end: hit.end, cols: z.cols,
+                                      cell: CGSize(width: CGFloat(z.cellWidthPx) / sc, height: CGFloat(z.cellHeightPx) / sc))
+        guard !rects.isEmpty else { return nil }
+        let parameters = UIPreviewParameters(textLineRects: rects.map { NSValue(cgRect: $0) })
+        if let bg = terminalBackground { parameters.backgroundColor = bg }
+        return UITargetedPreview(view: self, parameters: parameters)
+    }
+
+    /// Ghostty's `background` (the theme's terminal background, which the text is drawn for; the view
+    /// itself is transparent over its pane).
+    private var terminalBackground: UIColor? {
+        var c = ghostty_config_color_s()
+        let key = "background"
+        guard ghostty_config_get(runtime.config, &c, key, UInt(key.utf8.count)) else { return nil }
+        return UIColor(red: CGFloat(c.r) / 255, green: CGFloat(c.g) / 255, blue: CGFloat(c.b) / 255, alpha: 1)
+    }
+
     // MARK: - UITextInput state (the document is only the marked text)
 
     public weak var inputDelegate: UITextInputDelegate?
@@ -446,6 +645,82 @@ public final class TerminalSurfaceView: UIView, TerminalSurfaceHosting {
 
     /// The current preedit text (marked text).
     public var preeditText: String { marked }
+}
+
+// MARK: - Links
+
+/// Whose links a terminal view shows, for its link menu: the app (its forwards) and the terminal's
+/// machine, where a loopback address is forwarded from (`LinkRules.classify`).
+public struct TerminalLinkOwner {
+    public weak var model: AppModel?
+    public var machineId: String
+
+    public init(model: AppModel, machineId: String) {
+        self.model = model
+        self.machineId = machineId
+    }
+}
+
+/// A link's long press, or a secondary click on it, shows its menu; anywhere else the interaction
+/// declines (nil), so the long press goes on to the edit menu as before.
+extension TerminalSurfaceView: UIContextMenuInteractionDelegate {
+    public func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
+                                       configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
+        guard let hit = link(at: location) else { return nil }
+        menuText.open(hit)
+        resolveMenuLink(hit)
+        let configuration = UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+            self.map { $0.linkMenu(hit, text: $0.menuText.text(for: hit)) }
+        }
+        // Top to bottom as listed (Copy Link Address first), also when the menu opens above the finger.
+        configuration.preferredMenuElementOrder = .fixed
+        return configuration
+    }
+
+    public func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configuration: UIContextMenuConfiguration,
+                                       highlightPreviewForItemWithIdentifier identifier: any NSCopying) -> UITargetedPreview? {
+        linkPreview()
+    }
+
+    public func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configuration: UIContextMenuConfiguration,
+                                       dismissalPreviewForItemWithIdentifier identifier: any NSCopying) -> UITargetedPreview? {
+        linkPreview()
+    }
+
+    /// The menu of a link in an unfocused iPad plate focuses the plate, without the keyboard.
+    public func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration,
+                                       animator: (any UIContextMenuInteractionAnimating)?) {
+        guard !isFirstResponder, pressFocusesOnly?() == true else { return }
+        focusOnlyTouch = false
+        onFocusTap?()
+    }
+
+    public func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration,
+                                       animator: (any UIContextMenuInteractionAnimating)?) {
+        guard let animator else { menuText.close(); return }
+        // Not the link of a menu opened while this one was going away.
+        let ending = menuLink
+        animator.addCompletion { [weak self] in if self?.menuLink == ending { self?.menuText.close() } }
+    }
+}
+
+/// Lets the link click (`TerminalSurfaceView.linkClicked`) begin only for a click of a pointer
+/// (not a finger: a tap never opens a link) with ⌘ held on a link; the view's tap waits for it to fail.
+final class LinkClickGate: NSObject, UIGestureRecognizerDelegate {
+    private weak var view: TerminalSurfaceView?
+    private var pointer = false
+
+    init(view: TerminalSurfaceView) { self.view = view }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        pointer = touch.type == .indirectPointer
+        return true
+    }
+
+    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        guard pointer, let view else { return false }
+        return view.linkClickBegins(g)
+    }
 }
 
 // MARK: - Software keyboard and input methods

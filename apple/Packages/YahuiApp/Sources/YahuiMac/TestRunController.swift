@@ -51,6 +51,7 @@ import YahuiBridge
             storage.set(preferences.data(forKey: key), forKey: key)
         }
         let model = AppModel(storage: storage, windowId: "testrun")
+        model.openExternal = AppEnvironment.openExternal
         let shell = Shell(model: model, runtime: runtime, windowIdentifier: TestRunWindow.windowIdentifier)
         model.connecting()
         let s = TestRunSession(shell: shell)

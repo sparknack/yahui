@@ -43,6 +43,9 @@ import Observation
     @ObservationIgnored public var gitOverride: (any GitAPI)?
     /// Forwards of localhost links (docs/01-overview/01.06; the sidebar's ⇄).
     public let forwards = ForwardStore()
+    /// Where a web link leaves Yahui (`openLink`, Links.swift): set once at launch by each app (the Mac:
+    /// the default browser or mail app; iPhone and iPad: `UIApplication.open`). Nothing until then.
+    @ObservationIgnored public var openExternal: @MainActor (URL) -> Void = { _ in }
     /// Every provider's rate limits and the sidebar footer's meters (Usage.swift).
     public let usage = UsageStore()
     /// Account usage: the assignments, the readings, each machine's tokscale (AccountUsage.swift).

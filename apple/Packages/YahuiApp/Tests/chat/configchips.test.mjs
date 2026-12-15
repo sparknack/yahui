@@ -219,4 +219,63 @@ for (const engine of ['chromium', 'webkit']) {
       } finally { await t.browser.close(); }
     });
   }
+
+  // A model whose value is longer than the chip keeps its end, which tells it from the next one; a value that fits
+  // shows whole. By the value's length and the room, for any agent.
+  const LONG = ['provider/codex/gpt-6-luna-preview-2026', 'provider/codex/gpt-6-terra-preview-2026'];
+  test(`${engine}: a model value longer than its chip keeps its end, cut at its start; one that fits shows whole`, {skip: sk}, async () => {
+    const list = {agent: 'x', table_version: '1', commands: [],
+      settings: [{category: 'model', options: [...LONG.map(value => ({value})), {value: 'Model A'}], switch: 'command'}, {category: 'effort', options: [{value: 'low'}], switch: 'command'}]};
+    /** Whether the value's first and last characters are laid out inside the chip that clips it (measured with the
+     *  ellipsis off: WebKit reports the characters under it where the ellipsis is). */
+    const ends = () => t.page.evaluate(() => {
+      const chip = document.querySelector('#composer [data-chip="model"]'), box = chip.getBoundingClientRect();
+      const els = [chip, ...chip.querySelectorAll('*')];
+      for (const el of els) el.style.textOverflow = 'clip';
+      const w = document.createTreeWalker(chip, NodeFilter.SHOW_TEXT), tn = w.nextNode(), r = document.createRange();
+      const at = i => { r.setStart(tn, i); r.setEnd(tn, i + 1); const b = r.getBoundingClientRect(); return b.left >= box.left - 0.5 && b.right <= box.right + 0.5; };
+      const e = {text: tn.data, first: at(0), last: at(tn.length - 1), w: box.width};
+      for (const el of els) el.style.textOverflow = '';
+      return e;
+    });
+    let t;
+    for (const v of LONG) {
+      t = await setUp(engine, list, v);
+      try {
+        const e = await ends();
+        assert.equal(e.text, v);
+        assert.deepEqual([e.first, e.last], [false, true], `${v}: its start cut, its end shown: ${JSON.stringify(e)}`);
+        assert.deepEqual(t.errors, []);
+      } finally { await t.browser.close(); }
+    }
+    t = await setUp(engine, list, 'Model A');
+    try {
+      const e = await ends();
+      assert.deepEqual([e.first, e.last], [true, true], `whole: ${JSON.stringify(e)}`);
+    } finally { await t.browser.close(); }
+  });
+
+  // While this page's change of the model or the effort holds the terminal (input_busy), the line above the box says
+  // that change; another device's send holding it is still "Sending the previous message…".
+  test(`${engine}: a change of the model or the effort on its way: the line says the change, not a message on its way`, {skip: sk}, async () => {
+    const t = await setUp(engine);
+    try {
+      const hints = () => t.page.evaluate(() => [...document.querySelectorAll('#tray .tb.hint')].map(e => (e.querySelector(':scope > b, :scope > span:not(.ki):not(.sp)') || {}).textContent || ''));
+      const gate = r => t.page.evaluate(r => {
+        yahuiChat.apply({header: {capabilities: r ? {available: [], unavailable: {'prompt.submit': r, 'setting.set': r}, gate_command: 'cmd-1'} : {available: ['prompt.submit', 'setting.set'], unavailable: {}}}});
+        yahuiChat.setComposer(r ? {mode: 'send', canSend: false, sendReason: r} : {mode: 'send', canSend: true});
+      }, r).then(() => t.frame());
+      for (const [cat, i, value, words] of [['model', 1, 'b', 'Changing the model…'], ['effort', 1, 'high', 'Changing the effort…']]) {
+        await t.pick(cat, i);
+        await gate('input_busy');
+        assert.deepEqual(await hints(), [words], cat);
+        await t.result({category: cat, value, receipt: 'delivered', result: {confirmed: true, observed: value, from: 'record'}});
+        await gate(null);
+        assert.deepEqual(await hints(), [], `${cat}: done, the line goes`);
+      }
+      await gate('input_busy');
+      assert.deepEqual(await hints(), ['Sending the previous message…'], "another device's send");
+      assert.deepEqual(t.errors, []);
+    } finally { await t.browser.close(); }
+  });
 }

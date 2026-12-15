@@ -2320,6 +2320,9 @@
     const gated = c.sendReason === 'input_busy' || c.sendReason === 'outcome_unknown';
     const g = gated ? gateCommand() : null;
     if (gated && (g ? ownGate(g) : ownWrite())) return null;
+    // This page's change of the model or the effort on its way holds the terminal (the page does not know its
+    // command's id): the line says that change, not a message on its way.
+    if (c.sendReason === 'input_busy' && cmd.busy) return { reason: c.sendReason, text: C.settingBusyWords(cmd.busy.category), terminal: false };
     const h = Q.composerHint(c.sendReason, meta.agentName);
     if (h && g && c.sendReason === 'outcome_unknown' && !meta.readOnly) h.unblock = g;
     // The capabilities let it be sent anyway (`overridable` lists prompt.submit): the line offers it.
@@ -3604,9 +3607,10 @@
   // Confirmed: the value the agent was seen on, until its reading shows it (or moves).
   function chipsHtml(model, effort) {
     const e = R.esc;
+    // The value in its own box (`.cv`), which gives way when the chips have no room (chat.css).
     return chipStates(model, effort).map(({ cat, label, title, busy, failed, unk, act }) =>
       `<button type="button" class="chip${busy ? ' pend' : ''}${failed ? ' fail' : ''}${unk ? ' unk' : ''}${act.kind === 'none' ? ' off' : ''}" data-chip="${cat}" title="${e(title)}"` +
-        `${act.kind === 'none' ? ' disabled' : ''} aria-haspopup="${act.kind === 'menu' ? 'menu' : 'false'}"${busy ? ' aria-busy="true"' : ''}>${e(label)}</button>`).join('');
+        `${act.kind === 'none' ? ' disabled' : ''} aria-haspopup="${act.kind === 'menu' ? 'menu' : 'false'}"${busy ? ' aria-busy="true"' : ''}><span class="cv">${e(label)}</span></button>`).join('');
   }
   /** The chips as they are now (the web composer's and the native box's): [{cat, label, title, busy, failed, unk, act}]. */
   function chipStates(model, effort) {

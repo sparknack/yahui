@@ -195,8 +195,12 @@
     if (r.receipt === 'delivered' && r.result && r.result.confirmed === false) return { bad: true, text: `${a} did not show the change yet · check the terminal`, terminal: true };
     return null;
   }
+  /** While a change of a setting (its chip's) holds the terminal: what is happening, as the chip's menu says it. */
+  function settingBusyWords(category) {
+    return `Changing the ${category === 'effort' ? 'effort' : 'model'}…`;
+  }
 
-  const api = { menu, query, insertion, typed, warning, answeredInTerminal, provenance, option, efforts, effortAfter, chip, chipAction, settingNote };
+  const api = { menu, query, insertion, typed, warning, answeredInTerminal, provenance, option, efforts, effortAfter, chip, chipAction, settingNote, settingBusyWords };
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.YahuiChatCommands = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

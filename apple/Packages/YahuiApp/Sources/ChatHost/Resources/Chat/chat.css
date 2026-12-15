@@ -354,6 +354,9 @@ body:not(.sa-beside) #child .sa-panel:not([data-input="touch"] .kf-pane *) { bac
 .wk-roll { position: relative; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
 .wk-roll > :first-child { position: absolute; top: 0; left: 0; right: 0; animation: wf-out calc(var(--ticker-hold) * 2) var(--ease-standard) 1 forwards; }
 .wk-roll > :last-child { animation: wf-in calc(var(--ticker-hold) * 2) var(--ease-standard) 1 forwards; }
+/* Both steps have the same mark (the ring): it stays in its place over the rolling rows (chat.js, VList.update). */
+.wk-roll.held > .wk-r > .lead { visibility: hidden; }
+.wk-mark { position: absolute; inset-inline-start: 16px; top: 0; bottom: 0; display: flex; align-items: center; pointer-events: none; }
 .wk-r.think .n { color: var(--secondary); font-weight: 400; }
 .wk-r.think code { font-family: var(--font-sans); }
 
@@ -361,9 +364,6 @@ body:not(.sa-beside) #child .sa-panel:not([data-input="touch"] .kf-pane *) { bac
    The pointer moves the selection (chat.js), so hover and keys never show two rows. */
 #cmdmenu .cmdm .r[data-cmd], #cmdmenu .cmdm .r[data-setting] { cursor: default; }
 
-/* Both steps have the same mark (the ring): it stays in its place over the rolling rows (chat.js, VList.update). */
-.wk-roll.held > .wk-r > .lead { visibility: hidden; }
-.wk-mark { position: absolute; inset-inline-start: 16px; top: 0; bottom: 0; display: flex; align-items: center; pointer-events: none; }
 /* Jump to latest: the glyph is laid over the whole circle, centred on its box, not on a text line. */
 /* Centred on whole pixels (no fractional translate: crisp at 1x). */
 .transcript-latest#latest { display: block; left: round(down, calc(50% - 18px), 1px); right: auto; margin: 0; transform: none; }
@@ -534,7 +534,13 @@ html[data-input="touch"] #pane.drop-no::after { content: attr(data-drop-reason);
  * way first, a short one ("high") stays whole. */
 #composer .mc-ctl { max-width: calc(100% - 18px); }
 #composer .chips-c { min-width: 0; flex: 0 1 auto; overflow: hidden; }
-#composer .chips-c .chip { min-width: 0; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+#composer .chips-c .chip { display: inline-flex; align-items: center; min-width: 0; max-width: 140px; overflow: hidden; }
+#composer .chips-c .chip > .cv { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A model's value that gives way keeps its end, which tells one model from another ("…/gpt-6-luna" and
+ * "…/gpt-6-terra", not "provider/gpt-6…" twice): cut at its start. The marks around it keep its characters
+ * in their order (WebKit draws the ellipsis over the text of an isolated span). */
+#composer .chips-c .chip[data-chip="model"] > .cv { direction: rtl; }
+#composer .chips-c .chip[data-chip="model"] > .cv::before, #composer .chips-c .chip[data-chip="model"] > .cv::after { content: '\200E'; }
 
 /* An answered question (request record): the question dimmed, the answer in the text colour. */
 .nl.rq-ans .rq-q { color: var(--secondary); }

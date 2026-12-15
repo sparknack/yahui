@@ -105,6 +105,13 @@ body.sa-beside .col, .wk-roll, .ans.wmsg { --md-tbl-max: 100%; }
   display: flex; align-items: center; justify-content: center; }
 .yx-thumb:has(> img[data-fit="hug"]) { min-width: 0; min-height: 0; }
 .yx-thumb > img { max-height: 160px; border-radius: 0; }
+/* While an image is read: the box it will take, with the design's skeleton shimmer (light and dark: the
+   neutral hover token; still under Reduce Motion). The image's size, when the record says it (render.js
+   `--iw`, `--ih`), gives the box the shape the thumbnail will have (above), else it is the square. A failed
+   read or an image no longer there replaces it. */
+.yx-thumb > .img-l { background: linear-gradient(90deg, var(--neutral-hover), color-mix(in srgb, var(--neutral-hover) 40%, transparent), var(--neutral-hover));
+  background-size: 200% 100%; animation: skel 1.4s infinite; }
+.yx-thumb[aria-busy][style] { width: min(calc(var(--iw) * 1px), calc(160px * var(--iw) / var(--ih))); max-width: 100%; height: auto; aspect-ratio: var(--iw) / var(--ih); }
 /* A Markdown image in an answer: a local one is a thumbnail as above (the viewer on a click), a
    remote one a link chip loaded only by a click. */
 .mdimg-l { display: inline-flex; justify-content: flex-start; vertical-align: top; margin: 2px 0; }

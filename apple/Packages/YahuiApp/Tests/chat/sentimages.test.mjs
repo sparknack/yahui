@@ -33,10 +33,10 @@ async function setUp(engine) {
   const images = () => t.page.evaluate(() => [...document.querySelectorAll('#rows .node-user .yx-thumb img')]
     .map(i => [i.closest('.row').dataset.key, i.getAttribute('src'), i.__mark ?? null]));
   const markImages = () => t.page.evaluate(() => [...document.querySelectorAll('#rows .node-user .yx-thumb img')].forEach((i, n) => { i.__mark = n; }));
-  /** From now on: whether a user message ever drew an image's stand-in fill. */
+  /** From now on: whether a user message ever drew an image's stand-in fill or its loading box. */
   const watchFill = () => t.page.evaluate(() => {
     window.__fill = false;
-    new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && (n.matches('.img-a') || n.querySelector('.node-user .img-a'))) window.__fill = true; })
+    new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && (n.matches('.img-a, .img-l') || n.querySelector('.node-user .img-a, .node-user .img-l'))) window.__fill = true; })
       .observe(document.getElementById('rows'), {childList: true, subtree: true});
   });
   /** The composer sends `text` with ready image chips; the host answers as ChatWebView does: the send's attachments
@@ -146,7 +146,7 @@ for (const engine of ['chromium', 'webkit']) {
         yahuiChat.apply({header: {}, upserts: [JSON.stringify({id: 'u10', kind: 'user_message', turn_id: 'T1', position: '99999999', revision: '1',
           blocks: [{type: 'text', body: {text: 'from the Mac'}}, b]})]});
       }, img('att_9', 'other.png', other));
-      await t.page.waitForFunction(() => document.querySelector('#rows .row[data-key="u10"] .yx-thumb .img-a'));
+      await t.page.waitForFunction(() => document.querySelector('#rows .row[data-key="u10"] .yx-thumb[aria-busy] .img-l'));
       const reads = t.attReads().filter(m => m.id === 'att:' + other);
       assert.equal(reads.length, 1, 'read through the host');
       await t.ev(([req, png]) => yahuiChat.content(req, {eof: true, dataUrl: png}), [reads[0].req, PNG1]);

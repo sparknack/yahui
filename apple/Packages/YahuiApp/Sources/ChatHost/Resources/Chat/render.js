@@ -1103,14 +1103,15 @@
       const link = () => linkHtml({ kind: 'local', url, path }, esc(alt || path)).replace('<a ', () => '<a' + src + ' ');
       if (!loc) return link();
       const { abs, ref, name } = loc;
-      const st = ctx.content(ref);
       ctx.request(ref, key + ':img', 'image', THUMB_CAP);
+      const st = ctx.content(ref);
       const data = st && !st.tooLarge && st.dataUrl;
       sig += '|' + abs + imageSig(ref, ctx);
       if (mdImageFailed(loc, st)) return link();
       if (st && st.gone) return `<span class="yx-thumbs mdimg-l"${src}>${goneImage(name)}</span>`;
       const note = st && st.tooLarge ? ' · too large for a preview' : st && st.error ? ' · ' + st.error : '';
-      return `<span class="yx-thumbs mdimg-l"${src}><span class="yx-thumb" role="button" tabindex="0" data-act="img" data-target="${esc(ref.id + '@' + ref.version)}" data-path="${esc(abs)}" data-name="${esc(name)}" title="${esc(rel(abs, ctx.cwd) + note)}" aria-label="Open image ${esc(name)}">${data ? `<img src="${data}" alt="${esc(name)}">` : '<i class="img-a"></i>'}</span></span>`;
+      const busy = !data && imageLoading(st);
+      return `<span class="yx-thumbs mdimg-l"${src}><span class="yx-thumb" role="button" tabindex="0" data-act="img" data-target="${esc(ref.id + '@' + ref.version)}" data-path="${esc(abs)}" data-name="${esc(name)}" title="${esc(rel(abs, ctx.cwd) + note)}" aria-label="Open image ${esc(name)}"${busy ? ' aria-busy="true"' : ''}>${data ? `<img src="${data}" alt="${esc(name)}">` : busy ? LOADING_FILL : '<i class="img-a"></i>'}</span></span>`;
     });
     return { raw: block.raw + '\u0000img' + sig, md: block.md != null ? block.md : block.raw, html };
   }
@@ -1159,20 +1160,31 @@
    * chip-sized notice with a red exclamation mark; nothing to open. */
   const goneImage = name => `<span class="chipx img-gone" role="note" title="${esc(name)}"><span class="ki g-warn" aria-hidden="true"></span>Image no longer available</span>`;
   const fileGlyph = b => `<span class="att-g" aria-hidden="true">${esc(((b.name || '').split('.').pop() || '').slice(0, 4).toUpperCase())}</span>`;
+  /** An image whose read was asked and has not answered: its thumbnail is the box with a light shimmer
+   *  (chat.css `.img-l`) until the image, or the failure's stand-in fill or notice, takes its place. */
+  const imageLoading = st => !!st && !!st.loading && !st.dataUrl;
+  const LOADING_FILL = '<i class="img-l"></i>';
+  /** The thumbnail's square (the design's `--attachment-thumb`): an image smaller than it both ways sits in it. */
+  const THUMB_SQUARE = 72;
+  /** A loading thumbnail of an image whose size the record says (`width`, `height`): the shape its
+   *  thumbnail will have (chat.css, `.yx-thumb[aria-busy][style]`); else the square. */
+  const loadingShape = b => b.width > 0 && b.height > 0 && (b.width >= THUMB_SQUARE || b.height >= THUMB_SQUARE)
+    ? ` style="--iw:${Math.round(b.width)};--ih:${Math.round(b.height)}"` : '';
 
   /** One image's thumbnail (a message's image block, a tool result's image): the image once read
-   * (up to the thumbnail cap), else the stand-in fill (loading, too large, unreadable, or no data
-   * in the record); a click opens the image viewer on it. Bytes gone: the notice instead. An image
-   * of unknown size is read only up to the cap. */
+   * (up to the thumbnail cap), the loading box while it is read, else the stand-in fill (too large,
+   * unreadable, or no data in the record); a click opens the image viewer on it. Bytes gone: the
+   * notice instead. An image of unknown size is read only up to the cap. */
   function thumbHtml(b, ctx, key, name) {
     // A body by reference, or a file (01.07: read through files.read, link scope).
     const ref = imageRef(b);
-    const st = ref && ctx.content(ref);
     if (ref && ref.size <= THUMB_CAP) ctx.request(ref, key + ':img', 'image', ref.size ? undefined : THUMB_CAP);
+    const st = ref && ctx.content(ref);
     if (st && st.gone) return goneImage(name);
     const src = st && st.dataUrl;
+    const busy = !src && imageLoading(st);
     const note = st && st.tooLarge ? ' · too large for a preview' : st && st.error ? ' · ' + st.error : '';
-    return `<div class="yx-thumb" role="button" tabindex="0" data-act="img" data-target="${esc(ref ? ref.id + '@' + ref.version : '')}" title="${esc(name)}${b.size != null ? ' · ' + fmtBytes(b.size) : ''}${esc(note)}" aria-label="Open image ${esc(name)}">${src ? `<img src="${src}" alt="${esc(name)}">` : '<i class="img-a"></i>'}</div>`;
+    return `<div class="yx-thumb" role="button" tabindex="0" data-act="img" data-target="${esc(ref ? ref.id + '@' + ref.version : '')}" title="${esc(name)}${b.size != null ? ' · ' + fmtBytes(b.size) : ''}${esc(note)}" aria-label="Open image ${esc(name)}"${busy ? ' aria-busy="true"' + loadingShape(b) : ''}>${src ? `<img src="${src}" alt="${esc(name)}">` : busy ? LOADING_FILL : '<i class="img-a"></i>'}</div>`;
   }
 
   /** A tool call's images (`images`, record order), each with its content reference and a name:

@@ -87,3 +87,91 @@ for (const engine of ['chromium', 'webkit']) {
     } finally { await t.browser.close(); }
   });
 }
+
+// While an image is read its thumbnail is a box with a light shimmer (it was only a flat colour), the size the
+// thumbnail will take: the image's shape when the record says its size, else the square. When the read answers,
+// the image takes its place in the same box; a failed read's stand-in fill or the no-longer-available notice
+// replaces it, and the shimmer ends. In light and dark; still under Reduce Motion.
+const ref = id => ({id, version: 'l', size: 70, mime: 'image/png'});
+const LOADS = [
+  {n: 'wide', w: 400, h: 100, dims: true}, {n: 'tall', w: 100, h: 400, dims: true}, {n: 'plain', w: 300, h: 200},
+  {n: 'broken', answer: {error: 'not an image'}}, {n: 'gone', answer: {error: 'no longer available', gone: true}},
+];
+function loading() {
+  let p = 0;
+  const at = x => Object.assign({position: String(++p * 256), revision: '1', turn_id: 'T1', created_at: '2026-01-01T10:00:00Z'}, x);
+  return {
+    info: {cwd: '/work/app'},
+    items: [
+      at({id: 'u1', kind: 'user_message', blocks: [{type: 'text', body: {text: 'Look at these'}},
+        ...LOADS.map(x => Object.assign({type: 'image', name: x.n + '.png', mime: 'image/png', content: ref('c-' + x.n)}, x.dims ? {width: x.w, height: x.h} : {}))]}),
+      at({id: 'a1', kind: 'assistant_message', phase: 'answer', final: true, blocks: [{type: 'text', body: {text: 'The plot:\n\n![plot](out/plot.png)'}}]}),
+    ],
+    turns: [{id: 'T1', position: '1', revision: '1', state: 'ended', outcome: 'completed', duration_ms: 1000}],
+  };
+}
+/** Every thumbnail (the user's five, then the answer's Markdown image): its box, what it holds, the shimmer. */
+const states = page => page.evaluate(() => [...document.querySelectorAll('.yx-thumb[data-act="img"], .img-gone')].map(el => {
+  const r = el.getBoundingClientRect(), l = el.querySelector('.img-l'), cs = l && getComputedStyle(l);
+  return {box: [Math.round(r.width), Math.round(r.height)], busy: el.getAttribute('aria-busy'), img: !!el.querySelector('img'), fill: !!el.querySelector('.img-a'),
+    gone: el.classList.contains('img-gone'), shimmer: l ? {bg: cs.backgroundImage.startsWith('linear-gradient'), moves: l.getAnimations().some(a => a.animationName === 'skel')} : null};
+}));
+
+for (const engine of ['chromium', 'webkit']) {
+  const sk = engine === 'webkit' ? skipWebKit : skip;
+
+  test(`${engine}: an image being read is a box with a light shimmer the size its thumbnail will take; the image, a failed read's fill or the notice replaces it`, {skip: sk}, async () => {
+    const t = await openPage({engine, width: 900, height: 900});
+    try {
+      await load(t.page, loading());
+      await t.page.waitForFunction(() => document.querySelectorAll('.yx-thumb[data-act="img"]').length === 6);
+      await t.frame();
+      const before = await states(t.page);
+      for (const [i, s] of before.entries()) {
+        assert.equal(s.busy, 'true', `${i}: being read`);
+        assert.deepEqual(s.shimmer, {bg: true, moves: true}, `${i}: the shimmer, not a flat colour`);
+        assert.ok(!s.fill && !s.img, `${i}: no stand-in fill, no image yet`);
+      }
+      // The size it will take: the image's shape (at most 160 px high) and the 1 px border; else the 72 px square.
+      assert.deepEqual(before.map(s => s.box), [[402, 102], [42, 162], [74, 74], [74, 74], [74, 74], [74, 74]]);
+      for (const theme of ['dark', 'light']) {
+        await t.page.evaluate(th => yahuiChat.setTheme(th), theme);
+        const s = await t.page.evaluate(() => { const l = document.querySelector('.img-l'); const cs = getComputedStyle(l); return {bg: cs.backgroundImage, under: getComputedStyle(l.parentElement).backgroundColor}; });
+        assert.match(s.bg, /^linear-gradient\(90deg, rgba\(136, 136, 136, 0\.13/, `${theme}: the neutral shimmer over ${s.under}`);
+      }
+      // The host answers: the images (of their shapes), a failed read, an image whose bytes are gone; the plot fails.
+      const reads = t.posted.filter(m => m.type === 'readContent');
+      for (const x of LOADS) {
+        const m = reads.find(r => r.id === 'c-' + x.n);
+        await t.page.evaluate(([req, x]) => {
+          let r = x.answer;
+          if (!r) { const cv = document.createElement('canvas'); cv.width = x.w; cv.height = x.h; cv.getContext('2d').fillRect(0, 0, x.w, x.h); r = {eof: true, size: 900, dataUrl: cv.toDataURL('image/png')}; }
+          yahuiChat.content(req, r);
+        }, [m.req, x]);
+      }
+      const plot = reads.find(r => r.id === 'att:/work/app/out/plot.png');
+      await t.page.evaluate(req => yahuiChat.content(req, {error: 'not found'}), plot.req);
+      await t.page.waitForFunction(() => document.querySelectorAll('.yx-thumb img[data-fit]').length === 3 && !document.querySelector('.img-l'));
+      await t.frame();
+      const after = await states(t.page);
+      assert.deepEqual(after.map(s => [s.img, s.fill, s.gone, s.busy, s.shimmer]),
+        [[true, false, false, null, null], [true, false, false, null, null], [true, false, false, null, null],
+          [false, true, false, null, null], [false, false, true, null, null], [false, true, false, null, null]], JSON.stringify(after));
+      // The images with their size in the record took the box their loading one had: nothing moved.
+      assert.deepEqual(after.slice(0, 2).map(s => s.box), before.slice(0, 2).map(s => s.box));
+      assert.equal(await t.page.evaluate(() => document.getAnimations().filter(a => a.animationName === 'skel').length), 0, 'the shimmer ended');
+      assert.deepEqual(t.errors, []);
+    } finally { await t.browser.close(); }
+  });
+
+  test(`${engine}: Reduce Motion: the loading box keeps its light fill and does not move`, {skip: sk}, async () => {
+    const t = await openPage({engine, media: {reducedMotion: 'reduce'}});
+    try {
+      await load(t.page, loading());
+      await t.page.waitForFunction(() => document.querySelectorAll('.yx-thumb .img-l').length === 6);
+      const s = await states(t.page);
+      assert.ok(s.every(x => x.shimmer && x.shimmer.bg && !x.shimmer.moves), JSON.stringify(s));
+      assert.deepEqual(t.errors, []);
+    } finally { await t.browser.close(); }
+  });
+}

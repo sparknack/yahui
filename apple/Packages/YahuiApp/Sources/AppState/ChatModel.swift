@@ -52,7 +52,7 @@ extension AppModel {
     /// Whether the window draws a terminal of `tab`: a pane it shows is drawn as a terminal. It
     /// shows the pane shown alone (its maximize, Herdr's zoom), else every pane, folded ones too (a
     /// folded pane's header is in the grid and a tap unfolds it). False: the window holds no view of
-    /// the tab and writes no size or focus to it (architecture §11.8).
+    /// the tab and writes no size or focus to it (architecture §11.7).
     public func drawsTerminal(in tab: TabInfo, machineId: String? = nil) -> Bool {
         let m = machineId ?? window.selectedWorkspace?.machineId ?? ""
         let shown = maximize(in: tab, machineId: m).shown.map { [$0] } ?? tab.paneIds
@@ -60,7 +60,7 @@ extension AppModel {
     }
 
     /// The displayed tab, when a screen that shows one pane of it, its focused pane (the iPhone's
-    /// screens), draws no terminal of it: the screen holds no view of the tab (architecture §11.8).
+    /// screens), draws no terminal of it: the screen holds no view of the tab (architecture §11.7).
     /// Nil while that pane is drawn as a terminal, or no tab is displayed.
     public var onePaneTabWithoutTerminal: String? {
         guard let m = window.selectedWorkspace?.machineId, let tab = displayedTab, let pane = window.focusedPane(in: tab),

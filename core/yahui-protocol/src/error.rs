@@ -46,7 +46,7 @@ open_enum! {
         GroupCloseRequired => "group_close_required",
         // Version negotiation (§5.6).
         ProtocolUnavailable => "protocol_unavailable",
-        // Terminal protocol (protocol/pane-shell.md).
+        // Terminal views (crate::terminal, architecture §11.3–§11.4).
         NativeNotReady => "native_not_ready",
         // Pairing and device authentication (docs/02-gateway/02.07).
         /// The pairing code is past its expiry.

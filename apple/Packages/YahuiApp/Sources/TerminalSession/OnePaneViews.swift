@@ -3,7 +3,7 @@ import Observation
 
 /// The tab views of the screens that show one pane of a tab, the iPhone's: the pane screen shows the
 /// displayed tab's focused pane, and the tab pager's neighbours show theirs. A tab has a view only
-/// while the pane shown of it is drawn as a terminal (architecture §11.8). When the displayed tab's
+/// while the pane shown of it is drawn as a terminal (architecture §11.7). When the displayed tab's
 /// pane is not (it switched to its chat, or the user moved to a chat pane of the tab), every view of
 /// the tab closes, shown, hidden or still opening: hidden is not enough, as a hidden view keeps the
 /// tab's size in the runtime until another client takes it. A tab the screens moved away from keeps

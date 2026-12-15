@@ -1,5 +1,7 @@
-//! Machine discovery (arch §2.4 "可见范围", §9.1; 00 "Hub 能看到的机器，就是它所在
-//! 机器的 Herdr client 能看到的机器").
+//! Machine discovery (arch §2.4 "可见范围", §9.1): the machines a hub lists
+//! come from its providers. The Mac app's hub has one, the machines the user
+//! added in the app (`machines.json`, a [`StaticFileProvider`]); a standalone
+//! hub lists its own machine and those Herdr's client and herdr-core list.
 //!
 //! A [`Provider`] lists machines as [`MachineSpec`]s: a hub-local key, a
 //! presentation label and the argv of a bridge command whose stdio speaks the
@@ -8,7 +10,8 @@
 //!
 //! Providers, in the order the hub lists them:
 //! - [`LocalProvider`]: the hub's own machine (always first);
-//! - [`StaticFileProvider`]: a JSON file of `{label, bridge_command}` (tests, escape hatch);
+//! - [`StaticFileProvider`]: a JSON file of `{label, bridge_command}` (the Mac
+//!   app's `machines.json`; a standalone hub's `--machines-config`);
 //! - [`HerdrEndpointsProvider`]: Herdr's saved SSH endpoints
 //!   (`<herdr state dir>/client/endpoints.json`);
 //! - [`HcProvider`]: herdr-core's machines (`machine.list` on the local core socket).

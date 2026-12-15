@@ -844,16 +844,6 @@ public enum ColorToken: String, CaseIterable, Sendable {
     case neutralHover = "neutral-hover"
     /// Borders of controls in the workspace agent panel (buttons, selects, request cards).
     case controlBorder = "control-border"
-    /// Terminal Lab window chrome background.
-    case terminalChrome = "terminal-chrome"
-    /// Terminal Lab chrome text on `terminal-chrome`.
-    case terminalText = "terminal-text"
-    /// Terminal Lab header title.
-    case terminalHeading = "terminal-heading"
-    /// Terminal Lab header and footer rules.
-    case terminalBorder = "terminal-border"
-    /// Terminal Lab text selection.
-    case terminalSelection = "terminal-selection"
     /// Default terminal background (explicit configuration wins).
     case terminalBackground = "terminal-background"
     /// Default terminal foreground on `terminal-background`.
@@ -1285,11 +1275,6 @@ extension Theme {
             .neutralHairline: .hex(0x88888833),
             .neutralHover: .hex(0x88888822),
             .controlBorder: .hex(0x88888866),
-            .terminalChrome: .hex(0xF3F4F6FF),
-            .terminalText: .hex(0x525B67FF),
-            .terminalHeading: .hex(0x24292FFF),
-            .terminalBorder: .hex(0x00000018),
-            .terminalSelection: .hex(0x0969DA40),
             .terminalBackground: .hex(0xFFFFFFFF),
             .terminalForeground: .hex(0x24292FFF),
             .terminalCursor: .hex(0x24292FFF),
@@ -1389,11 +1374,6 @@ extension Theme {
             .neutralHairline: .hex(0x88888833),
             .neutralHover: .hex(0x88888822),
             .controlBorder: .hex(0x88888866),
-            .terminalChrome: .hex(0x15191FFF),
-            .terminalText: .hex(0xB3BDCCFF),
-            .terminalHeading: .hex(0xE6EAF0FF),
-            .terminalBorder: .hex(0xFFFFFF16),
-            .terminalSelection: .hex(0x6C9EDC55),
             .terminalBackground: .hex(0x000000FF),
             .terminalForeground: .hex(0xDDDDDDFF),
             .terminalCursor: .hex(0xD6E1F0FF),

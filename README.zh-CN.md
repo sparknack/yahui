@@ -24,17 +24,26 @@
 
 在终端启动支持的 Agent 后，Yahui 会自动打开对话。每个窗格都能独立切换对话和终端，也可以拖到另一个标签页。
 
+![Mac 侧栏列出三台机器，左侧窗格显示 Codex 的图片和 SVG 预览，右侧终端显示实时频谱](design/screenshots/macos-workspace.png)
+
 https://github.com/user-attachments/assets/d22c212d-f930-4dd8-be62-fe8a893ee278
 
 ### iPhone
 
 在顶部标签上左右滑动，切换标签页。从窗格按钮滑到想看的窗格，松手即可切换。
 
+<p align="center">
+  <a href="design/screenshots/iphone-chat.png"><img src="design/screenshots/iphone-chat.png" width="42%" alt="iPhone 上的 Codex 对话显示表格和 Swift 代码"></a>
+  <a href="design/screenshots/iphone-panes.png"><img src="design/screenshots/iphone-panes.png" width="42%" alt="iPhone 窗格切换器并排列出 Codex 和 Shell"></a>
+</p>
+
 https://github.com/user-attachments/assets/d88a8f35-d284-4a5e-8ab0-e8e1ef6ce600
 
 ### iPad
 
 按住窗格标题拖动，可以交换位置或移到另一个标签页。双击标题放大窗格，再双击恢复分屏。
+
+![iPad 分屏显示流程图、公式和终端频谱，右侧窗格已打开「移到标签页」菜单](design/screenshots/ipad-move-pane.png)
 
 https://github.com/user-attachments/assets/1c9e33aa-8eb4-4a64-a526-2a283421767b
 

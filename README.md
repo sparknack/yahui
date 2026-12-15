@@ -24,17 +24,26 @@
 
 Start a supported agent in the terminal and Yahui opens the chat automatically. Switch between chat and terminal in each pane, or drag a pane to another tab.
 
+![Yahui on Mac with three machines in the sidebar, a Codex image preview on the left and a live terminal spectrum on the right](design/screenshots/macos-workspace.png)
+
 https://github.com/user-attachments/assets/e1344f79-4ba2-4619-b0e5-95ed0ea90dad
 
 ### iPhone
 
 Swipe left or right on the current tab to switch tabs. Drag from the pane button and release on a pane to switch to it.
 
+<p align="center">
+  <a href="design/screenshots/iphone-chat.png"><img src="design/screenshots/iphone-chat.png" width="42%" alt="Codex shows a table and Swift code in an iPhone chat"></a>
+  <a href="design/screenshots/iphone-panes.png"><img src="design/screenshots/iphone-panes.png" width="42%" alt="The iPhone pane switcher shows Codex and a shell side by side"></a>
+</p>
+
 https://github.com/user-attachments/assets/e1aad911-3e14-4056-86ab-c84882c8fa15
 
 ### iPad
 
 Drag a pane by its header to swap places or move it to another tab. Double-tap the header to maximize the pane or restore the split.
+
+![Yahui on iPad with a diagram and formula beside a terminal, and the Move to Tab menu open](design/screenshots/ipad-move-pane.png)
 
 https://github.com/user-attachments/assets/b847d313-1cde-48c3-a206-6acaa98989e7
 

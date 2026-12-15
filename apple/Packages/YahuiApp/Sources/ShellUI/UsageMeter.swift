@@ -9,7 +9,7 @@ import SwiftUI
 /// mark and one bar per window (the short one on top); while a machine
 /// reconnects one ring for the worst window after the pill; offline nothing
 /// (it can't be current). No text until a window reaches 80 %. Hovering a
-/// meter or the ring shows at once its card above the slot (`UsageCard`,
+/// meter or the ring (`UsageHover`) shows at once its card above the slot (`UsageCard`,
 /// not the system tooltip), kept inside the window (`UsageCardPlacement`). It redraws only where its words change: each
 /// minute before a reset (each second in the last one) and at the reset,
 /// when the window reads empty and the meter flashes once.
@@ -26,8 +26,6 @@ struct UsageSlotView: View {
     @State private var cardHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let ringId = "\u{1F}ring"
-
     var body: some View {
         if slot != .hidden, !shown.isEmpty {
             TimelineView(UsageTicks(providers: shown)) { context in
@@ -35,7 +33,8 @@ struct UsageSlotView: View {
                 Group {
                     if slot == .ring {
                         if let bar = UsageMeters.ring(shown, now: now) {
-                            UsageRing(bar: bar, label: shown.map { title($0) }.joined(separator: ", "), onHover: { hover(Self.ringId, $0) })
+                            UsageRing(bar: bar, label: shown.map { title($0) }.joined(separator: ", "))
+                                .usageHoverTarget(UsageHover.ring)
                         }
                     } else {
                         HStack(spacing: DesignTokens.Layout.macStatusSlotSpacing) {
@@ -45,9 +44,19 @@ struct UsageSlotView: View {
                         }
                     }
                 }
+                // One hover region: the meters (or the ring) and the gaps between them.
+                .contentShape(Rectangle())
+                .onContinuousHover(coordinateSpace: .global) { phase in
+                    switch phase {
+                    case .active(let at): hover.pointer(at)
+                    case .ended: hover.pointer(nil)
+                    }
+                }
+                .onPreferenceChange(UsageHoverTargets.self) { hover.drawn($0) }
+                .onDisappear { hover.pointer(nil) }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { slotFrame = $0 }
                 .overlay(alignment: .topTrailing) {
-                    let card = hovered == Self.ringId && slot == .ring ? shown : shown.filter { $0.id == hovered && slot == .meters }
+                    let card = hover.card(shown)
                     if !card.isEmpty {
                         let place = UsageCardPlacement(cardHeight: cardHeight, slotTop: slotFrame.minY, slotBottom: slotFrame.maxY)
                         UsageCard(providers: card, now: now, title: title, machineLabel: { machineLabels[$0] }, maxHeight: place.maxHeight)
@@ -57,7 +66,7 @@ struct UsageSlotView: View {
                             .transition(.opacity)
                     }
                 }
-                .animation(reduceMotion ? nil : .easeOut(duration: DesignTokens.Motion.durFast), value: hovered)
+                .animation(reduceMotion ? nil : .easeOut(duration: DesignTokens.Motion.durFast), value: hover.target)
             }
             .debugFrame("usage-slot")
         }
@@ -66,10 +75,20 @@ struct UsageSlotView: View {
     private func title(_ p: ProviderUsageInfo) -> String {
         UsageMeters.title(p, among: shown, machineLabel: { machineLabels[$0] })
     }
+}
 
-    /// Entering one meter and leaving another may come in either order.
-    private func hover(_ id: String, _ inside: Bool) {
-        if inside { hovered = id } else if hovered == id { hovered = nil }
+/// The meters and the ring drawn now, by id, with their frames in the window (`UsageHover.drawn`).
+private struct UsageHoverTargets: SwiftUI.PreferenceKey {
+    static let defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) { value.merge(nextValue()) { $1 } }
+}
+
+extension View {
+    /// A meter or the ring: where it is, for the slot's hover.
+    fileprivate func usageHoverTarget(_ id: String) -> some View {
+        background {
+            GeometryReader { g in Color.clear.preference(key: UsageHoverTargets.self, value: [id: g.frame(in: .global)]) }
+        }
     }
 }
 
@@ -149,8 +168,6 @@ private struct UsageMeter: View {
         }
         .animation(reduceMotion ? nil : .timingCurve(DesignTokens.Easing.easeStandard, duration: DesignTokens.Motion.durFast),
                    value: state.label)
-        .contentShape(Rectangle())
-        .onHover(perform: onHover)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(lines.joined(separator: ", "))
@@ -194,7 +211,6 @@ private struct UsageBarView: View {
 private struct UsageRing: View {
     let bar: UsageBar
     let label: String
-    let onHover: (Bool) -> Void
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -206,8 +222,6 @@ private struct UsageRing: View {
                 .rotationEffect(.degrees(-90))
         }
         .frame(width: 16, height: 16)
-        .contentShape(Rectangle())
-        .onHover(perform: onHover)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(UsageMeters.percentText(bar.percent))

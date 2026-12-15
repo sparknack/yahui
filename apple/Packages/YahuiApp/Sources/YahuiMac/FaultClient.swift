@@ -83,7 +83,14 @@ final class FaultClient: ClientAPI, @unchecked Sendable {
     func machines() -> [MachineInfo] { base.machines() }
     func unresolvedMachines() -> [UnresolvedMachineInfo] { base.unresolvedMachines() }
     func discoverySettled() -> Bool { base.discoverySettled() }
-    func usage() -> [ProviderUsageInfo] { base.usage() }
+    func usage() -> [ProviderUsageInfo] { lock.withLock { fakeUsage } ?? base.usage() }
+    private var fakeUsage: [ProviderUsageInfo]?
+
+    /// The readings are `usage` (nil: its own again), standing in for the agents' rate limits in the
+    /// sidebar footer's meters.
+    func fake(usage: [ProviderUsageInfo]?) {
+        lock.withLock { fakeUsage = usage }
+    }
     func watchAccountUsage() { base.watchAccountUsage() }
     func accountUsage() -> AccountUsageInfo { base.accountUsage() }
     func accountUsageAssign(agent: String, machineId: String?, intervalS: Int?) throws {

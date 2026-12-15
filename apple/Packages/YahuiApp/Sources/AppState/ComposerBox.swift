@@ -244,9 +244,11 @@ public struct ComposerBox: Decodable, Equatable, Sendable {
             /// `Task.kind` as the source gives it (`subagent`, `background_shell`, …), and in words.
             public var kind: String?
             public var kindLabel: String
-            /// `Task.state`; its group (`group`) decides whether it is counted, its time, and at the top level its
-            /// section.
+            /// `Task.state`, the protocol's word, for its words only (`stateText`).
             public var state: String?
+            /// The group the page puts its state in (`group`: `running`, `waiting` or `done`), read as `group`: it
+            /// decides whether it is counted, its time, and at the top level its section.
+            var sentGroup: String?
             /// When a running one started (ISO 8601): its time is counted from it.
             public var since: String?
             /// A finished one's duration in words ("2m 05s"); nil when the source gave none.
@@ -256,6 +258,10 @@ public struct ComposerBox: Decodable, Equatable, Sendable {
             /// The id of the row it is drawn beneath, as the page nests it (the strip's rule, applied by the
             /// page), a row sent before it; nil: drawn at the top level.
             public var parent: String?
+
+            enum CodingKeys: String, CodingKey {
+                case id, name, kind, kindLabel, state, sentGroup = "group", since, duration, child, parent
+            }
         }
         public var rows: [Row]
     }
@@ -505,7 +511,7 @@ extension ComposerBox.Tasks {
     /// No task (the sheet left up after the last one went).
     public static let empty = ComposerBox.Tasks(rows: [])
 
-    /// How many run: the rows whose own state is in the running group, wherever the sheet draws them.
+    /// How many run: the rows whose own group is running, wherever the sheet draws them.
     public var runningCount: Int { rows.filter { $0.group == .running }.count }
 
     /// A row where the sheet draws it: `depth`, how many levels beneath a top-level row (0: at the top level).
@@ -538,8 +544,8 @@ extension ComposerBox.Tasks {
     /// them in the strip's order, a row before the rows beneath it, so no rule is applied here: a row whose
     /// `parent` names a row sent before it is drawn directly beneath that row, one level deeper, in that row's
     /// section, the rows beneath a row in the order sent; any other row (no `parent`, or one naming no earlier
-    /// row: not listed, the row itself, a later row) is drawn at the top level, in the section of its own state.
-    /// So every row sent is drawn once. Counting is not this: `runningCount` goes by each row's own state.
+    /// row: not listed, the row itself, a later row) is drawn at the top level, in the section of its own group.
+    /// So every row sent is drawn once. Counting is not this: `runningCount` goes by each row's own group.
     public var sections: Sections {
         // Where each row goes, in one pass: beneath the row its `parent` names when that row came earlier.
         var seen: [String: Int] = [:], under: [Int: [Int]] = [:], tops: [Int] = []
@@ -579,12 +585,13 @@ extension ComposerBox.Tasks.Row {
         case finished
     }
 
-    /// Its group, by its state alone. Every word that is neither final nor `waiting_background` is running:
-    /// `unknown`, no state, and a word this app does not know too.
+    /// Its group, as the page sends it (`group`, projection.js `taskGroup`): the page is the one place the states
+    /// are grouped, so this app keeps no list of state words for it. `done` is finished, `waiting` waits on
+    /// background work; anything else, or none, runs.
     public var group: Group {
-        switch state {
-        case "completed", "failed", "stopped", "interrupted": .finished
-        case "waiting_background": .waitingBackground
+        switch sentGroup {
+        case "done": .finished
+        case "waiting": .waitingBackground
         default: .running
         }
     }
@@ -610,6 +617,7 @@ extension ComposerBox.Tasks.Row {
         case "failed": "Failed"
         case "stopped": "Stopped"
         case "interrupted": "Interrupted"
+        case "ended": "Result unknown"
         // Running, and Waiting on Background Work: the section says it.
         case "running", "waiting_background": nil
         default: state

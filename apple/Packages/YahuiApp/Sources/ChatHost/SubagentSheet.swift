@@ -89,19 +89,11 @@ struct SubagentLevel: View {
             if let s = SubagentSheets.stateText(e.state) {
                 Text(s).font(.caption.weight(.semibold))
                     .padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(Capsule().fill(chipColor(e.state).opacity(0.16)))
-                    .foregroundStyle(chipColor(e.state))
+                    .background(Capsule().fill(SubagentSheets.chipColor(e.state).opacity(0.16)))
+                    .foregroundStyle(SubagentSheets.chipColor(e.state))
                     .accessibilityIdentifier("subagentSheet.state")
             }
             Text("Read-only").font(.caption).foregroundStyle(.secondary)
-        }
-    }
-
-    private func chipColor(_ s: String?) -> Color {
-        switch s {
-        case "failed": .red
-        case "completed": .green
-        default: .accentColor
         }
     }
 }

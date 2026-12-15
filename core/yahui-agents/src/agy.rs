@@ -237,7 +237,10 @@ fn report(s: &str) -> Option<Report<'_>> {
 /// Observed (1.5.21): `Task id "<id>" finished with result:` (then a line
 /// `Command exited with code N.`) and `Task id "<id>" was canceled with
 /// result:` end it; `Background command is still running …` does not, nor
-/// does any other text.
+/// does any other text. A finished report states its outcome by that line:
+/// code 0 is `completed`, another code `failed`; without the line it says
+/// the task finished and not how, so `ended` (03.03 §7.1; inferred, 03.04
+/// R94: a command a signal ended still had the line, observed 1.5.31).
 fn report_end(text: &str) -> Option<(TaskState, Option<i64>)> {
     let head = text.lines().next().unwrap_or("");
     if !(head.starts_with("Task id \"") && head.ends_with(" with result:")) {
@@ -245,7 +248,11 @@ fn report_end(text: &str) -> Option<(TaskState, Option<i64>)> {
     }
     if head.ends_with("\" finished with result:") {
         let code = exit_code(text);
-        let state = if code.is_some_and(|c| c != 0) { TaskState::Failed } else { TaskState::Completed };
+        let state = match code {
+            Some(0) => TaskState::Completed,
+            Some(_) => TaskState::Failed,
+            None => TaskState::Ended,
+        };
         return Some((state, code));
     }
     Some((TaskState::Stopped, None))
@@ -582,6 +589,7 @@ impl Agy {
                         TaskState::Completed => ToolState::Succeeded,
                         TaskState::Failed => ToolState::Failed,
                         TaskState::Interrupted => ToolState::Interrupted,
+                        TaskState::Ended => ToolState::Indeterminate,
                         _ => ToolState::Cancelled,
                     };
                     tc.ended_at = at.map(str::to_owned);

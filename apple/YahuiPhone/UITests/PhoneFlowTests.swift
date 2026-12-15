@@ -1850,6 +1850,48 @@ final class PhoneFlowTests: XCTestCase {
         XCTAssertEqual(page(scrollTop), before, "the chat where it was read")
     }
 
+    /// A sub-agent that is over with no outcome recorded (`ended`) in the tasks sheet: not counted, under
+    /// Finished as "Sub-agent · Result unknown · 1m 21s"; a tap pushes its conversation with the chip "Result
+    /// unknown" (in secondary: the screenshot). A stand-in for the tab's live tasks: the rich tab's completed
+    /// sub-agent's conversation as the ended one's, next to a running shell.
+    func test9obTasksSheetEndedSubagent() throws {
+        launch()
+        openChatWorkspace()
+        select(tab: "rich")
+        let web = wait(app.webViews.firstMatch, 15, "the chat page")
+        XCTAssertTrue(waitFor(20) { web.staticTexts.count > 3 })
+        let child = revealChildOpen()
+        XCTAssertFalse(child.isEmpty, "the sub-agent \(Self.childTitle)'s conversation (its Open)")
+        let apply = "(()=>{const ago=s=>new Date(Date.now()-s*1000).toISOString();"
+            + "yahuiChat.apply({header:{live:{activity:{state:'idle',observed_at:'x'},requests:[],queue:[],schedules:[],settings:[],tasks:["
+            + "{id:'bg-1',kind:'background_shell',state:'running',title:'npm run serve',started_at:ago(252)},"
+            + "{id:'sa-e',kind:'subagent',state:'ended',title:\(jsString(Self.childTitle)),started_at:ago(400),ended_at:ago(319),"
+            + "duration_ms:81234,child_conversation:\(jsString(child))}]}}});return 'ok'})()"
+        XCTAssertTrue(waitFor(20) { self.page(apply) == "ok" }, "the stand-in tasks applied")
+        let button = composer("composer.tasks")
+        XCTAssertTrue(waitFor(10) { button.exists && button.label.contains("1 running") }, "the ended one is not counted: \(button.label)")
+        button.tap()
+        XCTAssertTrue(el("taskSheet.finished").waitForExistence(timeout: 5), "the tasks sheet, with Finished")
+        XCTAssertFalse(app.buttons["taskSheet.row.sa-e"].exists, "not under Running (open); Finished starts closed")
+        el("taskSheet.finished").tap()
+        let row = app.buttons["taskSheet.row.sa-e"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "the ended sub-agent under Finished")
+        XCTAssertTrue(row.label.contains("Sub-agent · Result unknown · 1m 21s"), row.label)
+        shot("9ob-tasks-sheet-ended")
+        row.tap()
+        XCTAssertTrue(el("subagentSheet.title").waitForExistence(timeout: 10), "its conversation pushed")
+        let chip = el("subagentSheet.state")
+        XCTAssertTrue(chip.waitForExistence(timeout: 5), "the state chip")
+        XCTAssertEqual(chip.label, "Result unknown")
+        shot("9ob-subagent-ended-chip")
+        let back = app.navigationBars.buttons.matching(NSPredicate(format: "label == 'Background tasks' OR label == 'Back'")).firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "the back button")
+        back.tap()
+        XCTAssertTrue(waitFor(5) { !self.el("subagentSheet.title").exists }, "back at the list")
+        el("taskSheet.close").tap()
+        XCTAssertTrue(waitFor(5) { !self.el("taskSheet").exists }, "closed")
+    }
+
     /// "Send now" on a queued message (agy's steer): 44 pt tall to tap at XS, L and XXXL in the
     /// phone's page. A stand-in: the queue and the steer gesture are applied to the `empty` tab's page
     /// (the page tests' state); the scripted agent has no steer gesture of its own.

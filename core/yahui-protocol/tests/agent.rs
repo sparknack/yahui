@@ -722,9 +722,11 @@ fn sub_agent_states_group_and_leave_the_main_activity_idle() {
     for w in ["pending", "running", "waiting", "unknown", "exited"] {
         assert!(TaskState::from(w).is_running(), "{w}");
     }
-    for w in ["waiting_background", "completed", "failed", "stopped", "interrupted"] {
+    for w in ["waiting_background", "completed", "failed", "stopped", "interrupted", "ended"] {
         assert!(!TaskState::from(w).is_running(), "{w}");
     }
+    // Over, with no outcome stated: final, in the finished group.
+    assert!(TaskState::from("ended").is_final());
 
     let caps: Capabilities = exact(&f["capabilities"]);
     assert!(caps.allows("prompt.submit"));

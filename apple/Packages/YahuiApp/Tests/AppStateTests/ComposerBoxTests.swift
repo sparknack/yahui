@@ -400,11 +400,21 @@ import Testing
         #expect(m.fieldHeight(lines: 0, lineHeight: 22) == 44, "an empty field is one line")
     }
 
-    // The work strip's tasks are the box's button and sheet.
-    static func task(_ id: String, kind: String, label: String, state: String, since: Any = NSNull(), duration: Any = NSNull(),
-                     child: Any = NSNull(), parent: Any = NSNull()) -> [String: Any] {
-        ["id": id, "name": "task " + id, "kind": kind, "kindLabel": label, "state": state,
+    // The work strip's tasks are the box's button and sheet. A row as the page sends it: its group is the one the
+    // page puts its state in, unless one is given.
+    static func task(_ id: String, kind: String, label: String, state: String, group: String? = nil, since: Any = NSNull(),
+                     duration: Any = NSNull(), child: Any = NSNull(), parent: Any = NSNull()) -> [String: Any] {
+        ["id": id, "name": "task " + id, "kind": kind, "kindLabel": label, "state": state, "group": group ?? pageGroup(state),
          "since": since, "duration": duration, "child": child, "parent": parent]
+    }
+
+    /// The page's group of a state (projection.js `taskGroup`), for the rows these tests send.
+    static func pageGroup(_ state: String) -> String {
+        switch state {
+        case "completed", "failed", "stopped", "interrupted", "ended": "done"
+        case "waiting_background": "waiting"
+        default: "running"
+        }
     }
 
     static func tasks(_ rows: [[String: Any]]) -> (inout [String: Any]) -> Void {
@@ -468,17 +478,51 @@ import Testing
         task("a4", kind: "subagent", label: "Sub-agent", state: "completed", duration: "8m 00s", child: "conv-sub-a4"),
     ] }
 
-    @Test func eachTaskStateFallsInOneOfThreeGroups() {
+    /// The page puts each state in its group (projection.js `taskGroup`) and sends it with the row: the box takes
+    /// the group as sent and keeps no list of state words, so a state word this app does not know is placed where
+    /// the page places it. `done` is finished, `waiting` waits on background work; any other group, null or none
+    /// at all runs, whatever the state word.
+    @Test func eachGroupThePageSendsFallsInItsSection() throws {
         typealias G = ComposerBox.Tasks.Row.Group
-        func group(row: [String: Any]) -> G? { Self.state(Self.tasks([row])).tasks?.rows.first?.group }
-        func group(state: String) -> G? { group(row: Self.task("x", kind: "subagent", label: "Sub-agent", state: state)) }
-        for word in ["pending", "running", "waiting", "unknown", "paused"] { #expect(group(state: word) == G.running, "\(word)") }
-        #expect(group(state: "waiting_background") == G.waitingBackground)
-        for word in ["completed", "failed", "stopped", "interrupted"] { #expect(group(state: word) == G.finished, "\(word)") }
-        // No state at all: running.
-        var none = Self.task("x", kind: "monitor", label: "Monitor", state: "running")
-        none["state"] = NSNull()
-        #expect(group(row: none) == G.running)
+        func row(_ id: String, _ state: String, _ group: Any?) -> [String: Any] {
+            var r = Self.task(id, kind: "subagent", label: "Sub-agent", state: state, since: "2026-01-05T10:00:00Z")
+            if let group { r["group"] = group } else { r.removeValue(forKey: "group") }
+            return r
+        }
+        let box = Self.state(Self.tasks([
+            row("done", "a_final_word", "done"),
+            row("waiting", "a_waiting_word", "waiting"),
+            row("running", "completed", "running"),
+            row("other", "completed", "a_group_not_known"),
+            row("null", "completed", NSNull()),
+            row("absent", "completed", nil),
+        ]))
+        let t = try #require(box.tasks)
+        #expect(t.rows.map(\.group) == [G.finished, G.waitingBackground, G.running, G.running, G.running, G.running])
+        #expect(Self.drawn(t.sections.running) == ["running", "other", "null", "absent"])
+        #expect(Self.drawn(t.sections.waiting) == ["waiting"])
+        #expect(Self.drawn(t.sections.finished) == [["done"]])
+        #expect(box.tasksButton == 4)
+        #expect(t.rows.map { $0.runningSince != nil } == [false, false, true, true, true, true], "time counted in the running group only")
+    }
+
+    /// A task that is over with no outcome recorded (`ended`, which the page groups as done): finished, "Result
+    /// unknown" with its duration, not counted.
+    @Test func anEndedTaskIsFinishedAndSaysResultUnknown() throws {
+        let box = Self.state(Self.tasks([
+            Self.task("sh", kind: "background_shell", label: "Background shell", state: "running", since: "2026-01-05T10:00:00Z"),
+            Self.task("e", kind: "subagent", label: "Sub-agent", state: "ended", group: "done", duration: "1m 21s", child: "conv-sub-1"),
+        ]))
+        let t = try #require(box.tasks)
+        let e = try #require(t.rows.last)
+        #expect(e.group == .finished)
+        #expect(e.stateText == "Result unknown")
+        let now = try #require(ComposerBox.Tasks.Row.date("2026-01-05T10:05:00Z"))
+        #expect(e.detail(now: now) == "Sub-agent · Result unknown · 1m 21s")
+        #expect(e.opensConversation)
+        #expect(Self.drawn(t.sections.running) == ["sh"])
+        #expect(Self.drawn(t.sections.finished) == [["e"]])
+        #expect(t.runningCount == 1 && box.tasksButton == 1)
     }
 
     @Test func waitingOnBackgroundWorkHasItsOwnSectionAndIsNotCounted() throws {

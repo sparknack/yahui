@@ -85,10 +85,11 @@
   function isHook(it) { return it.kind === 'hook'; }
   const RUN = new Set(['running', 'preparing']);
   // Task states in three groups (03.03 §7.1), the only place they are told apart: `done` (completed, failed,
-  // stopped, interrupted), `waiting` (`waiting_background`: a sub-agent waits on background work listed as
-  // tasks of its own; not counted, its launch row not live, never dismissed) and `running` (every other
-  // word: pending, running, waiting, unknown and words this page does not know).
-  const TASK_DONE = new Set(['completed', 'failed', 'stopped', 'interrupted']);
+  // stopped, interrupted, ended: over with no outcome recorded), `waiting` (`waiting_background`: a sub-agent
+  // waits on background work listed as tasks of its own; not counted, its launch row not live, never dismissed)
+  // and `running` (every other word: pending, running, waiting, unknown and words this page does not know).
+  // The native box takes each task's group from here (chat.js nativeTasks `group`).
+  const TASK_DONE = new Set(['completed', 'failed', 'stopped', 'interrupted', 'ended']);
   /** A task's group: 'running', 'waiting' or 'done'. */
   function taskGroup(t) { return TASK_DONE.has(t.state) ? 'done' : t.state === 'waiting_background' ? 'waiting' : 'running'; }
   /** A finished task: its strip offers to dismiss it. */
@@ -97,7 +98,7 @@
   function taskRuns(t) { return taskGroup(t) === 'running'; }
   // A task's state in words; a word this page does not know, as it is (03.03 §10).
   const TASK_WORDS = { pending: 'Starting', running: 'Running', waiting: 'Waiting for you', waiting_background: 'Waiting on background work',
-    unknown: 'State unknown', completed: 'Finished', failed: 'Failed', stopped: 'Stopped', interrupted: 'Interrupted' };
+    unknown: 'State unknown', completed: 'Finished', failed: 'Failed', stopped: 'Stopped', interrupted: 'Interrupted', ended: 'Result unknown' };
   function taskWord(t) {
     const s = t && t.state;
     if (!s) return '';

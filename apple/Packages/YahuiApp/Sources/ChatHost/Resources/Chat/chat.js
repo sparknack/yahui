@@ -1642,7 +1642,7 @@
     const row = (t, depth) => {
       const g = P.taskGroup(t);
       const mark = g === 'running' ? '<span class="yx-spin" style="width:10px;height:10px"></span>' : g === 'waiting' ? WAIT_MARK
-        : `<span class="st-ic ${t.state === 'completed' ? 'st-ok' : t.state === 'failed' ? 'st-fail' : 'st-int'}" style="width:13px;height:13px" aria-hidden="true"></span>`;
+        : `<span class="st-ic ${t.state === 'completed' ? 'st-ok' : t.state === 'failed' ? 'st-fail' : t.state === 'ended' ? 'st-int st-end' : 'st-int'}" style="width:13px;height:13px" aria-hidden="true"></span>`;
       // Under the title: its kind (`Task.kind`), then what it does now, else a monitor's last event (`last_event`),
       // else its state (finished) or type. Waiting on background work: that state, ahead of what it did last.
       const kind = P.taskKind(t);
@@ -2569,7 +2569,9 @@
   /** The work strip's tasks as the box's button and sheet draw them (null: no task, no button): how many run,
    *  and a row per task in the order the strip draws them (P.taskList: the groups in turn, each in the source's
    *  order, a parent before the rows beneath it), each with its name, its kind (`Task.kind`, raw and in words),
-   *  its state, when a running one started (the box counts its time; none for one waiting on background work),
+   *  its state (`state`, the protocol word, for its words), its group (`group`: P.taskGroup, 'running', 'waiting'
+   *  or 'done'; the box counts, sections and times by it alone, so this page is the one place states are grouped),
+   *  when a running one started (the box counts its time; none for one waiting on background work),
    *  a finished one's duration (none when not recorded), the sub-agent conversation it opens
    *  (`child_conversation`), if any, and `parent`: the id of the listed task it is drawn beneath, as the strip
    *  decides it (P.taskList: its `parent_task_id` when that task is among the rows, unless that task has finished
@@ -2578,10 +2580,10 @@
     if (!w || !w.tasks.length) return null;
     // A row at depth d is drawn beneath the nearest row above it at depth d - 1: its listed parent.
     return { running: w.running, rows: w.list.map(({ task: t, depth }) => {
-      const done = P.taskDone(t);
-      return { id: t.id, name: taskName(t), kind: t.kind || null, kindLabel: P.taskKind(t), state: t.state || null, done,
+      const group = P.taskGroup(t);
+      return { id: t.id, name: taskName(t), kind: t.kind || null, kindLabel: P.taskKind(t), state: t.state || null, group,
         since: taskSince(t),
-        duration: done && t.duration_ms != null ? P.fmtDur(t.duration_ms) : null,
+        duration: group === 'done' && t.duration_ms != null ? P.fmtDur(t.duration_ms) : null,
         child: t.child_conversation || null, parent: depth ? t.parent_task_id : null };
     }) };
   }

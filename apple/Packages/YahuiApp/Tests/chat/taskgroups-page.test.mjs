@@ -5,7 +5,8 @@
 // says how long it has run, a finished one how long it ran, or nothing when that was not recorded.
 // A background shell is a row like any task, with its Output link; a sub-agent's (`parent_task_id`)
 // is drawn beneath that sub-agent, indented, in its group, and still counted as running. The
-// collapsed strip's ✓ only when every task has finished. The sub-agent panel's head says the state
+// collapsed strip's ✓ only when every task has finished. A task over with no outcome recorded (`ended`) is
+// finished: a dash in the neutral ring, "Result unknown", not counted, dismissable. The sub-agent panel's head says the state
 // in the task's words. The iPhone's tasks button counts the running ones only; its rows come in the order the
 // strip draws them (a parent before the rows beneath it, whatever the source's order) and carry the listed parent
 // they are drawn beneath (none for one that runs under a finished parent). And the composer: while the main session works and Stop is not available, the
@@ -32,6 +33,8 @@ const tasksNow = () => [
     output: {id: 'out-sh', version: '1', size: 10, mime: 'text/plain'}},
   {id: 'i1', kind: 'background_shell', state: 'interrupted', title: 'make serve', started_at: ago(7200)},
 ];
+// A sub-agent whose run is over with no outcome recorded (`ended`).
+const ENDED = () => ({id: 'e1', kind: 'subagent', state: 'ended', title: 'Explore the parser', started_at: ago(900), duration_ms: 81234, child_conversation: 'conv-e1'});
 const CLAUDE = {provider: 'claude', agentName: 'Claude Code'};
 // The host's composer state (AppState ComposerState): Send on, Stop not offered.
 const HOST = {mode: 'send', canSend: true, sendReason: null};
@@ -108,6 +111,41 @@ for (const engine of ['chromium', 'webkit']) {
     } finally { await t.browser.close(); }
   });
 
+  test(`${engine}: a task over with no outcome recorded (ended): finished, a dash in the neutral ring, "Result unknown"; not counted; dismissed; the strip finished`, {skip: sk}, async () => {
+    const t = await openPage({engine, width: 900});
+    const TASKS = tasksNow(), E = ENDED();
+    try {
+      await load(t.page, Object.assign({items: [], turns: [], live: live([TASKS[2], E])}, CLAUDE));
+      await t.frame();
+      const bar = t.page.locator('#dock-activity .tb.work');
+      assert.match(await bar.textContent(), /2 tasks\s*· 1 running\s*npm test/);
+      await bar.click();
+      await t.frame();
+      const card = t.page.locator('#dock-activity .dockc[data-strip="work"]');
+      assert.match((await card.locator('.yx-kicker').innerText()).replace(/\s+/g, ' ').trim(), /^Work · 2 · 1 running Dismiss Completed/);
+      const row = await card.locator('.sarow[data-task="e1"]').evaluate(r => {
+        const m = r.firstElementChild;
+        return {mark: m.className, sym: getComputedStyle(m).getPropertyValue('--st-sym').includes("M2.5 5h5"), ring: getComputedStyle(m).boxShadow !== 'none',
+          sub: r.querySelector('small').textContent, facts: r.querySelector('.meta2').textContent, x: r.querySelector('.sa-x') ? r.querySelector('.sa-x').dataset.target : null,
+          last: r === r.parentElement.lastElementChild};
+      });
+      assert.deepEqual(row, {mark: 'st-ic st-int st-end', sym: true, ring: true, sub: 'Sub-agent · Result unknown', facts: '1m 21s', x: P.taskKey(E), last: true});
+      await card.locator('.sa-x[data-target="' + P.taskKey(E) + '"]').click();
+      await t.frame();
+      assert.deepEqual(posts(t, 'dismissTasks').at(-1).ids, [P.taskKey(E)]);
+      assert.deepEqual(await t.page.$$eval('#dock-activity .sarow', rs => rs.map(r => r.dataset.task)), ['sh']);
+      // Every task finished, one of them ended: the collapsed strip's ✓, Dismiss All.
+      await t.page.evaluate(l => yahuiChat.apply({header: {live: l}}), live([TASKS[1], Object.assign(ENDED(), {id: 'e2', started_at: ago(60)})]));
+      await t.frame();
+      await t.page.click('#dock-activity .dockc[data-strip="work"] .strip-x');
+      await t.frame();
+      const strip = await t.page.$eval('#dock-activity .tb.work', b => ({mark: b.firstElementChild.className, fin: b.classList.contains('fin'),
+        running: /running/.test(b.textContent), dismiss: (b.querySelector('[data-act="dismiss-tasks"]') || {}).textContent || null}));
+      assert.deepEqual(strip, {mark: 'ok', fin: true, running: false, dismiss: 'Dismiss All'});
+      assert.deepEqual(t.errors, []);
+    } finally { await t.browser.close(); }
+  });
+
   test(`${engine}: the sub-agent panel's head: waiting on background work, no spinner; a state unknown, in words, with the spinner`, {skip: sk}, async () => {
     const t = await openPage({engine, width: 1200});
     const TASKS = tasksNow();
@@ -176,13 +214,15 @@ for (const engine of ['chromium', 'webkit']) {
       const s = JSON.parse(posts(t, 'composerState').at(-1).json);
       assert.equal(s.tasks.running, 1);
       // In the order the strip draws them (P.taskList: running, waiting, finished, a parent before the rows beneath
-      // it); `parent`: the listed task it is drawn beneath (the sheet nests as the strip does).
-      assert.deepEqual(s.tasks.rows.map(r => [r.id, r.state, r.done, r.since, r.duration, r.parent]), [
-        ['a1', 'waiting_background', false, null, null, null],
-        ['sh', 'running', false, TASKS[2].started_at, null, 'a1'],
-        ['d1', 'completed', true, null, '2m 05s', null],
-        ['i1', 'interrupted', true, null, null, null],
+      // it); `group`: its group (P.taskGroup), by which the box counts and sections it; `parent`: the listed task it
+      // is drawn beneath (the sheet nests as the strip does).
+      assert.deepEqual(s.tasks.rows.map(r => [r.id, r.state, r.group, r.since, r.duration, r.parent]), [
+        ['a1', 'waiting_background', 'waiting', null, null, null],
+        ['sh', 'running', 'running', TASKS[2].started_at, null, 'a1'],
+        ['d1', 'completed', 'done', null, '2m 05s', null],
+        ['i1', 'interrupted', 'done', null, null, null],
       ]);
+      assert.ok(s.tasks.rows.every(r => !('done' in r)), 'the group, not a second flag');
       // A parent not listed (dismissed, or never there): no parent.
       await t.page.evaluate(l => yahuiChat.apply({header: {live: l}}), live([TASKS[2], TASKS[3]], 'working'));
       await t.frame(); await t.frame();
@@ -206,6 +246,15 @@ for (const engine of ['chromium', 'webkit']) {
         'the strip\'s order');
       const ids4 = s4.tasks.rows.map(r => r.id);
       for (const r of s4.tasks.rows) if (r.parent) assert.ok(ids4.indexOf(r.parent) < ids4.indexOf(r.id), `${r.id} after its parent`);
+      // A task over with no outcome recorded (`ended`): in the done group, with how long it ran; not counted.
+      await t.page.evaluate(l => yahuiChat.apply({header: {live: l}}), live([TASKS[2], ENDED()], 'working'));
+      await t.frame(); await t.frame();
+      const s5 = JSON.parse(posts(t, 'composerState').at(-1).json);
+      assert.equal(s5.tasks.running, 1);
+      assert.deepEqual(s5.tasks.rows.map(r => [r.id, r.state, r.group, r.since, r.duration]), [
+        ['sh', 'running', 'running', TASKS[2].started_at, null],
+        ['e1', 'ended', 'done', null, '1m 21s'],
+      ]);
       // Stop not available while it works: Send, and the box's line says why.
       assert.equal(s.send.kind, 'send');
       assert.equal(s.hint && s.hint.text, "Claude Code's status is unknown");

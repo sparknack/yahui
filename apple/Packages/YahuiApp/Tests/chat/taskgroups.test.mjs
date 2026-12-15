@@ -2,7 +2,8 @@
 // Task states in three groups (03.03 §7.1), told apart in one place (projection.js taskGroup):
 // running (pending, running, waiting, unknown, a word the page does not know: counted, launch row
 // live), waiting on background work (`waiting_background`: not counted, listed after the running
-// ones, launch row not live, never dismissed) and finished. The work strip's groups and count, the
+// ones, launch row not live, never dismissed) and finished (`ended` among them: over with no outcome
+// recorded, "Result unknown"). The work strip's groups and count, the
 // launch rows, the task notice, the empty sub-agent view, the state words, and a dismissal that
 // names the end it dismissed (a resumed sub-agent that ends again is shown again). Nesting: a task
 // beneath its listed parent, in the parent's group, unless the parent has finished and the task has
@@ -46,7 +47,8 @@ function launchRow(t) {
   const j = html.indexOf('<div class="wk-', i);
   const row = html.slice(html.lastIndexOf('<div', i), j < 0 ? undefined : j);
   const end = row.slice(row.lastIndexOf('<', row.indexOf('class="end')));
-  return {fold, spin: /class="spin[ "]/.test(row), end: end.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), clock: /data-elapsed/.test(row)};
+  return {fold, spin: /class="spin[ "]/.test(row), end: end.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), clock: /data-elapsed/.test(row),
+    cls: (/^<div class="wk-r ([^ "]+)/.exec(row) || [])[1], warn: /class="end warn"/.test(row), tip: (/ title="([^"]*)"/.exec(row) || [])[1] || ''};
 }
 
 test('groups: running is every word but the finished ones and waiting_background', () => {
@@ -143,6 +145,18 @@ test('the task notice: an interim report and an unknown state are said after the
   n = note('completed', {duration_ms: 3000});
   assert.match(n.text, /^agent a1 finished · 3s/);
   assert.ok(n.ok && !n.run);
+});
+
+test('ended (over, no outcome recorded): finished, "Result unknown", not counted; its launch row a call whose result is unknown, with how long it ran', () => {
+  assert.deepEqual([P.taskGroup({state: 'ended'}), P.taskRuns({state: 'ended'}), P.taskDone({state: 'ended'})], ['done', false, true]);
+  assert.equal(P.taskWord({state: 'ended'}), 'Result unknown');
+  const w = work(project(convo([task('e', 'ended', {duration_ms: 81234}), task('r', 'running')])));
+  assert.deepEqual([w.groups.done.map(t => t.id), w.groups.running.map(t => t.id), w.running], [['e'], ['r'], 1]);
+  const r = launchRow(task('e', 'ended', {started_at: '2026-01-01T09:00:30Z', duration_ms: 81234}));
+  assert.deepEqual([r.spin, r.clock, r.end, r.cls, r.warn], [false, false, 'Result unknown 1m 21s', 'u', true]);
+  assert.match(r.tip, /the record doesn(&#39;|')t say how this task ended/);
+  assert.equal(r.fold.running, false, 'nothing of the turn runs');
+  assert.match(R.subagentEmpty('ended'), /Nothing was recorded for this sub-agent/);
 });
 
 test('a sub-agent with nothing recorded: working while it runs; waiting on background work or finished: nothing was recorded', () => {

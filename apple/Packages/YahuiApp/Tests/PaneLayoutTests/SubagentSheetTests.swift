@@ -1,5 +1,6 @@
 import AppState
 import Foundation
+import SwiftUI
 import Testing
 @testable import ChatHost
 
@@ -45,11 +46,21 @@ struct SubagentSheetTests {
     /// The title bar's state chip has words for every task state of the protocol; a word this app does not
     /// know is shown as given; no state, no chip.
     @Test func theStateChipSaysEveryTaskState() {
-        let words: [String?] = ["pending", "running", "waiting", "waiting_background", "unknown", "completed", "failed", "stopped", "interrupted"]
+        let words: [String?] = ["pending", "running", "waiting", "waiting_background", "unknown", "completed", "failed", "stopped", "interrupted",
+                                "ended"]
             .map { SubagentSheets.stateText($0) }
         #expect(words == ["Starting", "Running", "Waiting for you", "Waiting on background work", "State unknown", "Done", "Failed",
-                          "Stopped", "Interrupted"])
+                          "Stopped", "Interrupted", "Result unknown"])
         #expect(SubagentSheets.stateText("paused") == "paused")
         #expect(SubagentSheets.stateText(nil) == nil)
+    }
+
+    /// The chip's colour: an end whose outcome was not recorded (`ended`) is secondary, not the accent colour that
+    /// reads as live; failed is red, completed green.
+    @Test func theStateChipOfAnEndedTaskIsSecondary() {
+        #expect(SubagentSheets.chipColor("ended") == .secondary)
+        #expect(SubagentSheets.chipColor("failed") == .red)
+        #expect(SubagentSheets.chipColor("completed") == .green)
+        for s in ["running", "interrupted", nil] as [String?] { #expect(SubagentSheets.chipColor(s) == .accentColor, "\(s ?? "nil")") }
     }
 }

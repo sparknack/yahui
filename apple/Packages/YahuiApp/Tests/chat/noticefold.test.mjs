@@ -48,6 +48,13 @@ test('one notice: one row, as before: no count, nothing to open', () => {
   assert.doesNotMatch(html, /yx-badge/);
 });
 
+test('a notice of a task over with no outcome recorded (ended): "<title> · Result unknown · <summary> · <duration>", a dash in the neutral ring', () => {
+  const rs = rows(items([note('n1', 'invented output line', {state: 'ended', duration_ms: 81234})]));
+  const html = R.renderRow(rs.find(r => r.type === 'task_notice'), ctx([]));
+  assert.match(plain(html), /^Run the suite · Result unknown · invented output line · 1m 21s Open/);
+  assert.match(html, /<span class="st-ic st-int st-end" aria-hidden="true">/);
+});
+
 test('two notices of one task in a row: one row keyed by the first, the latest drawn, 2; opened, the earlier one', () => {
   const rs = rows(items([note('n1', 'first report'), note('n2', 'second report')]));
   assert.deepEqual(notices(rs), [['n1', ['n1', 'n2']]]);

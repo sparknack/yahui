@@ -128,10 +128,10 @@ open_enum! {
 }
 
 open_enum! {
-    /// A task's state. Three groups (03.03 §7.1): final (`is_final`),
-    /// waiting on background work (`waiting_background`: neither running
-    /// nor final), and running (every other word, `unknown` and words this
-    /// version does not know included).
+    /// A task's state. Three groups (03.03 §7.1): final (`is_final`:
+    /// `ended` included), waiting on background work (`waiting_background`:
+    /// neither running nor final), and running (every other word, `unknown`
+    /// and words this version does not know included).
     pub enum TaskState {
         Pending => "pending",
         Running => "running",
@@ -147,6 +147,10 @@ open_enum! {
         Failed => "failed",
         Stopped => "stopped",
         Interrupted => "interrupted",
+        /// The run is over, and the record does not say how it ended (03.03
+        /// §7.1): a record only an end writes shows the end, and no outcome
+        /// is stated. Final, in the finished group.
+        Ended => "ended",
         Indeterminate => "unknown",
     }
 }
@@ -155,7 +159,11 @@ impl TaskState {
     pub fn is_final(&self) -> bool {
         matches!(
             self,
-            TaskState::Completed | TaskState::Failed | TaskState::Stopped | TaskState::Interrupted
+            TaskState::Completed
+                | TaskState::Failed
+                | TaskState::Stopped
+                | TaskState::Interrupted
+                | TaskState::Ended
         )
     }
 

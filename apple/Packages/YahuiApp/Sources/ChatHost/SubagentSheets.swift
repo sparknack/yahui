@@ -1,6 +1,7 @@
 import AppState
 import Foundation
 import Observation
+import SwiftUI
 
 /// The iPhone's sub-agent sheet: a sub-agent opened from a chat is shown in a
 /// native sheet with its own chat page, not in the page's side view. One stack: a sub-agent opened
@@ -140,7 +141,19 @@ import Observation
         case "failed": "Failed"
         case "interrupted": "Interrupted"
         case "stopped": "Stopped"
+        case "ended": "Result unknown"
         default: s
+        }
+    }
+
+    /// The status chip's colour: red for failed, green for completed, secondary for an end whose outcome was
+    /// not recorded (`ended`), else the accent colour.
+    public static func chipColor(_ s: String?) -> Color {
+        switch s {
+        case "failed": .red
+        case "completed": .green
+        case "ended": .secondary
+        default: .accentColor
         }
     }
 }

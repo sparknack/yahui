@@ -3157,12 +3157,17 @@ fn enrich(t: &mut ToolCall, tur: &Value, name: Option<&str>, child: &mut Option<
         }
         (Some("Agent" | "Task"), _) => {
             if let Some(agent) = s("agentId") {
-                // A word the reader does not know leaves the task as its
-                // call made it: running.
+                // A launch word (the work goes on in the background,
+                // remotely, or as a team member) leaves the task as its call
+                // made it: running. So does a word the reader does not know,
+                // unless the result carries the run's totals
+                // (`totalDurationMs`, written when the sub-agent's run
+                // returned): the run is over and the word does not say how,
+                // so the task has `ended` (03.03 §7.1; inferred, 03.04 R94).
                 let state = match s("status") {
                     Some("completed") => Some(TaskState::Completed),
-                    Some("async_launched") | Some("remote_launched") => None,
-                    Some(other) => Some(task_state(other)).filter(known),
+                    Some("async_launched" | "remote_launched" | "teammate_spawned") => None,
+                    Some(other) => Some(task_state(other)).filter(known).or_else(|| n("totalDurationMs").map(|_| TaskState::Ended)),
                     None => Some(TaskState::Completed),
                 };
                 let background = matches!(s("status"), Some("async_launched" | "remote_launched"));

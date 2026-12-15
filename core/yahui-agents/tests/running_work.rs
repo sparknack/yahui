@@ -240,6 +240,61 @@ fn agy_still_running_ends_nothing_and_a_kill_stops_the_task() {
     assert_eq!(task(&f, "t:1.0").state, TaskState::Stopped);
 }
 
+/// A finished report without the `Command exited with code N.` line: it
+/// says the command finished and not how. The task has `ended`, its notice
+/// says so, and the call that launched it has a result the record does not
+/// state (`unknown`).
+#[test]
+fn agy_finished_without_an_exit_line_ends_with_no_outcome() {
+    let (_home, path) = agy_file(&[
+        agy_prompt(0, "build"),
+        agy_rec(1, "PLANNER_RESPONSE", "DONE", json!({"tool_calls": [{"name": "run_command", "args": {"CommandLine": "make all", "WaitMsBeforeAsync": 1000}}]})),
+        agy_rec(2, "GENERIC", "RUNNING", json!({"content": format!("Tool is running as a background task with task id: {T2}\nTask Description: make all")})),
+        agy_rec(3, "PLANNER_RESPONSE", "DONE", json!({"content": "Building."})),
+    ]);
+    let mut f = Follower::new(&path, agy::factory);
+    f.poll().unwrap();
+    append(&path, &[agy_report(4, T2, &format!("Task id \"{T2}\" finished with result:\ninvented output line"))]);
+    f.poll().unwrap();
+    let t = task(&f, "t:1.0");
+    assert_eq!((t.state, t.ended_at.as_deref()), (TaskState::Ended, Some("2026-01-02T03:06:00Z")));
+    let ItemBody::TaskNotice(tn) = &f.projection().item("n:4").expect("a notice").body else { panic!("n:4 is not a task notice") };
+    assert_eq!((tn.state.clone(), tn.launched_by.as_ref().map(|i| i.as_str())), (TaskState::Ended, Some("t:1.0")));
+    let call = tool(&f, "t:1.0");
+    assert_eq!((call.state, call.ended_at.as_deref()), (ToolState::Indeterminate, Some("2026-01-02T03:06:00Z")));
+    assert!(matches!(call.display, Some(ToolDisplay::Shell { exit_code: None, .. })));
+    assert!(!tasks_run(&f));
+}
+
+/// A background command ended by a signal from outside agy (observed 1.5.31,
+/// a test session, structure only; invented text): SIGKILL gives a finished
+/// report with a `Duration:` line and the exit line (code 137); SIGTERM a
+/// "was canceled" report. Neither leaves the outcome unsaid.
+#[test]
+fn agy_command_ended_by_a_signal_states_its_end() {
+    let head = |step: u64| {
+        vec![
+            agy_prompt(step, "build"),
+            agy_rec(step + 1, "PLANNER_RESPONSE", "DONE", json!({"tool_calls": [{"name": "run_command", "args": {"CommandLine": "make all", "WaitMsBeforeAsync": 500}}]})),
+            agy_rec(step + 2, "GENERIC", "RUNNING", json!({"content": format!("Created At: 2026-01-02T11:04:05+08:00\nTool is running as a background task with task id: {T2}\nTask Description: make all\nTask logs are available at: file:///Users/example/task-2.log")})),
+            agy_rec(step + 3, "PLANNER_RESPONSE", "DONE", json!({"content": "Started."})),
+        ]
+    };
+    let (_home, path) = agy_file(&head(0));
+    let mut f = Follower::new(&path, agy::factory);
+    append(&path, &[agy_report(4, T2, &format!("Task id \"{T2}\" finished with result:\nDuration: 3s\nCommand exited with code 137.\n\nNo output from the command.\nLog: file:///Users/example/task-2.log"))]);
+    f.poll().unwrap();
+    assert_eq!(task(&f, "t:1.0").state, TaskState::Failed);
+    assert!(matches!(tool(&f, "t:1.0").display, Some(ToolDisplay::Shell { exit_code: Some(137), .. })));
+
+    let (_home, path) = agy_file(&head(0));
+    let mut f = Follower::new(&path, agy::factory);
+    append(&path, &[agy_prompt(4, "go on"), agy_report(5, T2, &format!("Task id \"{T2}\" was canceled with result:\nTool execution was canceled\nLog: file:///Users/example/task-2.log"))]);
+    f.poll().unwrap();
+    assert_eq!(task(&f, "t:1.0").state, TaskState::Stopped);
+    assert_eq!(tool(&f, "t:1.0").state, ToolState::Cancelled);
+}
+
 /// An RFC 3339 time `secs` seconds from now (negative: ago): a timer's
 /// time is judged against the clock.
 fn from_now(secs: i64) -> String {

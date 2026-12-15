@@ -457,11 +457,11 @@ for (const engine of ['chromium', 'webkit']) {
       assert.equal(await t.page.locator('#dock-activity .dockc[data-strip="work"]').count(), 0, 'no work card');
       const s = t.state();
       assert.equal(s.tasks.running, 2, 'the finished ones are not counted');
-      assert.deepEqual(s.tasks.rows.map(r => [r.id, r.name, r.kind, r.kindLabel, r.state, r.done, r.since, r.duration, r.child]), [
-        ['bg-1', 'npm run dev', 'background_shell', 'Background shell', 'running', false, '2026-01-01T10:00:01Z', null, null],
-        ['sa-1', 'explore the repo', 'subagent', 'Sub-agent', 'running', false, '2026-01-01T10:00:02Z', null, 'conv-sa-1'],
-        ['sa-0', 'read the docs', 'subagent', 'Sub-agent', 'completed', true, null, '2m 05s', 'conv-sa-0'],
-        ['bg-0', 'make', 'background_shell', 'Background shell', 'failed', true, null, '40s', null],
+      assert.deepEqual(s.tasks.rows.map(r => [r.id, r.name, r.kind, r.kindLabel, r.state, r.group, r.since, r.duration, r.child]), [
+        ['bg-1', 'npm run dev', 'background_shell', 'Background shell', 'running', 'running', '2026-01-01T10:00:01Z', null, null],
+        ['sa-1', 'explore the repo', 'subagent', 'Sub-agent', 'running', 'running', '2026-01-01T10:00:02Z', null, 'conv-sa-1'],
+        ['sa-0', 'read the docs', 'subagent', 'Sub-agent', 'completed', 'done', null, '2m 05s', 'conv-sa-0'],
+        ['bg-0', 'make', 'background_shell', 'Background shell', 'failed', 'done', null, '40s', null],
       ]);
       // A sub-agent row: the app is asked to show its conversation in a sheet; a shell row asks nothing.
       await t.page.evaluate(() => { yahuiChat.composer.task('sa-1'); yahuiChat.composer.task('bg-1'); yahuiChat.composer.task('nope'); });

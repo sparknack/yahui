@@ -645,19 +645,21 @@
     const s = it.summary ? bodyText(it.summary, ctx) : null;
     const task = taskById(ctx, it.task_id, it.launched_by);
     // "<title> finished" and the like; any other state (a sub-agent's interim report, waiting on background
-    // work it started; a state unknown) is said after the title in the task's words.
+    // work it started; a state unknown; an end with no outcome recorded, "Result unknown") is said after the
+    // title in the task's words.
     const verb = { completed: 'finished', failed: 'failed', stopped: 'stopped', interrupted: 'interrupted', running: 'started', pending: 'started' }[it.state] || '';
     const said = verb ? '' : P.taskWord(it);
     const title = it.title || (task && task.title) || (task && task.kind === 'subagent' ? 'Subagent' : 'Background task');
     const link = earlier ? '' : openChildLink(task, title);
     const more = fold ? ` <a class="lnk nt-more" data-act="ev" data-target="${esc(fold.key)}" role="button" tabindex="0" aria-expanded="${fold.open}" aria-label="${fold.n} notices"><span class="yx-badge">${fold.n}</span>${dis(fold.open)}</a>` : '';
-    // Its circle draws the symbol (chat.css: ✓ ✕ ■ ▸ as masks, centred): ▸ while not finished.
-    const mark = `<span class="st-ic ${!P.taskDone(it) ? 'st-int st-run' : ok ? 'st-ok' : bad ? 'st-fail' : 'st-int'}" aria-hidden="true"></span>`;
+    // Its circle draws the symbol (chat.css: ✓ ✕ ■ ▸ – as masks, centred): ▸ while not finished, – for ended.
+    const mark = `<span class="st-ic ${!P.taskDone(it) ? 'st-int st-run' : ok ? 'st-ok' : bad ? 'st-fail' : it.state === 'ended' ? 'st-int st-end' : 'st-int'}" aria-hidden="true"></span>`;
     return `<div class="nl" role="note"><span class="ic">${mark}</span><span class="tx"><b>${esc(verb ? title + ' ' + verb : title)}</b> <span>${said ? '· ' + esc(said) + ' ' : ''}${s ? '· ' + esc(firstLine(s)) : ''}${it.duration_ms != null ? ' · ' + P.fmtDur(it.duration_ms) : ''}${link ? ' ' + link : ''}${more}</span></span><span class="t">${esc(fmtTime(it.created_at))}</span></div>`;
   }
   /** The row's state from the task once its launch call has returned (a sub-agent that runs on after it): live
    *  (the spinner) only while the task runs (03.03 §7.1), its state in words (projection.js taskWord). A finished
-   *  task with no `duration_ms` says no time. */
+   *  task with no `duration_ms` says no time. `ended` (over, no outcome recorded) is drawn as a call whose result is
+   *  unknown: "Result unknown" in the warn tone, then how long it ran. */
   function taskStateEnd(task) {
     const w = P.taskWord(task), dur = task.duration_ms != null ? P.fmtDur(task.duration_ms) : '';
     switch (P.taskGroup(task)) {
@@ -667,6 +669,7 @@
       default:
         if (task.state === 'completed') return { state: 'succeeded', cls: '', w: '', rest: dur };
         if (task.state === 'failed') return { state: 'failed', cls: 'bad', w, rest: dur };
+        if (task.state === 'ended') return { state: 'unknown', cls: 'warn', w, rest: dur };
         return { state: 'interrupted', cls: 'mute', w, rest: '' };
     }
   }
@@ -750,7 +753,7 @@
       if (facts.length) endHtml += `<span>${facts.join(' · ')}</span>`;
     }
     if (task && task.child_conversation) endHtml += `<span>${openChildLink(task, (t.display && t.display.description) || task.title)}</span>`;
-    const tip = [t.name, t.error ? firstLine(t.error) : null, t.state === 'unknown' ? "the record doesn't say how this call ended" : null,
+    const tip = [t.name, t.error ? firstLine(t.error) : null, t.state === 'unknown' ? "the record doesn't say how this call ended" : te && te.state === 'unknown' ? "the record doesn't say how this task ended" : null,
       t.requester && t.requester.name ? 'from ' + t.requester.name : null].filter(Boolean).join(' · ');
     return `<div class="wk-r ${cls}${t.output_cleared ? ' dim' : ''}${open ? ' open' : ''}" data-act="tool" data-target="${esc(t.id)}" role="button" tabindex="0" aria-expanded="${open}" title="${esc(tip)}">` +
       `<span class="lead">${lead}</span><span class="ki k-${kind}"></span><span class="n">${nameHtml}</span>` +

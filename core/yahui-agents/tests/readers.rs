@@ -832,6 +832,36 @@ fn pi_session_maps_messages_and_follows_the_current_branch() {
     assert!(matches!(&c.items[0].body, ItemBody::Compaction(k) if k.tokens_before == Some(5000)));
 }
 
+/// Tokens spent outside the answers, as the Test Run recordings write them:
+/// pi's `usage` entry (a cache kept warm between turns) and omp's
+/// `model_usage` (a side model's call). The session's usage adds every
+/// counter of them as of an answer, the cache's reads and writes included;
+/// a turn's usage stays its answers'. CONSTRUCTED, placeholder values.
+#[test]
+fn pi_usage_entries_add_every_counter_to_the_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("2026-01-01T00-00-00-000Z_use.jsonl");
+    let recs = vec![
+        json!({"type":"session","version":3,"id":"use","timestamp":"2026-01-01T00:00:00.000Z","cwd":"/w"}),
+        pi_entry("message", "u1", None, json!({"message":{"role":"user","content":"go","timestamp":1}})),
+        pi_entry("message", "a1", Some("u1"), json!({"message":{"role":"assistant","content":[{"type":"text","text":"done"}],"api":"example","provider":"p","model":"m",
+            "usage":{"input":100,"output":10,"cacheRead":1000,"cacheWrite":50,"totalTokens":1160,"cost":{"total":0.01}},"stopReason":"stop","timestamp":2}})),
+        pi_entry("usage", "w1", Some("a1"), json!({"kind":"cache_warm","provider":"p","model":"m",
+            "usage":{"input":0,"output":0,"cacheRead":5000,"cacheWrite":0,"totalTokens":5000,"cost":{"input":0,"output":0,"cacheRead":0.005,"cacheWrite":0,"total":0.005}}})),
+        pi_entry("model_usage", "j1", Some("w1"), json!({"purpose":"judgment","model":"p/m-mini",
+            "usage":{"input":80,"output":2,"cacheRead":0,"cacheWrite":7,"totalTokens":89,"cost":{"total":0.0004}}})),
+    ];
+    std::fs::write(&path, lines(&recs)).unwrap();
+    let f = read_all(&path, pi::factory).unwrap();
+    assert!(f.stats().balanced() && f.stats().unsupported.is_empty(), "{:?}", f.stats());
+    let counts = |u: &Usage| (u.input_tokens, u.output_tokens, u.cache_read_tokens, u.cache_write_tokens, u.total_tokens);
+    let session = f.projection().info().usage.clone().expect("the session's usage");
+    assert_eq!(counts(&session), (Some(180), Some(12), Some(6000), Some(57), Some(6249)));
+    assert!((session.cost.as_ref().unwrap().amount - 0.0154).abs() < 1e-9, "{:?}", session.cost);
+    let turn = f.projection().turns_in_order()[0].usage.clone().expect("the turn's usage");
+    assert_eq!(counts(&turn), (Some(100), Some(10), Some(1000), Some(50), Some(1160)));
+}
+
 /// The model setting and its changes. pi writes the selected model as a
 /// `model_change` (`provider` + `modelId`; omp: `model` "provider/modelId")
 /// when the session starts and on every switch; an assistant message names

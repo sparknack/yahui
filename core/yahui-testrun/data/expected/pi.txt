@@ -5,7 +5,7 @@ info.settings {"category":"model","observed_at":"2026-11-21T09:00:00.700Z","valu
 info.settings {"category":"effort","observed_at":"2026-11-21T09:00:18.600Z","value":"high"}
 info.started_at "2026-11-21T09:00:00.700Z"
 info.title "notes list --json"
-info.usage {"cache_read_tokens":42900,"cache_write_tokens":120,"cost":{"amount":0.0582,"currency":"USD"},"input_tokens":50000,"output_tokens":1570,"total_tokens":144590}
+info.usage {"cache_read_tokens":92900,"cache_write_tokens":120,"cost":{"amount":0.0582,"currency":"USD"},"input_tokens":50000,"output_tokens":1570,"total_tokens":144590}
 turn turn:41c2f46a "ended" "interrupted"
 turn turn:b465fb0c "ended" "completed"
 turn turn:372d6ec9 "ended" "completed"
@@ -351,7 +351,7 @@ info.cwd "/Users/example/demo"
 info.settings {"category":"model","observed_at":"2026-11-21T09:00:00.700Z","value":"example/model-x"}
 info.settings {"category":"effort","observed_at":"2026-11-21T09:00:18.600Z","value":"high"}
 info.started_at "2026-11-21T09:00:00.700Z"
-info.usage {"cache_read_tokens":38700,"cache_write_tokens":120,"cost":{"amount":0.0531,"currency":"USD"},"input_tokens":45000,"output_tokens":1360,"total_tokens":135180}
+info.usage {"cache_read_tokens":88700,"cache_write_tokens":120,"cost":{"amount":0.0531,"currency":"USD"},"input_tokens":45000,"output_tokens":1360,"total_tokens":135180}
 turn turn:41c2f46a "ended" "interrupted"
 turn turn:b465fb0c "ended" "completed"
 turn turn:372d6ec9 "ended" "completed"
@@ -394,7 +394,7 @@ info.cwd "/Users/example/demo"
 info.settings {"category":"model","observed_at":"2026-11-21T09:00:00.700Z","value":"example/model-x"}
 info.settings {"category":"effort","observed_at":"2026-11-21T09:00:18.600Z","value":"high"}
 info.started_at "2026-11-21T09:00:00.700Z"
-info.usage {"cache_read_tokens":48900,"cache_write_tokens":120,"cost":{"amount":0.061200000000000004,"currency":"USD"},"input_tokens":55700,"output_tokens":1450,"total_tokens":156170}
+info.usage {"cache_read_tokens":98900,"cache_write_tokens":120,"cost":{"amount":0.061200000000000004,"currency":"USD"},"input_tokens":55700,"output_tokens":1450,"total_tokens":156170}
 turn turn:41c2f46a "ended" "interrupted"
 turn turn:b465fb0c "ended" "completed"
 turn turn:372d6ec9 "ended" "completed"
@@ -442,7 +442,7 @@ info.cwd "/Users/example/demo"
 info.settings {"category":"model","observed_at":"2026-11-21T09:00:00.700Z","value":"example/model-x"}
 info.settings {"category":"effort","observed_at":"2026-11-21T09:00:18.600Z","value":"high"}
 info.started_at "2026-11-21T09:00:00.700Z"
-info.usage {"cache_read_tokens":38700,"cache_write_tokens":120,"cost":{"amount":0.0531,"currency":"USD"},"input_tokens":45100,"output_tokens":1380,"total_tokens":135300}
+info.usage {"cache_read_tokens":88700,"cache_write_tokens":120,"cost":{"amount":0.0531,"currency":"USD"},"input_tokens":45100,"output_tokens":1380,"total_tokens":135300}
 turn turn:41c2f46a "ended" "interrupted"
 turn turn:b465fb0c "ended" "completed"
 turn turn:372d6ec9 "ended" "completed"
@@ -500,7 +500,7 @@ info.settings {"category":"model","observed_at":"2026-11-21T09:00:00.700Z","valu
 info.settings {"category":"effort","observed_at":"2026-11-21T09:00:18.600Z","value":"high"}
 info.started_at "2026-11-21T09:00:00.700Z"
 info.title "notes list --json"
-info.usage {"cache_read_tokens":42900,"cache_write_tokens":120,"cost":{"amount":0.0582,"currency":"USD"},"input_tokens":50000,"output_tokens":1570,"total_tokens":144590}
+info.usage {"cache_read_tokens":92900,"cache_write_tokens":120,"cost":{"amount":0.0582,"currency":"USD"},"input_tokens":50000,"output_tokens":1570,"total_tokens":144590}
 turn turn:41c2f46a "ended" "interrupted"
 turn turn:b465fb0c "ended" "completed"
 turn turn:372d6ec9 "ended" "completed"
@@ -551,7 +551,7 @@ info.settings {"category":"model","observed_at":"2026-11-21T09:00:00.700Z","valu
 info.settings {"category":"effort","observed_at":"2026-11-21T09:00:18.600Z","value":"high"}
 info.started_at "2026-11-21T09:00:00.700Z"
 info.title "notes list --json"
-info.usage {"cache_read_tokens":40600,"cache_write_tokens":120,"cost":{"amount":0.0551,"currency":"USD"},"input_tokens":47300,"output_tokens":1380,"total_tokens":139400}
+info.usage {"cache_read_tokens":90600,"cache_write_tokens":120,"cost":{"amount":0.0551,"currency":"USD"},"input_tokens":47300,"output_tokens":1380,"total_tokens":139400}
 turn turn:41c2f46a "ended" "interrupted"
 turn turn:b465fb0c "ended" "completed"
 turn turn:372d6ec9 "ended" "completed"
@@ -599,7 +599,7 @@ info.cwd "/Users/example/demo"
 info.settings {"category":"model","observed_at":"2026-11-21T09:00:00.700Z","value":"example/model-x"}
 info.settings {"category":"effort","observed_at":"2026-11-21T09:00:18.600Z","value":"high"}
 info.started_at "2026-11-21T09:00:00.700Z"
-info.usage {"cache_read_tokens":48900,"cache_write_tokens":120,"cost":{"amount":0.061200000000000004,"currency":"USD"},"input_tokens":55700,"output_tokens":1450,"total_tokens":156170}
+info.usage {"cache_read_tokens":98900,"cache_write_tokens":120,"cost":{"amount":0.061200000000000004,"currency":"USD"},"input_tokens":55700,"output_tokens":1450,"total_tokens":156170}
 turn turn:41c2f46a "ended" "interrupted"
 turn turn:b465fb0c "ended" "completed"
 turn turn:372d6ec9 "ended" "completed"
@@ -648,7 +648,7 @@ info.settings {"category":"model","observed_at":"2026-11-21T09:00:00.700Z","valu
 info.settings {"category":"effort","observed_at":"2026-11-21T09:00:18.600Z","value":"high"}
 info.started_at "2026-11-21T09:00:00.700Z"
 info.title "notes list --json"
-info.usage {"cache_read_tokens":42900,"cache_write_tokens":120,"cost":{"amount":0.0582,"currency":"USD"},"input_tokens":50100,"output_tokens":1590,"total_tokens":144710}
+info.usage {"cache_read_tokens":92900,"cache_write_tokens":120,"cost":{"amount":0.0582,"currency":"USD"},"input_tokens":50100,"output_tokens":1590,"total_tokens":144710}
 turn turn:41c2f46a "ended" "interrupted"
 turn turn:b465fb0c "ended" "completed"
 turn turn:372d6ec9 "ended" "completed"

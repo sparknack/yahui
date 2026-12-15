@@ -83,6 +83,26 @@ fn tool_item(id: &str) -> ItemId {
     ItemId::from(format!("t:{id}"))
 }
 
+/// Adds the counters of a `usage` object (`input`, `output`, `cacheRead`,
+/// `cacheWrite`, `reasoning`, `totalTokens`, `cost.total`) to `acc`.
+fn add_usage(acc: &mut Usage, u: &serde_json::Map<String, Value>) {
+    let sum = |slot: &mut Option<u64>, k: &str| {
+        if let Some(v) = u.get(k).and_then(Value::as_u64) {
+            *slot = Some(slot.unwrap_or(0) + v);
+        }
+    };
+    sum(&mut acc.input_tokens, "input");
+    sum(&mut acc.output_tokens, "output");
+    sum(&mut acc.cache_read_tokens, "cacheRead");
+    sum(&mut acc.cache_write_tokens, "cacheWrite");
+    sum(&mut acc.reasoning_tokens, "reasoning");
+    sum(&mut acc.total_tokens, "totalTokens");
+    if let Some(c) = u.get("cost").and_then(|c| c.get("total")).and_then(Value::as_f64) {
+        let prev = acc.cost.as_ref().map(|c| c.amount).unwrap_or(0.0);
+        acc.cost = Some(Cost { amount: prev + c, currency: "USD".into() });
+    }
+}
+
 fn tool_meta(name: &str, args: &Value) -> (ToolKind, Option<ToolDisplay>, Option<String>) {
     let s = |k: &str| args.get(k).and_then(Value::as_str).map(str::to_owned);
     let n = |k: &str| args.get(k).and_then(Value::as_u64).map(|v| v as u32);
@@ -371,26 +391,8 @@ impl Pi {
         // session's totals (pi keeps no session total of its own).
         if let Some(u) = rec.get("/message/usage").as_object() {
             let g = |k: &str| u.get(k).and_then(Value::as_u64);
-            let cost = u.get("cost").and_then(|c| c.get("total")).and_then(Value::as_f64);
-            let add = |acc: &mut Usage| {
-                let sum = |slot: &mut Option<u64>, v: Option<u64>| {
-                    if let Some(v) = v {
-                        *slot = Some(slot.unwrap_or(0) + v);
-                    }
-                };
-                sum(&mut acc.input_tokens, g("input"));
-                sum(&mut acc.output_tokens, g("output"));
-                sum(&mut acc.cache_read_tokens, g("cacheRead"));
-                sum(&mut acc.cache_write_tokens, g("cacheWrite"));
-                sum(&mut acc.reasoning_tokens, g("reasoning"));
-                sum(&mut acc.total_tokens, g("totalTokens"));
-                if let Some(c) = cost {
-                    let prev = acc.cost.as_ref().map(|c| c.amount).unwrap_or(0.0);
-                    acc.cost = Some(Cost { amount: prev + c, currency: "USD".into() });
-                }
-            };
-            p.with_turn(|t| add(t.usage.get_or_insert_with(Usage::default)));
-            p.set_info(|i| add(i.usage.get_or_insert_with(Usage::default)));
+            p.with_turn(|t| add_usage(t.usage.get_or_insert_with(Usage::default), u));
+            p.set_info(|i| add_usage(i.usage.get_or_insert_with(Usage::default), u));
             if let Some(input) = g("input") {
                 let used = input + g("cacheRead").unwrap_or(0) + g("cacheWrite").unwrap_or(0);
                 p.set_info(|i| i.context.get_or_insert_with(ContextUsage::default).used_tokens = Some(used));
@@ -747,20 +749,12 @@ impl Format for Pi {
                 }
                 Outcome::Mapped
             }
+            // Tokens spent outside the answers (a cache kept warm, a side
+            // model's call): the session's totals only, every counter as an
+            // answer's.
             "usage" | "model_usage" => {
                 if let Some(u) = rec.get("/usage").as_object() {
-                    let total = u.get("totalTokens").and_then(Value::as_u64);
-                    let cost = u.get("cost").and_then(|c| c.get("total")).and_then(Value::as_f64);
-                    p.set_info(|i| {
-                        let acc = i.usage.get_or_insert_with(Usage::default);
-                        if let Some(t) = total {
-                            acc.total_tokens = Some(acc.total_tokens.unwrap_or(0) + t);
-                        }
-                        if let Some(c) = cost {
-                            let prev = acc.cost.as_ref().map(|c| c.amount).unwrap_or(0.0);
-                            acc.cost = Some(Cost { amount: prev + c, currency: "USD".into() });
-                        }
-                    });
+                    p.set_info(|i| add_usage(i.usage.get_or_insert_with(Usage::default), u));
                 }
                 Outcome::Mapped
             }

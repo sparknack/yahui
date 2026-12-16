@@ -63,6 +63,7 @@ final class MediaPlayback: NSObject, AVAssetResourceLoaderDelegate, @unchecked S
     let source: MediaSource
     /// The content type (`MediaType.uti`).
     let type: String
+    /// Follows no reference to media outside the file (`AVAssetReferenceRestrictions.forbidAll`).
     let asset: AVURLAsset
     let queue = DispatchQueue(label: "yahui.media-playback")
     /// Whether the client a stream ran with is still the one attached: a replaced client's end is not an answer.
@@ -99,7 +100,10 @@ final class MediaPlayback: NSObject, AVAssetResourceLoaderDelegate, @unchecked S
         u.scheme = "yahui-media"
         u.host = UUID().uuidString.lowercased()
         u.path = "/" + (source.path as NSString).lastPathComponent
-        asset = AVURLAsset(url: u.url ?? URL(string: "yahui-media://media/")!)
+        // Media only from the file itself: a QuickTime movie can name other files or URLs for its media, which the
+        // system would otherwise read or fetch on this device, past `files.stream` and its checks.
+        asset = AVURLAsset(url: u.url ?? URL(string: "yahui-media://media/")!,
+                           options: [AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue])
         super.init()
         asset.resourceLoader.setDelegate(self, queue: queue)
     }

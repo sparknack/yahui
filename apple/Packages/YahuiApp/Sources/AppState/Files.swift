@@ -1,5 +1,4 @@
 import Foundation
-import UniformTypeIdentifiers
 
 // Read-only file browsing (docs/01-overview/01.04-files.md): the values the
 // stores and the views use, and the seam to the client library (`ClientAPI`
@@ -204,14 +203,26 @@ extension FilesAPI {
 
 /// The content type the system player is told for an audio or video file (`files.read`'s `mime`).
 public enum MediaType {
-    /// A type this device knows as audio or video; nil: none (not playable here). An unknown MIME type
-    /// gives a dynamic type, which is none.
-    public static func uti(mime: String) -> String? {
-        // CAF's type has no MIME type in the system's registry: the one `files.read` sends for it.
-        if mime.lowercased() == "audio/x-caf" { return "com.apple.coreaudio-format" }
-        guard let t = UTType(mimeType: mime), !t.isDynamic, t.conforms(to: .audiovisualContent) else { return nil }
-        return t.identifier
-    }
+    /// The MIME types the source names audio or video (`media_mime`, core/yahui-source/src/files.rs), each
+    /// with its type. The player parses the bytes as the type it is told, so no other type is told: a playlist
+    /// type would have it load the URLs the file lists.
+    private static let types: [String: String] = [
+        "video/mp4": "public.mpeg-4",
+        "audio/mp4": "public.mpeg-4-audio",
+        "video/quicktime": "com.apple.quicktime-movie",
+        "video/3gpp": "public.3gpp",
+        "video/3gpp2": "public.3gpp2",
+        "audio/mpeg": "public.mp3",
+        "audio/aac": "public.aac-audio",
+        "audio/wav": "com.microsoft.waveform-audio",
+        "audio/aiff": "public.aiff-audio",
+        "audio/x-caf": "com.apple.coreaudio-format",
+        "audio/flac": "org.xiph.flac",
+        "audio/amr": "org.3gpp.adaptive-multi-rate-audio",
+    ]
+
+    /// The type for a MIME type the source names; nil for any other (not playable here).
+    public static func uti(mime: String) -> String? { types[mime.lowercased()] }
 }
 
 /// The bytes one loading request of the system player is streamed (`files.stream`): from where the bytes it

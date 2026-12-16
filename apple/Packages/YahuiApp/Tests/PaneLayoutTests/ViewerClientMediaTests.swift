@@ -231,9 +231,21 @@ extension ViewerClientTests {
         withExtendedLifetime(model) { v.closeAll() }
     }
 
-    /// A type this device has none for: "Couldn't play" at once, no player, no stream.
-    @Test func aTypeThisDeviceCantPlayShowsCouldntPlay() async {
-        let files = MediaFiles(mime: "video/x-unknown-to-this-device")
+    /// The player's asset takes media only from the file itself: a QuickTime movie can name other files or URLs for
+    /// its media, which would have this device read its own files or fetch those URLs.
+    @Test func thePlayersAssetFollowsNoReferenceOutOfTheFile() async throws {
+        let (v, _, _, model) = await Self.mediaTab(MediaFiles(mime: "video/quicktime"))
+        let item = try #require(v.media.shown?.player.currentItem)
+        let asset = try #require(item.asset as? AVURLAsset)
+        #expect(asset.url.scheme == "yahui-media")
+        #expect(asset.referenceRestrictions == .forbidAll)
+        withExtendedLifetime(model) { v.closeAll() }
+    }
+
+    /// A type with none here (one the source never names, a playlist's): "Couldn't play" at once, no player, no stream.
+    @Test(arguments: ["video/x-unknown-to-this-device", "application/vnd.apple.mpegurl"])
+    func aTypeThisDeviceCantPlayShowsCouldntPlay(mime: String) async {
+        let files = MediaFiles(mime: mime)
         let (v, page, _, model) = await Self.mediaTab(files)
         #expect(page.values("fileState", "state", "r1") as? [String] == ["mediaFailed"])
         #expect(v.media.shown == nil)

@@ -39,8 +39,7 @@ import Testing
         #expect(Self.plan(10, Int.max) == MediaRange(offset: 10, length: size - 10), "a length past any end")
     }
 
-    /// Every MIME type the source names audio or video has a type here. CAF's has no MIME type in the system's
-    /// registry (`UTType(mimeType: "audio/x-caf")` is a dynamic type).
+    /// Every MIME type the source names audio or video (`media_mime`, core/yahui-source/src/files.rs) has a type here.
     @Test(arguments: [
         ("video/mp4", "public.mpeg-4"), ("audio/mp4", "public.mpeg-4-audio"), ("video/quicktime", "com.apple.quicktime-movie"),
         ("video/3gpp", "public.3gpp"), ("video/3gpp2", "public.3gpp2"), ("audio/mpeg", "public.mp3"), ("audio/aac", "public.aac-audio"),
@@ -51,9 +50,14 @@ import Testing
         #expect(MediaType.uti(mime: mime) == uti)
     }
 
-    @Test func aTypeThatIsNotAudioOrVideoIsNone() {
-        for mime in ["video/x-unknown-to-this-device", "application/octet-stream", "text/plain", "image/png", ""] {
-            #expect(MediaType.uti(mime: mime) == nil, "\(mime)")
-        }
+    /// Any other type has none, audio and video the system knows included: a playlist type would have the player
+    /// read the file as a list of URLs to load. Before, every type the system knew as audio or video had one.
+    @Test(arguments: [
+        "application/vnd.apple.mpegurl", "application/x-mpegurl", "audio/mpegurl", "audio/x-mpegurl", "audio/x-scpls",
+        "video/mpeg", "video/mp2t", "video/x-msvideo", "video/x-m4v", "audio/x-m4a", "audio/x-wav", "audio/mp3",
+        "video/x-unknown-to-this-device", "application/octet-stream", "text/plain", "image/png", "",
+    ])
+    func aTypeTheSourceDoesNotNameIsNone(mime: String) {
+        #expect(MediaType.uti(mime: mime) == nil)
     }
 }

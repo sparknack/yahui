@@ -258,6 +258,17 @@ import Testing
         #expect(UsageMeters.nextTick(after: Self.now, [one(-1), one(0)]) == nil, "nothing ahead: no ticks")
     }
 
+    /// The ticks as a TimelineView's schedule: a TimelineView moves to a date of its schedule only when the schedule
+    /// has a date after it, so the last reset is followed by a date that never comes, and the reset is drawn.
+    @Test func theTimelineGoesOnPastTheLastResetSoTheResetIsDrawn() {
+        let p = ProviderUsageInfo(machineId: "m1", agentKind: "claude",
+                                  windows: [RateLimitWindowInfo(window: "five_hour", usedPercent: 60, resetsAt: Self.at(2.5))])
+        let dates = Array(UsageMeters.timeline(from: Self.now) { UsageMeters.nextTick(after: $0, [p]) })
+        #expect(dates == [Self.now, Self.at(0.5), Self.at(1.5), Self.at(2.5), .distantFuture],
+                "each second of the last one, the reset, then a date that never comes")
+        #expect(Array(UsageMeters.timeline(from: Self.now) { _ in nil }) == [Self.now, .distantFuture], "nothing ahead")
+    }
+
     @Test func theSlotShowsMetersWhenWellOneRingWhileReconnectingNothingOffline() {
         #expect(UsageMeters.slot(.healthy) == .meters)
         #expect(UsageMeters.slot(.reconnecting("build-box")) == .ring)

@@ -839,14 +839,14 @@ private struct ContextPopover: View {
     }
 }
 
-/// The moments the popover's account usage changes its words (`PaneAccountUsage.nextTick`); none once every reset
-/// has passed.
+/// The moments the popover's account usage changes its words (`PaneAccountUsage.nextTick`), the last reset included
+/// (`UsageMeters.timeline`); none after it.
 private struct PaneUsageTicks: TimelineSchedule {
     let usage: PaneAccountUsage?
 
-    func entries(from startDate: Date, mode: TimelineScheduleMode) -> UnfoldFirstSequence<Date> {
+    func entries(from startDate: Date, mode: TimelineScheduleMode) -> UnfoldSequence<Date, Date?> {
         let usage = usage
-        return sequence(first: startDate) { usage?.nextTick(after: $0) }
+        return UsageMeters.timeline(from: startDate) { usage?.nextTick(after: $0) }
     }
 }
 

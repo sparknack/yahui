@@ -146,14 +146,14 @@ struct UsageCardPlacement: Equatable {
     }
 }
 
-/// The moments the meters change (`UsageMeters.nextTick`); none once every
-/// reset has passed.
+/// The moments the meters change (`UsageMeters.nextTick`), the last reset
+/// included (`UsageMeters.timeline`); none after it.
 private struct UsageTicks: TimelineSchedule {
     let providers: [ProviderUsageInfo]
 
-    func entries(from startDate: Date, mode: TimelineScheduleMode) -> UnfoldFirstSequence<Date> {
+    func entries(from startDate: Date, mode: TimelineScheduleMode) -> UnfoldSequence<Date, Date?> {
         let providers = providers
-        return sequence(first: startDate) { UsageMeters.nextTick(after: $0, providers) }
+        return UsageMeters.timeline(from: startDate) { UsageMeters.nextTick(after: $0, providers) }
     }
 }
 

@@ -479,6 +479,18 @@ public enum UsageMeters {
         return best
     }
 
+    /// A view's redraw moments from `start` as the dates of a TimelineView schedule: `start`, each `next` tick
+    /// after it, then `Date.distantFuture`, a date that never comes. A TimelineView moves to a date of its schedule
+    /// only when the schedule has a date after it, so a schedule that ended at its last tick (the last reset) would
+    /// never draw that tick.
+    public static func timeline(from start: Date, next: @escaping (Date) -> Date?) -> UnfoldSequence<Date, Date?> {
+        sequence(state: Optional(start)) { at -> Date? in
+            guard let date = at else { return nil }
+            at = date == .distantFuture ? nil : next(date) ?? .distantFuture
+            return date
+        }
+    }
+
     /// RFC 3339 → a date (fractional seconds or not).
     public static func date(_ rfc3339: String?) -> Date? { rfc3339.flatMap(MessageTimeText.parse) }
 

@@ -6057,12 +6057,17 @@ mod delivery_tests {
             self.svc.screen(p).await.unwrap().request_id.expect("a dialog")
         }
 
-        /// `request.answer` with `option` for `request`.
-        async fn answer_with(&self, request: RequestId, option: &str) -> Result<AnswerResult, ApiError> {
+        /// `request.answer` with `option` for `request`, admitted.
+        fn answering(&self, request: RequestId, option: &str) -> Admitted {
             let mut adm = self.admitted("");
             adm.message = false;
             adm.answer = Some(RequestAnswer { request_id: request, option_id: OptionId::from(option), text: None, answers: Vec::new() });
-            self.svc.answer(&adm).await
+            adm
+        }
+
+        /// `request.answer` with `option` for `request`.
+        async fn answer_with(&self, request: RequestId, option: &str) -> Result<AnswerResult, ApiError> {
+            self.svc.answer(&self.answering(request, option)).await
         }
 
         /// The keys pressed in the terminal.
@@ -6165,6 +6170,41 @@ mod delivery_tests {
         assert_eq!(reason(&e).as_deref(), Some("request_changed"));
         assert_eq!(e.details.unwrap()["current_request_id"], codex_request(&hooks::list(0, 5)).as_str());
         assert_eq!(r.pressed(), ["down"]);
+    }
+
+    /// The key that answers is pressed only on the request as offered: the
+    /// screen is read again right before it, and it goes only when that
+    /// read shows the same request with the cursor where the keys assume
+    /// it. Here the screen changes after the read that checked the request
+    /// (reads are slow: the change lands while one returns): one event's
+    /// `t` (trust the hook shown) with the list back, where `t` trusts all;
+    /// a row of the hook prompt with another view shown; the same prompt
+    /// with its cursor on another option. Nothing is pressed. Before: `t`
+    /// and Enter went to the screen as it was by then.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_key_that_answers_is_pressed_only_on_the_request_as_offered() {
+        let changed = |to: &str| (Some("request_changed".to_owned()), Some(codex_request(to).as_str().to_owned()));
+        // (offered, option, the screen by the key, ms after the answer
+        // began, the refusal and the request it names)
+        let cases = [
+            (hooks::view(0), "t", hooks::list(0, 5), 200, changed(&hooks::list(0, 5))),
+            (hooks::prompt(0), "o1", hooks::list(0, 5), 800, changed(&hooks::list(0, 5))),
+            (hooks::prompt(0), "o1", hooks::prompt(2), 800, (Some("selection_not_confirmed".to_owned()), None)),
+        ];
+        let mut wrong = Vec::new();
+        for (i, (offered, option, then, after, want)) in cases.into_iter().enumerate() {
+            let r = codex_waits_in(&offered).await;
+            r.fb.control("fake.screen_delay", &json!({"session": "main", "terminal_id": "term-1", "ms": 400})).unwrap().unwrap();
+            let (svc, adm) = (r.svc.clone(), r.answering(codex_request(&offered), option));
+            let answer = tokio::spawn(async move { svc.answer(&adm).await });
+            tokio::time::sleep(Duration::from_millis(after)).await;
+            r.set_screen(json!({"text": then}));
+            let got = answer.await.unwrap().map(|a| a.outcome).map_err(|e| (reason(&e), e.details.and_then(|d| d.get("current_request_id").and_then(|v| v.as_str().map(str::to_owned)))));
+            if (&got, r.pressed().is_empty()) != (&Err(want.clone()), true) {
+                wrong.push(format!("case {i} ({option}): {got:?} with {:?} pressed, not {want:?}", r.pressed()));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 }
 

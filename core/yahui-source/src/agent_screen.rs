@@ -1223,12 +1223,13 @@ impl AgentService {
     /// ([`Self::press_row`]), a selection by the arrows alone
     /// ([`Self::select_row`]), a key ([`Self::press_key`]), a scroll by a
     /// [`scr::ScrollWalk`] ([`Self::answer_walk`]). Whatever the screen
-    /// does not confirm presses nothing more.
+    /// does not confirm presses nothing more; a key that answers goes only
+    /// after a read right before it ([`Self::recheck`]).
     pub(super) async fn carry_out(&self, t: &impl Answering, d: Dialog, i: usize) -> Result<AnswerResult, ApiError> {
         match d.options[i].act {
             scr::OptionAct::Row => self.press_row(t, d, i).await,
             scr::OptionAct::Select => self.select_row(t, &d, i).await,
-            scr::OptionAct::Key(k) => self.press_key(t, &d.fingerprint(), k).await,
+            scr::OptionAct::Key(k) => self.press_key(t, &d, k).await,
             scr::OptionAct::Scroll { down } => {
                 let walk = scr::ScrollWalk::new(&d, down);
                 self.answer_walk(t, Box::new(walk), d).await
@@ -1237,8 +1238,10 @@ impl AgentService {
     }
 
     /// A row: the arrows to it from where the cursor is, a read until it
-    /// shows the cursor there, Enter (forms: choose, then Submit), the
-    /// dialog waited to go ([`scr::answer_steps`]).
+    /// shows the cursor there, Enter (forms: choose, then Submit) once the
+    /// read right before it still shows the cursor there
+    /// ([`Self::recheck`]), the dialog waited to go
+    /// ([`scr::answer_steps`]).
     async fn press_row(&self, t: &impl Answering, d: Dialog, target: usize) -> Result<AnswerResult, ApiError> {
         let fp = d.fingerprint();
         let mut cur = d;
@@ -1270,6 +1273,7 @@ impl AgentService {
                     cur = landed.ok_or_else(|| not_sent(NotSentReason::SelectionNotConfirmed, None, "the selection did not land on the option"))?;
                 }
                 AnswerStep::Choose => {
+                    self.recheck(t, &cur).await?;
                     t.input(self, AgentInput::Key { key: "enter" }).await?;
                     let mut chosen = None;
                     for _ in 0..4 {
@@ -1285,7 +1289,7 @@ impl AgentService {
                     }
                     cur = chosen.ok_or_else(|| not_sent(NotSentReason::SelectionNotConfirmed, None, "the choice did not take"))?;
                 }
-                AnswerStep::Submit => return self.press_key(t, &fp, "enter").await,
+                AnswerStep::Submit => return self.press_key(t, &cur, "enter").await,
             }
         }
         unreachable!("answer steps end with Submit")
@@ -1346,6 +1350,29 @@ impl AgentService {
             Ok(_) => Reread::Gone,
             Err(_) => Reread::Failed,
         })
+    }
+
+    /// The read right before a key that answers dialog `d` (as the last
+    /// read showed it: the request, checked): the key may go only when it
+    /// shows the same request ([`Dialog::fingerprint`]: kind, title,
+    /// question, subject, option labels) with the cursor where `d` has it:
+    /// on the row a row's arrows moved it to, or where the request showed
+    /// it for a key option (a key can act on the row under the cursor:
+    /// Codex's `t` in one event's hooks). Another dialog is
+    /// `request_changed`, none `request_gone`, the cursor elsewhere
+    /// `selection_not_confirmed`, no read `dialog_unreadable`: nothing is
+    /// pressed.
+    async fn recheck(&self, t: &impl Answering, d: &Dialog) -> Result<(), ApiError> {
+        let fp = d.fingerprint();
+        for _ in 0..4 {
+            match self.reread(t, &fp).await? {
+                Reread::Same(now) if (now.selected, now.on_submit) == (d.selected, d.on_submit) => return Ok(()),
+                Reread::Same(_) => return Err(not_sent(NotSentReason::SelectionNotConfirmed, None, "the selection moved before the key; nothing was pressed")),
+                Reread::Gone => return Err(not_sent(NotSentReason::RequestGone, None, "the dialog went away")),
+                Reread::Failed => {}
+            }
+        }
+        Err(not_sent(NotSentReason::DialogUnreadable, None, "the screen could not be read before the key; nothing was pressed"))
     }
 
     /// Answers a request by keys (admitted: binding proved, gate held).
@@ -1439,7 +1466,7 @@ impl AgentService {
         // own.
         let Some((target, _)) = offered(&d).find(|(i, o)| o.id(*i) == oid) else {
             if oid == ESC_OPTION && d.esc == EscMeaning::Cancel {
-                return self.press_key(&t, &d.fingerprint(), "esc").await;
+                return self.press_key(&t, &d, "esc").await;
             }
             return Err(not_sent(NotSentReason::OptionGone, None, "no such option on the dialog"));
         };
@@ -1498,7 +1525,7 @@ impl AgentService {
             if !ans.answers.is_empty() || ans.text.is_some() {
                 return Err(not_sent(NotSentReason::OptionGone, None, "this option takes no answers"));
             }
-            return self.press_key(&Bound(adm), &d.fingerprint(), "esc").await;
+            return self.press_key(&Bound(adm), &d, "esc").await;
         }
         if ans.option_id.as_str() != SUBMIT_OPTION {
             return Err(not_sent(NotSentReason::OptionGone, None, "these questions are answered together, with the submit option"));
@@ -1524,14 +1551,15 @@ impl AgentService {
     /// checked): each step's keys or paste, a read after [`KEY_SETTLE`],
     /// again until [`PAGE_WAIT`] while the screen shows what it showed
     /// before (a failed read counts as nothing new), and [`Self::press_key`]
-    /// for the key that sends, the only confirming key. A lost key or paste
-    /// before it is the walk's `stalled` reason (nothing sent); anything the
-    /// walk does not expect presses nothing more (`answer_in_terminal`: the
-    /// dialog may hold choices, never sent). A walk that ends where the
-    /// screen shows what it was to reach is sent ([`scr::Move::Done`]: a
-    /// scrolled list). In a session no read is recorded until the walk is
-    /// over (each page would show as another request); the last read is
-    /// recorded then.
+    /// for the key that sends, the only confirming key (pressed only while
+    /// a read right before it shows what the walk sent on). A lost key or
+    /// paste before it is the walk's `stalled` reason (nothing sent);
+    /// anything the walk does not expect presses nothing more
+    /// (`answer_in_terminal`: the dialog may hold choices, never sent). A
+    /// walk that ends where the screen shows what it was to reach is sent
+    /// ([`scr::Move::Done`]: a scrolled list). In a session no read is
+    /// recorded until the walk is over (each page would show as another
+    /// request); the last read is recorded then.
     async fn answer_walk(&self, t: &impl Answering, mut walk: Box<dyn scr::Walk>, d: Dialog) -> Result<AnswerResult, ApiError> {
         let quiet = t.quiet(self);
         let mut state = ScreenState::Dialog { dialog: d };
@@ -1572,8 +1600,7 @@ impl AgentService {
                 }
                 scr::Move::Submit(k) => {
                     debug!(terminal = %t.terminal(), key = k, "answer walk: sends");
-                    let fp = state.dialog().expect("the walk submits on a dialog").fingerprint();
-                    break self.press_key(t, &fp, k).await;
+                    break self.press_key(t, state.dialog().expect("the walk submits on a dialog"), k).await;
                 }
                 scr::Move::Done => break Ok(sent(true)),
             }
@@ -1590,10 +1617,14 @@ impl AgentService {
         out
     }
 
-    /// Presses `key` once and waits ([`CONFIRM_WAIT`] at most) for the
-    /// dialog (`fp`) to change or go: confirmed when it did. A key option,
-    /// and the confirming key of a row or a walk.
-    async fn press_key(&self, t: &impl Answering, fp: &str, key: &'static str) -> Result<AnswerResult, ApiError> {
+    /// Presses `key`, which answers dialog `d` (as the last read showed
+    /// it), once the read right before it shows the same ([`Self::recheck`]),
+    /// and waits ([`CONFIRM_WAIT`] at most) for the dialog to change or go:
+    /// confirmed when it did. A key option, and the confirming key of a row
+    /// or a walk.
+    async fn press_key(&self, t: &impl Answering, d: &Dialog, key: &'static str) -> Result<AnswerResult, ApiError> {
+        self.recheck(t, d).await?;
+        let fp = d.fingerprint();
         t.input(self, AgentInput::Key { key }).await?;
         let deadline = Instant::now() + CONFIRM_WAIT;
         let mut gone = false;

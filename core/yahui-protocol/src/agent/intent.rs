@@ -541,8 +541,9 @@ open_enum! {
         /// `types_text`), or the text cannot be typed there (a line break
         /// where the agent takes none).
         TextUnsupported => "text_unsupported",
-        /// The selection did not land on the option after the arrow keys
-        /// (nothing was confirmed; the dialog is still open).
+        /// The selection was not where the answering key needs it: it did
+        /// not land on the option after the arrow keys, or it moved before
+        /// the key (nothing was confirmed; the dialog is still open).
         SelectionNotConfirmed => "selection_not_confirmed",
     }
 }

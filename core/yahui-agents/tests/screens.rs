@@ -542,6 +542,146 @@ fn codex_hook_view_after_trust_offers_back_only() {
     assert_eq!((d.selected, d.answerable()), (Some(0), true));
 }
 
+// Only one dialog is live on Codex's screen, and it is the lowest thing
+// drawn. Rows of the transcript that reproduce a dialog (an agent quoting a
+// file, a tool's output) are not it: written by hand below, indented under
+// the reply that prints them.
+
+/// Codex's hook review prompt as transcript rows.
+fn hooks_copy() -> Vec<&'static str> {
+    vec![
+        "    Hooks need review",
+        "    1 hook is new or changed.",
+        "    Hooks can run outside the sandbox after you trust them.",
+        "",
+        "    › 1. Review hooks",
+        "      2. Trust all and continue",
+        "      3. Continue without trusting (hooks won't run)",
+        "",
+        "    enter confirm · esc skip",
+    ]
+}
+
+/// Codex's folder trust prompt as transcript rows.
+fn trust_copy() -> Vec<&'static str> {
+    vec![
+        "    Folder access",
+        "    /Users/example/work/app",
+        "",
+        "    Trust this folder? Codex can read, edit, and run files here.",
+        "",
+        "    › 1. Trust and continue",
+        "      2. Back to Agent Command Center",
+        "",
+        "    enter continue · esc back · ⌃c quit",
+    ]
+}
+
+/// The key rows of Codex's `/resume` session picker as transcript rows.
+fn resume_copy() -> Vec<&'static str> {
+    vec![" enter resume   ⌃a archive   esc exit   ⌃c exit   tab focus   ←/→ option", " ⌃o comfy   ⌃t preview   ⌃e exp   ↑/↓ browse"]
+}
+
+/// A user message, the agent's reply quoting `copy`, then `below`.
+fn under_a_copy(copy: &[&str], below: &[&str]) -> Screen {
+    let mut rows = vec!["› Show me the notice in notes.txt.", "", "• notes.txt says:", ""];
+    rows.extend_from_slice(copy);
+    rows.extend(["", ""]);
+    rows.extend_from_slice(below);
+    Screen::from_text(&rows.join("\n"))
+}
+
+/// Codex 0.170's question dialog (the shape of `question`; made up).
+const QUESTION: [&str; 8] = [
+    "  Question 1/1 (1 unanswered)",
+    "  Which colour should the notes use?",
+    "",
+    "  › 1. Red               Use red for the notes.",
+    "    2. Green             Use green for the notes.",
+    "    3. None of the above  Optionally, add details in notes (tab)",
+    "",
+    "  tab to add notes | enter to submit answer | esc to interrupt",
+];
+
+/// A question's options are indented, so the input box finder takes none
+/// of its rows and the live screen reaches into the transcript. A hook
+/// review, a folder trust or the session picker's keys copied there are
+/// not read: the question is. Before: the hook review and the folder trust
+/// with their kinds (Enter then confirmed the question's selected option),
+/// the picker.
+#[test]
+fn codex_a_dialog_copied_above_a_question_is_transcript() {
+    let question = dialog(codex::read(&Screen::from_text(&QUESTION.join("\n"))));
+    assert_eq!((question.kind, question.question.as_deref()), (DialogKind::Question, Some("Which colour should the notes use?")));
+    let mut wrong = Vec::new();
+    for (name, copy) in [("hooks", hooks_copy()), ("trust", trust_copy()), ("resume", resume_copy())] {
+        match codex::read(&under_a_copy(&copy, &QUESTION)) {
+            ScreenState::Dialog { dialog: d } if d.fingerprint() == question.fingerprint() => {
+                assert_eq!((labels(&d), d.selected, d.answerable()), (vec!["Red", "Green", "None of the above"], Some(0), true), "{name}");
+            }
+            ScreenState::Dialog { dialog: d } => wrong.push(format!("{name}: {:?} {:?}", d.kind, d.title)),
+            other => wrong.push(format!("{name}: {other:?}")),
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The same copies above the input box: the input box.
+#[test]
+fn codex_a_dialog_copied_above_the_input_box_is_transcript() {
+    let input = ["› Ask Codex to do anything", "", "  GPT-6-Luna low · ~/work/app"];
+    for (name, copy) in [("hooks", hooks_copy()), ("trust", trust_copy()), ("resume", resume_copy())] {
+        assert_eq!(codex::read(&under_a_copy(&copy, &input)), ScreenState::Input { input: InputBox::Unreadable }, "{name}");
+    }
+}
+
+/// The hooks list's `↓` row keeps the input box finder from taking its
+/// cursor row: the live screen starts at the top. A folder trust copied
+/// into the transcript above the list is not read: the list is. Before:
+/// the folder trust.
+#[test]
+fn codex_a_folder_trust_copied_above_the_hooks_list_is_transcript() {
+    let raw = fixture("codex", "v177-hooks-list-w40");
+    let mut rows: Vec<&str> = raw.split('\n').collect();
+    let copy: Vec<&str> = ["• notes.txt says:", ""].into_iter().chain(trust_copy()).collect();
+    assert!(rows[4..4 + copy.len()].iter().all(|r| r.is_empty()));
+    rows.splice(4..4 + copy.len(), copy);
+    let d = dialog(codex::read(&Screen::from_text(&rows.join("\n"))));
+    assert_eq!((d.kind, d.title.as_str(), d.fingerprint()), (DialogKind::Trust, "Hooks", dialog(codex::read(&text("codex", "v177-hooks-list-w40"))).fingerprint()));
+}
+
+/// An approval's rows left in the transcript (its selected option at
+/// column 0: the input box finder takes it, the live screen starts under
+/// it) above a dialog no reader knows whose options are indented: that
+/// dialog, answered in the terminal. Before: the approval, answerable
+/// (Enter then confirmed the other dialog's selected option).
+#[test]
+fn codex_an_approval_copied_above_an_unknown_dialog_is_transcript() {
+    let rows = [
+        "• Ran cat notes.txt",
+        "",
+        "  Would you like to run the following command?",
+        "",
+        "  $ rm -rf build",
+        "",
+        "› 1. Yes, proceed (y)",
+        "  2. No, and tell Codex what to do differently (esc)",
+        "",
+        "  Press enter to confirm or esc to cancel",
+        "",
+        "",
+        "  Import settings from another tool?",
+        "",
+        "  › 1. Import settings",
+        "    2. Not now",
+        "",
+        "  enter confirm · esc skip",
+    ];
+    let d = dialog(codex::read(&Screen::from_text(&rows.join("\n"))));
+    assert_eq!((d.kind, d.title.as_str(), d.answer_in_terminal), (DialogKind::Other, "Import settings from another tool?", Some("unknown_dialog")));
+    assert!(!d.answerable());
+}
+
 /// Every agent's folder trust is a trust dialog whose reader gives each
 /// option its kind: the trust kept for later launches, the agent's own way
 /// out the decline (never offered in a session), Codex's "Back" leaving
@@ -2337,13 +2477,27 @@ fn codex_dialogs_and_pickers_with_rows_below() {
     // three rows, at most one row under it).
     let base = codex::read(&text("codex", "permission-shell"));
     assert_eq!(codex::read(&text("codex", "permission-shell-notices-below")), base);
-    let names = ["permission-shell", "permission-edit", "plan-approval", "question", "question-62", "form-q3-1", "form-q3-1-notes", "form-q3-2-none-noted", "live172-editor", "live172-editor-1of2", "model-picker", "effort-picker", "folder-trust"];
+    let names = ["permission-shell", "permission-edit", "plan-approval", "question", "question-62", "form-q3-1", "form-q3-1-notes", "form-q3-2-none-noted", "live172-editor", "live172-editor-1of2", "model-picker", "effort-picker"];
     same_with_rows_below("codex", &names, &panel(9), codex::read, read_known);
-    let v177 = ["v177-folder-trust", "v177-hooks-prompt", "v177-hooks-prompt-w40", "v177-hooks-list", "v177-hooks-list-w40", "v177-hook-view", "v177-hook-view-user", "v177-hook-view-trusted"];
-    same_with_rows_below("codex", &v177, &panel(9), codex::read, read_known);
-    // Startup: the update menu, the sign-in choice, the folder trust (0.170's
-    // has no way out: `no_way_out`), the hook prompt.
-    same_with_rows_below("codex", &["launch-update", "launch-signed-out", "v177-folder-trust", "v177-hooks-prompt"], &panel(17), codex::launch, launch_known);
+    // A trust prompt or a hooks view is drawn alone under the transcript,
+    // its legend the screen's last row (every capture): with rows under
+    // the legend it is not read as one, and nothing is answered by keys.
+    // Before: read the same.
+    let alone = ["folder-trust", "v177-folder-trust", "v177-hooks-prompt", "v177-hooks-prompt-w40", "v177-hooks-list", "v177-hooks-list-w40", "v177-hook-view", "v177-hook-view-user", "v177-hook-view-trusted"];
+    for name in alone {
+        for (raw, ansi) in captures("codex", name) {
+            assert_eq!(codex::read(&screen_of(&raw, ansi)).dialog().map(|d| d.kind), Some(DialogKind::Trust), "{name} (ansi: {ansi})");
+            let with = codex::read(&screen_of(&with_rows_below(&raw, &panel(9)), ansi));
+            assert!(with.dialog().is_none_or(|d| d.kind != DialogKind::Trust && !d.answerable()), "{name} (ansi: {ansi}): {with:?}");
+        }
+    }
+    // Startup: the update menu and the sign-in choice; the folder trust and
+    // the hook prompt with rows under them are answered in the terminal.
+    same_with_rows_below("codex", &["launch-update", "launch-signed-out"], &panel(17), codex::launch, launch_known);
+    for name in ["v177-folder-trust", "v177-hooks-prompt"] {
+        let s = Screen::from_ansi(&with_rows_below(&fixture_ansi("codex", name), &panel(17)));
+        assert!(matches!(codex::launch(&s), yahui_agents::launch::LaunchScreen::Unknown { .. }), "{name}");
+    }
     // The approval's rows above the input box are the transcript's.
     let box_ = fixture("codex", "v174-idle-120");
     let want = codex::read(&Screen::from_text(&box_));

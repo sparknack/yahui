@@ -8,6 +8,11 @@
 //! read as the input box; one no reader here knows is a dialog answered in
 //! the terminal (numbered options above the legend) or an unknown view.
 //!
+//! Only one dialog is live, the lowest thing drawn: [`read`] reads the
+//! one whose key hint row or legend is the lowest on the live screen, and
+//! a trust prompt or a hooks view only when its legend is the screen's
+//! last row. What looks like a dialog higher up is the transcript's.
+//!
 //! Codex draws everything inline at the bottom. The input box is found by
 //! the shared finder ([`composer`]): the lowest `›` at column 0 that is not
 //! the transcript's echo of a message (the echo's `›` is faint, on a tinted
@@ -66,22 +71,32 @@ fn live_from(s: &Screen) -> usize {
     composer::find(s, &BOX).map_or(0, |c| c.first() + 1)
 }
 
-/// The key hint row a dialog ends with, the lowest on the live screen: (its
-/// first row, its text). Whatever Codex draws under it (a right-aligned
-/// notice "⚠ 2 warnings · f2 to view", other notices) is not read. A
+/// A key hint row a dialog ends with (`t` trimmed): the approval's, the
+/// question's, the question editor's, "enter select · esc back".
+fn hint(t: &str) -> bool {
+    t.contains(HINT_APPROVAL)
+        || t.contains("esc back")
+        || (t.contains("enter select") && t.contains("esc"))
+        || (t.starts_with("enter submit") && t.contains(" skip"))
+        || t.contains("enter to submit")
+}
+
+/// The lowest key hint row on the live screen ([`hint_at`]).
+fn hint_row(s: &Screen) -> Option<(usize, String)> {
+    hint_at(s, s.lowest_from(live_from(s), |i| hint(s.text(i).trim()))?)
+}
+
+/// The key hint row a dialog ends with, at row `i`: (its first row, its
+/// text). Whatever Codex draws under it (a right-aligned notice "⚠ 2
+/// warnings · f2 to view", the background terminals) is not read. A
 /// narrow pane wraps the question's hint ("tab to add notes | enter to
 /// submit answer" / "esc to interrupt", Codex 0.170 at 62 columns): the
 /// wrapped part above it and the rows right under it are read as one.
-fn hint_row(s: &Screen) -> Option<(usize, String)> {
-    let hint = |t: &str| {
-        t.contains(HINT_APPROVAL)
-            || t.contains("esc back")
-            || (t.contains("enter select") && t.contains("esc"))
-            || (t.starts_with("enter submit") && t.contains(" skip"))
-            || t.contains("enter to submit")
-    };
-    let i = s.lowest_from(live_from(s), |i| hint(s.text(i).trim()))?;
+fn hint_at(s: &Screen, i: usize) -> Option<(usize, String)> {
     let t = s.text(i).trim();
+    if !hint(t) {
+        return None;
+    }
     if !t.contains("enter to submit") {
         return Some((i, t.to_owned()));
     }
@@ -158,34 +173,55 @@ fn options_above(s: &Screen, end: usize) -> Option<(usize, Vec<(bool, u32, Strin
     Some((first, out))
 }
 
-/// Codex's screen reader.
+/// The row a dialog, a view or a picker ends with: a key hint row
+/// ([`hint`]), a key legend ([`legend`]), the trust prompt's "enter
+/// continue …" ([`continues`]) or the key row of `/resume`'s picker.
+fn ends(t: &str) -> bool {
+    hint(t.trim()) || legend(t).is_some() || continues(t) || t.contains("enter resume")
+}
+
+/// The row the lowest dialog, view or picker on the live screen ends with
+/// ([`ends`], from [`live_from`]). Only one dialog is live, and it is the
+/// lowest thing Codex draws: a row higher up that looks like a dialog's
+/// end is the transcript's (an agent quoting a file, a tool's output, a
+/// hook's name), never read as one.
+fn last_end(s: &Screen) -> Option<usize> {
+    s.lowest_from(live_from(s), |i| ends(s.text(i)))
+}
+
+/// Codex's screen reader: only the dialog that ends at the bottom
+/// ([`last_end`]) is read. A trust prompt or a hooks view is drawn alone
+/// under the transcript: read only when its legend is the screen's last
+/// non-blank row (every capture, 28 to 120 columns). A dialog with a key
+/// hint row can have notices and panels under it ([`hint_at`]).
 pub fn read(s: &Screen) -> ScreenState {
-    // The full-screen session picker of `/resume` (observed 0.170): its
-    // key rows "enter resume … esc exit … ↑/↓ browse".
-    if s.lowest_from(live_from(s), |i| s.text(i).contains("enter resume")).is_some() {
-        return ScreenState::Menu { menu: MenuKind::Picker, dismiss: None };
-    }
     // `/status` (0.175): its row marker would read as a draft's `›`.
     if status_overlay(s).is_some() {
         return ScreenState::Menu { menu: MenuKind::Picker, dismiss: None };
     }
-    if let Some(d) = trust(s) {
-        return ScreenState::Dialog { dialog: d };
-    }
-    let legend = legend_row(s);
-    if let Some(d) = legend.as_ref().and_then(|(h, keys)| hooks(s, *h, keys)) {
-        return ScreenState::Dialog { dialog: d };
-    }
-    if let Some((h, hint)) = hint_row(s) {
-        if hint.starts_with("enter submit") {
-            return question_editor(s, h);
+    let end = last_end(s);
+    if let Some(h) = end {
+        // The full-screen session picker of `/resume` (observed 0.170): its
+        // key rows "enter resume … esc exit … ↑/↓ browse".
+        if s.text(h).contains("enter resume") {
+            return ScreenState::Menu { menu: MenuKind::Picker, dismiss: None };
         }
-        return dialog(s, h, &hint);
+        if s.last_nonblank() == Some(h) {
+            if let Some(d) = trust(s, h).or_else(|| legend(s.text(h)).and_then(|keys| hooks(s, h, &keys))) {
+                return ScreenState::Dialog { dialog: d };
+            }
+        }
+        if let Some((top, hint)) = hint_at(s, h) {
+            if hint.starts_with("enter submit") {
+                return question_editor(s, top);
+            }
+            return dialog(s, top, &hint);
+        }
     }
     if let Some(d) = queued_questions(s) {
         return ScreenState::Dialog { dialog: d };
     }
-    if let Some((h, _)) = legend {
+    if let Some(h) = end.filter(|&h| legend(s.text(h)).is_some()) {
         return unknown_legend(s, h);
     }
     input(s)
@@ -706,13 +742,15 @@ fn dialog(s: &Screen, h: usize, hint: &str) -> ScreenState {
 /// break mark), a blank row, the question "Trust this folder? …" (wrapped),
 /// a blank row, the options "› 1. Trust and continue" / "2. Back to Agent
 /// Command Center", a blank row and the key hint "enter continue · esc
-/// back" (the lowest such row on the live screen). "Back to Agent Command
+/// back" (at row `h`, the screen's last: [`read`]). "Back to Agent Command
 /// Center" and Esc leave the folder for Codex's list of sessions: marked so
 /// it is never offered or pressed, Esc not offered. Codex 0.177.4 adds
 /// "⌃c quit" to the hint (Ctrl+C there ends Codex): an option of its own,
 /// `ctrl+c` "Quit", the decline at launch.
-fn trust(s: &Screen) -> Option<Dialog> {
-    let h = s.lowest_from(live_from(s), |i| s.text(i).trim().to_ascii_lowercase().starts_with("enter continue"))?;
+fn trust(s: &Screen, h: usize) -> Option<Dialog> {
+    if !continues(s.text(h)) {
+        return None;
+    }
     let (first, opts) = options_above(s, h)?;
     // Blocks of rows above the options, bottom up, split by blank rows:
     // the question, then the title with the folder under it.
@@ -765,6 +803,11 @@ fn trust(s: &Screen) -> Option<Dialog> {
     Some(trust_dialog(title.clone(), Some(question), subject, options, selected))
 }
 
+/// The trust prompt's and the update menu's key hint: "enter continue · …".
+fn continues(t: &str) -> bool {
+    t.trim().to_ascii_lowercase().starts_with("enter continue")
+}
+
 /// A trust dialog of Codex's: every option with its kind; Esc is offered
 /// only as an option of its own (a key its legend names).
 fn trust_dialog(title: String, question: Option<String>, subject: Vec<String>, options: Vec<ShownOption>, selected: Option<usize>) -> Dialog {
@@ -802,13 +845,6 @@ fn legend(t: &str) -> Option<Vec<(&str, &str)>> {
     let parts: Vec<(&str, &str)> = t.trim().split(" · ").map(|p| p.split_once(' ').map(|(k, w)| (k, w.trim()))).collect::<Option<_>>()?;
     let shaped = parts.len() >= 2 && parts.iter().all(|(k, w)| !k.is_empty() && !w.is_empty() && k.chars().count() <= 12);
     (shaped && parts.iter().any(|(k, _)| k.split('/').any(|x| x == "enter" || x == "esc"))).then_some(parts)
-}
-
-/// The lowest key legend row on the live screen: its row and its parts. It
-/// ends whatever is drawn above it: a dialog or view, never the input box.
-fn legend_row(s: &Screen) -> Option<(usize, Vec<(&str, &str)>)> {
-    let i = s.lowest_from(live_from(s), |i| legend(s.text(i)).is_some())?;
-    Some((i, legend(s.text(i))?))
 }
 
 /// The backend's name of a key a legend shows, for the keys Yahui presses.

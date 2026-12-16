@@ -226,14 +226,14 @@ final class PhoneTabsTests: XCTestCase {
     func test7AMutedTabIsLeftOut() {
         launch()
         wait(el("home.row.Compaction · bench"), 15, "bench's agent in Needs you")
-        XCTAssertEqual(needsBadge(), 4, "not muted: four agents wait")
+        needsBadge(is: 4, "not muted: four agents wait")
         app.terminate()
 
         launch(muted: true)
         wait(el("home.row.Tab bar · review"), 15, "Needs you")
         XCTAssertFalse(el("home.row.Compaction · bench").exists, "the muted tab's agent is not in Needs you")
         XCTAssertTrue(el("home.row.codex · 1").exists && el("home.row.Index build · index").exists, "the others stay")
-        XCTAssertEqual(needsBadge(), 3, "the badge without it")
+        needsBadge(is: 3, "the badge without it")
         shot("tabs-12-needs-you-muted")
         app.showHomeTab("Machines")
         let meadow = wait(el("home.row.meadow"), 10, "meadow")
@@ -256,11 +256,11 @@ final class PhoneTabsTests: XCTestCase {
     func test8MuteByTouch() {
         launch()
         let bench = wait(el("home.row.Compaction · bench"), 15, "bench's agent in Needs you")
-        XCTAssertEqual(needsBadge(), 4)
+        needsBadge(is: 4, "four agents wait")
         bench.press(forDuration: 1.2)
         wait(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Mute Pane")).firstMatch, 5, "Mute Pane in the row's menu").tap()
         XCTAssertTrue(bench.waitForNonExistence(timeout: 5), "the row leaves")
-        XCTAssertEqual(needsBadge(), 3, "the badge drops")
+        needsBadge(is: 3, "the badge drops")
         shot("tabs-14-muted-from-needs-you")
 
         el("home.row.Index build · index").tap()
@@ -279,17 +279,14 @@ final class PhoneTabsTests: XCTestCase {
         XCTAssertTrue(waitFor(5) { !capsule.label.contains("Muted") }, "unmuted: \(capsule.label)")
         el("pane.back").tap()
         wait(el("home.row.Index build · index"), 5, "back in Needs you, its agent there again")
-        XCTAssertEqual(needsBadge(), 3)
+        needsBadge(is: 3, "bench's agent still muted")
         app.terminate()
     }
 
-    /// The Needs you tab's badge: the number in its tab bar button's value (else its label).
-    func needsBadge() -> Int? {
-        let b = app.homeTabButton("Needs you")
-        for s in [b.value as? String ?? "", b.label] {
-            if let n = s.split(whereSeparator: { !$0.isNumber }).first.flatMap({ Int($0) }) { return n }
-        }
-        return nil
+    /// The Needs you tab's button says `n` after its name, as VoiceOver reads its badge (within 5 s: it follows the
+    /// rows); else the failure names what it says.
+    func needsBadge(is n: Int, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(waitFor(5) { self.app.homeTabBadge("Needs you") == n }, "\(what): \(app.homeTabSays("Needs you"))", file: file, line: line)
     }
 
     func waitFor(_ t: TimeInterval = 15, _ cond: () -> Bool) -> Bool {

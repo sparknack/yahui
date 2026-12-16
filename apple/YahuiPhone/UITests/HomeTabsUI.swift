@@ -9,6 +9,23 @@ extension XCUIApplication {
         return inBar.exists ? inBar : buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
     }
 
+    /// The number tab `name`'s button says after its name, as VoiceOver reads it (its value, else its label): the
+    /// badge's count; nil without one.
+    func homeTabBadge(_ name: String) -> Int? {
+        let b = homeTabButton(name)
+        guard b.exists else { return nil }
+        for s in [b.value as? String ?? "", b.label] {
+            if let n = s.split(whereSeparator: { !$0.isNumber }).first.flatMap({ Int($0) }) { return n }
+        }
+        return nil
+    }
+
+    /// What tab `name`'s button says, its label and value (for a failure's message).
+    func homeTabSays(_ name: String) -> String {
+        let b = homeTabButton(name)
+        return b.exists ? "\"\(b.label)\", value \"\(b.value as? String ?? "")\"" : "no \(name) tab"
+    }
+
     /// Shows Home's tab `name` (a pane screen open in it stays open).
     func showHomeTab(_ name: String, _ timeout: TimeInterval = 15) {
         let end = Date().addingTimeInterval(timeout)

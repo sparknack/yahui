@@ -144,6 +144,15 @@ import Testing
         #expect(NeedsYou.count(model: muted) == 1, "the badge drops")
         #expect(rows(model(mutedTabs: ["t2"])) == ["needs/agent:x1"], "the muted tab's agents leave, the other tab's stays")
     }
+
+    /// The Needs you tab says its badge's number after its name, as VoiceOver reads it: it drops with a mute, and
+    /// nothing is said while no agent waits.
+    @Test func theNeedsYouTabSaysItsBadge() {
+        func said(_ m: AppModel) -> String? { HomeModel.needsYouValue(NeedsYou.count(model: m)) }
+        #expect(said(model()) == "2 waiting")
+        #expect(said(model(mutedTerminals: ["x1"])) == "1 waiting", "a muted pane's agent is not counted")
+        #expect(said(model(mutedTerminals: ["x1"], mutedTabs: ["t2"])) == nil, "none waits")
+    }
 }
 
 /// One machine (m1) whose catalog and projection a test sets; records the commands submitted.

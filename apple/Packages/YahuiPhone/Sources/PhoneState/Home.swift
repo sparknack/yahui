@@ -296,6 +296,12 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
         }
     }
 
+    /// What the Needs you tab says after its name: how many agents wait, the number its badge shows ("2 waiting");
+    /// nil while none waits.
+    public static func needsYouValue(_ count: Int) -> String? {
+        count > 0 ? PL10n.t("home.needsYou.waiting", count) : nil
+    }
+
     /// "working", "needs you", "idle" (the Mac sidebar's caption words).
     public static func statusWord(_ state: String) -> String { SidebarCaption.statusWord(state) }
 

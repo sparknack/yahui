@@ -29,7 +29,8 @@ struct HomeTabs: View {
         let slot = ConnectionSlot.of(phase: model.connection.phase, hubs: model.connection.hubs,
                                      machines: model.connection.machines, settled: model.connection.discoverySettled)
         let status = StatusSlot(env: env, slot: slot) { showConnection = true }
-        let needs = HomeModel.needsYou(model: model).reduce(0) { $0 + $1.rows.count }
+        let needs = NeedsYou.count(model: model)
+        let needsValue = HomeModel.needsYouValue(needs)
         let groups = env.tabGroups
         // Through `tapTab`: a tap on the shown tab sets it again, which is how Groups' second tap reaches the column.
         TabView(selection: Binding(get: { nav.tab }, set: { nav.tapTab($0) })) {
@@ -37,6 +38,8 @@ struct HomeTabs: View {
                 stack(.needsYou, status: status)
             }
             .badge(needs)
+            // iOS 26's tab bar draws the badge without saying it: the tab says it itself.
+            .accessibilityValue(needsValue ?? "", isEnabled: needsValue != nil)
             if nav.showsProjectsTab(grouped: model.preferences.groupProjects) {
                 Tab(HomeTab.projects.title, systemImage: HomeTab.projects.symbol, value: HomeTab.projects) {
                     stack(.projects, status: status)

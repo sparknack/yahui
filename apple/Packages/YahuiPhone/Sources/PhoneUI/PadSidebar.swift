@@ -29,7 +29,7 @@ struct PadSidebar: View {
         let slot = ConnectionSlot.of(phase: model.connection.phase, hubs: model.connection.hubs,
                                      machines: model.connection.machines, settled: model.connection.discoverySettled)
         let status = StatusSlot(env: env, slot: slot) { showConnection = true }
-        let needs = HomeModel.needsYou(model: model).reduce(0) { $0 + $1.rows.count }
+        let needs = NeedsYou.count(model: model)
         VStack(spacing: 8) {
             HomeStack(env: env, tab: tab, path: Binding(get: { nav.sidebarPath(for: tab) }, set: { nav.setPath($0, for: tab) }),
                       search: Binding(get: { search[tab] ?? "" }, set: { search[tab] = $0 })) { EmptyView() }
@@ -148,7 +148,7 @@ struct HomeTabBar: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier("sidebar.tab.\(t.rawValue)")
         .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityValue(t == .needsYou && needs > 0 ? "\(needs)" : "")
+        .accessibilityValue(t == .needsYou ? HomeModel.needsYouValue(needs) ?? "" : "")
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midX } action: { x in
             if t == .groups { groupsX(x) }
         }

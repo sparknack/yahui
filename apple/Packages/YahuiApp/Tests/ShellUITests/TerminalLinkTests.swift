@@ -85,32 +85,30 @@ struct TerminalLinkTests {
         let opened = Opened()
         model.openExternal = { opened.urls.append($0) }
         let pasteboard = "local.yahui.test.terminal-links.\(ProcessInfo.processInfo.processIdentifier)"
-        YahuiPasteboard.testName = pasteboard
-        defer {
-            NSPasteboard(name: NSPasteboard.Name(pasteboard)).releaseGlobally()
-            YahuiPasteboard.testName = nil
+        defer { NSPasteboard(name: NSPasteboard.Name(pasteboard)).releaseGlobally() }
+        await YahuiPasteboard.$scoped.withValue(pasteboard) {
+            let board = NSPasteboard(name: NSPasteboard.Name(pasteboard))
+
+            // Open: a web link outside Yahui; a path resolved on A for p1's workspace and the terminal.
+            Shell.terminalLink("https://example.com/a?b=1", .open, machineId: "A", terminalId: "x1", model: model)
+            await waitFor { opened.urls.count == 1 }
+            #expect(opened.urls.map(\.absoluteString) == ["https://example.com/a?b=1"])
+            Shell.terminalLink("./src/a.rs:3", .open, machineId: "A", terminalId: "x1", model: model)
+            await waitFor { files.resolves.count == 1 }
+            #expect(files.resolves == ["A ./src/a.rs:3 w1 x1"])
+
+            // Copy: a relative path in the terminal's folder; a web link as it is.
+            Shell.terminalLink("./src/a.rs:3", .copy, machineId: "A", terminalId: "x1", model: model)
+            #expect(board.string(forType: .string) == "/Users/example/proj/src/a.rs:3")
+            Shell.terminalLink("https://example.com/a?b=1", .copy, machineId: "A", terminalId: "x1", model: model)
+            #expect(board.string(forType: .string) == "https://example.com/a?b=1")
+
+            // The menu is the view's: nothing opens, nothing is copied.
+            Shell.terminalLink("https://example.com/c", .menu(CGPoint(x: 10, y: 10)), machineId: "A", terminalId: "x1", model: model)
+            try? await Task.sleep(for: .milliseconds(100))
+            #expect(opened.urls.count == 1 && files.resolves.count == 1)
+            #expect(board.string(forType: .string) == "https://example.com/a?b=1")
         }
-        let board = NSPasteboard(name: NSPasteboard.Name(pasteboard))
-
-        // Open: a web link outside Yahui; a path resolved on A for p1's workspace and the terminal.
-        Shell.terminalLink("https://example.com/a?b=1", .open, machineId: "A", terminalId: "x1", model: model)
-        await waitFor { opened.urls.count == 1 }
-        #expect(opened.urls.map(\.absoluteString) == ["https://example.com/a?b=1"])
-        Shell.terminalLink("./src/a.rs:3", .open, machineId: "A", terminalId: "x1", model: model)
-        await waitFor { files.resolves.count == 1 }
-        #expect(files.resolves == ["A ./src/a.rs:3 w1 x1"])
-
-        // Copy: a relative path in the terminal's folder; a web link as it is.
-        Shell.terminalLink("./src/a.rs:3", .copy, machineId: "A", terminalId: "x1", model: model)
-        #expect(board.string(forType: .string) == "/Users/example/proj/src/a.rs:3")
-        Shell.terminalLink("https://example.com/a?b=1", .copy, machineId: "A", terminalId: "x1", model: model)
-        #expect(board.string(forType: .string) == "https://example.com/a?b=1")
-
-        // The menu is the view's: nothing opens, nothing is copied.
-        Shell.terminalLink("https://example.com/c", .menu(CGPoint(x: 10, y: 10)), machineId: "A", terminalId: "x1", model: model)
-        try? await Task.sleep(for: .milliseconds(100))
-        #expect(opened.urls.count == 1 && files.resolves.count == 1)
-        #expect(board.string(forType: .string) == "https://example.com/a?b=1")
     }
 }
 #endif

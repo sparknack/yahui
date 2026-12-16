@@ -94,35 +94,73 @@ import TerminalSession
         var text: String
         var hit: TerminalLinkHit?
     }
-    /// The report the pill shows now, and how many reports and ends came so far (a resolve's answer is its report's only).
+    /// The report the pill is for now, the hovered link's one resolution (nil: no resolver, or no link at the pointer
+    /// for the report), and how many reports and ends came so far (a resolution's answer is its report's only).
     private var hoverReport: LinkHoverReport?
+    private var hoverResolution: TerminalLinkResolution?
     private var hoverReports = 0
+    /// How many actions on links went to the session or were waiting (`act`): only the latest waiting one goes.
+    private var linkActions = 0
 
-    /// The library reported the link under the pointer (nil: none). The pill shows the row's text at once; then the
-    /// link at the pointer is resolved (`linkResolver`: a plain link the terminal wrapped is its whole text) and the
-    /// pill shows the answer while the hover is still that one. The same report again (the pointer moving along the
-    /// link) leaves the pill as it is.
-    private func linkHovered(_ text: String?) {
+    /// The library reported the link under the pointer (nil: none; a text too long to be a link counts as none:
+    /// `LinkRules.offered`). The link at the pointer is resolved (`linkResolver`: a plain link the terminal wrapped is
+    /// its whole text), and the pill shows nothing of it until that resolution arrived: at once when it reads nothing,
+    /// else when its reads answer, while the hover is still that one. Without a resolver (no session) the pill shows
+    /// the row's text. The same report again (the pointer moving along the link) leaves the pill as it is.
+    private func linkHovered(_ reported: String?) {
+        let text = reported.flatMap { LinkRules.offered($0) ? $0 : nil }
         let report = text.map { LinkHoverReport(text: $0, hit: view.pointerLink) }
         guard report != hoverReport else { return }
         hoverReport = report
         hoverReports += 1
-        if linkHover.text != text { linkHover.text = text }
-        guard let report, let hit = report.hit, hit.text == report.text, let resolve = view.linkResolver else { return }
+        hoverResolution = nil
+        guard let report, let resolve = view.linkResolver else {
+            setPill(report?.text)
+            return
+        }
+        // The pointer already left the reported link: its own report follows.
+        guard let hit = report.hit, hit.text == report.text else {
+            setPill(nil)
+            return
+        }
+        let r = resolve(hit)
+        hoverResolution = r
+        setPill(r.now)
+        guard r.now == nil else { return }
         let asked = hoverReports
         Task { @MainActor [weak self] in
-            let resolved = await resolve(hit)
-            guard let self, self.hoverReports == asked, self.linkHover.text == report.text, resolved != report.text,
-                  self.view.pointerLink == hit else { return }
-            self.linkHover.text = resolved
+            let resolved = await r.text
+            guard let self, self.hoverReports == asked else { return }
+            self.showResolved(resolved, for: hit)
         }
     }
 
-    /// No link shown (no session, the view hidden): an answer on its way changes nothing, and a context menu
-    /// waiting for its link does not open.
+    private func setPill(_ text: String?) {
+        if linkHover.text != text { linkHover.text = text }
+    }
+
+    /// What the session found the hovered link `hit` stands for: the pill shows it while the hover and the pointer
+    /// are still on that link.
+    private func showResolved(_ text: String, for hit: TerminalLinkHit) {
+        guard hoverReport?.hit == hit, view.pointerLink == hit else { return }
+        setPill(text)
+    }
+
+    /// The link under the pointer shown afresh while a hover is shown: a new resolution (`linkHovered`); none when the
+    /// pointer is on no link now.
+    private func refreshHover() {
+        guard hoverReport != nil else { return }
+        hoverReport = nil
+        linkHovered(view.pointerLink?.text)
+    }
+
+    /// No link shown (no session, the view hidden): an answer on its way changes nothing, an action waiting for its
+    /// link's resolution goes nowhere, and a context menu waiting for its link does not open.
     private func endLinkHover() {
         hoverReport = nil
+        hoverResolution = nil
         hoverReports += 1
+        linkActions += 1
         linkHover.text = nil
         #if os(macOS)
         view.cancelLinkMenu()
@@ -205,17 +243,49 @@ import TerminalSession
 
     public func setSelectionReader(_ reader: TerminalSelectionReader?) { selectionReader = reader }
 
-    /// The view's links (`TerminalSurfaceHosting.onLink`) go to the session.
+    /// The view's links (`TerminalSurfaceHosting.onLink`) go to the session with their resolution and the text shown
+    /// for them (`act`).
     public func setLinkHandler(_ handler: TerminalLinkHandler?) {
         guard let handler else {
             view.onLink = nil
             return
         }
-        view.onLink = { hit, intent in MainActor.assumeIsolated { handler(hit, intent) } }
+        view.onLink = { [weak self] hit, menu, intent in
+            MainActor.assumeIsolated { self?.act(hit, menu, intent, handler) }
+        }
+    }
+
+    /// A link of the view acted on goes to the session with its one resolution and the text the user was shown for
+    /// it: its menu's (the menu shows only its resolution's answer); for a gesture on the hovered link, the hover's
+    /// resolution and the pill's text, or nothing shown while the pill waits for it; for a gesture on another link,
+    /// neither (the session resolves it). An action on a link whose resolution is on its way waits for it, then goes
+    /// unless a newer action came meanwhile or the view lost its session or was hidden (`endLinkHover`); the pointer
+    /// leaving the link or ⌘ going up does not stop it. Refused (the cells under the link changed since it was taken):
+    /// the hovered link afresh.
+    private func act(_ hit: TerminalLinkHit, _ menu: TerminalMenuLink?, _ intent: LinkIntent, _ handler: @escaping TerminalLinkHandler) {
+        let resolution: TerminalLinkResolution?, shown: String?
+        if let menu {
+            (resolution, shown) = (menu.resolution, menu.text)
+        } else if hoverReport?.hit == hit, let r = hoverResolution {
+            (resolution, shown) = (r, linkHover.text)
+        } else {
+            (resolution, shown) = (nil, nil)
+        }
+        linkActions += 1
+        let action = linkActions
+        Task { @MainActor [weak self] in
+            if let resolution, resolution.now == nil {
+                _ = await resolution.text
+                guard self?.linkActions == action else { return }
+            }
+            guard let self else { return }
+            let acted = await handler(hit, resolution, shown, intent)
+            if !acted, self.hoverReport?.hit == hit { self.refreshHover() }
+        }
     }
 
     /// What the view's links stand for before they are opened (`TerminalSurfaceHosting.linkResolver`): the
-    /// session's answer, which the hovered link's pill and the touch link menu's title show, and the Mac's
+    /// session's resolution, whose answer the hovered link's pill and the touch link menu show, and the Mac's
     /// right-click menu is built for.
     public func setLinkResolver(_ resolver: TerminalLinkResolver?) { view.linkResolver = resolver }
 

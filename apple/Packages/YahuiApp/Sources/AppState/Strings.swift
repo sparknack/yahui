@@ -526,6 +526,7 @@ public enum L10n {
         "link.stopForwarding": "Stop Forwarding",
         "link.refusedScheme": "Can't open %@ links",
         "link.refusedHidden": "Can't open a link with hidden characters",
+        "link.refusedUserinfo": "Can't open a link with a user name before its host",
         "attach.add": "Add Files…",
         "attach.tooMany": "At most %d attachments per message.",
         "attach.tooLarge": "Larger than %@: too large to attach.",

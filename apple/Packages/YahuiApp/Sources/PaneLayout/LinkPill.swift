@@ -23,14 +23,19 @@ extension View {
 }
 
 /// What the link pill shows for a link: its target as text (hidden characters spelled out), after
-/// ⇄ when it opens through a forward, dimmed when Yahui does not open it.
+/// ⇄ when it opens through a forward, dimmed when Yahui does not open it. `head` is its scheme and
+/// host (`LinkRules.split`), never cut; `rest` follows it.
 struct LinkPillContent {
-    var text: String
+    var head: String
+    var rest: String
+    var text: String { head + rest }
     var forwarded: Bool
     var refused: Bool
 
     init(_ raw: String, target: LinkTarget) {
-        text = LinkRules.display(raw)
+        let parts = LinkRules.split(raw)
+        head = LinkRules.display(String(parts.head))
+        rest = LinkRules.display(String(parts.rest))
         if case .forwarded = target { forwarded = true } else { forwarded = false }
         if case .refused = target { refused = true } else { refused = false }
     }
@@ -43,7 +48,8 @@ struct LinkPill: View {
     let hover: TerminalLinkHover
     let model: AppModel
     let machineId: String
-    /// At most this wide; a longer target loses its middle.
+    /// At most this wide; a longer target loses the middle of what follows its scheme and host, which
+    /// are drawn whole (on more lines when they alone are wider).
     let maxWidth: Double
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -55,10 +61,14 @@ struct LinkPill: View {
                 let content = LinkPillContent(text, target: LinkRules.classify(text) { model.forwards.plan($0, machineId: machineId) != nil })
                 HStack(spacing: 4) {
                     if content.forwarded { Image(systemName: "arrow.left.arrow.right") }
-                    Text(content.text)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .foregroundStyle(theme.color(.nativeCanvas).opacity(content.refused ? 0.6 : 1))
+                    HStack(spacing: 0) {
+                        Text(content.head)
+                            .layoutPriority(1)
+                        Text(content.rest)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    .foregroundStyle(theme.color(.nativeCanvas).opacity(content.refused ? 0.6 : 1))
                 }
                 .font(.yahui(.macCaptionMono))
                 .plateCapsule()

@@ -1,3 +1,4 @@
+import AppState
 import Foundation
 import GhosttyKit
 import TerminalSession
@@ -152,23 +153,25 @@ public final class GhosttySurfaceCore {
     /// is on a link with ⌘ held). Set during the call that changed it
     /// (`ghostty_surface_mouse_pos`, `modsChanged`, a key).
     public internal(set) var linkPointer = false
-    /// Where the view sends a link the user opens, copies or asks the menu of (its gestures and
-    /// menus call it on the main thread; the host sets it: `HostedSurface`).
-    public var onLink: ((TerminalLinkHit, LinkIntent) -> Void)?
-    /// What a link stands for before it is opened (the hovered link's pill, the touch link menu's
-    /// title, the Mac's right-click menu): its session's answer; nil while the view has no session.
-    /// The host sets it: `HostedSurface`.
+    /// Where the view sends a link the user opens, copies or asks the menu of, with the link its menu
+    /// was built for (its resolution and the text it showed; nil from a gesture: the host knows what its
+    /// pill shows). Its gestures and menus call it on the main thread; the host sets it: `HostedSurface`.
+    public var onLink: ((TerminalLinkHit, TerminalMenuLink?, LinkIntent) -> Void)?
+    /// What a link stands for before it is opened (the hovered link's pill, the touch link menu, the
+    /// Mac's right-click menu): its session's resolution; nil while the view has no session. The host
+    /// sets it: `HostedSurface`.
     public var linkResolver: TerminalLinkResolver?
 
     /// The link at `point` (points from the view's top left, as for
-    /// `ghostty_surface_mouse_pos`) whatever modifiers are held, or nil.
-    /// Opens nothing.
+    /// `ghostty_surface_mouse_pos`) whatever modifiers are held, or nil; nil
+    /// too for a text too long to be a link (`LinkRules.offered`). Opens nothing.
     public func link(at point: CGPoint) -> TerminalLinkHit? {
         guard let s = surface else { return nil }
         var l = ghostty_surface_link_s()
         guard ghostty_surface_link_at(s, Double(point.x), Double(point.y), &l) else { return nil }
         defer { ghostty_surface_free_link(s, &l) }
         let text = l.text.map { String(decoding: UnsafeRawBufferPointer(start: $0, count: Int(l.text_len)), as: UTF8.self) } ?? ""
+        guard LinkRules.offered(text) else { return nil }
         return TerminalLinkHit(text: text, osc8: l.osc8,
                                start: ViewportCell(col: Int(l.start_col), row: Int(l.start_row)),
                                end: ViewportCell(col: Int(l.end_col), row: Int(l.end_row)))
@@ -291,9 +294,9 @@ extension TerminalSurfaceHosting {
     /// Ghostty asks for the pointing hand over a link (`GhosttySurfaceCore.linkPointer`).
     public var linkPointer: Bool { core.linkPointer }
 
-    /// A link the user opens, copies or asks the menu of (`GhosttySurfaceCore.onLink`): the view
-    /// calls it, the host sets it.
-    public var onLink: ((TerminalLinkHit, LinkIntent) -> Void)? {
+    /// A link the user opens, copies or asks the menu of, with the link its menu was built for
+    /// (`GhosttySurfaceCore.onLink`): the view calls it, the host sets it.
+    public var onLink: ((TerminalLinkHit, TerminalMenuLink?, LinkIntent) -> Void)? {
         get { core.onLink }
         set { core.onLink = newValue }
     }

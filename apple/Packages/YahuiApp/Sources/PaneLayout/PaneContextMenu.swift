@@ -5,8 +5,8 @@ import TerminalSession
 
 /// The link under a right-click in a terminal, and the text it stands for (its session's answer: a
 /// plain link the terminal wrapped is its whole text), which its items are chosen by. Its Copy Link
-/// Address and open item go to the terminal's view (`send`: the view's `onLink`), so the session's
-/// resolve applies to them.
+/// Address and open item go to the terminal's view with that link (`send`: the view's `onLink`): the
+/// session acts on the resolution that text came from, never resolving the link again.
 public struct PaneMenuLink {
     public let hit: TerminalLinkHit
     public let text: String

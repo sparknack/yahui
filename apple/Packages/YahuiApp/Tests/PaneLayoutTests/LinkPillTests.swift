@@ -97,5 +97,27 @@ struct LinkPillTests {
         let end = try pill("https://example.com/" + middle + "/end.htmz")
         #expect(farthest(end.bytes, a.bytes) > 64, "the end is drawn")
     }
+
+    /// A long target's cut falls in its path: the scheme and the whole host are drawn, up to the host's last
+    /// character, on one line.
+    @Test func aLongTargetKeepsItsHost() throws {
+        let model = AppModel(storage: MemoryStorage())
+        func pill(_ text: String) throws -> (bytes: [UInt8], height: Int) {
+            let hover = TerminalLinkHover()
+            hover.text = text
+            let (w, h, bytes) = try pixels(LinkPill(hover: hover, model: model, machineId: "m1", maxWidth: 300).frame(width: 400, height: 60),
+                                           dark: false)
+            var y0 = h, y1 = -1
+            for y in 0..<h { for x in 0..<w where bytes[(y * w + x) * 4 + 3] != 0 { y0 = min(y0, y); y1 = max(y1, y) } }
+            return (bytes, y1 - y0 + 1)
+        }
+        func farthest(_ x: [UInt8], _ y: [UInt8]) -> Int { zip(x, y).map { abs(Int($0) - Int($1)) }.max() ?? 0 }
+        let path = "/" + String(repeating: "a", count: 120) + "/end.html"
+        let a = try pill("https://docs.example.com.example.net" + path)
+        let b = try pill("https://docs.example.com.example.nez" + path)
+        let short = try pill("https://example.com/a")
+        #expect(farthest(a.bytes, b.bytes) > 64, "the host's last character is drawn")
+        #expect(a.height == short.height, "one line")
+    }
 }
 #endif

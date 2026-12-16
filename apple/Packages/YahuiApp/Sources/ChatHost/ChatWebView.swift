@@ -1256,7 +1256,7 @@ public final class ChatPhoneWebView: WKWebView {
 }
 
 /// A link's long press on the iPhone/iPad: the page's own right-click menu does not open on touch,
-/// so the web view's menu is Yahui's, titled with the target (`LinkRules.display`), its items
+/// so the web view's menu is Yahui's, titled with the target (`LinkRules.title`), its items
 /// `LinkRules.menu`'s: Copy Link Address first, then the open item (`AppModel.openLink`: the
 /// browser, the web sheet through a forward, or the file viewer on the conversation's machine).
 extension ChatWebController: WKUIDelegate {
@@ -1296,7 +1296,7 @@ extension ChatWebController: WKUIDelegate {
                     })
                 }
             }
-            return UIMenu(title: LinkRules.display(raw), children: items)
+            return UIMenu(title: LinkRules.title(raw), children: items)
         }
     }
 

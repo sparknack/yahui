@@ -21,7 +21,10 @@ struct LinkGestureTests {
     private func surface(rendered: Bool = false) async throws -> (LinkSurface, Got) {
         let s = try await LinkSurface()
         let got = Got()
-        s.view.onLink = { hit, intent in got.links.append((hit, intent)) }
+        s.view.onLink = { hit, text, intent in
+            #expect(text == nil, "a gesture carries no menu's text")
+            got.links.append((hit, intent))
+        }
         s.view.onLinkHover = { got.hovers.append($0) }
         if rendered {
             s.view.inputRoute = .semantic

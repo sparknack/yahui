@@ -175,8 +175,8 @@ import TerminalSession
         return pool.drawn(machineId: machineId, tabId: pane.tabId, terminalId: tid)
     }
 
-    /// A terminal's link, its text as its session resolved it (`TerminalSessionPool.onOpenLink`):
-    /// opened by the link rules (`AppModel.openLink`) on the terminal's machine, for the workspace of
+    /// A terminal's link, the text the user was shown for it, which its session's one resolution
+    /// confirmed (`TerminalSessionPool.onOpenLink`): opened by the link rules (`AppModel.openLink`) on the terminal's machine, for the workspace of
     /// the pane that shows it and the terminal (a relative path is the terminal's), or its address
     /// copied (a relative path joined with the terminal's folder). The link menu is the view's own:
     /// its items come back as `.open` and `.copy`.

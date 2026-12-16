@@ -23,7 +23,8 @@ import UIKit
 /// scrollback; rendered views: the wheel goes to the backend, as on the Mac).
 ///
 /// Links (`link(at:)`): a long press on one, or a secondary click, shows its
-/// menu, titled with the target, the link's cells lifted
+/// menu, titled with the target once its session resolved it (the system's
+/// loading row until then: `LinkMenuContent`), the link's cells lifted
 /// (`UIContextMenuInteraction`); a long press elsewhere keeps the edit menu.
 /// A tap never opens a link. With an iPad's pointer and ⌘ held (`LinkMods`),
 /// Ghostty underlines the link under the pointer and reports it
@@ -69,9 +70,8 @@ public final class TerminalSurfaceView: UIView, TerminalSurfaceHosting {
     /// A link's long press and its secondary click: the link menu. Elsewhere it declines (the long
     /// press shows the edit menu).
     private(set) lazy var linkMenuInteraction = UIContextMenuInteraction(delegate: self)
-    /// The link whose menu is shown or being lifted (its cells are the preview), and the target the menu shows.
-    private(set) var menuText = LinkMenuText()
-    var menuLink: TerminalLinkHit? { menuText.hit }
+    /// The link whose menu is shown or being lifted (its cells are the preview).
+    private(set) var menuLink: TerminalLinkHit?
     /// iPad pointer: where it is over the view (nil: not over it), and whether Ghostty has it in link mode.
     private var hoverPoint: CGPoint?
     private var hoverLinkMode = false
@@ -552,7 +552,7 @@ public final class TerminalSurfaceView: UIView, TerminalSurfaceHosting {
     @objc private func linkClicked(_ g: UITapGestureRecognizer) {
         guard let hit = linkClickHit else { return }
         linkClickHit = nil
-        onLink?(hit, .open)
+        onLink?(hit, nil, .open)
         if focusOnlyTouch {
             focusOnlyTouch = false
             onFocusTap?()
@@ -563,12 +563,32 @@ public final class TerminalSurfaceView: UIView, TerminalSurfaceHosting {
 
     // MARK: - Links: the menu
 
-    /// The link's menu for its target `raw` (the row's text, or what its session resolved it to:
-    /// `menuText`): titled with it (`LinkRules.display`), Copy Link Address first, then the open item
-    /// (`LinkRules.menu`); a forwarded link has "Only available inside Yahui" after its open item, Copy
-    /// Forwarded Address, and Stop Forwarding while its forward exists. Copy and the open items go to
-    /// the session (`onLink`), which resolves the link first.
-    func linkMenu(_ hit: TerminalLinkHit, text raw: String) -> UIMenu {
+    /// The link's menu (`LinkMenuContent`): nothing of the link until its one resolution arrived. Known at once:
+    /// titled with its text (`LinkRules.title`: the scheme and host whole), its items below. On its way: one
+    /// uncached deferred element (the system's loading row) that completes with the link's section, titled
+    /// with the resolved text, its items below.
+    func linkMenu(_ content: LinkMenuContent) -> UIMenu {
+        switch content {
+        case .now(let link):
+            return UIMenu(title: LinkRules.title(link.text), children: linkItems(link))
+        case .later(let resolution):
+            return UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] completion in
+                MainActor.assumeIsolated {
+                    LinkMenuContent.provide(resolution) { link in
+                        guard let self else { return completion([]) }
+                        completion([UIMenu(title: LinkRules.title(link.text), options: .displayInline, children: self.linkItems(link))])
+                    }
+                }
+            }])
+        }
+    }
+
+    /// A link's items for its text (`LinkRules.menu`): Copy Link Address first, then the open item; a forwarded
+    /// link has "Only available inside Yahui" after its open item, Copy Forwarded Address, and Stop Forwarding
+    /// while its forward exists. Copy and the open items go to the session with the link (`onLink`: its
+    /// resolution and the text shown), which acts on exactly that resolution's text.
+    private func linkItems(_ link: TerminalMenuLink) -> [UIMenuElement] {
+        let raw = link.text, hit = link.hit
         let model = linkOwner?.model
         let machineId = linkOwner?.machineId ?? ""
         let target = LinkRules.classify(raw) { model?.forwards.plan($0, machineId: machineId) != nil }
@@ -581,10 +601,10 @@ public final class TerminalSurfaceView: UIView, TerminalSurfaceHosting {
         for item in LinkRules.menu(target, forwardExists: forwardId != nil) {
             switch item {
             case .copyAddress:
-                items.append(action(item, CopyIcon.symbol) { [weak self] in self?.onLink?(hit, .copy) })
+                items.append(action(item, CopyIcon.symbol) { [weak self] in self?.onLink?(hit, link, .copy) })
             case .openLink, .openFile, .openThroughForward:
                 let symbol = item == .openLink ? "safari" : item == .openFile ? "doc" : "arrow.left.arrow.right"
-                items.append(action(item, symbol) { [weak self] in self?.onLink?(hit, .open) })
+                items.append(action(item, symbol) { [weak self] in self?.onLink?(hit, link, .open) })
                 // A forward lives in the app: Safari can't reach it.
                 if item == .openThroughForward {
                     items.append(UIAction(title: L10n.t("forward.onlyInYahui"), image: UIImage(systemName: "info.circle"),
@@ -600,19 +620,7 @@ public final class TerminalSurfaceView: UIView, TerminalSurfaceHosting {
                 items.append(action(item, "stop.circle") { if let forwardId { model?.forwards.stop(forwardId) } })
             }
         }
-        return UIMenu(title: LinkRules.display(raw), children: items)
-    }
-
-    /// The menu's link as its session resolves it (`linkResolver`: a plain link the terminal wrapped is its
-    /// whole text). An answer that changes what the menu shown for that link stands for retitles it, its items
-    /// with it; the lifted cells stay the pressed row's.
-    private func resolveMenuLink(_ hit: TerminalLinkHit) {
-        guard let resolve = linkResolver else { return }
-        Task { @MainActor [weak self] in
-            let text = await resolve(hit)
-            guard let self, self.menuText.resolved(text, for: hit) else { return }
-            self.linkMenuInteraction.updateVisibleMenu { _ in self.linkMenu(hit, text: text) }
-        }
+        return items
     }
 
     /// The link's cells as the menu's preview: the link lifts, on the terminal's background, not the
@@ -667,10 +675,10 @@ extension TerminalSurfaceView: UIContextMenuInteractionDelegate {
     public func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
                                        configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
         guard let hit = link(at: location) else { return nil }
-        menuText.open(hit)
-        resolveMenuLink(hit)
+        menuLink = hit
+        let content = LinkMenuContent(hit, resolver: linkResolver)
         let configuration = UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-            self.map { $0.linkMenu(hit, text: $0.menuText.text(for: hit)) }
+            self?.linkMenu(content)
         }
         // Top to bottom as listed (Copy Link Address first), also when the menu opens above the finger.
         configuration.preferredMenuElementOrder = .fixed
@@ -697,10 +705,10 @@ extension TerminalSurfaceView: UIContextMenuInteractionDelegate {
 
     public func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration,
                                        animator: (any UIContextMenuInteractionAnimating)?) {
-        guard let animator else { menuText.close(); return }
+        guard let animator else { menuLink = nil; return }
         // Not the link of a menu opened while this one was going away.
         let ending = menuLink
-        animator.addCompletion { [weak self] in if self?.menuLink == ending { self?.menuText.close() } }
+        animator.addCompletion { [weak self] in if self?.menuLink == ending { self?.menuLink = nil } }
     }
 }
 

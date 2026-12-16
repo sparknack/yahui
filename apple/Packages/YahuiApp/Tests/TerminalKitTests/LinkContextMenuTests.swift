@@ -12,12 +12,15 @@ import Testing
 struct LinkContextMenuTests {
     typealias Resolver = HostedSurfaceLinkResolveTests.Resolver
 
-    /// The pane's host: records each menu it is asked for and gives none (nothing pops up).
+    /// The pane's host: records each menu it is asked for (its link's hit and text; whether it came with the
+    /// session's resolution of that hit) and gives none (nothing pops up).
     @MainActor final class Host: NSView, TerminalMenuHost {
         var asked: [TerminalMenuLink?] = []
+        var resolved: [Bool] = []
 
         func terminalMenu(for event: NSEvent, link: TerminalMenuLink?) -> NSMenu? {
-            asked.append(link)
+            asked.append(link.map { TerminalMenuLink(hit: $0.hit, text: $0.text) })
+            resolved.append(link?.resolution?.hit == link?.hit && link?.resolution != nil)
             return nil
         }
     }
@@ -66,6 +69,7 @@ struct LinkContextMenuTests {
         resolver.answer(Self.whole, for: hit)
         await settle()
         #expect(host.asked == [TerminalMenuLink(hit: hit, text: Self.whole)], "\(host.asked)")
+        #expect(host.resolved == [true], "built for the resolution its text came from")
     }
 
     @Test func aSecondRightClickBeforeTheAnswerReplacesTheFirst() async throws {

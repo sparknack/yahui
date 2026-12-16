@@ -3,10 +3,14 @@ import Foundation
 
 /// What a surface shows (rendered views): the grid the server pinned and the facts of the frame
 /// fed last, i.e. where the cells of a link found on it stand in the terminal. A session reads
-/// them to find the rest of a wrapped link (`TabTerminalSession.resolveLink`).
+/// them to find the rest of a wrapped link (`TabTerminalSession.resolveLink`), and the cells drawn
+/// under a link to see whether they changed between showing it and acting on it.
 @MainActor public protocol TerminalFrameSource: AnyObject {
     var grid: (cols: Int, rows: Int)? { get }
     var frameFacts: TerminalFrameFacts? { get }
+    /// The text drawn from `start` to `end` (viewport cells, both included, in reading order) as a
+    /// selection reads it; nil when nothing is drawn.
+    func drawnText(from start: ViewportCell, to end: ViewportCell) -> String?
 }
 
 /// A plain link (a URL or path matched in the drawn text) that the terminal wrapped onto the rows
@@ -16,9 +20,22 @@ import Foundation
 /// whole URI in every cell, and a stream view's emulator parsed the wraps itself: neither needs this.
 ///
 /// The text found is never longer than the terminal's own line: whenever anything is in doubt (a
-/// read refused or late, the frame moved, the lines read no longer hold the hit) the link is the
-/// hit's own text.
+/// read refused or late, the frame moved, the lines read no longer hold the hit, the whole link would
+/// be longer than a link may be) the link is the hit's own text.
 public enum WrappedLink {
+    /// A link's text as joined around its hit: the hit's text with the link characters taken before
+    /// it (`head`) and after it (`tail`) from the rows around; both empty when nothing was joined.
+    public struct Joined: Equatable, Sendable {
+        public var head: String
+        public var link: String
+        public var tail: String
+        public var text: String { head + link + tail }
+
+        public init(head: String = "", link: String, tail: String = "") {
+            self.head = head; self.link = link; self.tail = tail
+        }
+    }
+
     /// The two reads around a hit, at the content revision of the frame it was found on.
     public struct Reads: Equatable, Sendable {
         /// From column 0 of the row `span` rows above the hit's first row (at most the terminal's
@@ -62,15 +79,17 @@ public enum WrappedLink {
     /// hit starts with a scheme itself); a hit at the last column takes those after it, less a
     /// trailing `.`, `,` or `:`. Link characters are the drawn text's (`[\w\-.~:/?#@!$&*+,;=%]`);
     /// a scheme URL also keeps a bracketed word such as `(video_game)`, never an unbalanced bracket.
-    /// Otherwise, and when the frame moved, the hit's text.
+    /// Otherwise, when the frame moved, and when the whole would be longer than `LinkRules.maxLength`,
+    /// the hit's text.
     public static func join(_ hit: TerminalLinkHit, cols: Int, asked: TerminalFrameFacts, shown: TerminalFrameFacts?,
-                            before: String?, after: String?) -> String {
-        guard !hit.osc8, shown == asked, let before, let after else { return hit.text }
+                            before: String?, after: String?) -> Joined {
+        let alone = Joined(link: hit.text)
+        guard !hit.osc8, shown == asked, let before, let after else { return alone }
         let link = Array(hit.text.unicodeScalars)
         let lineBefore = lastLine(before), lineAfter = firstLine(after)
         guard !link.isEmpty, lineBefore.count >= link.count, lineBefore.suffix(link.count).elementsEqual(link),
               lineAfter.starts(with: link)
-        else { return hit.text }
+        else { return alone }
         var head: [Unicode.Scalar] = []
         if hit.start.col == 0, !startsWithScheme(link[...]) {
             let text = Array(lineBefore.dropLast(link.count))
@@ -81,10 +100,40 @@ public enum WrappedLink {
         if hit.end.col == cols - 1 {
             tail = run(after: Array(lineAfter.dropFirst(link.count)), brackets: startsWithScheme((head + link)[...]))
         }
-        guard !head.isEmpty || !tail.isEmpty else { return hit.text }
-        var joined = String.UnicodeScalarView()
-        joined.append(contentsOf: head + link + tail)
-        return String(joined)
+        guard !head.isEmpty || !tail.isEmpty, head.count + link.count + tail.count <= LinkRules.maxLength else { return alone }
+        return Joined(head: string(head), link: hit.text, tail: string(tail))
+    }
+
+    private static func string(_ scalars: [Unicode.Scalar]) -> String {
+        var s = String.UnicodeScalarView()
+        s.append(contentsOf: scalars)
+        return String(s)
+    }
+
+    /// The text drawn under a link that was `joined` around `hit` (`read`: a surface's drawn text of viewport
+    /// cells, `drawnText`): its hit's cells, and for a joined link the last of the characters drawn on the
+    /// rows above the hit (as many as its `head` has; rows joined) and the first below it (as many as its
+    /// `tail` has), up to `span` rows away. Read when the link was resolved and again when it is acted on: a
+    /// change means the cells under the link changed between showing it and acting on it.
+    public static func cells(_ joined: Joined, hit: TerminalLinkHit, cols: Int, rows: Int,
+                             read: (ViewportCell, ViewportCell) -> String?) -> [String?] {
+        /// The cells' text with the rows joined.
+        func flat(_ from: ViewportCell, _ to: ViewportCell) -> [Unicode.Scalar]? {
+            read(from, to).map { Array($0.unicodeScalars).filter { $0 != "\n" && $0 != "\r" } }
+        }
+        var out: [String?] = [read(hit.start, hit.end)]
+        let head = joined.head.unicodeScalars.count, tail = joined.tail.unicodeScalars.count
+        if head > 0 {
+            let above = hit.start.row > 0
+                ? flat(ViewportCell(col: 0, row: max(0, hit.start.row - span)), ViewportCell(col: cols - 1, row: hit.start.row - 1)) : []
+            out.append(above.map { string(Array($0.suffix(head))) })
+        }
+        if tail > 0 {
+            let below = hit.end.row + 1 < rows
+                ? flat(ViewportCell(col: 0, row: hit.end.row + 1), ViewportCell(col: cols - 1, row: min(rows - 1, hit.end.row + span))) : []
+            out.append(below.map { string(Array($0.prefix(tail))) })
+        }
+        return out
     }
 
     // MARK: - Lines and runs

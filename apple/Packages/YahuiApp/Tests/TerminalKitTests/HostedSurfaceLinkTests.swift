@@ -9,7 +9,7 @@ import Testing
 /// plate's pill, only while it is bound and shown.
 @MainActor @Suite("Hosted surface links")
 struct HostedSurfaceLinkTests {
-    @MainActor final class Got { var links: [(TerminalLinkHit, LinkIntent)] = [] }
+    @MainActor final class Got { var links: [(TerminalLinkHit, String?, LinkIntent)] = [] }
 
     /// A hosted surface whose view shows `LinkSurface.row`.
     private func surface() async throws -> HostedSurface {
@@ -37,15 +37,20 @@ struct HostedSurfaceLinkTests {
         let s = try await surface()
         defer { s.close() }
         let got = Got()
-        s.setLinkHandler { hit, intent in got.links.append((hit, intent)) }
+        s.setLinkHandler { hit, _, shown, intent in
+            got.links.append((hit, shown, intent))
+            return true
+        }
         let hit = try #require(s.view.link(at: point(s, 1, 0)))
-        s.view.onLink?(hit, .open)
-        s.view.onLink?(hit, .copy)
-        #expect(got.links.map(\.0) == [hit, hit] && got.links.map(\.1) == [.open, .copy])
+        s.view.onLink?(hit, nil, .open)
+        s.view.onLink?(hit, nil, .copy)
+        for _ in 0..<500 where got.links.count < 2 { try? await Task.sleep(for: .milliseconds(2)) }
+        #expect(got.links.map(\.0) == [hit, hit] && got.links.map(\.2) == [.open, .copy])
+        #expect(got.links.map(\.1) == [nil, nil], "no pill: nothing shown")
         #expect(hit.text == "https://example.com/a")
         s.setLinkHandler(nil)
         #expect(s.view.onLink == nil)
-        s.setLinkHandler { _, _ in }
+        s.setLinkHandler { _, _, _, _ in true }
         s.release()
         #expect(s.view.onLink == nil, "a surface without a session sends no links")
     }

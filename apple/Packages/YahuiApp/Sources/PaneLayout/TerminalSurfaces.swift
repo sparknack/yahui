@@ -40,10 +40,10 @@ public final class SurfaceContainerView: NSView, TerminalMenuHost {
     }
 
     /// A right-click in the terminal, for the link under it as its session resolved it; the link's Copy
-    /// and Open go to the view's `onLink`.
+    /// and Open go to the view's `onLink` with that link (its resolution and the text the menu shows).
     public func terminalMenu(for event: NSEvent, link: TerminalMenuLink?) -> NSMenu? {
         let v = hosted?.view
-        let pane = link.map { l in PaneMenuLink(hit: l.hit, text: l.text) { [weak v] intent in v?.onLink?(l.hit, intent) } }
+        let pane = link.map { l in PaneMenuLink(hit: l.hit, text: l.text) { [weak v] intent in v?.onLink?(l.hit, l, intent) } }
         return contextMenu?(pane) ?? super.menu(for: event)
     }
 

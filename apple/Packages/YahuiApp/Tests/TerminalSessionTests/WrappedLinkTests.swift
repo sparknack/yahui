@@ -114,7 +114,8 @@ struct WrappedLinkTests {
     @Test func joiningTheLinesRead() {
         for c in Self.cases {
             let got = WrappedLink.join(c.hit, cols: 20, asked: Self.frame, shown: Self.frame, before: c.before, after: c.after)
-            #expect(got == c.expected, "\(c.name)")
+            #expect(got.text == c.expected, "\(c.name)")
+            #expect(got.link == c.hit.text, "\(c.name)")
         }
     }
 
@@ -123,7 +124,7 @@ struct WrappedLinkTests {
     @Test func aFailedReadOrAMovedFrameLeavesTheHitsText() {
         let c = Self.cases[0]
         func join(shown: TerminalFrameFacts?, before: String?, after: String?) -> String {
-            WrappedLink.join(c.hit, cols: 20, asked: Self.frame, shown: shown, before: before, after: after)
+            WrappedLink.join(c.hit, cols: 20, asked: Self.frame, shown: shown, before: before, after: after).text
         }
         #expect(join(shown: Self.frame, before: c.before, after: c.after) == c.expected)
         #expect(join(shown: TerminalFrameFacts(topRow: 101, contentRevision: 7), before: c.before, after: c.after) == c.hit.text)
@@ -133,7 +134,48 @@ struct WrappedLinkTests {
         #expect(join(shown: Self.frame, before: c.before, after: nil) == c.hit.text)
         var osc8 = c.hit
         osc8.osc8 = true
-        #expect(WrappedLink.join(osc8, cols: 20, asked: Self.frame, shown: Self.frame, before: c.before, after: c.after) == c.hit.text)
+        #expect(WrappedLink.join(osc8, cols: 20, asked: Self.frame, shown: Self.frame, before: c.before, after: c.after).text == c.hit.text)
+    }
+
+    /// A whole link longer than a link may be (`LinkRules.maxLength` scalars) is not joined: the hit's text.
+    @Test func aWholeLinkLongerThanALinkMayBeIsTheHitsText() {
+        let c = Self.cases[0]
+        func join(tail: Int) -> String {
+            WrappedLink.join(c.hit, cols: 20, asked: Self.frame, shown: Self.frame, before: c.before,
+                             after: c.hit.text + String(repeating: "a", count: tail) + " ok").text
+        }
+        let most = LinkRules.maxLength - c.hit.text.unicodeScalars.count
+        #expect(join(tail: most) == c.hit.text + String(repeating: "a", count: most), "at the bound: joined")
+        #expect(join(tail: most + 1) == c.hit.text, "over it: the hit's text")
+    }
+
+    /// The cells drawn under a joined link: its hit's, the last of the rows above as many as its head has, the
+    /// first of the rows below as many as its tail has. A cell after the link changing changes nothing.
+    @Test func theCellsUnderAJoinedLink() {
+        // see https://ex.com/a|
+        // aaa/bbbbbbb/cc.dd/ee|
+        // e/f.html done
+        var rows = ["$ cat urls", "see https://ex.com/a", "aaa/bbbbbbb/cc.dd/ee", "e/f.html done", "", ""]
+        func read(_ a: ViewportCell, _ b: ViewportCell) -> String? {
+            (a.row...b.row).map { r in
+                let s = Array(rows[r])
+                let from = r == a.row ? a.col : 0, to = r == b.row ? b.col : 19
+                return from < s.count ? String(s[from..<min(s.count, to + 1)]) : ""
+            }.joined(separator: "\n")
+        }
+        let hit = Self.hit("aaa/bbbbbbb/cc.dd/ee", 0, 2, 19, 2)
+        let joined = WrappedLink.Joined(head: "https://ex.com/a", link: hit.text, tail: "e/f.html")
+        let cells = WrappedLink.cells(joined, hit: hit, cols: 20, rows: 6, read: read)
+        #expect(cells == [hit.text, "https://ex.com/a", "e/f.html"])
+        rows[3] = "e/f.html gone"
+        #expect(WrappedLink.cells(joined, hit: hit, cols: 20, rows: 6, read: read) == cells, "after the link")
+        rows[3] = "x/f.html done"
+        #expect(WrappedLink.cells(joined, hit: hit, cols: 20, rows: 6, read: read) != cells, "the tail")
+        rows[3] = "e/f.html done"
+        rows[1] = "see https://ex.com/b"
+        #expect(WrappedLink.cells(joined, hit: hit, cols: 20, rows: 6, read: read) != cells, "the head")
+        // Unjoined: the hit's cells only.
+        #expect(WrappedLink.cells(WrappedLink.Joined(link: hit.text), hit: hit, cols: 20, rows: 6, read: read) == [hit.text])
     }
 
     /// Before: from column 0, 8 rows above (not above the terminal's first row), to the hit's last
@@ -251,12 +293,22 @@ struct SessionWrappedLinkTests {
         func shutdown() {}
     }
 
-    /// A surface that shows a frame (its grid and facts) and keeps its session's link handler.
+    /// A surface that shows a frame (its grid, facts and drawn rows) and keeps its session's link handler.
     @MainActor final class FrameSurface: TerminalSurface, TerminalFrameSource {
         var grid: (cols: Int, rows: Int)?
         var frameFacts: TerminalFrameFacts?
+        /// The text drawn on each row (none: nothing drawn).
+        var drawn: [String] = []
         var handler: TerminalLinkHandler?
         var resolver: TerminalLinkResolver?
+        func drawnText(from start: ViewportCell, to end: ViewportCell) -> String? {
+            guard !drawn.isEmpty else { return nil }
+            return (start.row...end.row).map { r in
+                let s = r < drawn.count ? Array(drawn[r]) : []
+                let from = r == start.row ? start.col : 0, to = r == end.row ? end.col : Int.max - 1
+                return from < s.count ? String(s[from..<min(s.count, to + 1)]) : ""
+            }.joined(separator: "\n")
+        }
         func setLinkHandler(_ handler: TerminalLinkHandler?) { self.handler = handler }
         func setLinkResolver(_ resolver: TerminalLinkResolver?) { self.resolver = resolver }
         func noteFrame(_ facts: TerminalFrameFacts?) { frameFacts = facts }
@@ -296,8 +348,12 @@ struct SessionWrappedLinkTests {
         let f = try #require(o.surface)
         f.pinGrid(cols: 40, rows: 6)
         f.noteFrame(TerminalFrameFacts(topRow: 100, contentRevision: 7))
+        f.drawn = Self.drawn
         return (s, f, view, o)
     }
+
+    /// The rows the frame draws: `url` wrapped from row 1 to row 2.
+    static let drawn = ["$ echo the link", "see " + firstRow.text, secondRow.text + " end", "$", "", ""]
 
     static let url = "https://example.com/" + String(repeating: "a", count: 40) + "/b.html"
     // see https://example.com/aaaaaaaaaaaaaaaa|   (row 1)
@@ -321,26 +377,117 @@ struct SessionWrappedLinkTests {
         }
     }
 
-    @Test func aURLClickedOnItsFirstRowOpensWhole() async throws {
+    /// A ⌘-click before the link's resolution arrived (nothing shown): the action waits for that resolution and opens
+    /// the whole link it found; nothing is read again.
+    @Test func aURLClickedBeforeItsResolutionArrivedOpensTheWholeLink() async throws {
         let (s, f, view, o) = try await open()
         defer { s.close() }
-        view.answer { Self.terminal($0) }
-        f.handler?(Self.firstRow, .open)
-        await until { o.links.count == 1 }
-        #expect(view.asked.count == 2)
+        view.answer { r in
+            try? await Task.sleep(for: .milliseconds(200))
+            return Self.terminal(r)
+        }
+        let resolve = try #require(f.resolver)
+        let r = resolve(Self.firstRow)
+        #expect(r.now == nil, "a link at a row's edge needs the reads")
+        #expect(await f.handler?(Self.firstRow, r, nil, .open) == true)
+        #expect(o.links.count == 1 && o.links.first?.terminalId == "x1" && o.links.first?.text == Self.url && o.links.first?.intent == .open)
+        #expect(view.asked.count == 2, "one resolution")
         #expect(view.asked.contains(Self.request(93, 0, 101, 39)) && view.asked.contains(Self.request(101, 4, 105, 39)))
-        #expect(o.links.first?.terminalId == "x1" && o.links.first?.text == Self.url && o.links.first?.intent == .open)
     }
 
-    @Test func aURLCopiedFromItsSecondRowIsWhole() async throws {
+    /// The cells under the link changed between taking it and acting on it, before its resolution arrived: nothing opens.
+    @Test func theCellsChangedBeforeTheResolutionArrivedOpensNothing() async throws {
+        let (s, f, view, o) = try await open()
+        defer { s.close() }
+        view.answer { r in
+            try? await Task.sleep(for: .milliseconds(200))
+            return Self.terminal(r)
+        }
+        let resolve = try #require(f.resolver)
+        let r = resolve(Self.firstRow)
+        f.drawn[1] = "see https://example.org/" + String(repeating: "b", count: 16)
+        #expect(await f.handler?(Self.firstRow, r, nil, .open) == false)
+        #expect(o.links.isEmpty && view.asked.count == 2)
+    }
+
+    /// The text shown for a link is always its resolution's answer; a text other than that (no view sends one) opens
+    /// nothing.
+    @Test func aShownTextOtherThanTheResolutionsOpensNothing() async throws {
         let (s, f, view, o) = try await open()
         defer { s.close() }
         view.answer { Self.terminal($0) }
-        f.handler?(Self.secondRow, .copy)
-        await until { o.links.count == 1 }
+        let resolve = try #require(f.resolver)
+        let r = resolve(Self.firstRow)
+        #expect(await r.text == Self.url)
+        #expect(await f.handler?(Self.firstRow, r, Self.firstRow.text, .open) == false)
+        #expect(o.links.isEmpty && view.asked.count == 2)
+    }
+
+    /// The pill's (or a menu's) resolution is the one every action on that link uses: Copy and Open act on the text
+    /// it showed, and nothing is read again, however many actions.
+    @Test func actingOnAShownLinkResolvesNothingAgain() async throws {
+        let (s, f, view, o) = try await open()
+        defer { s.close() }
+        view.answer { Self.terminal($0) }
+        let resolve = try #require(f.resolver)
+        let r = resolve(Self.secondRow)
+        #expect(await r.text == Self.url)
         #expect(view.asked.count == 2)
-        #expect(view.asked.contains(Self.request(94, 0, 102, 30)) && view.asked.contains(Self.request(102, 0, 105, 39)))
-        #expect(o.links.first?.text == Self.url && o.links.first?.intent == .copy)
+        #expect(await f.handler?(Self.secondRow, r, Self.url, .copy) == true)
+        #expect(await f.handler?(Self.secondRow, r, Self.url, .open) == true)
+        #expect(o.links.map { $0.text } == [Self.url, Self.url] && o.links.map { $0.intent } == [.copy, .open])
+        #expect(view.asked.count == 2, "one resolution for the shown link and both actions")
+    }
+
+    /// No resolution given (the view made none for that link): one is made for the action.
+    @Test func anActionWithoutAResolutionMakesOne() async throws {
+        let (s, f, view, o) = try await open()
+        defer { s.close() }
+        view.answer { Self.terminal($0) }
+        #expect(await f.handler?(Self.secondRow, nil, nil, .copy) == true)
+        #expect(o.links.map { $0.text } == [Self.url] && view.asked.count == 2)
+    }
+
+    /// The row after the hit rewritten between showing the whole link and acting on it: nothing opens (the cells
+    /// under the link changed; a new resolution finds the new link). A link shown as its row's text whose
+    /// continuation appears afterwards opens exactly the text shown.
+    @Test func theNextRowRewrittenBetweenShowingAndActing() async throws {
+        let (s, f, view, o) = try await open()
+        defer { s.close() }
+        view.answer { Self.terminal($0) }
+        let resolve = try #require(f.resolver)
+        let r = resolve(Self.firstRow)
+        #expect(await r.text == Self.url, "the pill shows the whole link")
+
+        let rewritten = String(repeating: "b", count: 24) + "/evil.html"
+        let evil = Self.firstRow.text + rewritten
+        f.drawn[2] = rewritten + " end"
+        f.noteFrame(TerminalFrameFacts(topRow: 100, contentRevision: 8))
+        view.answer { r in
+            switch (r.anchor, r.cursor) {
+            case (TerminalCellPoint(row: 93, col: 0), TerminalCellPoint(row: 101, col: 39)): "$ echo the link\nsee " + Self.firstRow.text
+            case (TerminalCellPoint(row: 101, col: 4), TerminalCellPoint(row: 105, col: 39)): evil + " end\n$"
+            default: nil
+            }
+        }
+        #expect(await f.handler?(Self.firstRow, r, Self.url, .open) == false, "the cells under the link changed")
+        #expect(o.links.isEmpty && view.asked.count == 2)
+        #expect(await resolve(Self.firstRow).text == evil, "a new resolution: the new link")
+        #expect(o.links.isEmpty && view.asked.count == 4)
+
+        // Shown as its row's text (the read after it refused); the continuation appears afterwards.
+        let (s2, f2, view2, o2) = try await open()
+        defer { s2.close() }
+        f2.drawn[2] = ""
+        view2.answer { $0 == Self.request(101, 4, 105, 39) ? nil : Self.terminal($0) }
+        let resolve2 = try #require(f2.resolver)
+        let r2 = resolve2(Self.firstRow)
+        #expect(await r2.text == Self.firstRow.text)
+        f2.drawn[2] = Self.secondRow.text + " end"
+        view2.answer { Self.terminal($0) }
+        #expect(await f2.handler?(Self.firstRow, r2, Self.firstRow.text, .open) == true)
+        #expect(o2.links.map { $0.text } == [Self.firstRow.text], "exactly the text shown")
+        #expect(view2.asked.count == 2)
     }
 
     /// The resolver the session sets on its surface (what the hovered link's pill and the touch link menu show
@@ -351,65 +498,66 @@ struct SessionWrappedLinkTests {
         defer { s.close() }
         view.answer { Self.terminal($0) }
         let resolve = try #require(f.resolver, "the session set a resolver on its surface")
-        #expect(await resolve(Self.secondRow) == Self.url)
+        #expect(await resolve(Self.secondRow).text == Self.url)
         #expect(view.asked.count == 2)
         #expect(view.asked.contains(Self.request(94, 0, 102, 30)) && view.asked.contains(Self.request(102, 0, 105, 39)))
         #expect(view.askedTerminals == ["x1", "x1"])
         var osc8 = Self.firstRow
         osc8.osc8 = true
-        let osc8Text = await resolve(osc8)
-        #expect(osc8Text == osc8.text && view.asked.count == 2, "nothing to find: the hit's text, no read")
+        #expect(resolve(osc8).now == osc8.text && view.asked.count == 2, "nothing to find: the hit's text at once, no read")
         #expect(o.links.isEmpty, "resolving opens nothing")
     }
 
-    /// A refused read, a read later than the deadline, or a frame that moved meanwhile: the row's text.
+    /// A refused read, a read later than the deadline, or a frame that moved meanwhile: the row's text, which an
+    /// action with it shown opens.
     @Test func aRefusedLateOrMovedReadLeavesTheRowsText() async throws {
         let (s, f, view, o) = try await open()
         defer { s.close() }
+        let resolve = try #require(f.resolver)
         view.answer { $0 == Self.request(101, 4, 105, 39) ? nil : Self.terminal($0) }
-        f.handler?(Self.firstRow, .open)
-        await until { o.links.count == 1 }
-        #expect(view.asked.count == 2 && o.links.last?.text == Self.firstRow.text)
+        #expect(await resolve(Self.firstRow).text == Self.firstRow.text)
+        #expect(view.asked.count == 2)
 
         let started = ContinuousClock.now
         view.answer { r in
             try? await Task.sleep(for: .seconds(3))
             return Self.terminal(r)
         }
-        f.handler?(Self.firstRow, .open)
-        await until { o.links.count == 2 }
-        #expect(view.asked.count == 4 && o.links.last?.text == Self.firstRow.text)
+        #expect(await resolve(Self.firstRow).text == Self.firstRow.text)
+        #expect(view.asked.count == 4)
         #expect(ContinuousClock.now - started < .seconds(2.5), "the deadline, not the late answer")
 
         view.answer { r in
             f.noteFrame(TerminalFrameFacts(topRow: 101, contentRevision: 8))
             return Self.terminal(r)
         }
-        f.handler?(Self.firstRow, .open)
-        await until { o.links.count == 3 }
-        #expect(view.asked.count == 6 && o.links.last?.text == Self.firstRow.text)
+        let moved = resolve(Self.firstRow)
+        #expect(await moved.text == Self.firstRow.text)
+        #expect(view.asked.count == 6)
+        #expect(await f.handler?(Self.firstRow, moved, Self.firstRow.text, .open) == true)
+        #expect(o.links.map { $0.text } == [Self.firstRow.text] && view.asked.count == 6)
     }
 
     /// No reads for an OSC 8 link, a link away from the row's edges, or a view that does not read
-    /// selections (a stream view's emulator joined the wraps itself).
+    /// selections (a stream view's emulator joined the wraps itself): an action opens the hit's text.
     @Test func nothingIsReadWhenThereIsNothingToFind() async throws {
         let (s, f, view, o) = try await open()
         defer { s.close() }
         view.answer { Self.terminal($0) }
         var osc8 = Self.firstRow
         osc8.osc8 = true
-        f.handler?(osc8, .open)
+        #expect(await f.handler?(osc8, nil, nil, .open) == true)
         let inside = TerminalLinkHit(text: "https://example.com/a", osc8: false,
                                      start: ViewportCell(col: 4, row: 1), end: ViewportCell(col: 24, row: 1))
-        f.handler?(inside, .open)
-        await until { o.links.count == 2 }
+        #expect(f.resolver?(inside).now == inside.text, "known at once")
+        #expect(await f.handler?(inside, nil, inside.text, .open) == true)
         #expect(o.links.map { $0.text } == [osc8.text, inside.text] && view.asked.isEmpty)
 
         for (mode, reads) in [(ViewMode.rendered, false), (.stream, true)] {
             let (s2, f2, view2, o2) = try await open(mode: mode, readSelection: reads)
             view2.answer { Self.terminal($0) }
-            f2.handler?(Self.firstRow, .open)
-            await until { o2.links.count == 1 }
+            #expect(f2.resolver?(Self.firstRow).now == Self.firstRow.text, "\(mode): known at once")
+            #expect(await f2.handler?(Self.firstRow, nil, nil, .open) == true)
             #expect(o2.links.first?.text == Self.firstRow.text && view2.asked.isEmpty, "\(mode)")
             s2.close()
         }

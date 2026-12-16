@@ -665,7 +665,7 @@ public final class TerminalSurfaceView: NSView, NSTextInputClient, TerminalSurfa
         if let press = linkPress {
             linkPress = nil
             // Released over the same link, and no drag cancelled it.
-            if let hit = press.hit, link(at: topLeft(event)) == hit { onLink?(hit, .open) }
+            if let hit = press.hit, link(at: topLeft(event)) == hit { onLink?(hit, nil, .open) }
             return
         }
         button(event, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT, 0)
@@ -706,7 +706,7 @@ public final class TerminalSurfaceView: NSView, NSTextInputClient, TerminalSurfa
                 watchMenuWait()
                 if !popUpMenu(for: event, link: link, now: true) { super.rightMouseDown(with: event) }
             case .resolve(let hit, let request):
-                if let resolve { awaitMenuLink(resolve, hit, request, event) }
+                if let resolve { awaitMenuLink(resolve(hit), request, event) }
             }
             return
         }
@@ -837,22 +837,21 @@ public final class TerminalSurfaceView: NSView, NSTextInputClient, TerminalSurfa
     /// Installed while a menu waits: a click, a key press or a scroll anywhere in the app cancels it.
     private var menuWaitMonitor: Any?
 
-    /// Asks the session what the right-clicked link stands for; the answer opens the menu while that
-    /// click is still the one waited for. The menu opens from the run loop, as an event's handler opens
-    /// one: a menu's tracking loop run inside this main-queue job would not run the main queue (CFRunLoop
-    /// does not service it from a loop nested in its callout), so the main actor would wait until the
-    /// menu closed.
-    private func awaitMenuLink(_ resolve: @escaping TerminalLinkResolver, _ hit: TerminalLinkHit, _ request: Int, _ event: NSEvent) {
+    /// The right-clicked link's resolution (`resolution`, the session's); its answer opens the menu, built for
+    /// it, while that click is still the one waited for. The menu opens from the run loop, as an event's handler
+    /// opens one: a menu's tracking loop run inside this main-queue job would not run the main queue (CFRunLoop
+    /// does not service it from a loop nested in its callout), so the main actor would wait until the menu closed.
+    private func awaitMenuLink(_ resolution: TerminalLinkResolution, _ request: Int, _ event: NSEvent) {
         watchMenuWait()
         nonisolated(unsafe) let e = event
         Task { @MainActor [weak self] in
-            let text = await resolve(hit)
+            let text = await resolution.text
             guard self != nil else { return }
             RunLoop.main.perform(inModes: [.default]) { [weak self] in
                 MainActor.assumeIsolated {
                     guard let self, let link = self.menuWait.answered(request, text: text) else { return }
                     self.watchMenuWait()
-                    self.popUpMenu(for: e, link: link, now: false)
+                    self.popUpMenu(for: e, link: TerminalMenuLink(hit: link.hit, text: link.text, resolution: resolution), now: false)
                 }
             }
         }

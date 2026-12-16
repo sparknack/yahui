@@ -50,6 +50,15 @@ import Testing
             ("https://exa\u{200B}mple.com", Self.remote, .refused(.hiddenCharacters)),
             ("./a\u{7}b", Self.remote, .refused(.hiddenCharacters)),
             ("file:///a%E2%80%AEb", Self.remote, .refused(.hiddenCharacters)),
+            // A user name or password before an http or https link's host: what it shows first is not where it goes.
+            ("https://example.com@example.net/login", Self.remote, .refused(.userinfo)),
+            ("http://user:pass@example.com/", Self.remote, .refused(.userinfo)),
+            ("HTTPS://u@example.com", Self.remote, .refused(.userinfo)),
+            ("http://user@localhost:3000/x", Self.remote, .refused(.userinfo)),
+            // An @ after the host is no user name.
+            ("https://example.com/a@b", Self.remote, .web(URL(string: "https://example.com/a@b")!)),
+            ("https://example.com?u=a@b", Self.remote, .web(URL(string: "https://example.com?u=a@b")!)),
+            ("https://example.com#a@b", Self.remote, .web(URL(string: "https://example.com#a@b")!)),
         ]
         for (raw, forwards, expected) in table {
             #expect(LinkRules.classify(raw, forwards: forwards) == expected, "\(LinkRules.display(raw))")
@@ -62,6 +71,54 @@ import Testing
         #expect(LinkRules.display("a\u{200B}b\u{FEFF}") == "a⟨U+200B⟩b⟨U+FEFF⟩")
         #expect(LinkRules.display("\u{7}x\u{1B}") == "⟨U+0007⟩x⟨U+001B⟩")
         #expect(LinkRules.display("über/日本.rs") == "über/日本.rs")
+    }
+
+    /// Every invisible class is hidden: line and paragraph separators, format characters (the soft hyphen, tags, the
+    /// Mongolian vowel separator, invisible operators, musical formatting), and the other default-ignorable code points
+    /// (Hangul fillers, variation selectors, the combining grapheme joiner, Khmer inherent vowels). Each refuses the
+    /// link and is spelled out.
+    @Test func eachInvisibleClassIsHidden() {
+        let invisible: [Unicode.Scalar] = ["\u{2028}", "\u{2029}", "\u{00AD}", "\u{E0041}", "\u{E007F}", "\u{180E}", "\u{2061}",
+                                           "\u{1D173}", "\u{3164}", "\u{FFA0}", "\u{115F}", "\u{1160}", "\u{FE0F}", "\u{E0100}",
+                                           "\u{034F}", "\u{17B4}"]
+        for u in invisible {
+            let hex = String(u.value, radix: 16, uppercase: true)
+            let raw = "https://example.com/a" + String(Character(u)) + "b"
+            #expect(LinkRules.classify(raw, forwards: Self.here) == .refused(.hiddenCharacters), "U+\(hex)")
+            #expect(LinkRules.display(raw).contains("⟨U+\(String(repeating: "0", count: max(0, 4 - hex.count)))\(hex)⟩"), "U+\(hex)")
+        }
+        // Visible: spaces, letters of any script, emoji.
+        for raw in ["./a b.rs", "./a\u{00A0}b", "https://example.com/über/日本", "./🙂.md"] {
+            #expect(LinkRules.classify(raw, forwards: Self.here) != .refused(.hiddenCharacters), "\(raw)")
+        }
+    }
+
+    /// A menu's title keeps the scheme and the whole host; a long link loses the middle of what follows them.
+    @Test func aTitleKeepsTheHost() {
+        let host = "docs.example.com.example.net"
+        let long = "https://" + host + "/" + String(repeating: "a", count: 300) + "/end.html"
+        let t = LinkRules.title(long)
+        #expect(t.count == LinkRules.titleLength, "\(t)")
+        #expect(t.hasPrefix("https://" + host + "/a") && t.hasSuffix("/end.html") && t.contains("…"), "\(t)")
+        #expect(LinkRules.title("https://example.com/a") == "https://example.com/a", "short: whole")
+        // The host alone is longer than a title: all of it, then the cut.
+        let wide = "https://" + String(repeating: "h", count: 120) + ".example/x/y"
+        #expect(LinkRules.title(wide) == "https://" + String(repeating: "h", count: 120) + ".example…")
+        // A user name stays with the host; hidden characters spelled out in it.
+        let user = "https://example.com@" + host + "/" + String(repeating: "a", count: 300)
+        #expect(LinkRules.title(user).hasPrefix("https://example.com@" + host + "/a"))
+        #expect(LinkRules.title("https://exa\u{202E}mple.com/" + String(repeating: "a", count: 300)).hasPrefix("https://exa⟨U+202E⟩mple.com/a"))
+        // A mail address whole; a path is all path.
+        #expect(LinkRules.split("mailto:someone@example.com?subject=x").head == "mailto:someone@example.com")
+        #expect(LinkRules.split("./x/y.rs:3").head == "")
+        #expect(LinkRules.split("https://example.com:8080/a?b").head == "https://example.com:8080")
+    }
+
+    /// A text longer than `LinkRules.maxLength` scalars is not offered as a link.
+    @Test func aLinkHasAMostLength() {
+        #expect(LinkRules.offered("https://example.com/" + String(repeating: "a", count: LinkRules.maxLength - 20)))
+        #expect(!LinkRules.offered("https://example.com/" + String(repeating: "a", count: LinkRules.maxLength - 19)))
+        #expect(LinkRules.maxLength == 2_048)
     }
 
     @Test func copyLinkAddressJoinsARelativePathWithTheFolder() {
@@ -167,7 +224,17 @@ import Testing
         #expect(m.commands.toasts.toasts.last?.message == "Can't open ssh links")
         await m.openLink("https://example.com/\u{202E}gpj.exe", from: LinkSource(machineId: "box"))
         #expect(m.commands.toasts.toasts.last?.message == "Can't open a link with hidden characters")
+        await m.openLink("https://example.com@example.net/login", from: LinkSource(machineId: "box"))
+        #expect(m.commands.toasts.toasts.last?.message == "Can't open a link with a user name before its host")
         #expect(m.commands.toasts.toasts.allSatisfy { $0.isError })
         #expect(opened.urls.isEmpty && files.resolves.isEmpty && m.filePanel.pendingOpen == nil)
+    }
+
+    /// A text too long to be a link opens nothing and says nothing.
+    @Test func anOverLongLinkOpensNothing() async {
+        let (m, _, files, opened) = model()
+        await m.openLink("https://example.com/" + String(repeating: "a", count: LinkRules.maxLength), from: LinkSource(machineId: "box"))
+        await m.openLink("./" + String(repeating: "a", count: LinkRules.maxLength), from: LinkSource(machineId: "box", terminalId: "t1"))
+        #expect(opened.urls.isEmpty && files.resolves.isEmpty && m.filePanel.pendingOpen == nil && m.commands.toasts.toasts.isEmpty)
     }
 }

@@ -31,10 +31,11 @@ import Observation
     /// How a copy asks the view for a selection's text (rendered views; the
     /// reader answers nil when the view does not read selections).
     func setSelectionReader(_ reader: TerminalSelectionReader?)
-    /// Where the view's links go (a ⌘-click, its link menu): the session's `link` for this terminal.
+    /// Where the view's links go (a ⌘-click, its link menu) with their resolution and the text shown for
+    /// them: the session's `link` for this terminal.
     func setLinkHandler(_ handler: TerminalLinkHandler?)
     /// What the view's links stand for before they are opened (its hovered link's pill, its link
-    /// menu's title): the session's `resolveLink` for this terminal.
+    /// menus): the session's `resolveLink` for this terminal.
     func setLinkResolver(_ resolver: TerminalLinkResolver?)
 }
 
@@ -132,8 +133,8 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
     @ObservationIgnored public var onOpen: (@MainActor (TabTerminalSession) -> Void)?
     /// A member terminal's first output was drawn (latency traces: the pane's first screen).
     @ObservationIgnored public var onPainted: (@MainActor (String) -> Void)?
-    /// A member terminal's link to open, copy or show the menu of (terminal, the link's text as
-    /// `resolveLink` gave it, what the user asked).
+    /// A member terminal's link to open, copy or show the menu of (terminal, the text its one resolution
+    /// found, which is what was shown for it if anything was: `link`; what the user asked).
     @ObservationIgnored public var onOpenLink: (@MainActor (String, String, LinkIntent) -> Void)?
     /// The trace the view's open carries (latency traces: the pane opened or created), read at the open.
     @ObservationIgnored public var trace: (@MainActor () -> String?)?
@@ -628,8 +629,13 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
         let s = makeSurface(tid, mode ?? .stream) { [weak self] input in self?.send(tid, input) }
         surfaces[tid] = s
         s.setSelectionReader { [weak self] request in await self?.readSelection(tid, request) }
-        s.setLinkHandler { [weak self] hit, intent in self?.link(tid, hit, intent) }
-        s.setLinkResolver { [weak self] hit in await self?.resolveLink(terminalId: tid, hit) ?? hit.text }
+        s.setLinkHandler { [weak self] hit, resolution, shown, intent in
+            guard let self else { return false }
+            return await self.link(tid, hit, resolution, shown: shown, intent)
+        }
+        s.setLinkResolver { [weak self] hit in
+            self?.resolveLink(terminalId: tid, hit) ?? TerminalLinkResolution(hit: hit, text: hit.text)
+        }
         if mouseReporting.contains(tid) { s.setMouseReporting(true) }
         if hidden && !showPending { s.setHidden(true) }
         if !surfaceIds.contains(tid) { surfaceIds.append(tid) }
@@ -647,33 +653,55 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
 
     // MARK: - Links
 
-    /// A link of a member terminal's view: its text as `resolveLink` gives it goes to `onOpenLink`
-    /// with what the user asked. Links are not input: they go out whatever the view's state.
-    public func link(_ terminalId: String, _ hit: TerminalLinkHit, _ intent: LinkIntent) {
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            let text = await self.resolveLink(terminalId: terminalId, hit)
-            self.onOpenLink?(terminalId, text, intent)
-        }
+    /// A link of a member terminal's view acted on: its one resolution (`resolution`: the one whose text was shown
+    /// for it, or that the action waited for; nil, or one of another hit: one made now), never resolved again, and
+    /// the text shown for it (`shown`; nil: nothing was shown, the user acted on the terminal's drawn text, which
+    /// the resolution read). The text that resolution found goes to `onOpenLink` while the cells under it are still
+    /// those it was read from (since the hit was taken), and when a text was shown, only if it is exactly that text
+    /// (the view never shows another: it shows only its resolution's answer). → Whether it went. Links are not input:
+    /// they go out whatever the view's state.
+    public func link(_ terminalId: String, _ hit: TerminalLinkHit, _ resolution: TerminalLinkResolution?, shown: String?,
+                     _ intent: LinkIntent) async -> Bool {
+        let r = resolution.flatMap { $0.hit == hit ? $0 : nil } ?? resolveLink(terminalId: terminalId, hit)
+        let found = await r.value
+        guard drawnCells(terminalId, hit, found.joined) == found.cells, shown == nil || shown == found.joined.text else { return false }
+        onOpenLink?(terminalId, found.joined.text, intent)
+        return true
     }
 
-    /// The text a link stands for: the hit's text, or for a plain link a rendered view found at a
-    /// row's edge, the whole link the terminal wrapped across the rows around (`WrappedLink`: two
-    /// reads of the terminal's own lines at the frame the surface shows; the hit's text when a
-    /// read is refused or late, or the frame moved meanwhile).
-    public func resolveLink(terminalId: String, _ hit: TerminalLinkHit) async -> String {
+    /// A link's one resolution (`TerminalLinkResolution`): the hit's text, or for a plain link a rendered view
+    /// found at a row's edge, the whole link the terminal wrapped across the rows around (`WrappedLink`: two reads
+    /// of the terminal's own lines at the frame the surface shows; the hit's text when a read is refused or late,
+    /// or the frame moved meanwhile). Known at once when there is nothing to read. A new resolution each time.
+    public func resolveLink(terminalId: String, _ hit: TerminalLinkHit) -> TerminalLinkResolution {
+        let alone = WrappedLink.Joined(link: hit.text)
+        let atHit = drawnCells(terminalId, hit, alone)
         guard phase == .open, mode == .rendered, readSelectionSupported, let view,
               let frame = surfaces[terminalId] as? any TerminalFrameSource, let grid = frame.grid,
               let facts = frame.frameFacts,
               let reads = WrappedLink.reads(hit, cols: grid.cols, rows: grid.rows, facts: facts)
-        else { return hit.text }
-        let answers = await WrappedLink.within(WrappedLink.deadline) {
-            async let before = view.readSelection(terminalId: terminalId, reads.before)
-            async let after = view.readSelection(terminalId: terminalId, reads.after)
-            return await (before, after)
-        }
-        return WrappedLink.join(hit, cols: grid.cols, asked: facts, shown: frame.frameFacts,
-                                before: answers?.0, after: answers?.1)
+        else { return TerminalLinkResolution(hit: hit, found: .now(LinkFound(joined: alone, cells: atHit))) }
+        return TerminalLinkResolution(hit: hit, found: .later(Task { @MainActor [weak self] in
+            let answers = await WrappedLink.within(WrappedLink.deadline) {
+                async let before = view.readSelection(terminalId: terminalId, reads.before)
+                async let after = view.readSelection(terminalId: terminalId, reads.after)
+                return await (before, after)
+            }
+            let joined = WrappedLink.join(hit, cols: grid.cols, asked: facts, shown: frame.frameFacts,
+                                          before: answers?.0, after: answers?.1)
+            // The hit's cells as they were when it was taken; the rows around as the reads found them (joined only
+            // while the frame is the one asked about).
+            let around = self.map { Array($0.drawnCells(terminalId, hit, joined).dropFirst()) } ?? []
+            return LinkFound(joined: joined, cells: atHit + around)
+        }))
+    }
+
+    /// The cells drawn under `joined` on the terminal's surface now (`WrappedLink.cells`); none for a surface
+    /// that does not tell what it draws.
+    private func drawnCells(_ terminalId: String, _ hit: TerminalLinkHit, _ joined: WrappedLink.Joined) -> [String?] {
+        guard let frame = surfaces[terminalId] as? any TerminalFrameSource else { return [] }
+        let grid = frame.grid ?? (cols: hit.end.col + 1, rows: hit.end.row + 1)
+        return WrappedLink.cells(joined, hit: hit, cols: grid.cols, rows: grid.rows) { frame.drawnText(from: $0, to: $1) }
     }
 
     // MARK: - Input
@@ -786,7 +814,7 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
     @ObservationIgnored public var traceFor: (@MainActor (String, String) -> String?)?
     @ObservationIgnored public var onPainted: (@MainActor (String, String) -> Void)?
     /// A terminal's link to open, copy or show the menu of, from any session here: machine,
-    /// terminal, the link's text (`TabTerminalSession.resolveLink`), what the user asked.
+    /// terminal, the link's text as its one resolution found it (`TabTerminalSession.link`), what the user asked.
     @ObservationIgnored public var onOpenLink: (@MainActor (String, String, String, LinkIntent) -> Void)?
     /// The gate every session's size passes (`TabTerminalSession.rest`), set before the first one is made.
     @ObservationIgnored public var rest: LayoutRest?

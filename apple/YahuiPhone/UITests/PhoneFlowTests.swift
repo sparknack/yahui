@@ -1701,8 +1701,8 @@ final class PhoneFlowTests: XCTestCase {
         let start = try cell(term, 10, rows.link)
         start.press(forDuration: 0.15, thenDragTo: start.withOffset(CGVector(dx: 140, dy: 0)))
         XCTAssertFalse(linkMenuItem("Copy Link Address").waitForExistence(timeout: 2), "no menu after a drag away from the link")
-        // A URL the terminal wrapped: the menu on its second row (`aaaa/b.html`, a path by itself) shows that row at once,
-        // then the whole URL as its title, with Open Link instead of Open File.
+        // A URL the terminal wrapped: the menu on its second row (`aaaa/b.html`, a path by itself) shows the system's
+        // loading row, then a section titled with the whole URL, with Open Link instead of Open File.
         let wrapped = try showWrappedLink(term)
         try cell(term, 3, wrapped.row + 1).press(forDuration: 1.0)
         wait(linkMenuItem("Copy Link Address"), 5, "the wrapped link's menu")

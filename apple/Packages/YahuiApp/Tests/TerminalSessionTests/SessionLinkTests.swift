@@ -58,16 +58,14 @@ struct SessionLinkTests {
         let osc8 = TerminalLinkHit(text: "https://example.com/a?b=1", osc8: true,
                                    start: ViewportCell(col: 0, row: 1), end: ViewportCell(col: 3, row: 1))
         let path = TerminalLinkHit(text: "./x/y.rs:3", osc8: false, start: ViewportCell(col: 9, row: 2), end: ViewportCell(col: 18, row: 2))
-        made.surfaces["x2"]?.handler?(osc8, .open)
-        await until { made.links.count == 1 }
-        made.surfaces["x1"]?.handler?(path, .copy)
-        await until { made.links.count == 2 }
-        made.surfaces["x1"]?.handler?(path, .menu(CGPoint(x: 120, y: 40)))
-        await until { made.links.count == 3 }
+        #expect(await made.surfaces["x2"]?.handler?(osc8, nil, nil, .open) == true)
+        #expect(await made.surfaces["x1"]?.handler?(path, nil, path.text, .copy) == true)
+        #expect(await made.surfaces["x1"]?.handler?(path, nil, nil, .menu(CGPoint(x: 120, y: 40))) == true)
+        #expect(made.links.count == 3)
         #expect(made.links == [Link(machineId: "m1", terminalId: "x2", text: "https://example.com/a?b=1", intent: .open),
                                Link(machineId: "m1", terminalId: "x1", text: "./x/y.rs:3", intent: .copy),
                                Link(machineId: "m1", terminalId: "x1", text: "./x/y.rs:3", intent: .menu(CGPoint(x: 120, y: 40)))])
-        // The text is the hit's.
-        #expect(await s.resolveLink(terminalId: "x1", path) == "./x/y.rs:3")
+        // The text is the hit's, known at once.
+        #expect(s.resolveLink(terminalId: "x1", path).now == "./x/y.rs:3")
     }
 }

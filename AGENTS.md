@@ -21,13 +21,9 @@ flowchart LR
 - When the GUI needs to behave differently, it decides by **capabilities and fields** ("has the steer capability", "this message is queued"), never by which agent it is.
 - The protocol keeps changing as real agents are integrated, and it may carry fields specific to one agent. The order is fixed: **change the protocol first, then let each side follow**. No special cases in the GUI to suit one agent.
 
-## 2. Splitting a change
+## 2. One feature, one change
 
-1. Write the protocol change first: fields, states, actions, reason codes; update the protocol documents.
-2. The adapter side and the GUI side are separate pieces of work. They meet only through the protocol, so they can proceed in parallel without waiting for each other.
-3. Native interface work (focus, keyboard, dragging, animation) does not depend on any agent and is its own piece of work.
-
-Do not make "from the adapter all the way to the screen" one change.
+A feature or a fix is one piece of work across every layer it touches: the protocol change (fields, states, actions, reason codes, and the protocol documents), the adapter side and the GUI side are written together and land together. Inside it the protocol is written first, and the two sides still meet only through the protocol.
 
 ## 3. How each layer is verified
 

@@ -26,8 +26,8 @@ import SwiftUI
 /// change is made, with a short cross-fade, when the spring arrives.
 ///
 /// One pinch recognizer on the window (`PlatePinchRecognizer`), recognized together with every other
-/// gesture. It begins only for two fingers that came down on the same plate, away from its edges (the
-/// gaps' grab bands, the viewer's divider), the first finger still when the second came down (a
+/// gesture. It begins only for two fingers that came down on the same plate (on a plate of the grid
+/// away from its edges, where the gaps' grab bands reach), the first finger still when the second came down (a
 /// scroll, a selection or a drag under way is left alone), with no passing panel over the plates,
 /// nothing carried and no sheet or menu under the fingers. When it begins it takes the two touches:
 /// the views under them have them cancelled and their pans (a page's or a terminal's scroll) stop.
@@ -246,6 +246,17 @@ extension PlatePinch {
                     toggle: @escaping @MainActor () -> Void) {
             self.shown = shown; self.beside = beside; self.over = over; self.start = start; self.toggle = toggle
         }
+
+        /// Where both fingers must come down for a pinch to take it, in the viewer area's space: its whole plate where it
+        /// is drawn (no grab band reaches into it: its divider lies in the gap beside it); nil while it is not drawn.
+        var pinchable: CGRect? { shown.map { $0 == .alone ? over : beside } }
+    }
+
+    /// A grid plate's rect less its edges, where both fingers must come down for a pinch to take it: a finger at an
+    /// edge may be on the grab band of the gap beside it (`touchTarget` wide, centred on a gap `gap` wide).
+    nonisolated static func inner(_ r: CGRect, gap: Double) -> CGRect {
+        let edge = max(0, (Double(DesignTokens.Layout.touchTarget) - gap) / 2)
+        return r.insetBy(dx: edge, dy: edge)
     }
 
     enum Area {
@@ -624,12 +635,6 @@ extension PlatePinch {
         return downs.allSatisfy { $0.views.contains { $0 === root } }
     }
 
-    /// A plate's rect less its edges: a finger there may be on a gap's grab band (44 pt wide) or the viewer's divider.
-    private static func inner(_ r: CGRect, gap: Double) -> CGRect {
-        let edge = max(0, (Double(DesignTokens.Layout.touchTarget) - gap) / 2)
-        return r.insetBy(dx: edge, dy: edge)
-    }
-
     private func gridCandidate(_ g: Grid, view: UIView, downs: [PlatePinchRecognizer.Down]) -> Candidate? {
         let points = downs.map { view.convert($0.at, from: nil) }
         guard let model = g.model,
@@ -663,9 +668,8 @@ extension PlatePinch {
     }
 
     private func viewerCandidate(_ v: Viewer, view: UIView, downs: [PlatePinchRecognizer.Down]) -> Candidate? {
-        guard let start = v.shown, v.start != .ignored else { return nil }
+        guard let start = v.shown, v.start != .ignored, let r = v.pinchable else { return nil }
         let points = downs.map { view.convert($0.at, from: nil) }
-        let r = Self.inner(start == .alone ? v.over : v.beside, gap: Double(DesignTokens.Layout.macSidebarInset))
         guard points.allSatisfy({ r.contains($0) }) else { return nil }
         var resists: String?
         if case .resists(let text) = v.start { resists = text }

@@ -158,7 +158,7 @@ final class PadMediaTests: XCTestCase {
         shot("media-pad-2-pinched-out")
         picture.pinch(withScale: 0.35, velocity: -2)
         XCTAssertTrue(waitFor(5) { abs(self.viewer.frame.minX - before.minX) < 2 && abs(self.viewer.frame.width - before.width) < 2 },
-                      "back where it was: \(viewer.frame) \(before)")
+                      "back where it was: now \(viewer.frame), before \(before) (the player's host: \(player()?.host ?? [:]))")
         let p = try XCTUnwrap(player(), "the player after the pinches")
         XCTAssertTrue(viewer.frame.insetBy(dx: -1, dy: -1).contains(p.frame), "over the viewer: \(p.frame) \(viewer.frame)")
     }

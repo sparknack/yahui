@@ -20,7 +20,7 @@ import TerminalSession
     /// before the window's views are made.
     public nonisolated(unsafe) static var recordsAll = false
     static func records(_ id: String) -> Bool { recordsAll || id.hasPrefix("tab:") || id == "new-tab" }
-    /// Each id's frame: that of the view that showed last under it, while it is shown.
+    /// Each id's frame: that of the view that showed last under it among those still shown.
     public private(set) var frames: [String: CGRect] = [:]
 
     /// One `debugFrame`'s last frame, kept in its view's state: a view shown again where it was (a lazy stack's row
@@ -30,25 +30,29 @@ import TerminalSession
         nonisolated init() {}
     }
 
-    /// The view that showed last under each id: only it sets or takes away the id's frame. A view built again under
-    /// the same id (a list's cell, a row below a modifier that switched branch) shows before or after the one it
-    /// replaces leaves, and that one can still report a move after the new one showed.
-    private var current: [String: Record] = [:]
+    /// The views shown under each id, in the order they showed: the last one sets and takes away the id's frame. A
+    /// view built again under the same id (a list's cell, a row below a modifier that switched branch, a window's
+    /// content built again) shows before or after the one it replaces leaves, and either can report a move after
+    /// the other showed. When the last one leaves, the one shown before it is the last again, and its next move
+    /// gives the id its frame (not its old one: a closed window's views that never left stay here, and never move).
+    private var shown: [String: [Record]] = [:]
 
     func moved(_ id: String, _ r: Record, to rect: CGRect) {
         r.rect = rect
-        if current[id] === r { frames[id] = rect }
+        if shown[id]?.last === r { frames[id] = rect }
     }
 
     func appeared(_ id: String, _ r: Record) {
-        current[id] = r
+        shown[id, default: []].removeAll { $0 === r }
+        shown[id, default: []].append(r)
         if let rect = r.rect { frames[id] = rect }
     }
 
     func left(_ id: String, _ r: Record) {
-        guard current[id] === r else { return }
-        current[id] = nil
-        frames[id] = nil
+        guard var views = shown[id], let i = views.lastIndex(where: { $0 === r }) else { return }
+        if i == views.count - 1 { frames[id] = nil }
+        views.remove(at: i)
+        shown[id] = views.isEmpty ? nil : views
     }
 
     /// Interaction events the walkthrough reads back (drag sessions, drops).

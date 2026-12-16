@@ -213,6 +213,65 @@ struct SidebarListTests {
         #expect(seen.values.allSatisfy { $0 }, "the row's frame at each step: \(seen)")
     }
 
+    /// The app's own hub (a machine store): no machines, no Herdr.
+    final class NoMachines: MachineManaging, @unchecked Sendable {
+        private let none = SetupProblem(code: "none", message: "")
+        func herdrProfiles() async -> [HerdrProfile] { [] }
+        func herdrStatus() async -> Result<HerdrPresence, SetupProblem> { .failure(none) }
+        func addThisMac() async -> Result<ManagedMachine, SetupProblem> { .failure(none) }
+        func add(target: String, label: String?, progress: @escaping @Sendable (SetupProgress) -> Void) async -> Result<ManagedMachine, SetupProblem> {
+            .failure(none)
+        }
+        func list() async -> Result<[ManagedMachine], SetupProblem> { .success([]) }
+        func rename(id: String, label: String) async -> Result<ManagedMachine, SetupProblem> { .failure(none) }
+        func remove(id: String, deleteRemoteFiles: Bool) async -> Result<MachineRemoval, SetupProblem> { .failure(none) }
+    }
+
+    /// Add Machine… in the main window's sidebar footer, with the app's own hub, reports its frame: at the window's
+    /// bottom, above the Settings gear; also while the first-launch sheet is over the window and after it closed. The
+    /// store is set before the window is drawn or after it (then the window's content is built again, and a second
+    /// Add Machine… shown for a moment took the frame of the one drawn as it left). (Each case in a window of its
+    /// own height: a closed window's frames stay.)
+    @Test(arguments: [false, true])
+    func addMachineInTheFooterHasItsFrame(storeAfterTheWindow: Bool) async throws {
+        let runtime = try #require(Self.runtime, "a Ghostty runtime for the shell")
+        DebugFrames.recordsAll = true
+        let height: CGFloat = storeAfterTheWindow ? 720 : 760
+        let store = MachineStore(manager: NoMachines())
+        let model = AppModel(storage: MemoryStorage())
+        model.machineStore = storeAfterTheWindow ? nil : store
+        model.attach(Stub(Self.tree()))
+        model.window.sidebarVisible = true
+        let shell = Shell(model: model, runtime: runtime)
+        let window = NSWindow(contentRect: NSRect(x: 60, y: 60, width: 1200, height: height),
+                              styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingController(rootView: MainWindow(shell: shell))
+        host.sceneBridgingOptions = [.toolbars, .title]
+        host.sizingOptions = []
+        window.contentViewController = host
+        window.setContentSize(NSSize(width: 1200, height: height))
+        window.orderFront(nil)
+        defer { window.close() }
+        await pump(1)
+        if storeAfterTheWindow {
+            model.machineStore = store
+            await pump()
+        }
+        func footer(_ when: String) {
+            let add = DebugFrames.shared.frames["footer-add-machine"], gear = DebugFrames.shared.frames["footer-settings"]
+            #expect(add.map { $0.minY > height - 150 && $0.maxY <= height } == true && gear.map { add!.maxY <= $0.minY + 0.5 } == true,
+                    "\(when): Add Machine… \(String(describing: add)), the gear \(String(describing: gear))")
+        }
+        footer("drawn")
+        store.beginSetup()
+        await pump(1)
+        footer("the first-launch sheet shown")
+        store.endSetup()
+        await pump(1)
+        footer("the first-launch sheet closed")
+    }
+
     /// Machine A's catalog for the support workspace: a shell in tab `main`, and in tab `review`
     /// a shell and a Claude Code pane titled "Fix tests" that waits on the user (terminal t2).
     static func catalogA() -> CatalogSnapshot {

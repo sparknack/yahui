@@ -65,6 +65,34 @@ struct DebugFramesTests {
         await pump()
         #expect(DebugFrames.shared.frames[id] == drawn, "the view still drawn keeps its frame: \(String(describing: DebugFrames.shared.frames[id]))")
     }
+
+    /// The other order: the later view leaves first and the earlier one stays; its next move gives the id its frame.
+    /// The main window's content built again (when the app's hub starts) showed a second Add Machine… for a moment,
+    /// and after it left the one drawn never had a frame again.
+    @Test func theDrawnViewHasTheFrameWhenALaterOneLeavesBeforeIt() async throws {
+        DebugFrames.recordsAll = true
+        let id = "debug-frames-test:later-left"
+        let stage = Stage()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = NSHostingController(rootView: Two(stage: stage, id: id))
+        window.orderFront(nil)
+        defer { window.close() }
+        await pump()
+        let first = try #require(DebugFrames.shared.frames[id], "the older view's frame")
+
+        stage.newer = true
+        await pump()
+        let later = try #require(DebugFrames.shared.frames[id], "a frame with both shown")
+        #expect(later.minX >= 100, "the newer view's frame: \(later) (the older's \(first))")
+
+        stage.newer = false
+        await pump()
+        stage.olderTop = 50
+        await pump()
+        #expect(DebugFrames.shared.frames[id] == first.offsetBy(dx: 0, dy: 50),
+                "the older view, still drawn, moved: \(String(describing: DebugFrames.shared.frames[id])) (it was \(first))")
+    }
 }
 }
 #endif

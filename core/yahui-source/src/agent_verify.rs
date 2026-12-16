@@ -126,6 +126,92 @@ fn key_unknown(e: ApiError) -> ApiError {
 }
 
 impl AgentService {
+    /// Explicit verification before a conversation is known; dispatch owns all keys.
+    pub(super) async fn admit_unbound_check(&self, command: &CommandId, p: &CommandSubmitParams, terminal: &TerminalId) -> Result<Admitted, ApiError> {
+        let (rt, native) = self.engine.locate(IdKind::Terminal, terminal.as_str())
+            .ok_or_else(|| unavailable(UnavailableReason::NotBound, "the terminal is gone"))?;
+        if p.target.runtime_id.as_ref().is_some_and(|r| *r != rt.runtime_id)
+            || p.preconditions.runtime_epoch.as_ref() != Some(&rt.epoch) {
+            return Err(unavailable(UnavailableReason::BindingChanged, "the runtime changed"));
+        }
+        if !rt.live { return Err(unavailable(UnavailableReason::Offline, "the runtime is offline")); }
+        if !rt.capabilities.iter().any(|c| c == AGENT_INPUT_CAPABILITY) {
+            return Err(unavailable(UnavailableReason::NotSupported, "the runtime cannot check an agent"));
+        }
+        let t = self.engine.terminal(terminal.as_str()).ok_or_else(|| unavailable(UnavailableReason::NotBound, "the terminal is gone"))?;
+        let def = t.agent.as_ref().and_then(|a| agents::find(&a.kind))
+            .filter(|d| d.session_check.is_some() && d.screen.is_some() && d.input.is_some())
+            .ok_or_else(|| unavailable(UnavailableReason::NotSupported, "this agent has no session panel"))?;
+        let Some(Resolution::NotStarted { process }) = self.prove(&rt, &native, def, &t).await else {
+            return Err(unavailable(UnavailableReason::BindingChanged, "refresh the chat binding and try again"));
+        };
+        self.apply(terminal, def, Resolution::NotStarted { process: process.clone() });
+        {
+            let mut inner = self.inner.lock().unwrap();
+            if inner.bindings.get(terminal).is_none_or(|b| b.token.is_some() || b.process.as_ref() != Some(&process)) {
+                return Err(unavailable(UnavailableReason::BindingChanged, "the terminal already has a chat binding"));
+            }
+            match inner.gates.get(terminal) {
+                Some(Gate::Cleaning(_)) => return Err(unavailable(UnavailableReason::OutcomeUnknown, "resolve the previous operation first")),
+                Some(_) => return Err(unavailable(UnavailableReason::InputBusy, "another operation is in progress")),
+                None => { inner.gates.insert(terminal.clone(), Gate::Command(command.clone())); }
+            }
+        }
+        self.engine.republish();
+        Ok(Admitted {
+            runtime_epoch: rt.epoch,
+            process: Some(process), terminal: terminal.clone(), session: rt.session, native,
+            input: AgentInput::Prompt { text: def.session_check.unwrap().command.into(), submit_key: def.input.unwrap().submit_key },
+            images: Vec::new(), answer: None, setting: None, conversation: ConversationId::from(""),
+            def: AgentRef(def), reader: def.screen, token: BindingToken::from(""), message: false,
+            steer: false, edit: None, force: false, verify: true,
+        })
+    }
+
+    /// Panel-only bindings must be checked at durable dispatch, before every input.
+    pub async fn check_panel_before_input(&self, adm: &Admitted) -> Result<(), ApiError> {
+        let needs = self.inner.lock().unwrap().bindings.get(&adm.terminal).is_some_and(|b| b.reason == "session_panel");
+        if !needs || adm.verify { return Ok(()); }
+        let (check, reader) = adm.def.session_check.zip(adm.reader)
+            .ok_or_else(|| unavailable(UnavailableReason::NotSupported, "no session panel"))?;
+        self.check_panel_process(adm).await?;
+        let (state, _) = self.read_screen(&adm.terminal, &adm.session, &adm.native, reader).await?;
+        refuse_unless_empty(&state)?;
+        let result = {
+            let _quiet = Quiet::mark(self, &adm.terminal);
+            self.walk_panel(adm, check, reader).await?
+        };
+        self.check_panel_process(adm).await?;
+        let want = self.inner.lock().unwrap().convs.get(&adm.conversation).map(|c| c.session_id.clone());
+        match result {
+            Ok(id) if want.as_ref() == Some(&id) => Ok(()),
+            result => {
+                let mut inner = self.inner.lock().unwrap();
+                inner.checked.remove(&adm.terminal);
+                if let Some(b) = inner.bindings.get_mut(&adm.terminal) {
+                    b.moved = Some(match result { Ok(id) => Moved::To(id), Err(_) => Moved::Unclear(want.unwrap_or_default()) });
+                }
+                drop(inner);
+                self.engine.republish();
+                Err(unavailable(UnavailableReason::SessionMoved, "the session could not be confirmed; check the session before sending"))
+            }
+        }
+    }
+
+    async fn check_panel_process(&self, adm: &Admitted) -> Result<(), ApiError> {
+        let (rt, native) = self.engine.locate(IdKind::Terminal, adm.terminal.as_str())
+            .ok_or_else(|| unavailable(UnavailableReason::BindingChanged, "the terminal is gone"))?;
+        if !rt.live || rt.epoch != adm.runtime_epoch || rt.session != adm.session || native != adm.native {
+            return Err(unavailable(UnavailableReason::BindingChanged, "the runtime changed before session verification"));
+        }
+        let t = self.engine.terminal(adm.terminal.as_str()).ok_or_else(|| unavailable(UnavailableReason::BindingChanged, "the terminal is gone"))?;
+        let same = match self.prove(&rt, &native, adm.def.0, &t).await {
+            Some(Resolution::NotStarted { process }) | Some(Resolution::Bound { process, .. }) => adm.process.as_ref() == Some(&process),
+            _ => false,
+        };
+        if same { Ok(()) } else { Err(unavailable(UnavailableReason::BindingChanged, "the foreground agent process changed")) }
+    }
+
     /// `agent.verify_session` (admitted: the binding's process proved, the
     /// gate held). Refused with nothing typed unless the screen shows the
     /// agent's empty input box; then the command, the panel awaited in the
@@ -136,6 +222,9 @@ impl AgentService {
         let (Some(check), Some(reader)) = (adm.def.session_check, adm.reader) else {
             return Err(unavailable(UnavailableReason::NotSupported, "Yahui cannot ask this agent for its session"));
         };
+        let panel_check = adm.conversation.as_str().is_empty()
+            || self.inner.lock().unwrap().bindings.get(&adm.terminal).is_some_and(|b| b.reason == "session_panel");
+        if panel_check { self.check_panel_process(adm).await?; }
         let status = self.engine.terminal(adm.terminal.as_str()).and_then(|t| t.status).map(|s| s.state);
         let (state, begun) = self.read_screen(&adm.terminal, &adm.session, &adm.native, reader).await?;
         self.observe(&adm.terminal, Some(&adm.token), state.clone(), begun, status.clone(), 0);
@@ -156,6 +245,7 @@ impl AgentService {
                 return Ok(not_verified(reason, None));
             }
         };
+        if panel_check { self.check_panel_process(adm).await?; }
         match self.bind_named(adm, &id).await {
             Some((conversation, token)) => {
                 info!(terminal = %adm.terminal, changed = conversation != adm.conversation, "session check: the terminal is bound to the session its agent named");
@@ -193,7 +283,7 @@ impl AgentService {
     /// panel was not seen).
     async fn walk_panel(&self, adm: &Admitted, check: &'static SessionCheck, reader: yahui_agents::screen::Reader) -> Result<Result<String, NotVerifiedReason>, ApiError> {
         let backend: Arc<dyn Backend> = self.engine.backend().clone();
-        let input = adm.input.clone();
+        let input = AgentInput::Prompt { text: check.command.into(), submit_key: adm.def.input.unwrap().submit_key };
         backend.agent_input(&adm.session, &adm.native, input).await?;
         let Some(mut screen) = self.await_panel(adm, reader, check, PANEL_WAIT).await else {
             return Ok(Err(NotVerifiedReason::PanelNotSeen));
@@ -227,26 +317,27 @@ impl AgentService {
     async fn bind_named(&self, adm: &Admitted, id: &str) -> Option<(ConversationId, BindingToken)> {
         let (rt, native) = self.engine.locate(IdKind::Terminal, adm.terminal.as_str())?;
         let t = self.engine.terminal(adm.terminal.as_str())?;
-        let process = self.inner.lock().unwrap().bindings.get(&adm.terminal)?.process.clone()?;
+        let process = adm.process.clone()?;
         let res = self.prove(&rt, &native, adm.def.0, &t).await?;
         let env = self.cfg.env.clone()?;
         let (def, want) = (adm.def.0, id.to_owned());
         let path = tokio::task::spawn_blocking(move || (def.locate)(&want, &env)).await.ok().flatten();
-        if !matches_held(&res, &process, id, |_| path.is_some()) {
+        let panel_only = matches!(&res, Resolution::NotStarted { process: p } if *p == process) && path.is_some();
+        if !panel_only && !matches_held(&res, &process, id, |_| path.is_some()) {
             return None;
         }
-        self.bind_checked(&adm.terminal, def, &process, id, path, held(&res))
+        self.bind_checked(&adm.terminal, def, &process, id, path, held(&res), panel_only)
     }
 
     /// The terminal bound to session `id` of its bound process (the same
     /// token derivation as a probe's binding), with the check kept.
-    pub(super) fn bind_checked(&self, t: &TerminalId, def: &'static AgentDef, process: &ProcessKey, id: &str, path: Option<PathBuf>, held: BTreeSet<String>) -> Option<(ConversationId, BindingToken)> {
+    pub(super) fn bind_checked(&self, t: &TerminalId, def: &'static AgentDef, process: &ProcessKey, id: &str, path: Option<PathBuf>, held: BTreeSet<String>, panel_only: bool) -> Option<(ConversationId, BindingToken)> {
         let conv = self.conversation_id(def, id, None);
         let token = BindingToken::from(self.engine.deriver().derive(IdKind::Binding, &[t.as_str(), &process.pid.to_string(), &process.start, def.kind, id]));
         {
             let mut inner = self.inner.lock().unwrap();
             let b = inner.bindings.get(t)?;
-            if b.process.as_ref() != Some(process) || b.token.is_none() {
+            if b.process.as_ref() != Some(process) {
                 return None;
             }
             if b.conversation.as_ref() != Some(&conv) {
@@ -274,6 +365,7 @@ impl AgentService {
                 entry.binding = Some(token.clone());
             }
             let b = inner.bindings.get_mut(t)?;
+            if panel_only { b.reason = "session_panel"; }
             b.conversation = Some(conv.clone());
             b.token = Some(token.clone());
             b.moved = None;

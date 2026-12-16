@@ -1038,6 +1038,7 @@ pub fn identify(facts: &ProcessFacts, env: &Env, deep: bool) -> Option<(&'static
 pub fn remedies(def: &AgentDef, reason: &str) -> Vec<(&'static str, Option<&'static str>)> {
     let integration = def.integration.map(|c| ("install_integration", Some(c)));
     match reason {
+        "awaiting_first_prompt" if def.session_check.is_some() => vec![("verify_session", None)],
         "awaiting_first_prompt" => std::iter::once(("first_prompt", None)).chain(integration).collect(),
         "identity_ambiguous" | "identity_unproven" => integration.into_iter().collect(),
         _ => Vec::new(),

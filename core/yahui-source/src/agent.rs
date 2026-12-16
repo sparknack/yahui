@@ -2370,6 +2370,8 @@ pub(crate) fn with_diagnosis(mut e: ApiError, d: Option<ScreenDiagnosis>) -> Api
 /// caller delivers `input` once and then calls [`AgentService::finish`].
 #[derive(Debug)]
 pub struct Admitted {
+    pub runtime_epoch: String,
+    pub process: Option<ProcessKey>,
     pub terminal: TerminalId,
     pub session: String,
     pub native: String,
@@ -2503,6 +2505,9 @@ impl AgentService {
             .terminal_id
             .clone()
             .ok_or_else(|| refusal(invalid_input(), "not_bound", "an agent intent targets a terminal_id"))?;
+        if verify && !p.preconditions.extra.contains_key("conversation_id") && !p.preconditions.extra.contains_key("binding_token") {
+            return self.admit_unbound_check(command, p, &terminal).await;
+        }
         let pre = |k: &str| p.preconditions.extra.get(k).and_then(serde_json::Value::as_str).map(str::to_owned);
         let (Some(want_conv), Some(want_token)) = (pre("conversation_id"), pre("binding_token")) else {
             return Err(refusal(invalid_input(), "binding_changed", "conversation_id and binding_token preconditions are required"));
@@ -2728,7 +2733,9 @@ impl AgentService {
 
         // The binding proved again: same process, same session.
         let proof = self.prove(&rt, &native, def, &t).await;
-        let same = matches!(&proof, Some(Resolution::Bound { process: pr, .. }) if *pr == process);
+        let panel_bound = self.inner.lock().unwrap().bindings.get(&terminal).is_some_and(|b| b.reason == "session_panel");
+        let same = matches!(&proof, Some(Resolution::Bound { process: pr, .. }) if *pr == process)
+            || (panel_bound && matches!(&proof, Some(Resolution::NotStarted { process: pr }) if *pr == process));
         let checked = self.inner.lock().unwrap().checked.get(&terminal).cloned();
         let moved = proof.as_ref().map_or(Moved::No, |p| verify::moved_unless_checked(p, &session_id, checked.as_ref()));
         // A session check is what tells the sessions apart: it needs the
@@ -2763,6 +2770,8 @@ impl AgentService {
             self.remember_sent(&conversation, text, suffix, attachments, pasted);
         }
         Ok(Admitted {
+            runtime_epoch: rt.epoch,
+            process: Some(process),
             terminal,
             session: rt.session,
             native,
@@ -4589,7 +4598,7 @@ mod delivery_tests {
         fn set_screen(&self, p: Value) {
             let mut p = p;
             p["session"] = json!("main");
-            p["terminal_id"] = json!("term-1");
+            p["terminal_id"] = json!(self.engine.locate(IdKind::Terminal, self.id.as_str()).unwrap().1);
             self.fb.control("fake.set_screen", &p).unwrap().unwrap();
         }
 
@@ -4609,6 +4618,8 @@ mod delivery_tests {
             let (rt, native) = self.engine.locate(IdKind::Terminal, self.id.as_str()).unwrap();
             let def = self.svc.inner.lock().unwrap().bindings.get(&self.id).unwrap().agent;
             Admitted {
+                runtime_epoch: rt.epoch,
+                process: self.svc.inner.lock().unwrap().bindings.get(&self.id).and_then(|b| b.process.clone()),
                 terminal: self.id.clone(),
                 session: rt.session,
                 native,
@@ -5601,6 +5612,144 @@ mod delivery_tests {
     const ORIGINAL: &str = "00000000-0000-4000-8000-000000000001";
     const NEWER: &str = "00000000-0000-4000-8000-000000000004";
 
+    struct PanelProcess(std::process::Child);
+    impl Drop for PanelProcess {
+        fn drop(&mut self) {
+            // This test owns the entire newly created process group.
+            unsafe { libc::kill(-(self.0.id() as i32), libc::SIGKILL); }
+            let _ = self.0.wait();
+        }
+    }
+
+    async fn panel_rig() -> (Rig, PanelProcess) {
+        use std::os::unix::process::CommandExt;
+        let r = rig_for("codex", "idle", true).await;
+        let child = PanelProcess(std::process::Command::new("sh").args(["-c", "sleep 120 & wait"]).process_group(0).spawn().unwrap());
+        r.fb.control("fake.set_terminal", &json!({"session":"main","terminal_id":"term-1","pid":child.0.id()})).unwrap().unwrap();
+        r.engine.refresh_all().await;
+        r.svc.inner.lock().unwrap().bindings.remove(&r.id);
+        for _ in 0..30 {
+            let t = r.engine.terminal(r.id.as_str()).unwrap();
+            r.svc.probe(&t).await;
+            if r.svc.inner.lock().unwrap().bindings.get(&r.id).is_some_and(|b| b.process.is_some()) { break; }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let sessions = r._dir.path().join(".codex/sessions/2026/01/01");
+        std::fs::create_dir_all(&sessions).unwrap();
+        for id in [ORIGINAL, NEWER] {
+            std::fs::write(sessions.join(format!("rollout-2026-01-01T00-00-00-{id}.jsonl")), format!("{{\"type\":\"session_meta\",\"payload\":{{\"id\":\"{id}\",\"source\":\"cli\"}}}}\n")).unwrap();
+        }
+        r.set_screen(json!({"text": codex_fixture("idle-empty.ansi")}));
+        (r, child)
+    }
+
+    impl Rig {
+        fn panel_sequence(&self, id: &str) {
+            self.set_screen(json!({"text": codex_fixture("idle-empty.ansi")}));
+            self.set_screen(json!({"after": codex_fixture("v175-status-overview.ansi"), "on_key": [
+                {"key":"right","text":codex_fixture("v175-status-session.ansi").replace(ORIGINAL,id)},
+                {"key":"esc","text":codex_fixture("idle-empty.ansi")}
+            ]}));
+        }
+        fn panel_params(&self, command: &str) -> CommandSubmitParams {
+            let (rt, _) = self.engine.locate(IdKind::Terminal, self.id.as_str()).unwrap();
+            serde_json::from_value(json!({"machine_id":"m_t","command_id":command,"kind":"agent.verify_session",
+                "target":{"runtime_id":rt.runtime_id,"terminal_id":self.id},"preconditions":{"runtime_epoch":rt.epoch},"input":{}})).unwrap()
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn daemon_panel_binds_without_owned_rollout_and_rechecks_before_input() {
+        let (r, _child) = panel_rig().await;
+        r.panel_sequence(ORIGINAL);
+        let p = r.panel_params("check_1");
+        let a = r.svc.admit(&p.command_id, &p, &AgentIntent::VerifySession(Default::default()), None).await.unwrap();
+        let result = r.svc.verify_session(&a).await.unwrap();
+        assert_eq!(result.outcome, VerifyOutcome::Verified);
+        assert_eq!(result.session_id.as_deref(), Some(ORIGINAL));
+        r.svc.finish(&r.id, &p.command_id, Delivered::Settled);
+        let conv = result.conversation_id.unwrap();
+        let token = result.binding_token.unwrap();
+        assert_eq!(r.svc.inner.lock().unwrap().bindings[&r.id].reason, "session_panel");
+        let mut send = r.admitted("the user's intended message");
+        send.conversation = conv;
+        send.token = token;
+        r.panel_sequence(ORIGINAL);
+        r.svc.check_panel_before_input(&send).await.unwrap();
+        assert!(!r.typed().iter().any(|(_, text, _)| text == "the user's intended message"), "verification must never type the pending user prompt");
+        r.panel_sequence(NEWER);
+        let error = r.svc.check_panel_before_input(&send).await.unwrap_err();
+        assert_eq!(details_word(&error).as_deref(), Some("session_moved"));
+        assert_eq!(r.svc.inner.lock().unwrap().convs[&send.conversation].session_id, ORIGINAL);
+        let mut check = send;
+        check.verify = true;
+        r.panel_sequence(NEWER);
+        assert_eq!(r.svc.verify_session(&check).await.unwrap().session_id.as_deref(), Some(NEWER));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn daemon_panel_two_terminals_share_files_without_sharing_bindings() {
+        use std::os::unix::process::CommandExt;
+        let (r, _first) = panel_rig().await;
+        // An unrelated process (this test host) holds both records, as a shared daemon does.
+        let sessions = r._dir.path().join(".codex/sessions/2026/01/01");
+        let _held: Vec<_> = [ORIGINAL, NEWER].iter().map(|id| std::fs::OpenOptions::new().append(true)
+            .open(sessions.join(format!("rollout-2026-01-01T00-00-00-{id}.jsonl"))).unwrap()).collect();
+        let second = PanelProcess(std::process::Command::new("sh").args(["-c", "sleep 120 & wait"]).process_group(0).spawn().unwrap());
+        r.fb.control("fake.set_terminal", &json!({"session":"main","terminal_id":"term-2","pid":second.0.id(),"agent":"codex","status":"idle"})).unwrap().unwrap();
+        r.engine.reread("main").await;
+        let runtime = r.engine.terminal(r.id.as_str()).unwrap().runtime_id;
+        let id = r.engine.live_terminals().iter().find(|t| t.runtime_id == runtime && r.engine.locate(IdKind::Terminal, t.id.as_str()).unwrap().1 == "term-2").unwrap().id.clone();
+        let other = Rig { _dir: tempfile::tempdir().unwrap(), fb: r.fb.clone(), engine: r.engine.clone(), svc: r.svc.clone(), id };
+        for _ in 0..30 {
+            r.svc.probe(&r.engine.terminal(other.id.as_str()).unwrap()).await;
+            if r.svc.inner.lock().unwrap().bindings.get(&other.id).is_some_and(|b| b.process.is_some()) { break; }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        for (pane, id, command) in [(&r, ORIGINAL, "check_left"), (&other, NEWER, "check_right")] {
+            pane.panel_sequence(id);
+            let p = pane.panel_params(command);
+            let a = pane.svc.admit(&p.command_id, &p, &AgentIntent::VerifySession(Default::default()), None).await.unwrap();
+            let result = pane.svc.verify_session(&a).await.unwrap();
+            assert_eq!(result.outcome, VerifyOutcome::Verified);
+            assert_eq!(result.session_id.as_deref(), Some(id));
+            pane.svc.finish(&pane.id, &p.command_id, Delivered::Settled);
+        }
+        let inner = r.svc.inner.lock().unwrap();
+        assert_ne!(inner.bindings[&r.id].conversation, inner.bindings[&other.id].conversation);
+        assert_ne!(inner.bindings[&r.id].process, inner.bindings[&other.id].process);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn daemon_panel_refuses_drafts_stale_runtime_and_replaced_process() {
+        let (r, mut child) = panel_rig().await;
+        let mut p = r.panel_params("check_2");
+        p.preconditions.runtime_epoch = Some("old".into());
+        assert!(r.svc.admit(&p.command_id, &p, &AgentIntent::VerifySession(Default::default()), None).await.is_err());
+        assert!(r.typed().is_empty());
+        p = r.panel_params("check_3");
+        let a = r.svc.admit(&p.command_id, &p, &AgentIntent::VerifySession(Default::default()), None).await.unwrap();
+        r.set_screen(json!({"text": codex_fixture("draft.ansi")}));
+        assert_eq!(details_word(&r.svc.verify_session(&a).await.unwrap_err()).as_deref(), Some("draft_present"));
+        assert!(r.typed().is_empty());
+        r.panel_sequence(ORIGINAL);
+        child.0.kill().unwrap(); child.0.wait().unwrap();
+        assert!(r.svc.verify_session(&a).await.is_err());
+        assert!(r.typed().is_empty());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn daemon_panel_refuses_runtime_restart_after_admission() {
+        let (r, _child) = panel_rig().await;
+        let p = r.panel_params("check_restart");
+        let a = r.svc.admit(&p.command_id, &p, &AgentIntent::VerifySession(Default::default()), None).await.unwrap();
+        r.fb.control("fake.restart", &json!({"session":"main"})).unwrap().unwrap();
+        r.engine.refresh_all().await;
+        r.panel_sequence(ORIGINAL);
+        assert!(r.svc.verify_session(&a).await.is_err());
+        assert!(r.typed().is_empty());
+    }
+
     /// Codex bound to `c_1` (session `s1`) while its process holds another
     /// session (`session_unclear`); its screen the empty input box.
     async fn unclear_codex(status: &str) -> Rig {
@@ -5732,7 +5881,7 @@ mod delivery_tests {
         let codex = agents::find("codex").unwrap();
         let process = ProcessKey { pid: 4242, start: "Mon Dec 7 09:35:50 2026".into() };
         let held: std::collections::BTreeSet<String> = ["s1".to_owned(), ORIGINAL.to_owned()].into();
-        let (conv, token) = r.svc.bind_checked(&r.id, codex, &process, ORIGINAL, None, held.clone()).unwrap();
+        let (conv, token) = r.svc.bind_checked(&r.id, codex, &process, ORIGINAL, None, held.clone(), false).unwrap();
         assert_ne!(conv.as_str(), "c_1");
         assert_ne!(token.as_str(), "b_1");
         {
@@ -5746,7 +5895,7 @@ mod delivery_tests {
         assert_eq!(r.check_capability(conv.as_str()), (false, None));
         // Another process: nothing bound.
         let other = ProcessKey { pid: 1, start: "x".into() };
-        assert!(r.svc.bind_checked(&r.id, codex, &other, "s1", None, held).is_none());
+        assert!(r.svc.bind_checked(&r.id, codex, &other, "s1", None, held, false).is_none());
         // The resume picker read in the terminal: the check is over.
         r.set_screen(json!({"text": codex_fixture("v175-status-overview.ansi")}));
         Rig::screen_rpc(r.svc.clone(), r.id.clone()).await;

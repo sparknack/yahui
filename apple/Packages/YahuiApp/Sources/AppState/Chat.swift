@@ -34,8 +34,18 @@ public struct ChatRemedy: Equatable, Hashable, Sendable {
 /// Why an agent pane has no chat, in words (the disabled chat toggle's
 /// help and the pane menu): the reason's group, the agent, and the remedy.
 public enum ChatUnavailableText {
+    static func verificationFailure(_ result: String?) -> String {
+        guard let data = result?.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let reason = json["reason"] as? String,
+              ["panel_not_seen", "session_unreadable", "no_match"].contains(reason)
+        else { return L10n.t("chat.check.failed") }
+        return L10n.t("chat.check." + reason)
+    }
+
     /// nil: no agent in the terminal (the toggle stays hidden).
     public static func text(reason: String, remedies: [ChatRemedy], agent: String?) -> String? {
+        if remedies.contains(where: { $0.kind == "verify_session" }) { return L10n.t("chat.check.hint") }
         let name = agent ?? L10n.t("chat.unbound.theAgent")
         let why: String
         switch reason {

@@ -299,7 +299,8 @@ open_enum! {
         /// (a narrow pane cuts it, another tab): the panel was closed.
         SessionUnreadable => "session_unreadable",
         /// The id the agent named is not exactly one of the sessions the
-        /// bound process holds with a record (`session_id` names it).
+        /// bound process holds with a record, or a panel-only check cannot
+        /// confirm its record and unchanged process (`session_id` names it).
         NoMatch => "no_match",
     }
 }

@@ -2427,7 +2427,8 @@ impl Source {
                 // the delivery, to cut the source there.
                 tokio::time::sleep(Duration::from_millis(ms)).await;
             }
-            let res = if adm.answer.is_some() {
+            let panel_check = this.agent.check_panel_before_input(&adm).await;
+            let res = if let Err(e) = panel_check { Err(e) } else if adm.answer.is_some() {
                 this.agent.answer(&adm).await.map(|a| serde_json::to_value(a).unwrap_or_else(|_| json!({})))
             } else if adm.edit.is_some() {
                 // The take-back key, then the box emptied (the result: what came back).

@@ -171,3 +171,13 @@ fn codexs_session_check_is_the_status_panel() {
         assert!(yahui_agents::agents::find(kind).unwrap().session_check.is_none(), "{kind}");
     }
 }
+
+/// Hand-written shape observed in a fresh 0.177.4 TUI using the local daemon;
+/// no account, machine or real session identifiers are retained.
+#[test]
+fn daemon_177_session_panel_exposes_the_same_full_id() {
+    let panel = "  >_ Session status                          v0.177.4\n\n  Overview  Configuration  Session\n\n  Server: Local background server\n  Session: 00000000-0000-4000-8000-000000000001\n\n  ←/→ tabs · ↑/↓/j/k select · c copy all · u usage settings · esc close\n";
+    let screen = Screen::from_text(panel);
+    assert!(codex::status_panel(&screen));
+    assert_eq!(codex::status_session(&screen).as_deref(), Some("00000000-0000-4000-8000-000000000001"));
+}

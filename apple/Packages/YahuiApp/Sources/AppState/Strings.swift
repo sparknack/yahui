@@ -638,6 +638,12 @@ public enum L10n {
         "menu.startAgent": "Start Agent…",
         "menu.copyRemedyCommand": "Copy “%@”",
         // An agent pane without chat (the disabled chat toggle's help, 03.03 §2.1)
+        "chat.check.panel_not_seen": "The session panel did not appear. Check the terminal: the status command may still be in its input box.",
+        "chat.check.session_unreadable": "The full session ID could not be read. Widen the terminal and try again.",
+        "chat.check.no_match": "The session ID was read, but its conversation record or foreground process could not be confirmed. If this is a new session, send its first message in the terminal, then try again.",
+        "chat.check.busy": "Checking the session…",
+        "chat.check.hint": "Click the chat button to identify this terminal’s session. Clear any draft or dialog first.",
+        "chat.check.failed": "The session could not be identified. Clear any draft or dialog in the terminal and try again.",
         "chat.unbound.theAgent": "The agent",
         "chat.unbound.unsupported": "No chat for %@ yet: Yahui does not read its conversations. Use the terminal.",
         "chat.unbound.awaiting": "%@ has not written its conversation yet, so Yahui cannot tell which one it is.",

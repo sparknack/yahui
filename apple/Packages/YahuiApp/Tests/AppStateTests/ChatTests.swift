@@ -161,6 +161,12 @@ struct ChatTests {
         #expect(ChatUnavailableText.text(reason: "identity_unproven", remedies: [], agent: nil)!.contains("cannot prove"))
     }
 
+    @Test func sessionPanelRemedyDoesNotTellUsersToSendAnotherPrompt() {
+        let text = ChatUnavailableText.text(reason: "awaiting_first_prompt", remedies: [ChatRemedy(kind: "verify_session")], agent: "Example Agent")!
+        #expect(text.contains("chat button"))
+        #expect(!text.contains("first prompt"))
+    }
+
     @Test func agentNamesAsTheAgentsSpellThem() {
         #expect(ChatSession.displayName("opencode") == "opencode")
         #expect(L10n.agentName("opencode") == "opencode")

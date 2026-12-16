@@ -20,12 +20,16 @@ extension AppModel {
     /// show; on an agent pane without one it is shown disabled with the
     /// reason and the remedy in words; elsewhere it is hidden.
     public func canToggleChat(_ machineId: String, _ paneId: String) -> Availability {
+        if checkingChatSessions.contains(machineId + ":" + paneId) { return .disabled(L10n.t("chat.check.busy")) }
         // A pending pane has no terminal to show yet.
         if pendingPane(machineId, paneId) != nil { return .hidden }
         if paneLaunch(machineId, paneId) != nil { return .enabled }
         switch chatBinding(machineId, paneId) {
         case .bound?: return .enabled
         case let .unavailable(reason, remedies)?:
+            if remedies.contains(where: { $0.kind == "verify_session" }), connection.machine(machineId)?.readOnly != true {
+                return .enabled
+            }
             guard let c = catalog.catalog(machineId), let tid = c.pane(paneId)?.terminalId, let t = c.terminal(tid), t.agentKind != nil,
                   let text = ChatUnavailableText.text(reason: reason, remedies: remedies, agent: t.agentName ?? t.agentKind.map(ChatSession.displayName))
             else { return .hidden }
@@ -70,8 +74,45 @@ extension AppModel {
 
     public func togglePaneMode(_ machineId: String, _ paneId: String) {
         guard canToggleChat(machineId, paneId).isEnabled else { return }
+        if case let .unavailable(_, remedies)? = chatBinding(machineId, paneId), remedies.contains(where: { $0.kind == "verify_session" }) {
+            Task { await identifyChatSession(machineId, paneId) }
+            return
+        }
         chats.setMode(paneMode(machineId, paneId) == .chat ? .terminal : .chat, machineId: machineId, paneId: paneId)
         if paneMode(machineId, paneId) == .terminal { paneShowsTerminal(machineId, paneId) }
+    }
+
+    /// User-initiated identification; no agent-specific UI branch or automatic typing.
+    func identifyChatSession(_ machineId: String, _ paneId: String) async {
+        let key = machineId + ":" + paneId
+        guard !checkingChatSessions.contains(key), connection.machine(machineId)?.readOnly != true,
+              let c = catalog.catalog(machineId), let tid = c.pane(paneId)?.terminalId, let t = c.terminal(tid), let client else { return }
+        checkingChatSessions.insert(key)
+        var pending = false
+        defer { if !pending { checkingChatSessions.remove(key) } }
+        func completed(_ result: String?, _ error: String?) {
+            guard catalog.catalog(machineId)?.pane(paneId)?.terminalId == tid else { return }
+            if let data = result?.data(using: .utf8),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any], json["outcome"] as? String == "verified" {
+                chats.setMode(.chat, machineId: machineId, paneId: paneId)
+            } else {
+                _ = commands.toasts.show(.error, error ?? ChatUnavailableText.verificationFailure(result))
+            }
+        }
+        do {
+            let result = try await client.submit(machineId: machineId, kind: "agent.verify_session",
+                inputJSON: JSONValue.object(["terminal_id": .string(tid)]).jsonText,
+                runtimeId: t.runtimeId, timeoutMs: commands.dialogTimeoutMs)
+            if result.status == .outcomeUnknown && result.tracked {
+                pending = true
+                launches.wait(result.commandId) { record in
+                    self.checkingChatSessions.remove(key)
+                    completed(record?.resultJSON, record?.errorMessage)
+                }
+            } else {
+                completed(result.resultJSON, result.errorMessage)
+            }
+        } catch { completed(nil, String(describing: error)) }
     }
 
     /// "Open terminal" from the chat: the pane switches to its terminal.

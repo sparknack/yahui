@@ -67,6 +67,7 @@ import Observation
     /// The Settings page to show when Settings opens (a menu asked for it).
     public var settingsPage: String?
     public private(set) var client: (any ClientAPI)?
+    var checkingChatSessions: Set<String> = []
     /// How many refreshes the bridge applied (diagnostics, tests).
     public private(set) var refreshCount = 0
     /// How long the last and the longest refresh took on the main actor, in ms (diagnostics).

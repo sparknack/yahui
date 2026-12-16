@@ -302,8 +302,9 @@ impl YahuiClient {
                 let params = CommandSubmitParams {
                     machine_id: m.clone(),
                     command_id: new_command_id(),
-                    kind,
+                    kind: kind.clone(),
                     target: CommandTarget {
+                        terminal_id: if kind == "agent.verify_session" { input.get("terminal_id").and_then(Value::as_str).map(Into::into) } else { None },
                         runtime_id: Some(rt.id.clone()),
                         ..Default::default()
                     },

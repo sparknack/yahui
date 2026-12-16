@@ -53,7 +53,7 @@ function conversation() {
   return {items, turns, info: {cwd: '/w/proj'}};
 }
 
-/** In the page: a range from the `k1`-th character of `a` (the first text node holding it, under `sa`) to
+/** In the page: a range from the `k1`-th character of `a` (under `sa`, across highlighted spans) to
  * the `k2`-th of `b` (under `sb`); then selected. */
 function selectText(page, sa, a, k1, sb, b, k2) {
   return page.evaluate(([sa, a, k1, sb, b, k2]) => {
@@ -61,10 +61,22 @@ function selectText(page, sa, a, k1, sb, b, k2) {
       const root = document.querySelector(sel);
       if (!root) throw new Error('no ' + sel);
       const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const nodes = [];
       for (let n; (n = tw.nextNode());) {
         if (n.parentElement.closest('.katex-mathml')) continue;
         const i = n.data.indexOf(needle);
-        if (i >= 0) return [n, i + k];
+        if (i >= 0 && i + k <= n.length) return [n, i + k];
+        nodes.push(n);
+      }
+      // Syntax highlighting splits a code line across several text nodes.
+      const text = nodes.map(n => n.data).join('');
+      const start = text.indexOf(needle);
+      if (start >= 0) {
+        let offset = start + k;
+        for (const n of nodes) {
+          if (offset <= n.length) return [n, offset];
+          offset -= n.length;
+        }
       }
       throw new Error('no ' + needle + ' in ' + sel);
     };

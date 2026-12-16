@@ -52,8 +52,10 @@ public struct ViewerView: NSViewRepresentable {
 }
 
 /// On the Mac the player is AVKit's `AVPlayerView` with its inline controls, its full screen and
-/// picture in picture. With the keyboard in the player, Space and the arrows are AVKit's; Esc and the
-/// viewer's keys (⌘W, ⌃Tab, ⌘F, …) do what they do with the page focused.
+/// picture in picture. A click in the player gives it the keyboard, as a click in the page gives the
+/// page the keyboard (AVKit's views take the click, not the keyboard). With the keyboard in the
+/// player, Space and the arrows are AVKit's; Esc and the viewer's keys (⌘W, ⌃Tab, ⌘F, …) do what
+/// they do with the page focused.
 public final class ViewerHostView: NSView {
     private weak var controller: ViewerController?
     private(set) var playerView: AVPlayerView?
@@ -62,7 +64,8 @@ public final class ViewerHostView: NSView {
     private var generation = 0
     fileprivate var fullScreen = false
     fileprivate var pictureInPicture = false
-    private var keys: Any?
+    /// The clicks and keys while the player shows.
+    private var monitor: Any?
 
     func host(_ c: ViewerController?) {
         if controller === c { show(); return }
@@ -121,7 +124,7 @@ public final class ViewerHostView: NSView {
         guard !fullScreen else { return }
         if p.frame != r { p.frame = r }
         p.isHidden = false
-        if keys == nil { listenKeys() }
+        if monitor == nil { listen() }
     }
 
     private func hide() {
@@ -131,7 +134,7 @@ public final class ViewerHostView: NSView {
         }
         if p.player != nil { p.player = nil }
         p.isHidden = true
-        if let k = keys { NSEvent.removeMonitor(k); keys = nil }
+        if let m = monitor { NSEvent.removeMonitor(m); monitor = nil }
     }
 
     private func makePlayer() -> AVPlayerView {
@@ -154,11 +157,23 @@ public final class ViewerHostView: NSView {
         show()
     }
 
-    private func listenKeys() {
-        keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-            let taken = MainActor.assumeIsolated { self?.key(e) ?? false }
+    private func listen() {
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { [weak self] e in
+            let taken = MainActor.assumeIsolated { () -> Bool in
+                guard e.type == .keyDown else { self?.click(e); return false }
+                return self?.key(e) ?? false
+            }
             return taken ? nil : e
         }
+    }
+
+    /// A click that lands in the player (no other view of the window over it there) gives it the keyboard; the click
+    /// goes on to AVKit.
+    private func click(_ e: NSEvent) {
+        guard !fullScreen, let p = playerView, !p.isHidden, let w = window, e.window === w, let frame = w.contentView?.superview,
+              let hit = frame.hitTest(frame.convert(e.locationInWindow, from: nil)), hit.isDescendant(of: p),
+              (w.firstResponder as? NSView)?.isDescendant(of: p) != true else { return }
+        w.makeFirstResponder(p)
     }
 
     /// A key while the player has the keyboard: true when the viewer took it.

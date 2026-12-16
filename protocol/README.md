@@ -28,3 +28,5 @@ The agents' account usage read by tokscale on one chosen machine per agent (`acc
 Examples contain synthetic data only (`network-debug-example.json`). Transport pairing has a separate bounded handler documented in [docs/02-gateway/02.07](../docs/02-gateway/02.07-pairing-and-devices.md).
 
 The Go wire types these documents were first written against were deleted with the Go implementation; the Rust types are in `core/yahui-protocol`. The Go-era examples and the generated pane-agent schema were removed with the old Swift client that read them.
+
+Unbound terminals may offer explicit [session-panel verification](agent-session-verification.md), including agents using a shared server.

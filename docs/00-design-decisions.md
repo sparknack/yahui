@@ -260,3 +260,12 @@ flowchart TB
 ## 文档
 
 - **只写设计目标和最终状态。** 实现的差距写在文末的 Current Status，未定的问题写在“待设计”。规则见 [文档索引](README.md)。
+
+## Session panels for shared agent servers
+
+A shared server holding a transcript does not establish which terminal uses
+it. A source may instead bind from the agent's own session panel, with the
+foreground process checked before and after. Such bindings recheck the panel
+before every input operation; they never infer identity from a shared daemon's
+thread list. The client offers verification through a protocol remedy, without
+agent-specific branches. See `protocol/agent-session-verification.md`.

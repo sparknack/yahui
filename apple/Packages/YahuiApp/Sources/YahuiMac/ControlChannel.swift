@@ -981,21 +981,26 @@ extension StateDump {
         if key.hasPrefix("status-popover") || key.hasPrefix("popover-") {
             return NSApp.windows.first { String(describing: type(of: $0)).contains("Popover") && $0.isVisible } ?? shell.window
         }
-        // Settings › Hub and Devices (Devices.swift): their rows in the Settings window, their sheets
-        // (Add Device, Rename, Revoke) attached to it.
+        // Settings › Hub, Devices and Machines (Devices.swift, Machines.swift): their rows in the Settings
+        // window, their sheets (Add Device, Rename, Revoke) attached to it.
+        let settingsWindow = NSApp.windows.first(where: { $0 !== shell.window && $0 !== shell.toastWindow && $0.isVisible
+            && $0.contentView != nil && $0.frame.width > 300 && !$0.isSheet })
         let settingsKeys = ["hub-", "devices-", "device-", "device:", "machine-direct:", "machine-direct-note:", "machine-sync:", "add-device-",
-                            "rename-field", "rename-confirm", "revoke-", "relay-", "machine-relay:", "app-icon:"]
-        if settingsKeys.contains(where: { key.hasPrefix($0) }),
-           let w = NSApp.windows.first(where: { $0 !== shell.window && $0 !== shell.toastWindow && $0.isVisible
-               && $0.contentView != nil && $0.frame.width > 300 && !$0.isSheet }) {
+                            "rename-field", "rename-confirm", "revoke-", "relay-", "machine-relay:", "app-icon:", "machine-row:", "machine-menu:"]
+        if settingsKeys.contains(where: { key.hasPrefix($0) }), let w = settingsWindow {
             if ["add-device-", "rename-", "revoke-"].contains(where: { key.hasPrefix($0) }), let sheet = w.attachedSheet { return sheet }
             return w
         }
         let sheetKeys = ["sheet", "field-", "open-it", "worktree-row:", "worktree-options", "alert-",
                          "toggle-worktree", "worktree-caption", "machine:", "recent:", "crumb:", "new-workspace-",
-                         // The app's own machines (Machines.swift): first launch, Add Machine, removal.
+                         // The folder list under New Workspace's and New Worktree's Folder (PathSuggestionsList).
+                         "folder-",
+                         // The app's own machines (Machines.swift): first launch, Add Machine, removal (from the
+                         // sidebar on the main window, from Settings › Machines on the Settings window).
                          "setup-", "add-", "remove-", "problem", "link:", "herdr-"]
-        if sheetKeys.contains(where: { key.hasPrefix($0) }), let s = shell.window?.attachedSheet { return s }
+        if sheetKeys.contains(where: { key.hasPrefix($0) }), let s = shell.window?.attachedSheet ?? settingsWindow?.attachedSheet {
+            return s
+        }
         // The Network Debug window (its own scene: SwiftUI names its window after the scene id).
         if key.hasPrefix("network-debug") {
             return NSApp.windows.first { $0.isVisible && ($0.identifier?.rawValue ?? "").hasPrefix("network-debug") }

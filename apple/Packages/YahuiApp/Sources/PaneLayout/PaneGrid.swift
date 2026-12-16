@@ -20,30 +20,37 @@ import TerminalSession
     /// before the window's views are made.
     public nonisolated(unsafe) static var recordsAll = false
     static func records(_ id: String) -> Bool { recordsAll || id.hasPrefix("tab:") || id == "new-tab" }
+    /// Each id's frame: that of the view that showed last under it, while it is shown.
     public private(set) var frames: [String: CGRect] = [:]
-    public func set(_ id: String, _ rect: CGRect?) { frames[id] = rect; owners[id] = nil }
-    /// Which view instance last recorded a frame: a view that leaves clears
-    /// only its own frame, so a row recreated under the same id (a List cell
-    /// built again) keeps the new instance's frame when the old one's
-    /// onDisappear comes after it (Core 3a/3c had no frame for a row on screen).
-    private var owners: [String: UUID] = [:]
-    /// The last frame of a view that left. Shown again where it was (a lazy stack's row after its
-    /// parent closed and opened), its geometry callback does not run again: the frame comes from here.
-    private var parked: [String: (owner: UUID, rect: CGRect)] = [:]
-    func set(_ id: String, _ rect: CGRect, owner: UUID) { frames[id] = rect; owners[id] = owner; parked[id] = nil }
-    func clear(_ id: String, owner: UUID) {
-        guard owners[id] == nil || owners[id] == owner else { return }
-        if let r = frames[id] { parked[id] = (owner, r) }
-        frames[id] = nil; owners[id] = nil
+
+    /// One `debugFrame`'s last frame, kept in its view's state: a view shown again where it was (a lazy stack's row
+    /// after its parent closed and opened) gets no geometry callback, and its frame is still here.
+    @MainActor final class Record {
+        var rect: CGRect?
+        nonisolated init() {}
     }
-    func restore(_ id: String, owner: UUID) {
-        guard frames[id] == nil, let p = parked[id], p.owner == owner else { return }
-        frames[id] = p.rect; owners[id] = owner; parked[id] = nil
+
+    /// The view that showed last under each id: only it sets or takes away the id's frame. A view built again under
+    /// the same id (a list's cell, a row below a modifier that switched branch) shows before or after the one it
+    /// replaces leaves, and that one can still report a move after the new one showed.
+    private var current: [String: Record] = [:]
+
+    func moved(_ id: String, _ r: Record, to rect: CGRect) {
+        r.rect = rect
+        if current[id] === r { frames[id] = rect }
     }
-    public func removeAll(prefix: String) {
-        frames = frames.filter { !$0.key.hasPrefix(prefix) }
-        parked = parked.filter { !$0.key.hasPrefix(prefix) }
+
+    func appeared(_ id: String, _ r: Record) {
+        current[id] = r
+        if let rect = r.rect { frames[id] = rect }
     }
+
+    func left(_ id: String, _ r: Record) {
+        guard current[id] === r else { return }
+        current[id] = nil
+        frames[id] = nil
+    }
+
     /// Interaction events the walkthrough reads back (drag sessions, drops).
     public private(set) var events: [String] = []
     /// Every event recorded so far (`events` keeps the last 200): the checks count from it.
@@ -73,19 +80,17 @@ extension EnvironmentValues {
 
 private struct DebugFrameRecorder: ViewModifier {
     let id: String
-    @State private var token = UUID()
+    @State private var record = DebugFrames.Record()
     @Environment(\.debugFramesHidden) private var hidden
 
     func body(content: Content) -> some View {
         if DebugFrames.records(id) {
             content
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
-                    if !hidden { DebugFrames.shared.set(id, $0, owner: token) }
-                }
-                .onAppear { if !hidden { DebugFrames.shared.restore(id, owner: token) } }
-                .onDisappear { DebugFrames.shared.clear(id, owner: token) }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { DebugFrames.shared.moved(id, record, to: $0) }
+                .onAppear { if !hidden { DebugFrames.shared.appeared(id, record) } }
+                .onDisappear { DebugFrames.shared.left(id, record) }
                 .onChange(of: hidden) { _, now in
-                    if now { DebugFrames.shared.clear(id, owner: token) } else { DebugFrames.shared.restore(id, owner: token) }
+                    if now { DebugFrames.shared.left(id, record) } else { DebugFrames.shared.appeared(id, record) }
                 }
         } else {
             content

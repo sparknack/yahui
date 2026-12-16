@@ -178,6 +178,41 @@ struct SidebarListTests {
         #expect(drawnMismatches(model) == [], "more worktrees, a new agent, B closed")
     }
 
+    /// A workspace row that can move (its press is the app's own) keeps its frame through its rename begun and
+    /// ended, then its machine closed and opened: the order of a row menu's Rename, Esc, and the machine's chevron
+    /// clicked twice. The row is drawn throughout; a frame lost on the way left the walkthrough nothing to click.
+    /// (Only this row's frame is read: a window of an earlier test leaves the frames of its rows.)
+    @Test func aMovableRowKeepsItsFrameThroughARenameAndItsMachineClosedAndOpened() async throws {
+        let stub = Stub(Self.tree())
+        var c = SidebarRowDragTests.catalog()
+        for i in c.runtimes.indices { c.runtimes[i].capabilities.append("workspace.rename") }
+        stub.catalogs = ["A": c]
+        let (window, model) = try await host(stub)
+        defer { window.close() }
+        let support = SidebarRowDragTests.support
+        for _ in 0..<60 where !model.catalog.isMovable(support) || !model.canRenameWorkspace(support).isEnabled { await pump(0.05) }
+        try #require(model.catalog.isMovable(support) && model.canRenameWorkspace(support).isEnabled, "the stub's catalog reached the model")
+        await pump()
+        let id = "row:workspace:support"
+        var seen: [String: Bool] = ["first draw": DebugFrames.shared.frames[id] != nil]
+
+        model.beginRename(.workspace, machineId: "A", id: "support")
+        await pump()
+        try #require(model.dialogs.rename != nil, "the rename began")
+        seen["renaming"] = DebugFrames.shared.frames[id] != nil
+        model.cancelRename()
+        await pump()
+        seen["rename ended"] = DebugFrames.shared.frames[id] != nil
+
+        model.sidebar.setCollapsed("machine:A", true)
+        await pump()
+        #expect(DebugFrames.shared.frames[id] == nil, "machine A closed")
+        model.sidebar.setCollapsed("machine:A", false)
+        await pump()
+        seen["machine open again"] = DebugFrames.shared.frames[id] != nil
+        #expect(seen.values.allSatisfy { $0 }, "the row's frame at each step: \(seen)")
+    }
+
     /// Machine A's catalog for the support workspace: a shell in tab `main`, and in tab `review`
     /// a shell and a Claude Code pane titled "Fix tests" that waits on the user (terminal t2).
     static func catalogA() -> CatalogSnapshot {

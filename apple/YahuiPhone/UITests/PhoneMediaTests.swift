@@ -218,14 +218,19 @@ final class PhoneMediaTests: XCTestCase {
         el("fileSheet.close").tap()
     }
 
-    // media-phone-2: Done closes the sheet and stops the player; so does a swipe down.
+    // media-phone-2: Done closes the sheet and stops the player; the same video opened again plays; a swipe down
+    // closes and stops it too.
     func test2DoneAndSwipeDownStopIt() throws {
         var sheet = try openVideo()
         el("fileSheet.close").tap()
         XCTAssertTrue(waitFor(5) { !sheet.exists }, "Done closes the sheet")
         XCTAssertTrue(waitFor(5) { self.player() == nil }, "no player after Done: \(media())")
+        // The same file again: the viewer reads it anew and it plays.
         sheet = try openVideo()
-        sheet.swipeDown(velocity: .fast)
+        // A swipe down as a person makes it: from the sheet's title bar to the bottom of the screen.
+        let bar = sheet.frame
+        at(bar.midX, bar.midY).press(forDuration: 0.05, thenDragTo: at(bar.midX, app.windows.firstMatch.frame.maxY - 10),
+                                     withVelocity: .fast, thenHoldForDuration: 0)
         XCTAssertTrue(waitFor(5) { !sheet.exists }, "a swipe down closes the sheet")
         XCTAssertTrue(waitFor(5) { self.player() == nil }, "no player after the swipe: \(media())")
         shot("media-phone-2-closed")

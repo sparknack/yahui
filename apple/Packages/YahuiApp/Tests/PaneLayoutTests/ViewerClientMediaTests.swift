@@ -199,6 +199,33 @@ extension ViewerClientTests {
         withExtendedLifetime(model) { v.closeAll() }
     }
 
+    /// The viewer closes (the phone's sheet: Done, a swipe down) and the same file is opened again: the page forgets its
+    /// tabs as the host does, so the file is read anew and plays. Before, the page kept the tab, read and shown, and
+    /// showed it again without a read, while the host had forgotten that read: no player, an empty sheet.
+    @Test func aFileOpenedAgainAfterTheViewerClosedIsReadAnewAndPlays() async throws {
+        let files = MediaFiles()
+        let (v, page, _, model) = await Self.mediaTab(files)
+        #expect(v.media.shown?.player.rate != 0, "opened: it plays")
+        page.sent = []
+        v.closeAll()
+        #expect(v.media.shown == nil, "the player ends with the viewer")
+        #expect(page.sent.contains("yahuiViewer.setTabs({\"tabs\":[]})"), "the page closes its tabs too: \(page.sent)")
+        // The page's answer (no tabs), then the same file opened again, as the sheet's next open does.
+        v.receive(["type": "tabsChanged", "tabs": [Any]()])
+        model.filePanel.open(FileRef(machineId: "A", scope: .workspace("w"), path: "clips/demo.mp4"), preview: false)
+        let again = try #require(model.filePanel.pendingOpen)
+        v.open(again)
+        #expect(page.count("openFile", tab: again.tabId) == 1)
+        // A page without the tab makes it anew and reads it.
+        v.receive(["type": "requestRead", "tabId": again.tabId, "readId": "r2"])
+        await Self.until { page.answers("r2").contains("fileMeta") }
+        #expect(files.reads == ["0@-", "0@-"], "read anew: \(files.reads)")
+        v.receive(Self.frame(again.tabId))
+        let player = try #require(v.media.shown?.player, "a player for the file opened again")
+        #expect(player.rate != 0, "opened by the user: it plays")
+        withExtendedLifetime(model) { v.closeAll() }
+    }
+
     /// The client replaced while a request's bytes stream: the old client's end is not the request's answer, and it
     /// goes on with the new client from where its bytes got to, at the same revision.
     @Test func aNewClientsStreamsGoOnFromWhereTheBytesGotTo() async throws {

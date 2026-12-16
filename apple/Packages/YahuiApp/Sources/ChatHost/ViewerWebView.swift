@@ -666,6 +666,8 @@ import WebKit
     /// Opens a changed file (the Changes list, Show Changes) in this viewer.
     public func openChange(_ p: FilePanelStore.PendingOpen) { open(p) }
 
+    /// The viewer closes (the phone's sheet): its reads, watches and player end, and the page closes its tabs too, so
+    /// nothing is kept on either side and a file opened next is read anew.
     public func closeAll() {
         for (_, r) in reads { r.cancel() }
         reads = [:]
@@ -673,6 +675,7 @@ import WebKit
         for (_, w) in watches { w.task?.cancel(); w.handle?.close() }
         watches = [:]
         media.end()
+        send("setTabs", ["tabs": [Any]()])
     }
 
     /// Follows the client (`Shell.syncFiles` runs this on its attach and replacement, the phone's file

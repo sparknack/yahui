@@ -128,14 +128,23 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
                 let wid = Self.workspaceId(m, wi)
                 let rt = Self.runtimeId(m, wi)
                 var tabIds: [String] = []
+                // Herdr's own IDs of the panes, numbered in their workspace (`w1:t2:p3`, as a Herdr runtime's catalog has
+                // them after the machine): the pane menus' Copy Herdr Address.
+                var herdrPanes = 0
                 for (ti, (label, p)) in w.tabs.enumerated() {
                     let tid = "\(wid)-t\(ti)", pid = "\(tid)-p", xid = "\(tid)-x"
+                    let herdrTab = "w\(wi + 1):t\(ti + 1)"
+                    herdrPanes += 1
+                    let herdrPane = "\(herdrTab):p\(herdrPanes)"
                     tabIds.append(tid)
                     if w.split.contains(label) {
                         let pid2 = "\(tid)-p2", xid2 = "\(tid)-x2"
+                        herdrPanes += 1
                         c.tabs.append(TabInfo(id: tid, workspaceId: wid, runtimeId: rt, label: label, order: ti, paneIds: [pid, pid2],
                                               layout: .split(.horizontal, ratio: 0.5, first: .pane(pid), second: .pane(pid2))))
-                        c.panes.append(PaneInfo(id: pid2, runtimeId: rt, workspaceId: wid, tabId: tid, title: w.second.title, content: .terminal(xid2)))
+                        var pane2 = PaneInfo(id: pid2, runtimeId: rt, workspaceId: wid, tabId: tid, title: w.second.title, content: .terminal(xid2))
+                        pane2.herdrAddress = "\(herdrTab):p\(herdrPanes)"
+                        c.panes.append(pane2)
                         var t2 = TerminalInfo(id: xid2, runtimeId: rt, label: w.second.agent ?? "zsh", cwd: "/Users/example/src/\(w.label)",
                                               agentKind: w.second.agent, status: w.second.status, paneIds: [pid2], workspaceId: wid)
                         if w.second.chat, let kind = w.second.agent {
@@ -145,7 +154,9 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
                     } else {
                         c.tabs.append(TabInfo(id: tid, workspaceId: wid, runtimeId: rt, label: label, order: ti, paneIds: [pid], layout: .pane(pid)))
                     }
-                    c.panes.append(PaneInfo(id: pid, runtimeId: rt, workspaceId: wid, tabId: tid, title: p.title, content: .terminal(xid)))
+                    var pane = PaneInfo(id: pid, runtimeId: rt, workspaceId: wid, tabId: tid, title: p.title, content: .terminal(xid))
+                    pane.herdrAddress = herdrPane
+                    c.panes.append(pane)
                     var t = TerminalInfo(id: xid, runtimeId: rt, label: p.agent ?? "zsh", cwd: "/Users/example/src/\(w.label)",
                                          agentKind: p.agent, status: p.status, paneIds: [pid], workspaceId: wid)
                     if p.chat, let kind = p.agent { t.chatBinding = .bound(conversationId: p.conversation, token: "demo", agentKind: kind, agentName: nil) }

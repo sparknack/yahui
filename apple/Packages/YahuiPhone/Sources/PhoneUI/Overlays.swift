@@ -2,6 +2,7 @@
 import AppState
 import DesignSystem
 import ChatHost
+import PaneLayout
 import PhoneState
 import SharedUI
 import SwiftUI
@@ -634,6 +635,15 @@ extension PaneMenu.Item {
     init(_ c: PaneCommand, group: Int = 0) {
         self.init(id: c.id, title: c.title, icon: c.icon, availability: c.availability, destructive: c.destructive, group: group, run: c.run)
     }
+
+    /// An action entry of the shared pane menu (`PaneMenuContent`), its action run as the iPad's ••• runs it
+    /// (`AppModel.run`); nil for a submenu or an entry without a symbol.
+    @MainActor init?(_ e: PaneMenuEntry, group: Int, run: @escaping @MainActor (PaneMenuAction) -> Void) {
+        guard case .action(let action) = e.kind, let icon = e.symbol else { return nil }
+        self.init(id: e.id, title: e.title, icon: icon, availability: e.availability, destructive: e.destructive, group: group) {
+            run(action)
+        }
+    }
 }
 
 /// The pane button's menu: the tab's and the pane's commands,
@@ -699,6 +709,11 @@ struct PaneMenu: View {
         // The status alerts of the pane's terminal and of the whole tab (each names what it does now).
         out.append(Item(PaneCommands.mutePane(m, mid, pane), group: 4))
         out.append(Item(PaneCommands.muteTab(m, mid, tab.id), group: 4))
+        // Where the pane has a Herdr address: after Mute Pane and before Close Pane, as in the Mac's and the iPad's menu.
+        if let e = PaneCommands.copyHerdrAddress(m, mid, pane),
+           let copy = Item(e, group: 4, run: { [tab, pane] action in m.run(action, machineId: mid, tab: tab, paneId: pane) }) {
+            out.append(copy)
+        }
         out.append(Item(PaneCommands.closePane(m, mid, pane), group: 5))
         out.append(Item(id: "closeTab", title: PL10n.t("pane.menu.closeTab"), icon: "xmark.rectangle", availability: m.canCloseTab(mid, tab.id),
                         destructive: true, group: 5) {

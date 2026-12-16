@@ -4,12 +4,12 @@ import XCTest
 // The pane screen on the debug build's made-up fleet (YAHUI_UITEST_DEMO, DemoClient: no hub; its
 // commands are submitted and fail, the debug state names the last one): the tab list's "+" and its
 // press-drag-release from the tab capsule, the recent workspaces under the tab list and the dim behind it,
-// Rename Pane / Rename Tab in the pane menu, the system's interactive pop from the screen's left edge, quick
-// swipes on the tab capsule, the capsule's lines (the pane's title, then the tab's), Home's tab bar on the
-// way back, a pull from the tab capsule taken back up in one press (the list goes with the finger) and its
-// selection ticks, a tab row carried to another place in the list at rest (drawn opaque), the new-tab
-// capsule pulled out past the last tab, a long tab list scrolled by a swipe that starts on a row, and a long tab
-// list opened with the shown tab's row in view.
+// Rename Pane / Rename Tab and Copy Herdr Address in the pane menu, the system's interactive pop from the
+// screen's left edge, quick swipes on the tab capsule, the capsule's lines (the pane's title, then the
+// tab's), Home's tab bar on the way back, a pull from the tab capsule taken back up in one press (the list
+// goes with the finger) and its selection ticks, a tab row carried to another place in the list at rest
+// (drawn opaque), the new-tab capsule pulled out past the last tab, a long tab list scrolled by a swipe that
+// starts on a row, and a long tab list opened with the shown tab's row in view.
 // meadow on studio has five tabs: bench (an agent waiting: a Needs-you row), logs, notes (two panes: a
 // shell, zsh, and Scratch), deploy, docs. kingfish is on build-box.
 
@@ -155,7 +155,8 @@ final class PaneScreenTests: XCTestCase {
         XCTAssertTrue(waitFor(3) { !self.el("tablist.add").exists }, "and the list closed")
     }
 
-    /// The pane menu: Rename Pane… and Rename Tab… above the Close items; each asks for the new name.
+    /// The pane menu: Rename Pane… and Rename Tab… above the Close items; each asks for the new name. Copy Herdr
+    /// Address after Mute Tab, above Close Pane; it copies and the menu closes.
     func test3PaneMenuRename() {
         launch()
         openMeadow()
@@ -167,6 +168,11 @@ final class PaneScreenTests: XCTestCase {
         XCTAssertLessThan(renamePane.frame.minY, renameTab.frame.minY, "Rename Pane, then Rename Tab (as the Close items)")
         XCTAssertLessThanOrEqual(renameTab.frame.maxY, closePane.frame.minY + 1, "above Close Pane")
         XCTAssertLessThan(closePane.frame.minY, closeTab.frame.minY)
+        // Copy Herdr Address (the demo's panes carry Herdr's IDs): after Mute Tab, above Close Pane.
+        let copy = wait(el("pane.menu.copyHerdrAddress"), 5, "Copy Herdr Address")
+        XCTAssertTrue(copy.label.contains("Copy Herdr Address"), copy.label)
+        XCTAssertGreaterThan(copy.frame.minY, wait(el("pane.menu.muteTab"), 5, "Mute Tab").frame.minY, "after Mute Tab")
+        XCTAssertLessThanOrEqual(copy.frame.maxY, closePane.frame.minY + 1, "above Close Pane")
         shot("panescreen-3-pane-menu")
         renameTab.tap()
         let alert = wait(app.alerts.firstMatch, 5, "the rename alert")
@@ -185,6 +191,16 @@ final class PaneScreenTests: XCTestCase {
         alert2.buttons["Cancel"].tap()
         XCTAssertTrue(waitFor(3) { !self.app.alerts.firstMatch.exists })
         XCTAssertEqual(debugState("last"), "tab.rename", "Cancel sent nothing")
+        // Copy Herdr Address: the menu closes, as after the phone's other copies, and the pasteboard changes; nothing
+        // is sent. Its text is not read here (a read from the test runner asks to paste); the unit test reads the entry's.
+        UIPasteboard.general.string = "nothing copied"
+        let before = UIPasteboard.general.changeCount
+        wait(el("pane.map"), 5).tap()
+        wait(el("pane.menu.copyHerdrAddress"), 5, "Copy Herdr Address").tap()
+        XCTAssertTrue(waitFor(3) { !self.el("pane.menu").exists }, "the menu closed after Copy")
+        XCTAssertTrue(waitFor(3) { UIPasteboard.general.changeCount > before }, "the pasteboard changed")
+        XCTAssertTrue(UIPasteboard.general.hasStrings, "a text on the pasteboard")
+        XCTAssertEqual(debugState("last"), "tab.rename", "Copy sent nothing")
     }
 
     /// From the screen's left edge, over the terminal's or the chat's pane: the system's back swipe, which

@@ -148,9 +148,7 @@ public enum PaneMenuContent {
                     toggleChat.isHidden ? nil : entry("copyRemedyCommand", L10n.t("menu.copyRemedyCommand", cmd), MenuSymbol.copyRemedyCommand,
                                                       .enabled, .action(.copy(cmd)))
                 },
-                i.herdrAddress.flatMap { a in
-                    entry("copyHerdrAddress", L10n.t("menu.copyHerdrAddress"), MenuSymbol.copyHerdrAddress, .enabled, .action(.copy(a)))
-                },
+                copyHerdrAddress(i.herdrAddress),
                 command(.copyWorkingDirectory),
                 entry("hidePane", L10n.t("menu.hidePane"), MenuSymbol.hidePane, i.hide, .action(.hide))
             ],
@@ -160,6 +158,14 @@ public enum PaneMenuContent {
             ]
         ]
         return out.map { $0.compactMap { $0 } }.filter { !$0.isEmpty }
+    }
+
+    /// Copy Herdr Address, copying `address` (`AppModel.herdrAddress`); nil where the pane has none. The iPhone's
+    /// pane menu takes this entry too.
+    public static func copyHerdrAddress(_ address: String?) -> PaneMenuEntry? {
+        address.flatMap { a in
+            entry("copyHerdrAddress", L10n.t("menu.copyHerdrAddress"), MenuSymbol.copyHerdrAddress, .enabled, .action(.copy(a)))
+        }
     }
 
     /// An entry, or nil when hidden.

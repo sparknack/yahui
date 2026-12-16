@@ -68,6 +68,12 @@ public struct PaneCommand: Identifiable {
         }
     }
 
+    /// The pane menu's Copy Herdr Address: the shared pane menu's entry (`PaneMenuContent.copyHerdrAddress`), its
+    /// action copying the pane's address (`AppModel.herdrAddress`); nil where the pane has none.
+    public static func copyHerdrAddress(_ m: AppModel, _ machineId: String, _ paneId: String) -> PaneMenuEntry? {
+        PaneMenuContent.copyHerdrAddress(m.herdrAddress(machineId, paneId))
+    }
+
     /// The pane switcher's long-press menu on `paneId`, after Show Chat / Show Terminal: Split
     /// Right, Split Down, Rename Pane…, Mute Pane, Close Pane; one the source does not have is left out.
     public static func switcherMenu(_ m: AppModel, _ machineId: String, _ paneId: String) -> [PaneCommand] {

@@ -693,6 +693,8 @@ fn omp_ask(s: &Screen, top: usize, end: usize, esc: EscMeaning, hint: Option<&st
     f.marks = marks;
     f.texts = texts;
     f.fields = fields;
+    // The record holds the form only as markup until it is answered.
+    f.screen_alone = true;
     f.sends = d.on_submit;
     d.form = Some(f);
     ScreenState::Dialog { dialog: d }

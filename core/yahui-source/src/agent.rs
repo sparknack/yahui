@@ -1899,6 +1899,7 @@ impl AgentService {
             let own = inner.convs.get(id).is_some_and(|c| c.parent.is_none());
             if let Some(o) = header.terminal_id.as_ref().filter(|_| own).and_then(|t| inner.screens.get_mut(t)) {
                 screen::recheck(&mut o.state, r.follower.as_ref().map(|f| f.projection()));
+                screen::renew_request(o, header.binding.as_ref());
             }
             let gate = header.terminal_id.as_ref().and_then(|t| inner.gates.get(t));
             let obs = header.terminal_id.as_ref().and_then(|t| inner.screens.get(t)).cloned();

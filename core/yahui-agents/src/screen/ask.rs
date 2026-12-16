@@ -48,7 +48,8 @@ pub enum Place {
     Review,
 }
 
-/// One field of a form that shows every question at once (omp).
+/// One question of a form whose screen shows it whole: a field of omp's
+/// form (every question at once), Codex's one question.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Field {
     /// The question: the field's label, or the text above its options.
@@ -105,11 +106,25 @@ pub struct Form {
     /// The review's rows: each question's name and answer as shown.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub review: Vec<ReviewRow>,
-    /// omp: every field of the form.
+    /// Every question the form asks, one field each, when the screen shows
+    /// them all whole (omp's form; Codex's form of one question with every
+    /// option on its own row); empty otherwise.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub fields: Vec<Field>,
+    /// The screen's `fields` are the questions with no call in the record
+    /// (omp: its record holds the form only as markup until it is
+    /// answered). Otherwise they stand only for an `origin` call.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub screen_alone: bool,
+    /// The record's call the screen's `fields` are asked for ([`origin`]),
+    /// set by [`check`] when the record holds no question for the form:
+    /// part of the dialog's identity ([`Dialog::fingerprint`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<yahui_protocol::agent::ItemId>,
     /// Yahui types an answer's text into the form (the source clears it
-    /// where the terminal's runtime cannot paste without submitting).
+    /// where the terminal's runtime cannot paste without submitting;
+    /// [`check`] where the questions are the screen's for an `origin`
+    /// call).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub types_text: bool,
     /// omp: a radio option is picked with Space, not Enter (19.4.9's form
@@ -134,6 +149,8 @@ impl Form {
             unanswered: None,
             review: Vec::new(),
             fields: Vec::new(),
+            screen_alone: false,
+            origin: None,
             types_text: true,
             space_picks: false,
         }
@@ -141,18 +158,48 @@ impl Form {
 }
 
 /// The questions the form `d` asks, as the request gives them: omp's from
-/// its screen (its record holds only the form's HTML until it is
-/// answered), the others' from the record's running question call
-/// ([`super::pages::asked_questions`]).
+/// its screen (`screen_alone`); the others' from the record's running
+/// question call ([`super::pages::asked_questions`]), else from the screen
+/// (`fields`, the form drawn whole) for the call [`check`] took as their
+/// origin while the record still has it open ([`origin`]).
 pub fn questions(d: &Dialog, record: Option<&crate::Projection>) -> Option<Vec<Question>> {
     let f = d.form.as_ref()?;
-    match f.agent {
-        FormAgent::Omp => Some(screen_questions(d, f)),
-        _ => record.and_then(super::pages::asked_questions),
+    if f.screen_alone {
+        return Some(screen_questions(d, f));
+    }
+    if let Some(qs) = record.and_then(super::pages::asked_questions) {
+        return Some(qs);
+    }
+    (!f.fields.is_empty() && f.origin.is_some() && f.origin == record.and_then(origin)).then(|| screen_questions(d, f))
+}
+
+/// The call a question form drawn whole on the screen can be asked for
+/// when the record holds no question for it: the one call of the current
+/// turn still without its result, when the record shows nothing of what it
+/// does (kind other, no display). Such a call can run code that calls the
+/// agent's question tool, the question then recorded only as that code's
+/// text (Codex's code mode: the model's code run by `exec`). No call open,
+/// or more than one: none.
+pub fn origin(p: &crate::Projection) -> Option<yahui_protocol::agent::ItemId> {
+    use yahui_protocol::agent::{ItemBody, ToolKind, ToolState};
+    let turn = p.current_turn_id()?;
+    let open: Vec<_> = p
+        .turn_item_ids(turn)
+        .iter()
+        .filter_map(|id| {
+            let it = p.item(id)?;
+            let ItemBody::ToolCall(t) = &it.body else { return None };
+            (matches!(t.state, ToolState::Running | ToolState::Preparing) && t.output.is_none()).then_some((it, t))
+        })
+        .collect();
+    match open.as_slice() {
+        [(it, t)] if t.kind == ToolKind::Other && t.display.is_none() => Some(it.id.clone()),
+        _ => None,
     }
 }
 
-/// omp's fields as questions: ids `q1`…, option ids `q1.o1`…, in order.
+/// The screen's fields as questions: ids `q1`…, option ids `q1.o1`…, in
+/// order, each option's description as shown.
 fn screen_questions(d: &Dialog, f: &Form) -> Vec<Question> {
     f.fields
         .iter()
@@ -168,7 +215,7 @@ fn screen_questions(d: &Dialog, f: &Form) -> Vec<Question> {
                     .map(|(j, r)| QuestionOption {
                         id: OptionId::from(format!("{qid}.o{}", j + 1)),
                         label: d.options.get(*r).map(|o| o.label.clone()).unwrap_or_default(),
-                        description: None,
+                        description: d.options.get(*r).and_then(|o| o.description.clone()),
                         preview: None,
                     })
                     .collect()
@@ -190,10 +237,19 @@ fn screen_questions(d: &Dialog, f: &Form) -> Vec<Question> {
 
 /// Checks the form `d` against the questions it asks when it is read: the
 /// reason Yahui does not answer it ([`offer`]) in `answer_in_terminal`.
-/// The record can lag the dialog: the next read checks again.
+/// A form drawn whole whose question the record does not hold takes its
+/// questions from the screen for the record's [`origin`] call; Yahui types
+/// no text into it (a secret question is drawn as any other). The record
+/// can lag the dialog: the next read checks again.
 pub fn check(d: &mut Dialog, record: Option<&crate::Projection>) {
-    if d.form.is_none() || d.answer_in_terminal.is_some() {
+    let Some(f) = d.form.as_mut() else { return };
+    if d.answer_in_terminal.is_some() {
         return;
+    }
+    let asked = record.and_then(super::pages::asked_questions).is_some();
+    f.origin = if f.screen_alone || f.fields.is_empty() || asked { None } else { record.and_then(origin) };
+    if f.origin.is_some() {
+        f.types_text = false;
     }
     let why = match questions(d, record) {
         Some(qs) => offer(d, &qs).err(),
@@ -222,7 +278,7 @@ pub fn offer(d: &Dialog, questions: &[Question]) -> Result<(), &'static str> {
     if f.entry.is_some() || f.texts.iter().any(Option::is_some) {
         return Err("multiple_questions");
     }
-    if f.agent != FormAgent::Omp && !shows(d, f, &questions[0]) {
+    if !f.screen_alone && !shows(d, f, &questions[0]) {
         return Err("question_not_in_record");
     }
     Ok(())

@@ -3,6 +3,11 @@
 //! `tests/fixtures/screens/codex/`, the 0.174 ones named `v174-…`, the
 //! 0.175 ones `v175-…`, the 0.177 ones `v177-…`).
 //!
+//! A question form whose question the record does not hold (Codex 0.177's
+//! code mode asks from the model's code) gives its question from the
+//! screen when it is drawn whole ([`whole_question`]); a form of more
+//! questions is answered in the terminal.
+//!
 //! Codex 0.177 ends its newer dialogs and views with a key legend
 //! ("enter confirm · esc skip", [`legend`]): a screen with one is never
 //! read as the input box; one no reader here knows is a dialog answered in
@@ -593,6 +598,32 @@ fn notes_above(s: &Screen, h: usize) -> Option<(usize, String)> {
     Some((start, text))
 }
 
+/// The question of form `f` as a field ([`ask::Field`]) when the screen
+/// shows it whole, for a question the record does not hold
+/// ([`ask::check`]): a form of one question ("Question 1/1", no hint to
+/// move between questions), each option on one row of its own down to "None
+/// of the above" (rows `first..end`, above the hint or the notes: no option
+/// wrapped onto a second row, as a narrow pane wraps it, where its label and
+/// description cannot be told apart; no scroll mark, no "option k/N" tip
+/// in the hint, as a short pane shows when it hides options), the question
+/// read (Codex drops the "Question" row first when the question does not
+/// fit). Only the options are its choices: "None of the above" takes
+/// notes, typed in the terminal (`ask::check`).
+fn whole_question(s: &Screen, first: usize, end: usize, hint: &str, d: &Dialog, f: &ask::Form) -> Option<ask::Field> {
+    if f.count != 1 || f.place != Some(ask::Place::Question(0)) || hint.contains("navigate questions") {
+        return None;
+    }
+    if hint.split('|').any(|p| p.trim().to_ascii_lowercase().starts_with("option ")) {
+        return None;
+    }
+    let w = f.write_in.filter(|w| *w > 0)?;
+    if (first..end).filter(|&r| !s.rows[r].is_blank()).count() != d.options.len() {
+        return None;
+    }
+    let question = d.question.clone().filter(|q| !q.trim().is_empty())?;
+    Some(ask::Field { question, multi: false, rows: (0..w).collect(), other: Some(w), text: false })
+}
+
 /// A rule around Codex 0.175's notes: a row of `─` after the options'
 /// indentation (at most six columns in, like an option row).
 fn notes_rule(t: &str) -> bool {
@@ -702,6 +733,7 @@ fn dialog(s: &Screen, h: usize, hint: &str) -> ScreenState {
             // Enter on the last question sends them all ("enter to submit
             // all"; one question: "submit answer").
             f.sends = k == n;
+            f.fields = whole_question(s, first, end, hint, &d, &f).into_iter().collect();
             d.form = Some(f);
         }
         d.progress = Some(progress);

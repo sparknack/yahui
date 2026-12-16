@@ -654,8 +654,9 @@ pub const ANSWER_IN_TERMINAL_REASONS: &[&str] = &[
 impl Dialog {
     /// The same dialog is shown when this is equal: kind, title, question,
     /// subject and option labels, with white space collapsed (so a resize
-    /// that rewraps a line does not change it). Selection and radio marks
-    /// are not part of it.
+    /// that rewraps a line does not change it), and the record's call a
+    /// form read from the screen is asked for ([`ask::Form::origin`]).
+    /// Selection and radio marks are not part of it.
     pub fn fingerprint(&self) -> String {
         let mut s = String::new();
         let _ = write!(s, "{:?}\u{1f}{}\u{1f}", self.kind, squash(&self.title));
@@ -674,6 +675,11 @@ impl Dialog {
         }
         if let Some(p) = &self.progress {
             s.push_str(&squash(p));
+        }
+        // A form whose questions are the screen's, asked for this call.
+        if let Some(o) = self.form.as_ref().and_then(|f| f.origin.as_ref()) {
+            s.push('\u{1f}');
+            s.push_str(o.as_str());
         }
         s
     }

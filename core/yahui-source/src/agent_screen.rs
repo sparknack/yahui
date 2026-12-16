@@ -221,7 +221,8 @@ pub(super) fn request_of(id: RequestId, since: &str, d: &Dialog, record: Option<
     let matched = (scr::pages::answered_together(d) && d.answerable()).then(|| record.and_then(|p| scr::pages::matched_call(d, p).ok())).flatten();
     let paged = matched.as_ref().map(|c| c.questions.clone());
     // A question form of agy, Codex, opencode or omp ([`scr::ask`]): its
-    // questions (the record's; omp's from its screen), the same way.
+    // questions (the record's, else the screen's: `scr::ask::questions`),
+    // the same way.
     let paged = paged.or_else(|| (d.form.is_some() && d.answerable()).then(|| scr::ask::questions(d, record)).flatten());
     if paged.is_some() {
         options = vec![RequestOption {
@@ -308,7 +309,8 @@ pub(super) fn request_of(id: RequestId, since: &str, d: &Dialog, record: Option<
         message: (!message.is_empty()).then(|| Body::inline(message.join("\n\n"))),
         // An asynchronous question is about its own call, not the latest running tool (the turn goes on:
         // a shell started after it was shown as "exec · Waiting for your answer", seen live).
-        tool_call: matched.map(|c| c.item).or_else(|| record.and_then(|p| {
+        // A form whose questions are the screen's: the call they are asked for.
+        tool_call: matched.map(|c| c.item).or_else(|| d.form.as_ref().and_then(|f| f.origin.clone())).or_else(|| record.and_then(|p| {
             let asked = (d.kind == DialogKind::Question)
                 .then(|| pending_async(p).into_iter().rev().find(|(_, q)| d.question.as_deref() == Some(q.text.as_str())).map(|(id, _)| id))
                 .flatten();
@@ -523,6 +525,18 @@ pub(super) fn recheck(state: &mut ScreenState, record: Option<&yahui_agents::Pro
     } else if dialog.form.is_some() {
         dialog.answer_in_terminal = None;
         scr::ask::check(dialog, record);
+    }
+}
+
+/// The request a stored read is, after [`recheck`] (a form whose
+/// questions are the screen's is another request once they are asked for
+/// a call: [`scr::ask::Form::origin`] is part of its identity): its id
+/// again, seen from now when it changed.
+pub(super) fn renew_request(o: &mut ScreenObs, token: Option<&BindingToken>) {
+    let (Some(d), Some(tok)) = (o.state.dialog(), token) else { return };
+    let id = request_id(tok.as_str(), d);
+    if o.request.as_ref().is_some_and(|(r, _)| *r != id) {
+        o.request = Some((id, crate::time::now_rfc3339()));
     }
 }
 
@@ -1515,10 +1529,10 @@ impl AgentService {
 
     /// Answers a question form of agy, Codex, opencode or omp in one action
     /// ([`scr::ask`]; `d` is the request, checked answerable): the submit
-    /// option with one answer per question (the record's; omp's from its
-    /// screen), or omp's Esc cancel alone. Text is checked as a prompt's is
-    /// before any key ([`scr::answer_text`]); an [`scr::ask::AskWalk`] does
-    /// the keys ([`Self::answer_walk`]).
+    /// option with one answer per question (the record's, else the
+    /// screen's: [`scr::ask::questions`]), or omp's Esc cancel alone. Text
+    /// is checked as a prompt's is before any key ([`scr::answer_text`]);
+    /// an [`scr::ask::AskWalk`] does the keys ([`Self::answer_walk`]).
     async fn answer_form(&self, adm: &Admitted, d: Dialog) -> Result<AnswerResult, ApiError> {
         let ans = adm.answer.as_ref().expect("an answer");
         if ans.option_id.as_str() == ESC_OPTION && d.esc == EscMeaning::Cancel {
@@ -1531,10 +1545,10 @@ impl AgentService {
             return Err(not_sent(NotSentReason::OptionGone, None, "these questions are answered together, with the submit option"));
         }
         let Some(questions) = self.with_record(&adm.terminal, |p| scr::ask::questions(&d, p)) else {
-            return Err(not_sent(NotSentReason::AnswerInTerminal, None, "the record does not hold these questions; answer in the terminal"));
+            return Err(not_sent(NotSentReason::AnswerInTerminal, None, "neither the record nor the screen gives these questions; answer in the terminal"));
         };
         if scr::ask::offer(&d, &questions).is_err() {
-            return Err(not_sent(NotSentReason::AnswerInTerminal, None, "the record's questions are not the form's; answer in the terminal"));
+            return Err(not_sent(NotSentReason::AnswerInTerminal, None, "the questions are not the form's; answer in the terminal"));
         }
         let mut answers = ans.answers.clone();
         for a in answers.iter_mut() {
@@ -2378,6 +2392,114 @@ mod tests {
         assert_eq!(req.questions.iter().map(|q| q.id.as_str()).collect::<Vec<_>>(), ["q1", "q2", "q3"]);
         assert_eq!(req.options.iter().map(|o| (o.id.as_str(), o.kind.clone())).collect::<Vec<_>>(), [("submit", OptionKind::Submit), ("esc", OptionKind::Cancel)]);
         assert_eq!(req.types_text, Some(true));
+    }
+
+    /// A Codex 0.177 record in code mode: the prompt, then `calls` (call
+    /// id, whether its result came: "aborted by user", the turn aborted).
+    /// The model's code asks the question; the record holds it only as
+    /// that code's text (invented).
+    fn codex_exec_record(calls: &[(&str, bool)]) -> (tempfile::TempDir, yahui_agents::Follower) {
+        use serde_json::json;
+        let ts = "2026-01-03T04:00:00.000Z";
+        let r = |t: &str, p: serde_json::Value| json!({"timestamp": ts, "type": t, "payload": p}).to_string();
+        let mut lines = vec![
+            r(
+                "session_meta",
+                json!({"id":"0199c0c0-0000-7000-8000-0000000000d3","timestamp":ts,"cwd":"/w","originator":"codex-tui","cli_version":"0.177.3","source":"cli","history_mode":"paginated"}),
+            ),
+            r("event_msg", json!({"type":"task_started","turn_id":"t1"})),
+            r("event_msg", json!({"type":"item_completed","turn_id":"t1","item":{"type":"UserMessage","id":"u1","content":[{"type":"text","text":"ask"}]}})),
+        ];
+        let code = "const r = await tools.message_user__request_user_input({questions:[{id:\"trail\",header:\"Trail\",question:\"Which trail should the test hike take?\",options:[{label:\"Harbor\",description:\"Follow the harbor path.\"}]}]});\ntext(r);\n";
+        for (call, _) in calls {
+            lines.push(r("response_item", json!({"type":"custom_tool_call","status":"completed","call_id":call,"name":"exec","input":code})));
+        }
+        for (call, done) in calls {
+            if *done {
+                lines.push(r("response_item", json!({"type":"custom_tool_call_output","call_id":call,"output":"aborted by user after 4.2s"})));
+                lines.push(r("event_msg", json!({"type":"turn_aborted","turn_id":"t1","reason":"interrupted"})));
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rollout-2026-01-03T04-00-00-0199c0c0-0000-7000-8000-0000000000d3.jsonl");
+        std::fs::write(&path, lines.join("\n") + "\n").unwrap();
+        let f = yahui_agents::read_all(&path, yahui_agents::codex::factory).unwrap();
+        (dir, f)
+    }
+
+    /// Codex 0.177 asks from the model's code: the record has the open
+    /// `exec` call and no question, the screen a form of one question drawn
+    /// whole (`v177-ask-whole`, a test session). The request: the screen's
+    /// question with its options, Submit, typed answers in the terminal,
+    /// about the open call, its identity the call's with the screen's.
+    /// Before: `question_not_in_record`.
+    #[test]
+    fn a_codex_question_asked_from_code_is_read_from_the_screen() {
+        let (_d, f) = codex_exec_record(&[("call_ask", false)]);
+        let mut d = form_screen("codex", "v177-ask-whole");
+        scr::ask::check(&mut d, Some(f.projection()));
+        assert_eq!(d.answer_in_terminal, None);
+        let req = request_of(RequestId::from("rq_1"), "now", &d, Some(f.projection()));
+        assert_eq!((req.kind.clone(), req.unavailable, req.answer_by.clone()), (RequestKind::Question, None, Some(AnswerBy::Questions)));
+        assert_eq!(req.options.iter().map(|o| (o.id.as_str(), o.kind.clone())).collect::<Vec<_>>(), [("submit", OptionKind::Submit)]);
+        let [q] = req.questions.as_slice() else { panic!("{:?}", req.questions) };
+        assert_eq!((q.id.as_str(), q.text.as_str(), q.allows_text), ("q1", "Which trail should the test hike take?", Some(true)));
+        assert_eq!(q.options.iter().map(|o| (o.id.as_str(), o.label.as_str())).collect::<Vec<_>>(), [("q1.o1", "Harbor"), ("q1.o2", "Meadow"), ("q1.o3", "Summit"), ("q1.o4", "Valley")]);
+        assert_eq!(q.options[3].description.as_deref(), Some("A sheltered route through a quiet green valley."));
+        // "None of the above" takes notes: typed in the terminal.
+        assert_eq!(req.types_text, None);
+        assert_eq!(req.tool_call.as_ref().map(|i| i.as_str()), Some("t:call_ask"));
+        // Another call, the same screen: another request.
+        let (_o, other) = codex_exec_record(&[("call_two", false)]);
+        let mut o = form_screen("codex", "v177-ask-whole");
+        scr::ask::check(&mut o, Some(other.projection()));
+        assert_eq!(o.answer_in_terminal, None);
+        assert_ne!(request_id("b_1", &d), request_id("b_1", &o));
+
+        // Esc in the terminal: the call's result and the turn's end.
+        let (_e, ended) = codex_exec_record(&[("call_ask", true)]);
+        // Before the screen is read again: no longer answered from the card.
+        let req = request_of(RequestId::from("rq_1"), "now", &d, Some(ended.projection()));
+        assert_eq!((req.unavailable, req.unavailable_detail.as_deref(), req.answer_by), (Some(UnavailableReason::AnswerInTerminal), Some("question_not_in_record"), None));
+        // The form read again (were it still drawn): another request, in the terminal.
+        let mut e = form_screen("codex", "v177-ask-whole");
+        scr::ask::check(&mut e, Some(ended.projection()));
+        assert_eq!(e.answer_in_terminal, Some("question_not_in_record"));
+        assert_ne!(request_id("b_1", &d), request_id("b_1", &e));
+        // No open call at all, or two: in the terminal.
+        for calls in [&[][..], &[("call_ask", false), ("call_two", false)][..]] {
+            let (_n, n) = codex_exec_record(calls);
+            let mut x = form_screen("codex", "v177-ask-whole");
+            scr::ask::check(&mut x, Some(n.projection()));
+            let req = request_of(RequestId::from("rq_1"), "now", &x, Some(n.projection()));
+            assert_eq!((req.unavailable, req.unavailable_detail.as_deref()), (Some(UnavailableReason::AnswerInTerminal), Some("question_not_in_record")), "{calls:?}");
+        }
+    }
+
+    /// The form read before the record had the call: once checked again
+    /// with the record it is answered from the card under its new identity
+    /// (the call's), seen from then. Before: the old id stayed until the
+    /// next screen read, and an answer to it was `request_changed`.
+    #[test]
+    fn a_screen_question_checked_again_is_the_request_of_its_call() {
+        let (_e, early) = codex_exec_record(&[]);
+        let (_f, f) = codex_exec_record(&[("call_ask", false)]);
+        let token = BindingToken::from("b_1");
+        let mut d = form_screen("codex", "v177-ask-whole");
+        scr::ask::check(&mut d, Some(early.projection()));
+        assert_eq!(d.answer_in_terminal, Some("question_not_in_record"));
+        let first = request_id(token.as_str(), &d);
+        let mut o = ScreenObs { state: ScreenState::Dialog { dialog: d }, status: Some("blocked".into()), at: Instant::now(), record_rev: 1, follow_ups: 0, request: Some((first.clone(), "then".into())) };
+        recheck(&mut o.state, Some(f.projection()));
+        renew_request(&mut o, Some(&token));
+        let d = o.state.dialog().unwrap();
+        assert_eq!(d.answer_in_terminal, None);
+        let (id, since) = o.request.clone().unwrap();
+        assert_eq!(id, request_id(token.as_str(), d));
+        assert!(id != first && since != "then");
+        // Nothing changed since: the same request, seen from the same time.
+        renew_request(&mut o, Some(&token));
+        assert_eq!(o.request, Some((id, since)));
     }
 
     #[test]

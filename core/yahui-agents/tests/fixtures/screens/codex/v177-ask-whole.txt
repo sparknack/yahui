@@ -1,0 +1,39 @@
+
+  >_ OpenAI Codex (v0.177.3)
+     /Users/example/work/demo
+
+  To get started, describe a task or try one of these commands:
+
+  /init - create an AGENTS.md file with instructions for Codex
+  /status - show current session configuration
+  /permissions - choose what Codex is allowed to do
+  /model - choose what model and reasoning effort to use
+  /review - review any changes and find issues
+
+• Model changed to gpt-6-luna medium for Plan mode.
+
+
+› Call your request_user_input tool now (not a text question) with one question: header Trail, question: Which trail
+  should the test hike take?, four options Harbor, Meadow, Summit, Valley, each with a short description. Then reply
+  with my answer only.
+
+
+
+
+
+
+
+
+
+
+
+  Question 1/1 (1 unanswered)
+  Which trail should the test hike take?
+
+  › 1. Harbor             A breezy coastal route with open water views.
+    2. Meadow             A gentle path through open fields and wildflowers.
+    3. Summit             A steep climb with wide views from the top.
+    4. Valley             A sheltered route through a quiet green valley.
+    5. None of the above  Optionally, add details in notes (tab)
+
+  tab to add notes | enter to submit answer | esc to interrupt

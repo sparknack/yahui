@@ -1,0 +1,9 @@
+
+  Question 1/1 (1 unanswered)
+  Which trail should the test hike take?
+
+  › 1. Harbor  A flat coastal route with open water views.
+    2. Meadow  An easy route through open grassland.
+    3. Summit  A steep climb with a high viewpoint.
+
+  option 1/5 | tab to add notes | enter to submit answer | esc to interrupt

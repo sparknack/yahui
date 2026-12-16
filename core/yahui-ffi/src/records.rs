@@ -103,7 +103,8 @@ pub struct Invite {
     pub device_key: String,
     /// `read` or `control`.
     pub permission: String,
-    /// The hub's display name (the Mac's name); may be empty.
+    /// The hub's display name (the Mac's name; a machine's own hub: its
+    /// machine's name); may be empty.
     pub hub_name: String,
     /// The gateway id of the hub whose machine directory named this one
     /// (a machine's own hub); empty for a hub paired directly.

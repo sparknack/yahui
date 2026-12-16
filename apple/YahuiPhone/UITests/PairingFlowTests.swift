@@ -110,6 +110,27 @@ final class PairingFlowTests: XCTestCase {
             .allElementsBoundByIndex.map { $0.label }
     }
 
+    func waitFor(_ t: TimeInterval = 10, _ cond: () -> Bool) -> Bool {
+        let end = Date().addingTimeInterval(t)
+        while Date() < end { if cond() { return true }; RunLoop.current.run(until: Date().addingTimeInterval(0.25)) }
+        return cond()
+    }
+
+    /// The text of the chat page on screen (the pager keeps its neighbours' pages beside it, off screen).
+    func shownChatTexts() -> Int {
+        let width = app.frame.width
+        let page = app.webViews.allElementsBoundByIndex.first { $0.frame.midX > 0 && $0.frame.midX < width }
+        return page?.staticTexts.count ?? 0
+    }
+
+    /// The message box on screen can be typed in (its page has said what the box offers; a neighbour page's box
+    /// lies beside it, off screen).
+    func shownComposerReady() -> Bool {
+        let width = app.frame.width
+        return app.descendants(matching: .any).matching(identifier: "composer.field").allElementsBoundByIndex
+            .contains { $0.frame.midX > 0 && $0.frame.midX < width && $0.isEnabled }
+    }
+
     /// The failure shown, in words (the Label of pairing.error, the footer of pair.error, or the notice).
     func failureText() -> String {
         for id in ["pairing.error", "pair.error", "pairing.notice"] where el(id).exists { return el(id).label }
@@ -300,12 +321,18 @@ final class PairingFlowTests: XCTestCase {
         let ws = rows.firstMatch
         ws.tap()
         wait(app.descendants(matching: .any).matching(identifier: "pane.tabCapsule").firstMatch, 30, "the workspace opened")
+        // Its pane drawn: the conversation's history on the page and the message box ready.
+        let history = waitFor(30) { self.shownChatTexts() > 3 }
+        XCTAssertTrue(history, "the conversation's history on the opened pane's page")
+        let ready = waitFor(30) { self.shownComposerReady() }
+        XCTAssertTrue(ready, "the opened pane's message box")
         shot("p5-opened")
     }
 
     // 7. One name per machine: Home › Machines titles its sections, the Projects tab its machine rows and
     //    Recent Workspaces its capsules with the same names (the hub's own machine as Herdr names it, never
-    //    This Mac or an id); relaunched while the Mac does not listen, the connection pill and Home show no id.
+    //    This Mac or an id); relaunched while the Mac does not listen, the pane it showed says the connection's
+    //    state, and back on Home the connection pill and Home show no id.
     func test7MachinesHaveOneNameEverywhere() throws {
         openPairing()
         for n in ["pair-text", "fakebox-state", "listen-done"] { try? FileManager.default.removeItem(at: ctl.appendingPathComponent(n)) }
@@ -327,6 +354,9 @@ final class PairingFlowTests: XCTestCase {
         if !direct.waitForExistence(timeout: 120) { shot("p7-not-direct") }
         XCTAssertTrue(direct.exists, "Fake box reached through its own hub, still named Fake box: \(machineRows())")
         print("p7 machine rows: \(machineRows())")
+        // The Hubs list under them names Fake box's own hub by its machine, as the Mac lists it, never by its id.
+        let gatewayIds = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'gw_'"))
+        XCTAssertEqual(gatewayIds.count, 0, "Settings › Machines shows no gateway id: \(gatewayIds.allElementsBoundByIndex.prefix(4).map { $0.label })")
         shot("p7-settings-machines")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         wait(el("settings.machines"), 5, "back on the Settings list")
@@ -368,12 +398,22 @@ final class PairingFlowTests: XCTestCase {
         XCTAssertTrue(recent.label.contains("Fake box") && !recent.label.contains("gw_"), "the recent capsule names its machine: \(recent.label)")
         shot("p7-recents")
         el("switcher.done").tap()
-        // Relaunched while the Mac does not listen: the pill and Home name no machine by its id.
+        // Relaunched while the Mac does not listen: the app opens where it was, on chat-agents on the hub's machine
+        // (the navigation is kept), whose capsule says the connection's state in place of the tab's line; Home's
+        // pill is not shown over a pane. Back on Home, the pill and Home name no machine by its id.
         request("listen-off", "")
         XCTAssertNotNil(answer("listen-done", 30))
         app.terminate()
-        app.launchArguments = []   // no reset: the pairing and the names this device showed stay
+        app.launchArguments = []   // no reset: the pairing, the names this device showed and the open pane stay
         app.launch()
+        let capsule = wait(el("pane.tabCapsule"), 60, "the pane it showed, reopened")
+        let state = app.descendants(matching: .any).matching(NSPredicate(format:
+            "identifier == 'pane.tabCapsule' AND (label CONTAINS 'Offline' OR label CONTAINS 'Reconnecting')")).firstMatch
+        XCTAssertTrue(state.waitForExistence(timeout: 60), "the capsule says the connection's state: \(capsule.label)")
+        print("p7 relaunch capsule: \(capsule.label)")
+        XCTAssertFalse(capsule.label.contains("gw_"), "the capsule shows no gateway id: \(capsule.label)")
+        shot("p7-relaunch-pane")
+        wait(el("pane.back"), 5, "Back").tap()
         let pill = el("home.status")
         XCTAssertTrue(pill.waitForExistence(timeout: 60), "the connection pill while the Mac does not answer")
         print("p7 pill: \(pill.label)")

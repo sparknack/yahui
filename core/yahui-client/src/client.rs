@@ -3410,7 +3410,9 @@ impl Inner {
     /// manage the machine): each manager's credential is kept as an offer,
     /// the slot uses the best ([`best_offer`]), and it is retired only when
     /// no manager offers it any more. A hub this device paired with directly
-    /// is never touched.
+    /// is never touched. The slot's hub name is its machine's name as the
+    /// manager lists it (the name the machine was added under, or the one
+    /// the manager's Herdr saved it under), never its id.
     fn directory_changes(
         st: &mut State,
         i: usize,
@@ -3423,24 +3425,34 @@ impl Inner {
             return Vec::new();
         }
         let mut out = Vec::new();
-        let offered: Vec<crate::route::DirectEntry> = list
+        let offered: Vec<(crate::route::DirectEntry, String)> = list
             .iter()
-            .filter_map(crate::route::DirectEntry::of)
-            .filter(|d| d.reachable(parent.relay.is_some()) && d.gateway_id != parent.gateway_id)
+            .filter_map(|m| {
+                let name = m
+                    .herdr_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|n| !n.is_empty())
+                    .unwrap_or(m.label.trim());
+                Some((crate::route::DirectEntry::of(m)?, name.to_owned()))
+            })
+            .filter(|(d, _)| {
+                d.reachable(parent.relay.is_some()) && d.gateway_id != parent.gateway_id
+            })
             .collect();
-        let offer_of = |d: &crate::route::DirectEntry| Invite {
+        let offer_of = |d: &crate::route::DirectEntry, name: &str| Invite {
             gateway_id: d.gateway_id.clone(),
             addresses: d.addresses.clone(),
             cert_sha256: d.cert_sha256.to_ascii_lowercase(),
             device_id: parent.device_id.clone(),
             device_key: parent.device_key.clone(),
             permission: parent.permission.clone(),
-            hub_name: String::new(),
+            hub_name: name.to_owned(),
             manager: parent.gateway_id.clone(),
             relay: d.relay(parent.relay.as_ref()),
         };
-        for d in &offered {
-            let offer = offer_of(d);
+        for (d, name) in &offered {
+            let offer = offer_of(d, name);
             match st
                 .hubs
                 .iter()
@@ -3464,11 +3476,8 @@ impl Inner {
                         best.manager != h.invite.manager || best.device_key != h.invite.device_key;
                     let relay_changed = best.relay != h.invite.relay;
                     let cert_changed = best.cert_sha256 != h.invite.cert_sha256;
-                    h.invite = Invite {
-                        addresses,
-                        hub_name: h.invite.hub_name.clone(),
-                        ..best
-                    };
+                    let renamed = best.hub_name != h.invite.hub_name;
+                    h.invite = Invite { addresses, ..best };
                     if switched || cert_changed {
                         info!(hub = j, manager = %h.invite.manager, "machine hub credential changed");
                         ev.push(Event::HubAddresses {
@@ -3484,6 +3493,12 @@ impl Inner {
                             addresses: h.invite.addresses.clone(),
                         });
                         h.kick.notify_one();
+                    } else if renamed {
+                        // The app keeps the name with the credential.
+                        ev.push(Event::HubAddresses {
+                            hub: j,
+                            addresses: h.invite.addresses.clone(),
+                        });
                     }
                     if h.disabled {
                         h.disabled = false;
@@ -3507,7 +3522,9 @@ impl Inner {
             let h = &mut st.hubs[j];
             if h.invite.manager.is_empty()
                 || !h.offers.iter().any(|o| o.manager == parent.gateway_id)
-                || offered.iter().any(|d| d.gateway_id == h.invite.gateway_id)
+                || offered
+                    .iter()
+                    .any(|(d, _)| d.gateway_id == h.invite.gateway_id)
             {
                 continue;
             }
@@ -4412,6 +4429,39 @@ mod tests {
         let got: Vec<(String, Option<String>)> =
             c.machines().into_iter().map(|m| (m.name, m.herdr_name)).collect();
         assert_eq!(got, [("me@lab".to_owned(), None), ("This Mac".to_owned(), None)]);
+        c.shutdown();
+    }
+
+    /// A machine's own hub that a Mac's directory offers is named by its
+    /// machine as that Mac lists it (the name it was added under, or the
+    /// one the Mac's Herdr saved it under), never by its id; a new name on
+    /// the Mac follows, and the app is told to keep it.
+    #[tokio::test]
+    async fn a_machine_hub_from_a_directory_is_named_by_its_machine() {
+        let c = hubs(1);
+        {
+            let mut st = c.inner.st.lock().unwrap();
+            // A hub paired with a device key: its directory gives machine hubs.
+            st.hubs[0].invite.device_key = "key".into();
+            let listing = |label: &str, herdr_name: Option<&str>| -> Vec<Machine> {
+                let mut m = listed("m-2", label, "ssh", herdr_name);
+                m["direct"] = json!({"gateway_id": "gw-box", "cert_sha256": "ab".repeat(32),
+                    "addresses": ["192.0.2.7:7444"], "enabled": true, "machine_id": "m-2"});
+                vec![serde_json::from_value(m).unwrap()]
+            };
+            let mut ev = Vec::new();
+            Inner::directory_changes(&mut st, 0, &listing(" Fake box ", None), &mut ev);
+            assert_eq!(st.hubs.len(), 2, "the machine hub's slot");
+            assert_eq!(st.hubs[1].invite.hub_name, "Fake box");
+            ev.clear();
+            Inner::directory_changes(&mut st, 0, &listing("Fake box", Some("Build box")), &mut ev);
+            assert_eq!(st.hubs[1].invite.hub_name, "Build box");
+            assert!(
+                ev.iter()
+                    .any(|e| matches!(e, Event::HubAddresses { hub: 1, .. })),
+                "the app saves the renamed credential: {ev:?}"
+            );
+        }
         c.shutdown();
     }
 

@@ -9709,7 +9709,8 @@ public struct Invite: Equatable, Hashable {
      */
     public var permission: String
     /**
-     * The hub's display name (the Mac's name); may be empty.
+     * The hub's display name (the Mac's name; a machine's own hub: its
+     * machine's name); may be empty.
      */
     public var hubName: String
     /**
@@ -9743,7 +9744,8 @@ public struct Invite: Equatable, Hashable {
          * `read` or `control`.
          */permission: String, 
         /**
-         * The hub's display name (the Mac's name); may be empty.
+         * The hub's display name (the Mac's name; a machine's own hub: its
+         * machine's name); may be empty.
          */hubName: String, 
         /**
          * The gateway id of the hub whose machine directory named this one

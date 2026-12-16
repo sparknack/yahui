@@ -16,7 +16,7 @@ public struct HubInfo: Equatable, Hashable, Sendable {
     public var address: String?
     /// The hub refuses this device (`device_revoked`, `unauthorized`).
     public var refusal: String?
-    /// The hub's display name (the Mac's name), when known.
+    /// The hub's display name (the Mac's name; a machine's own hub: its machine's name), when known.
     public var name: String?
     /// The link's route word when connected: `tls`, `relay`, `local_socket`, or `tailnet` (through the
     /// device's own Tailscale node, docs/02-gateway/02.09; `address` is then the plain tailnet address).

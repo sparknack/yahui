@@ -603,7 +603,7 @@ public struct MachineVersions: Equatable, Sendable {
     /// A backend's name: Herdr's two known words, any other as it comes.
     public static func backendName(_ backend: String) -> String { L10n.table["backend.\(backend)"] ?? backend }
 
-    /// A hub as Settings names it: its own name (its Mac's), else the start of its id.
+    /// A hub as Settings names it: its name (its Mac's; a machine's own hub: its machine's), else the start of its id.
     public static func hubName(_ h: HubInfo) -> String {
         if let n = h.name, !n.isEmpty { return n }
         return String(h.gatewayId.prefix(12))

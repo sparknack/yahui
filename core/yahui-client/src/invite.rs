@@ -24,7 +24,8 @@ pub struct Invite {
     #[serde(default)]
     pub device_key: String,
     pub permission: Permission,
-    /// The hub's display name (the Mac's name).
+    /// The hub's display name: the Mac's name; a machine's own hub from a
+    /// directory: its machine's name as the manager lists it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub hub_name: String,
     /// Step 2: the gateway id of the hub whose machine directory named

@@ -118,8 +118,19 @@ final class PadMuteTests: XCTestCase {
     /// A hardware keyboard: ⌃⌘M mutes and unmutes the focused pane, ⌃⇧⌘M the shown tab.
     func testTheKeysMuteThePaneAndTheTab() {
         launch()
+        // The simulator drops the first key the runner types after a launch: a key that does nothing.
+        app.typeKey(XCUIKeyboardKey.F1, modifierFlags: [])
         app.typeKey("m", modifierFlags: [.control, .command])
-        XCTAssertTrue(waitFor(5) { self.lastCommand == "terminal.mute" }, "⌃⌘M: terminal.mute sent: \(lastCommand)")
+        let sent = waitFor(5) { self.lastCommand == "terminal.mute" }
+        // Not sent: whether a second press is (a key lost on its way) or not either (the app did not run it).
+        var again = ""
+        if !sent {
+            let state = el("pad.debugState").value as? String ?? ""
+            app.typeKey("m", modifierFlags: [.control, .command])
+            let second = waitFor(5) { self.lastCommand == "terminal.mute" }
+            again = "\(state); a second ⌃⌘M: \(second ? "sent" : "not sent either")"
+        }
+        XCTAssertTrue(sent, "⌃⌘M: terminal.mute sent: \(again)")
         XCTAssertTrue(waitFor(5) { self.headerGlyph() != nil }, "⌃⌘M: the header's glyph")
         app.typeKey("m", modifierFlags: [.control, .command])
         XCTAssertTrue(waitFor(5) { self.headerGlyph() == nil }, "⌃⌘M again: the glyph went")

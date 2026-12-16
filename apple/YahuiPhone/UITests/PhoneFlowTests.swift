@@ -353,16 +353,12 @@ final class PhoneFlowTests: XCTestCase {
         app.showHomeTab("Needs you")
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'needs-agent'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 45), "the waiting agent's row in Needs you")
-        /// The Needs you tab's badge: the number in its tab bar button's value (else its label); nil without one.
-        func badge() -> Int? {
-            let b = app.homeTabButton("Needs you")
-            for s in [b.value as? String ?? "", b.label] {
-                if let n = s.split(whereSeparator: { !$0.isNumber }).first.flatMap({ Int($0) }) { return n }
-            }
-            return nil
-        }
-        let before = try XCTUnwrap(badge(), "the badge counts the waiting agent")
+        /// The Needs you tab's badge as its button says it after its name (VoiceOver's words); nil without one.
+        func badge() -> Int? { app.homeTabBadge("Needs you") }
         shot("03f-before-mute")
+        // Within 5 s: the tab's words follow the rows.
+        _ = waitFor(5) { badge() != nil }
+        let before = try XCTUnwrap(badge(), "the badge counts the waiting agent: \(app.homeTabSays("Needs you"))")
 
         /// `request` answered in `done` by the Mac's side; its answer.
         func mac(_ request: String, _ done: String) -> String {
@@ -374,11 +370,11 @@ final class PhoneFlowTests: XCTestCase {
         }
         let muted = mac("mute-needs", "mute.done")
         XCTAssertTrue(waitFor(30) { !row.exists }, "the row left Needs you: \(muted)")
-        XCTAssertTrue(waitFor(10) { badge() == (before > 1 ? before - 1 : nil) }, "the badge dropped by one: \(String(describing: badge()))")
+        XCTAssertTrue(waitFor(10) { badge() == (before > 1 ? before - 1 : nil) }, "the badge dropped by one: \(app.homeTabSays("Needs you"))")
         shot("03f-muted")
         let unmuted = mac("unmute-needs", "unmute.done")
         XCTAssertTrue(row.waitForExistence(timeout: 30), "the row came back: \(unmuted)")
-        XCTAssertTrue(waitFor(10) { badge() == before }, "the badge came back: \(String(describing: badge()))")
+        XCTAssertTrue(waitFor(10) { badge() == before }, "the badge came back: \(app.homeTabSays("Needs you"))")
         app.terminate()
     }
 
@@ -1568,7 +1564,7 @@ final class PhoneFlowTests: XCTestCase {
     /// A link's long press in the chat (the page's own menu does not open on touch): Yahui's menu, titled
     /// with the link as the message wrote it. A file link: Copy Link Address, Open File, which opens the
     /// file sheet. A localhost link of the Mac (another machine to the phone): Copy Link Address, Open
-    /// Through Forward with "Only available inside Yahui", Copy Forwarded Address.
+    /// Through Forward with "Only available inside Yahui", Copy Forwarded Address. A tap outside closes the menu.
     func test9gbChatLinkMenu() throws {
         launch()
         openChatWorkspace()
@@ -1577,7 +1573,7 @@ final class PhoneFlowTests: XCTestCase {
         XCTAssertTrue(waitFor(20) { web.staticTexts.count > 3 })
         let file = "a[data-link=\"src/main.rs#L12\"]"
         revealAnswer(file)
-        XCTAssertTrue(pressPage(web, file), "the file link on the page")
+        XCTAssertNotNil(pressPage(web, file), "the file link on the page")
         wait(linkMenuItem("Copy Link Address"), 5, "the link's menu")
         let everywhere = app.staticTexts.matching(NSPredicate(format: "label == %@", "src/main.rs#L12")).count
         let onThePage = web.staticTexts.matching(NSPredicate(format: "label == %@", "src/main.rs#L12")).count
@@ -1592,16 +1588,16 @@ final class PhoneFlowTests: XCTestCase {
         XCTAssertTrue(waitFor(5) { !sheet.exists }, "Done closes it")
         let forward = "a[data-link*='localhost:\(env["YAHUI_FORWARD_PORT"] ?? "47811")']"
         revealAnswer(forward)
-        XCTAssertTrue(pressPage(web, forward), "the localhost link on the page")
+        let forwardLink = try XCTUnwrap(pressPage(web, forward), "the localhost link on the page")
         wait(linkMenuItem("Copy Link Address"), 5, "the link's menu")
-        for t in ["Open Through Forward", "Only available inside Yahui", "Copy Forwarded Address"] {
+        let items = ["Copy Link Address", "Open Through Forward", "Only available inside Yahui", "Copy Forwarded Address"]
+        for t in items.dropFirst() {
             XCTAssertTrue(linkMenuItem(t).exists, t)
         }
         XCTAssertFalse(linkMenuItem("Open Link").exists, "no Open Link for a forwarded link")
         XCTAssertFalse(linkMenuItem("Stop Forwarding").exists, "no Stop Forwarding while no forward exists")
         shot("gb2-forward-link-menu")
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
-        XCTAssertTrue(waitFor(5) { !self.linkMenuItem("Copy Link Address").exists }, "a tap outside closes the menu")
+        tapOutsideLinkMenu(around: forwardLink, items: items, shot: "gb3-menu-after-tap-outside")
     }
 
     /// An item of the shown context menu (a menu item or a button, by the system's version).
@@ -1610,19 +1606,48 @@ final class PhoneFlowTests: XCTestCase {
                                                              XCUIElement.ElementType.menuItem.rawValue, XCUIElement.ElementType.button.rawValue)).firstMatch
     }
 
-    /// Long-presses the page element `selector` where the page draws it (as `tapPage`).
+    /// Closes the shown link menu as a person does: a tap on the dimmed screen around it, in the window's middle
+    /// column, in the larger free band above or below the menu's `items` and the pressed `link` (window points; 40 pt
+    /// around them for the menu's title and edges and the lifted link), inside the safe area and above a keyboard. The
+    /// status bar's band is not the app's: a tap there leaves the menu open. Not closed: a screenshot (`name`).
+    func tapOutsideLinkMenu(around link: CGRect, items: [String], shot name: String) {
+        let win = app.windows.firstMatch.frame
+        let safe = geometryJSON()["safe_area"] as? [Double] ?? []
+        XCTAssertEqual(safe.count, 4, "the window's safe area in the app's geometry")
+        let top = win.minY + CGFloat(safe.first ?? 0)
+        var bottom = win.maxY - CGFloat(safe.count == 4 ? safe[2] : 0)
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.exists { bottom = min(bottom, keyboard.frame.minY) }
+        // The link given as a point (no size) still counts: 1 pt around it.
+        var taken = link.insetBy(dx: -1, dy: -1)
+        for name in items {
+            let item = linkMenuItem(name)
+            if item.exists { taken = taken.union(item.frame) }
+        }
+        taken = taken.insetBy(dx: 0, dy: -40)
+        let above = taken.minY - top, below = bottom - taken.maxY
+        XCTAssertGreaterThan(max(above, below), 40, "room beside the menu: the menu and the link \(taken), the safe area \(top)–\(bottom)")
+        let p = CGPoint(x: win.midX, y: above > below ? top + above / 2 : taken.maxY + below / 2)
+        app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: p.x - win.minX, dy: p.y - win.minY)).tap()
+        let closed = waitFor(5) { !self.linkMenuItem("Copy Link Address").exists }
+        if !closed { shot(name) }
+        XCTAssertTrue(closed, "a tap outside closes the menu: at \(p), the menu and the link \(taken), the safe area \(top)–\(bottom)")
+    }
+
+    /// Long-presses the page element `selector` where the page draws it (as `tapPage`); its frame in the window,
+    /// nil when the page does not draw it.
     @discardableResult
-    func pressPage(_ web: XCUIElement, _ selector: String) -> Bool {
+    func pressPage(_ web: XCUIElement, _ selector: String) -> CGRect? {
         let js = "yahuiChat.frames(\(String(data: try! JSONEncoder().encode(selector), encoding: .utf8)!))"
         guard let s = page(js), let d = s.data(using: .utf8),
               let a = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]], let f = a.first,
               let x = f["x"] as? Double, let y = f["y"] as? Double,
-              let w = f["w"] as? Double, let h = f["h"] as? Double, w > 0, h > 0 else { return false }
+              let w = f["w"] as? Double, let h = f["h"] as? Double, w > 0, h > 0 else { return nil }
         let k = pagePoints(web)
+        let frame = CGRect(x: Double(web.frame.minX) + x * k, y: Double(web.frame.minY) + y * k, width: w * k, height: h * k)
         let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
-        origin.withOffset(CGVector(dx: Double(web.frame.minX) + (x + w / 2) * k, dy: Double(web.frame.minY) + (y + h / 2) * k))
-            .press(forDuration: 1.0)
-        return true
+        origin.withOffset(CGVector(dx: frame.midX, dy: frame.midY)).press(forDuration: 1.0)
+        return frame
     }
 
     /// A link in the terminal by touch. A long press on it shows its menu, titled with the target, the link
@@ -1645,15 +1670,18 @@ final class PhoneFlowTests: XCTestCase {
         }
         var rows = try showLinks(term)
         // The web link's menu (T1).
-        try cell(term, 10, rows.link).press(forDuration: 1.0)
+        let docs = try cell(term, 10, rows.link)
+        docs.press(forDuration: 1.0)
         wait(linkMenuItem("Copy Link Address"), 5, "the terminal link's menu")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", "https://example.com/a")).count > 0, "the menu's title: the target")
         XCTAssertTrue(linkMenuItem("Open Link").exists, "Open Link")
         XCTAssertFalse(linkMenuItem("Open File").exists, "no Open File for a web link")
         shot("gc1-terminal-link-menu")
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
-        XCTAssertTrue(waitFor(5) { !self.linkMenuItem("Copy Link Address").exists }, "a tap outside closes the menu")
-        // Copy Link Address; beside the link the edit menu as before (T2), its Paste gives the target back.
+        tapOutsideLinkMenu(around: CGRect(origin: docs.screenPoint, size: .zero), items: ["Copy Link Address", "Open Link"],
+                           shot: "gc1b-menu-after-tap-outside")
+        // Copy Link Address; beside the link the edit menu as before (T2), its Paste gives the target back. Other text
+        // on the pasteboard first (pairing left the invite there: a copy that did not happen must not paste it).
+        UIPasteboard.general.string = "nothing copied"
         try cell(term, 10, rows.link).press(forDuration: 1.0)
         wait(linkMenuItem("Copy Link Address"), 5, "the link's menu again").tap()
         XCTAssertTrue(waitFor(5) { !self.linkMenuItem("Copy Link Address").exists }, "the menu closed after Copy")
@@ -1704,15 +1732,16 @@ final class PhoneFlowTests: XCTestCase {
         // A URL the terminal wrapped: the menu on its second row (`aaaa/b.html`, a path by itself) shows the system's
         // loading row, then a section titled with the whole URL, with Open Link instead of Open File.
         let wrapped = try showWrappedLink(term)
-        try cell(term, 3, wrapped.row + 1).press(forDuration: 1.0)
+        let second = try cell(term, 3, wrapped.row + 1)
+        second.press(forDuration: 1.0)
         wait(linkMenuItem("Copy Link Address"), 5, "the wrapped link's menu")
         XCTAssertTrue(waitFor(5) { self.app.staticTexts.matching(NSPredicate(format: "label == %@", wrapped.url)).count > 0 },
                       "the menu's title: the whole URL")
         XCTAssertTrue(waitFor(5) { self.linkMenuItem("Open Link").exists && !self.linkMenuItem("Open File").exists },
                       "the whole URL's item: Open Link")
         shot("gc6-wrapped-link-menu")
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
-        XCTAssertTrue(waitFor(5) { !self.linkMenuItem("Copy Link Address").exists }, "a tap outside closes the menu")
+        tapOutsideLinkMenu(around: CGRect(origin: second.screenPoint, size: .zero), items: ["Copy Link Address", "Open Link"],
+                           shot: "gc6b-menu-after-tap-outside")
         // Back to the chat pane for the later tests.
         openSwitcher()
         try XCTUnwrap(tiles.allElementsBoundByIndex.first { $0.label.contains("Claude") }).tap()

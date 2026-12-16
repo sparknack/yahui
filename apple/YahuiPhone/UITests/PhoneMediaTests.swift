@@ -145,7 +145,9 @@ final class PhoneMediaTests: XCTestCase {
     }
 
     /// The rich answer's link to src/main.rs, copied beside it pointing at `path`, tapped where the page draws it.
-    func tapLink(to path: String, in web: XCUIElement) {
+    /// Returns where it tapped, for the messages of the steps after it.
+    @discardableResult
+    func tapLink(to path: String, in web: XCUIElement) -> String {
         let link = "a[data-link=\"src/main.rs#L12\"]"
         let found = "document.querySelector('a[data-link=\"src/main.rs#L12\"]') ? 'y' : 'n'"
         if page(found) != "y", let s = page("yahuiChat.rowKeys('answer')"), let keys = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [String] {
@@ -161,20 +163,29 @@ final class PhoneMediaTests: XCTestCase {
                         + "o.textContent=' '+\(p)+' ';o.dataset.link=\(p);o.dataset.path=\(p);o.scrollIntoView({block:'center'});return 'y'})()")
         XCTAssertEqual(made, "y", "the link copied on the page")
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
-        guard let s = page("yahuiChat.frames('#media-link')"), let a = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [[String: Any]],
-              let f = a.first, let x = f["x"] as? Double, let y = f["y"] as? Double, let w = f["w"] as? Double, let h = f["h"] as? Double else {
-            return XCTFail("the copied link's box on the page")
+        // Where the copy's text is drawn: its widest line box. A link the line wraps has a box per line, and the middle
+        // of the one box around them all (`yahuiChat.frames`) can lie between the lines, on neither. `on`: the page's
+        // element at the box's middle is the copy.
+        guard let s = page("(()=>{const o=document.getElementById('media-link');const rs=o?[...o.getClientRects()]:[];if(!rs.length)return '';"
+                           + "const r=rs.reduce((a,b)=>b.width>a.width?b:a);const e=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);"
+                           + "return JSON.stringify({x:r.x,y:r.y,w:r.width,h:r.height,lines:rs.length,on:!!(e&&e.closest('#media-link'))})})()"),
+              let f = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [String: Any],
+              let x = f["x"] as? Double, let y = f["y"] as? Double, let w = f["w"] as? Double, let h = f["h"] as? Double, w > 0, h > 0 else {
+            XCTFail("the copied link's box on the page")
+            return "no box"
         }
         let k = pagePoints(web)
-        at(web.frame.minX + (x + w / 2) * k, web.frame.minY + (y + h / 2) * k).tap()
+        let px = Double(web.frame.minX) + (x + w / 2) * k, py = Double(web.frame.minY) + (y + h / 2) * k
+        at(CGFloat(px), CGFloat(py)).tap()
+        return "tapped (\(px), \(py)) on the copy's line box \(f)"
     }
 
     /// The sheet with the video, its player playing.
     func openVideo() throws -> XCUIElement {
         let web = try openRichChat()
-        tapLink(to: "media/clip.mp4", in: web)
+        let tapped = tapLink(to: "media/clip.mp4", in: web)
         let sheet = app.navigationBars["clip.mp4"]
-        XCTAssertTrue(sheet.waitForExistence(timeout: 15), "the file sheet with the video's name")
+        XCTAssertTrue(sheet.waitForExistence(timeout: 15), "the file sheet with the video's name (\(tapped))")
         XCTAssertTrue(waitFor(30) { self.playing() }, "the player playing: \(media())")
         return sheet
     }

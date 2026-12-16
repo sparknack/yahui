@@ -279,13 +279,14 @@ pub struct UnresolvedView {
 #[derive(Debug, Clone, Serialize)]
 pub struct MachineView {
     pub id: MachineId,
-    /// Yahui's name of the link, from the first hub (in hub order) that
-    /// lists it.
+    /// Yahui's name of the link: of the hubs that list it, the first (in
+    /// hub order) that reaches it over ssh (the name a Mac added it
+    /// under), else the first.
     pub label: String,
     /// The name Herdr gives it ([`Machine::herdr_name`]): of the hubs that
-    /// list it, the first whose entry is `ssh` and named (a Herdr that saved
-    /// the machine), else the first `local` one (its own hub's host name).
-    /// Kept while no hub lists it.
+    /// reach it over ssh, the first that has one (a Herdr that saved the
+    /// machine); of a machine no hub reaches over ssh, the first entry's
+    /// that has one (its own hub's host name). Kept while no hub lists it.
     pub herdr_name: Option<String>,
     /// The name to show: `herdr_name`, else `label`, trimmed. Of several
     /// machines with one name, ordered by id, the k-th (k ≥ 2) is
@@ -1189,8 +1190,10 @@ impl State {
     }
 
     /// Each machine's label and Herdr name from the hubs' current lists
-    /// ([`MachineView::label`], [`MachineView::herdr_name`]); a machine no
-    /// hub lists keeps both.
+    /// ([`MachineView::label`], [`MachineView::herdr_name`]): the entries
+    /// of the hubs that reach it over ssh (a Mac that added it) give both
+    /// when there are any, else those of its own hub; a machine no hub
+    /// lists keeps both.
     fn relabel(&mut self) {
         use yahui_protocol::hub::Transport;
         for m in &mut self.machines {
@@ -1200,17 +1203,23 @@ impl State {
                 .flat_map(|h| h.machines.iter())
                 .filter(|x| x.id == m.id)
                 .collect();
-            let Some(first) = listed.first() else {
+            let over_ssh: Vec<&Machine> = listed
+                .iter()
+                .copied()
+                .filter(|x| x.transport == Transport::Ssh)
+                .collect();
+            let naming = if over_ssh.is_empty() {
+                listed
+            } else {
+                over_ssh
+            };
+            let Some(first) = naming.first() else {
                 continue;
             };
             m.label = first.label.clone();
-            let named = |t: Transport| {
-                listed
-                    .iter()
-                    .filter(|x| x.transport == t)
-                    .find_map(|x| x.herdr_name.clone().filter(|n| !n.trim().is_empty()))
-            };
-            m.herdr_name = named(Transport::Ssh).or_else(|| named(Transport::Local));
+            m.herdr_name = naming
+                .iter()
+                .find_map(|x| x.herdr_name.clone().filter(|n| !n.trim().is_empty()));
         }
     }
 }
@@ -4338,30 +4347,58 @@ mod tests {
 
     /// The machine's own hub names it by its host name (`local`), the Mac's
     /// hub by the label the Mac's Herdr saved it under (`ssh`): the saved
-    /// label is its name whichever hub comes first. Its label stays the
-    /// first hub's.
+    /// label is its name whichever hub comes first, and its label is the
+    /// Mac's.
     #[tokio::test]
     async fn a_saved_machines_herdr_name_wins_over_its_own_hubs_name_in_any_hub_order() {
         let own = listed("m-1", "machine-b", "local", Some("machine-b"));
         let mac = listed("m-1", "me@build", "ssh", Some("Build box"));
-        for (first, second, label) in [(&own, &mac, "machine-b"), (&mac, &own, "me@build")] {
+        for (first, second) in [(&own, &mac), (&mac, &own)] {
             let c = hubs(2);
             list(&c, 0, vec![first.clone()]);
             list(&c, 1, vec![second.clone()]);
             let m = c.machine(&MachineId::from("m-1")).unwrap();
             assert_eq!(
                 (m.name.as_str(), m.herdr_name.as_deref(), m.label.as_str()),
-                ("Build box", Some("Build box"), label)
+                ("Build box", Some("Build box"), "me@build")
             );
             c.shutdown();
         }
-        // A hub whose Herdr has no name for it does not hide its own hub's.
-        let c = hubs(2);
-        list(&c, 0, vec![listed("m-1", "me@build", "ssh", None)]);
-        list(&c, 1, vec![own.clone()]);
-        let m = c.machine(&MachineId::from("m-1")).unwrap();
-        assert_eq!((m.name.as_str(), m.herdr_name.as_deref()), ("machine-b", Some("machine-b")));
-        c.shutdown();
+    }
+
+    /// A machine a Mac added over ssh that the Mac's Herdr has not saved is
+    /// named by the name it was added under on every device: a device that
+    /// also reaches the machine's own hub, which names it by its host name,
+    /// shows what the Mac shows, which reaches only its own hub. The Mac's
+    /// own machine keeps its host name, also when the added machine's own
+    /// hub gives the same one (here one computer is both).
+    #[tokio::test]
+    async fn the_name_a_machine_was_added_under_wins_over_its_own_hubs_host_name() {
+        let mac = vec![
+            listed("m-1", "This Mac", "local", Some("machine-a")),
+            listed("m-2", "Fake box", "ssh", None),
+        ];
+        let own = vec![listed("m-2", "machine-a", "local", Some("machine-a"))];
+        for (first, second) in [(&mac, &own), (&own, &mac)] {
+            let c = hubs(2);
+            list(&c, 0, first.clone());
+            list(&c, 1, second.clone());
+            let mut got: Vec<(String, String, Option<String>, String)> = c
+                .machines()
+                .into_iter()
+                .map(|m| (m.id.to_string(), m.name, m.herdr_name, m.label))
+                .collect();
+            got.sort();
+            let want = [
+                ("m-1", "machine-a", Some("machine-a"), "This Mac"),
+                ("m-2", "Fake box", None, "Fake box"),
+            ]
+            .map(|(id, name, herdr, label)| {
+                (id.to_owned(), name.to_owned(), herdr.map(str::to_owned), label.to_owned())
+            });
+            assert_eq!(got, want);
+            c.shutdown();
+        }
     }
 
     #[tokio::test]

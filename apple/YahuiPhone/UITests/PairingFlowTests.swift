@@ -104,6 +104,12 @@ final class PairingFlowTests: XCTestCase {
         if app.keyboards.count > 0, app.toolbars.buttons["Done"].exists { app.toolbars.buttons["Done"].tap() }
     }
 
+    /// Settings › Machines' rows, each its name and how it is reached (for a failure's message).
+    func machineRows() -> [String] {
+        app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'machine.'"))
+            .allElementsBoundByIndex.map { $0.label }
+    }
+
     /// The failure shown, in words (the Label of pairing.error, the footer of pair.error, or the notice).
     func failureText() -> String {
         for id in ["pairing.error", "pair.error", "pairing.notice"] where el(id).exists { return el(id).label }
@@ -312,6 +318,18 @@ final class PairingFlowTests: XCTestCase {
         el("pair.submit").tap()
         wait(el("pairing.done"), 40, "paired")
         el("pairing.close").tap()
+        // Fake box's own hub lists it too once the phone reaches it there (Settings › Machines: Direct), and names
+        // its machine by its host name (here the hub's own host: one computer is both). Every name below is read
+        // after that: Fake box keeps the name it was added under, as on the Mac.
+        app.showHomeTab("Settings")
+        wait(el("settings.machines"), 10, "Settings › Machines").tap()
+        let direct = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'machine.Fake box' AND label CONTAINS 'Direct'")).firstMatch
+        if !direct.waitForExistence(timeout: 120) { shot("p7-not-direct") }
+        XCTAssertTrue(direct.exists, "Fake box reached through its own hub, still named Fake box: \(machineRows())")
+        print("p7 machine rows: \(machineRows())")
+        shot("p7-settings-machines")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        wait(el("settings.machines"), 5, "back on the Settings list")
         // Home › Machines: a section per machine, titled by its name.
         app.showHomeTab("Machines")
         wait(el("home.section.Fake box"), 120, "the second machine's section")

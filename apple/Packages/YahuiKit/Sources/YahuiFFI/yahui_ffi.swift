@@ -10233,9 +10233,9 @@ public struct Machine: Equatable, Hashable {
      */
     public var label: String
     /**
-     * The name Herdr gives it (a Herdr that saved it, else its own hub's
-     * host name): the prefix of its Herdr addresses. Kept while no hub
-     * lists it.
+     * The name Herdr gives it (a Herdr that saved it; a machine no hub
+     * reaches over ssh: its own hub's host name): the prefix of its Herdr
+     * addresses. Kept while no hub lists it.
      */
     public var herdrName: String?
     /**
@@ -10302,9 +10302,9 @@ public struct Machine: Equatable, Hashable {
          * text of Rename.
          */label: String, 
         /**
-         * The name Herdr gives it (a Herdr that saved it, else its own hub's
-         * host name): the prefix of its Herdr addresses. Kept while no hub
-         * lists it.
+         * The name Herdr gives it (a Herdr that saved it; a machine no hub
+         * reaches over ssh: its own hub's host name): the prefix of its Herdr
+         * addresses. Kept while no hub lists it.
          */herdrName: String?, 
         /**
          * The name to show wherever the machine is named: `herdr_name`, else

@@ -310,9 +310,9 @@ pub struct Machine {
     /// Yahui's name of the link: shown only through `name`; the starting
     /// text of Rename.
     pub label: String,
-    /// The name Herdr gives it (a Herdr that saved it, else its own hub's
-    /// host name): the prefix of its Herdr addresses. Kept while no hub
-    /// lists it.
+    /// The name Herdr gives it (a Herdr that saved it; a machine no hub
+    /// reaches over ssh: its own hub's host name): the prefix of its Herdr
+    /// addresses. Kept while no hub lists it.
     pub herdr_name: Option<String>,
     /// The name to show wherever the machine is named: `herdr_name`, else
     /// `label`; "name (2)" for the second of two machines with one name

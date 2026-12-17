@@ -302,7 +302,8 @@
           // Mermaid only then; a block that does not parse shows its source
           // as a code block). Still being written (no closing fence): code.
           if (lang.toLowerCase() === 'mermaid' && /^\s*(`{3,}|~{3,})[^\n]*\n[\s\S]*\n\s*\1\s*$/.test(t.raw || '')) return mermaidHtml(t.text);
-          return `<div class="cb"><pre><code${lang ? ` data-lang="${esc(lang)}"` : ''}>${esc(t.text)}</code></pre>` +
+          const highlighted = root.YahuiCode?.highlight(t.text, lang.toLowerCase());
+          return `<div class="cb"><pre><code${lang ? ` data-lang="${esc(lang)}"` : ''}>${highlighted ?? esc(t.text)}</code></pre>` +
             `<button class="cb-copy cpy" type="button" data-copy-code title="Copy code" aria-label="Copy code"><i aria-hidden="true"></i></button></div>`;
         },
       },

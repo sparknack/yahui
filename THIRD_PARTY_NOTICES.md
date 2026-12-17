@@ -433,6 +433,7 @@ These minified files are in the app bundle (`Resources/Chat` and `Resources/View
 
 | File | Contents | License | License file |
 |---|---|---|---|
+| `Chat/vendor/highlight.min.js` | highlight.js 11.13.0, https://github.com/highlightjs/highlight.js; 19 grammars, built with `Tools/chat-highlight` | BSD-3-Clause | `apple/Packages/YahuiApp/Sources/ChatHost/Resources/Chat/vendor/highlight.LICENSE.md` |
 | `Chat/vendor/marked.min.js` | marked 15.0.12, https://github.com/markedjs/marked | MIT; the license file also carries the original Markdown license (BSD-3-Clause, John Gruber) | `apple/Packages/YahuiApp/Sources/ChatHost/Resources/Chat/vendor/marked.LICENSE.md` |
 | `Chat/vendor/katex/` | KaTeX 0.19.1, https://github.com/KaTeX/KaTeX: `katex.min.js`, `katex.min.css` (its font sources trimmed to woff2), `copy-tex.min.js` (contrib/copy-tex) and the KaTeX fonts as woff2 (`fonts/`) | MIT (the code); SIL Open Font License 1.1 (the fonts, Design Science and Khan Academy) | `apple/Packages/YahuiApp/Sources/ChatHost/Resources/Chat/vendor/katex.LICENSE.md` |
 | `Chat/vendor/mermaid.min.js` | mermaid 11.17.2, https://github.com/mermaid-js/mermaid, with its runtime dependencies | MIT; bundled packages below | `apple/Packages/YahuiApp/Sources/ChatHost/Resources/Chat/vendor/mermaid.LICENSE.md` |
@@ -455,6 +456,10 @@ Packages bundled in `codemirror.min.js` (39, all MIT): @codemirror/autocomplete@
 ### 5.2 `apple/Packages/YahuiApp/Tools/viewer-vendor`
 
 A build tool that produces `codemirror.min.js`; it is not shipped. Its `package-lock.json` resolves 67 packages, all MIT. 39 of them are in the bundle (list above). `@codemirror/lint` 6.9.8 is resolved but not included in the bundle. `esbuild` 0.28.2 and its 26 platform packages (`@esbuild/*` 0.28.2) are the bundler.
+
+The chat highlighter is built separately by `apple/Packages/YahuiApp/Tools/chat-highlight`.
+Its runtime dependency is highlight.js 11.13.0 (BSD-3-Clause); esbuild 0.28.2
+and its platform packages (MIT) are build tools only and are not shipped.
 
 ### 5.3 `relay/cloudflare`
 
@@ -510,6 +515,7 @@ The Worker has no runtime dependencies: the deployed code is `src/index.js` and 
 - `LICENSE` and `NOTICE`: Yahui.
 - `third_party/herdr/LICENSE`: Herdr (Apache-2.0).
 - `third_party/upstream/herdr/LICENSE`, `third_party/upstream/herdr-core/LICENSE`, `third_party/upstream/herdr-app/LICENSE`: the Herdr submodules (Apache-2.0).
+- `apple/Packages/YahuiApp/Sources/ChatHost/Resources/Chat/vendor/highlight.LICENSE.md`
 - `apple/Packages/YahuiApp/Sources/ChatHost/Resources/Chat/vendor/marked.LICENSE.md`
 - `apple/Packages/YahuiApp/Sources/ChatHost/Resources/Chat/vendor/katex.LICENSE.md`
 - `apple/Packages/YahuiApp/Sources/ChatHost/Resources/Chat/vendor/mermaid.LICENSE.md`

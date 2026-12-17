@@ -1,0 +1,8 @@
+{
+  "name": "yahui-chat-highlight",
+  "private": true,
+  "license": "MIT",
+  "scripts": {"build": "node build.mjs"},
+  "dependencies": {"highlight.js": "11.13.0"},
+  "devDependencies": {"esbuild": "0.28.2"}
+}

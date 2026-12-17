@@ -2489,8 +2489,14 @@ impl Client {
         info!(command = %id, kind = %params.kind, hub, "submitting");
         let mut last: Option<Command> = None;
         let mut acknowledged = false;
+        // Route discovery, submission and polling share the caller's budget.
+        // The connection's default RPC limit is much longer than a GUI send.
         match conn
-            .request("command.submit", serde_json::to_value(&params).unwrap())
+            .request_within(
+                "command.submit",
+                serde_json::to_value(&params).unwrap(),
+                deadline.saturating_duration_since(tokio::time::Instant::now()),
+            )
             .await
         {
             Ok(v) => {
@@ -2508,7 +2514,7 @@ impl Client {
             }
             Err(e) => {
                 let code = e.code();
-                let unknown = matches!(e, CallError::Closed)
+                let unknown = matches!(e, CallError::Closed | CallError::Timeout(_))
                     || matches!(code.as_deref(), Some("outcome_unknown" | "runtime_offline"));
                 if !unknown {
                     return Err(SubmitError::Refused(e));
@@ -2521,10 +2527,15 @@ impl Client {
         let lost_at = tokio::time::Instant::now();
         loop {
             for (h, c) in self.routes_of(&machine) {
+                let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+                if remaining.is_zero() {
+                    break;
+                }
                 match c
-                    .request(
+                    .request_within(
                         "command.get",
                         json!({"machine_id": machine, "command_id": id}),
+                        remaining,
                     )
                     .await
                 {
@@ -4271,6 +4282,104 @@ impl Client {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // A live route whose hub stops answering one command RPC. No real
+    // source or agent is involved; the same id becomes queryable later.
+    async fn stalled_command_rpc(stall_submit: bool) {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (client_end, mut hub_end) = tokio::io::duplex(64 * 1024);
+        let released = Arc::new(AtomicBool::new(false));
+        let submits = Arc::new(AtomicUsize::new(0));
+        let ready = released.clone();
+        let count = submits.clone();
+        tokio::spawn(async move {
+            let mut len = [0u8; 4];
+            while hub_end.read_exact(&mut len).await.is_ok() {
+                let mut b = vec![0u8; u32::from_be_bytes(len) as usize];
+                hub_end.read_exact(&mut b).await.unwrap();
+                let req: Value = serde_json::from_slice(&b).unwrap();
+                let result = match req["method"].as_str().unwrap() {
+                    "session.hello" => json!({"gateway_id": "gw"}),
+                    method @ ("command.submit" | "command.get") => {
+                        if method == "command.submit" {
+                            count.fetch_add(1, Ordering::SeqCst);
+                            if stall_submit { continue; }
+                            // Most of the budget is spent submitting: a poll
+                            // must use the remainder, not a fresh full budget.
+                            tokio::time::sleep(Duration::from_secs(2)).await;
+                        } else if !ready.load(Ordering::SeqCst) {
+                            continue;
+                        }
+                        json!({"id": "cmd-test", "kind": "prompt.submit",
+                            "state": if ready.load(Ordering::SeqCst) { "submitted" } else { "accepted" },
+                            "created_at": "2026-01-01T00:00:00Z",
+                            "updated_at": "2026-01-01T00:00:00Z",
+                            "dispatch_deadline": "2026-01-01T00:01:00Z",
+                            "target": {"terminal_id": "term-test"}, "result": null, "error": null})
+                    }
+                    _ => json!({}),
+                };
+                let b = serde_json::to_vec(&json!({"jsonrpc": "2.0", "id": req["id"], "result": result})).unwrap();
+                hub_end.write_all(&(b.len() as u32).to_be_bytes()).await.unwrap();
+                hub_end.write_all(&b).await.unwrap();
+            }
+        });
+        let invite = Invite::local("gw", std::path::Path::new("/nonexistent/hub.sock"));
+        let meter = Arc::new(yahui_protocol::network::Meter::new(
+            yahui_protocol::network::LatencyKind::RoundTrip,
+        ));
+        let (conn, _notes) = Connection::handshake(
+            &invite, client_end, &ConnectOptions::default(), meter,
+            "tls", "192.0.2.4:7443", crate::wire::WireCount::new(), None,
+        ).await.unwrap();
+        let c = Client::start(Vec::new(), ClientOptions::default());
+        c.inner.st.lock().unwrap().hubs.push(HubSlot::new(invite));
+        let gen = c.inner.hub_up(0, conn).unwrap();
+        c.inner.hub_machines(0, gen, serde_json::from_value(json!({"machines": [{
+            "id": "m-test", "label": "machine-a", "transport": "ssh", "enabled": true,
+            "order": 0, "connection": "online", "last_error": null,
+            "protocols": {"catalog": 1}, "upgrade_required": []
+        }]})).unwrap());
+        let mut events = c.subscribe();
+        let started = tokio::time::Instant::now();
+        let result = tokio::time::timeout(Duration::from_secs(4), c.submit_params(
+            CommandSubmitParams {
+                machine_id: "m-test".into(), command_id: "cmd-test".into(),
+                kind: "prompt.submit".into(),
+                target: yahui_protocol::command::CommandTarget { terminal_id: Some("term-test".into()), ..Default::default() },
+                preconditions: Default::default(), input: json!({"text": "synthetic prompt"}),
+            }, Duration::from_secs(3),
+        )).await.expect("submit must honor its shared deadline, even when an RPC stalls");
+        let Err(SubmitError::Timeout { id, last }) = result else {
+            panic!("an unanswered RPC has an unknown outcome: {result:?}");
+        };
+        assert!(started.elapsed() < Duration::from_millis(3100));
+        assert_eq!(last.is_some(), !stall_submit);
+        assert_eq!(c.followed_commands(), vec![id.clone()]);
+        released.store(true, Ordering::SeqCst);
+        tokio::time::timeout(Duration::from_secs(20), async {
+            loop {
+                if let Ok(Event::CommandResolved { command, .. }) = events.recv().await {
+                    assert_eq!(command.id, id);
+                    assert_eq!(command.state.as_str(), "submitted");
+                    break;
+                }
+            }
+        }).await.expect("background queries eventually resolve the same command");
+        assert_eq!(submits.load(Ordering::SeqCst), 1, "never resend an unknown submission");
+        c.shutdown();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn stalled_submit_respects_deadline_and_follows_without_resending() {
+        stalled_command_rpc(true).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn stalled_poll_uses_remaining_submission_deadline() {
+        stalled_command_rpc(false).await;
+    }
 
     fn window(used: f64, at: &str) -> yahui_protocol::agent::RateLimitWindow {
         yahui_protocol::agent::RateLimitWindow {

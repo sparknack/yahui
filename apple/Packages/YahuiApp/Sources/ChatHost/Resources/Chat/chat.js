@@ -1220,6 +1220,56 @@
   let launch = null, launchLeft = false, launchCarried = false, launchStall = null, launchSendSeq = 0, lastLaunch = null;
   let outbox = [];
   let draft = '', receipt = null;
+  // A snapshot of complete prompts in this conversation, newest first. Edits leave
+  // browsing; ordinary multiline cursor movement, IME and menus retain their keys.
+  let promptHistory = null, promptHistoryComposing = false;
+  function historyKey(ev, ta) {
+    if (ta.disabled || ta.readOnly || locked() || promptHistoryComposing || imeKey(ev)
+        || ev.metaKey || ev.ctrlKey || ev.altKey || ev.shiftKey || cmd.chipMenu || menuState()) return false;
+    if (promptHistory && ta.value !== promptHistory.shown) promptHistory = null;
+    if (ev.key === 'Escape' && promptHistory) {
+      showHistoryText(ta, promptHistory.original);
+      promptHistory = null;
+      ev.preventDefault();
+      return true;
+    }
+    if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return false;
+    if (ta.selectionStart !== ta.selectionEnd) return false;
+    const older = ev.key === 'ArrowUp';
+    if (!promptHistory) {
+      if (!older || ta.value !== '') return false;
+      const texts = [];
+      for (let i = store.items.length - 1; i >= 0; i--) {
+        const it = store.items[i], blocks = it.blocks || [];
+        if (it.kind !== 'user_message' || !blocks.length || !blocks.every(b =>
+            (b.type === 'text' || b.type === 'paste') && typeof b.body?.text === 'string' && !b.body.truncated && !b.body.content)) continue;
+        const text = blocks.map(b => b.body.text).join('\n\n');
+        if (text.trim()) texts.push(text);
+      }
+      if (!texts.length) return false;
+      promptHistory = {texts, index: -1, original: ta.value, shown: ta.value};
+    } else if (ta.value.includes('\n') || ta.closest('#composer').classList.contains('multi')) {
+      if (older ? ta.selectionStart !== 0 : ta.selectionEnd !== ta.value.length) return false;
+    }
+    const next = promptHistory.index + (older ? 1 : -1);
+    if (next >= promptHistory.texts.length) { ev.preventDefault(); return true; }
+    const text = next < 0 ? promptHistory.original : promptHistory.texts[next];
+    promptHistory.index = next;
+    promptHistory.shown = text;
+    showHistoryText(ta, text);
+    if (next < 0) promptHistory = null;
+    ev.preventDefault();
+    return true;
+  }
+  function showHistoryText(ta, text) {
+    draft = text;
+    ta.value = text;
+    ta.setSelectionRange(text.length, text.length);
+    // A recalled slash command is text until edited; browsing must not open its menu.
+    cmd.closedFor = text;
+    autosize(ta); saveDraft(); renderMenu(); renderSend();
+  }
+
   // The composer's own send: until it is delivered or refused its text stays in the
   // composer, read-only, and nothing else draws it. {id: its command (null until the receipt names it),
   // snap: the outbox's ids when it was sent (a new prompt entry until then is presumed to be it),
@@ -2321,10 +2371,13 @@
         `<button class="snd send" id="composer-send" type="button" aria-label="Send"></button></span>`;
       const ta = box.querySelector('textarea');
       ta.value = draft;
-      ta.addEventListener('input', () => { draft = ta.value; autosize(ta); saveDraft(); cmd.sel = 0; cmd.chipMenu = null; renderMenu(); renderSend(); });
+      ta.addEventListener('compositionstart', () => { promptHistoryComposing = true; });
+      ta.addEventListener('compositionend', () => { promptHistoryComposing = false; });
+      ta.addEventListener('input', () => { promptHistory = null; draft = ta.value; autosize(ta); saveDraft(); cmd.sel = 0; cmd.chipMenu = null; renderMenu(); renderSend(); });
       ta.addEventListener('keydown', ev => {
         if (menuKey(ev)) return;
         if (ev.key === 'Escape' && atts.queued) { ev.preventDefault(); atts.queued = false; renderAtts(); renderSend(); announce('Send cancelled'); return; }
+        if (historyKey(ev, ta)) return;
         if (ev.key === 'Enter' && !ev.shiftKey && !imeKey(ev)) { ev.preventDefault(); send(); }
       });
       // Files or image data pasted (⌘V): attachments, not text.
@@ -5166,6 +5219,7 @@
     imageViewer() { return JSON.stringify({ open: iv.open, i: iv.i, n: iv.list.length, scale: iv.scale, fit: iv.fit, natural: iv.natural }); },
     linkMenuAdd(m) { if (typeof m === 'string') m = JSON.parse(m); linkMenuAdd(m); },
     reset(o) {
+      promptHistory = null; promptHistoryComposing = false;
       Object.assign(cmd, { list: null, asked: false, sel: 0, closedFor: null, chipMenu: null, busy: null, note: null });
       const key = o && typeof o.draftKey === 'string' ? o.draftKey : draftKey;
       const saved = o && typeof o.draft === 'string' ? o.draft : '';
@@ -5389,7 +5443,7 @@
       renderComposer();
       pump();
     },
-    setDraft(t) { draft = t || ''; renderComposer(); },
+    setDraft(t) { promptHistory = null; draft = t || ''; renderComposer(); },
     /** `editQueued`'s answer: {texts: [...]} (what the agent gave back, in its order) or {receipt: 'refused', reason, message}. */
     takenBack(r) {
       if (typeof r === 'string') r = JSON.parse(r);

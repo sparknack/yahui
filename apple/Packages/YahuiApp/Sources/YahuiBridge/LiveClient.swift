@@ -30,6 +30,11 @@ public final class LiveClient: ClientAPI, @unchecked Sendable {
         readOnlyGateways = InvitePermissions.readOnlyGateways(invites)
     }
 
+    public func machineResources(machineId: String) async throws -> MachineResourceSample? {
+        guard let json = try await client.machineResources(machineId: machineId) else { return nil }
+        return try JSONDecoder().decode(MachineResourceSample.self, from: Data(json.utf8))
+    }
+
     public func followedCommands() -> [String]? { client.followedCommands() }
 
     public func signals() -> AsyncStream<ClientSignal> {

@@ -1,5 +1,7 @@
 # Yahui wire protocol (`yahui/1`)
 
+Optional machine telemetry: [CPU and memory snapshots](machine-resources.md).
+
 > The authoritative types are in `core/yahui-protocol/src/` (Rust). The `conversation.*` methods named below belonged to the Go gateway (since removed); conversations are now read with `agent.watch` (docs/03-agents); what a watch carries before anything is opened (`view`, `preload`, `agent.items`) is in [agent-timeline-views.md](agent-timeline-views.md); starting an agent in a terminal's shell (`agent.launch`, `Terminal.launch`, `Runtime.launchers`) is in [agent-launch.md](agent-launch.md). Pages here that describe the Go gateway say so at their top.
 
 The wire, schema and Bonjour identifiers use the `yahui` namespace.

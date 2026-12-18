@@ -1105,6 +1105,17 @@ impl Source {
             .into(),
             COMMAND_SUBMIT => self.command_submit(conn, &req).await.into(),
             COMMAND_GET => self.command_get(&req).await.into(),
+            // Optional host telemetry, independent of agent and catalog versions.
+            yahui_protocol::resources::MACHINE_RESOURCES => {
+                let result = async {
+                    let p: CatalogParams = req.parse_params().map_err(invalid_params)?;
+                    self.check_machine(&p.machine_id)?;
+                    crate::resources::read().await.map(to_value).map_err(|_| RpcError {
+                        code: -32603, message: "resource sampling unavailable".into(), data: None,
+                    })
+                }.await;
+                result.into()
+            }
             // The network debug capsule's round trip to this machine.
             SOURCE_PING => (|| {
                 let p: CatalogParams = req.parse_params().map_err(invalid_params)?;
@@ -3201,6 +3212,14 @@ mod trace_tests {
 
     fn ops(steps: &Value) -> Vec<String> {
         steps.as_array().map(|a| a.iter().map(|s| s["op"].as_str().unwrap().to_owned()).collect()).unwrap_or_default()
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn resources_reject_a_different_machine_before_sampling() {
+        let (_source, _, mut wire, _dir) = source().await;
+        let reply = wire.call("c1", None, "machine.resources", json!({"machine_id":"m_other"})).await;
+        assert!(reply.get("error").is_some(), "{reply}");
+        assert!(reply.get("result").is_none());
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -51,6 +51,7 @@ public protocol ClientAPI: AnyObject, Sendable {
     func signals() -> AsyncStream<ClientSignal>
     func hubs() -> [HubInfo]
     func machines() -> [MachineInfo]
+    func machineResources(machineId: String) async throws -> MachineResourceSample?
     /// The links of every connected hub that never reached their source
     /// (not in `machines()` yet); changes come as `.machines`.
     func unresolvedMachines() -> [UnresolvedMachineInfo]
@@ -150,6 +151,7 @@ public protocol ClientAPI: AnyObject, Sendable {
 }
 
 extension ClientAPI {
+    public func machineResources(machineId: String) async throws -> MachineResourceSample? { nil }
     public func unresolvedMachines() -> [UnresolvedMachineInfo] { [] }
     public func followedCommands() -> [String]? { nil }
     public func usage() -> [ProviderUsageInfo] { [] }

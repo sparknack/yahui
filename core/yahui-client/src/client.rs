@@ -2187,6 +2187,25 @@ impl Client {
         conn.request(method, params).await
     }
 
+    /// Optional host resources; a source predating this RPC returns None.
+    pub async fn machine_resources(
+        &self, machine: &MachineId,
+    ) -> Result<Option<yahui_protocol::resources::MachineResources>, CallError> {
+        let conn = self.route_conn(machine).ok_or(CallError::Closed)?;
+        match conn.request_within(
+            yahui_protocol::resources::MACHINE_RESOURCES,
+            json!({"machine_id": machine}), Duration::from_secs(3),
+        ).await {
+            Ok(value) => serde_json::from_value(value).map(Some).map_err(|e| CallError::Rpc(
+                yahui_protocol::jsonrpc::RpcError {
+                    code: -32603, message: format!("invalid resource snapshot: {e}"), data: None,
+                }
+            )),
+            Err(CallError::Rpc(e)) if e.code == yahui_protocol::jsonrpc::METHOD_NOT_FOUND => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
     /// Opens a terminal view of `target` on `machine` over its selected
     /// route (the runtime epoch comes from the kept catalog, watched if
     /// needed). See [`crate::terminal`].
@@ -4789,3 +4808,7 @@ mod tests {
         c.shutdown();
     }
 }
+
+#[cfg(test)]
+#[path = "resources_tests.rs"]
+mod resources_tests;

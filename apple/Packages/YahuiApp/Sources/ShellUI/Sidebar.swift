@@ -42,6 +42,7 @@ struct SidebarView: View {
         let _ = picked.set(onPick)
         SidebarContent(shell: shell, floating: floating, picked: picked, scrollbar: scrollbar, hover: hover, rowDrag: rowDrag)
             .modifier(SidebarGlass(shell: shell, visibility: $visibility, floating: floating))
+            .environment(\.machineResourcePolling, floating || visibility != .detailOnly)
             // In the column the panel is the split view's own (its glass, its inset): the content
             // fills it. Floating over the panes (the peek), it is inset like one; no trailing
             // inset: the pane grid's leading inset supplies the single gap.
@@ -1029,6 +1030,9 @@ struct SidebarLabel: View {
                         line1.lineLimit(1)
                             .foregroundStyle(theme.color(row.disabled ? .nativeSecondary : .nativeText))
                             .modifier(TruncationProbe(text: line1, cut: $titleCut))
+                    }
+                    if row.kind == .machine, let machineId = row.machineId {
+                        MachineResourceLine(model: model, machineId: machineId)
                     }
                     if let caption {
                         let line2 = Text(caption).font(.yahui(.macCaption))

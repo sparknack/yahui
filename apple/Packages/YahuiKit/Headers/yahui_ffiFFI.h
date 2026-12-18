@@ -844,6 +844,11 @@ uint64_t uniffi_yahui_ffi_fn_method_yahuiclient_ping_machine(uint64_t ptr, RustB
 uint64_t uniffi_yahui_ffi_fn_method_yahuiclient_ping_relay(uint64_t ptr, uint32_t slot
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_MACHINE_RESOURCES
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_MACHINE_RESOURCES
+uint64_t uniffi_yahui_ffi_fn_method_yahuiclient_machine_resources(uint64_t ptr, RustBuffer machine_id
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_COLD_START_TRACE
 #define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_COLD_START_TRACE
 RustBuffer uniffi_yahui_ffi_fn_method_yahuiclient_cold_start_trace(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -2322,6 +2327,12 @@ uint16_t uniffi_yahui_ffi_checksum_method_yahuiclient_ping_machine(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_PING_RELAY
 #define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_PING_RELAY
 uint16_t uniffi_yahui_ffi_checksum_method_yahuiclient_ping_relay(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_MACHINE_RESOURCES
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_MACHINE_RESOURCES
+uint16_t uniffi_yahui_ffi_checksum_method_yahuiclient_machine_resources(void
     
 );
 #endif

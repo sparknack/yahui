@@ -132,6 +132,7 @@ pub mod forward;
 pub mod git;
 pub mod groups;
 mod network;
+mod resources;
 pub mod records;
 mod rt;
 pub mod sidebar;

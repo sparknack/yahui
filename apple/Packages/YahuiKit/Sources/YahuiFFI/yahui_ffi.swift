@@ -4993,6 +4993,8 @@ public protocol YahuiClientProtocol: AnyObject, Sendable {
      */
     func pingRelay(slot: UInt32) async throws  -> NetPingResult
     
+    func machineResources(machineId: String) async throws  -> String?
+    
     /**
      * The `app.cold_start` trace this client began at its start
      * (`ClientConfig.cold_start_ms_ago` with `latency_tracing`), for its
@@ -6208,6 +6210,22 @@ open func pingRelay(slot: UInt32)async throws  -> NetPingResult  {
             completeFunc: ffi_yahui_ffi_rust_future_complete_rust_buffer,
             freeFunc: ffi_yahui_ffi_rust_future_free_rust_buffer,
             liftFunc: FfiConverterTypeNetPingResult_lift,
+            errorHandler: FfiConverterTypeFfiError_lift
+        )
+}
+    
+open func machineResources(machineId: String)async throws  -> String?  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_yahui_ffi_fn_method_yahuiclient_machine_resources(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(machineId)
+                )
+            },
+            pollFunc: ffi_yahui_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_yahui_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_yahui_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterOptionString.lift,
             errorHandler: FfiConverterTypeFfiError_lift
         )
 }
@@ -22523,6 +22541,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_yahui_ffi_checksum_method_yahuiclient_ping_relay() != 42688) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_yahui_ffi_checksum_method_yahuiclient_machine_resources() != 56528) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_yahui_ffi_checksum_method_yahuiclient_cold_start_trace() != 35644) {

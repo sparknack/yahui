@@ -22,6 +22,16 @@ Contents:
 9. [Programs downloaded at run time](#9-programs-downloaded-at-run-time)
 10. [Tools the release build downloads](#10-tools-the-release-build-downloads)
 
+## Machine resource sampling
+
+The source uses [sysinfo 0.33.1](https://github.com/GuillaumeGomez/sysinfo/tree/v0.33.1)
+(MIT; [license](https://github.com/GuillaumeGomez/sysinfo/blob/v0.33.1/LICENSE))
+with only its `system` feature enabled. CPU and physical RAM are sampled; process,
+disk and network inventories are not collected. Its Apple dependency
+`core-foundation-sys 0.8.7` is MIT OR Apache-2.0. These are runtime dependencies
+of the gateway, not the Apple UI library. Windows-only transitive dependencies
+in Cargo.lock are not built for Yahui's shipped targets.
+
 ## 1. Rust crates
 
 Rust entries are generated from `core/Cargo.lock` with `cargo metadata`. The workspace's own path crates (`yahui-*`, `herdr-*`, `hc-*`) are Yahui code and are not listed; the Herdr sources that some of them compile are listed in [section 2](#2-herdr-upstream).
@@ -38,8 +48,8 @@ Shipped targets: `aarch64-apple-darwin`, `aarch64-apple-ios` (and its simulator)
 
 | License (normalized) | Crates |
 |---|---:|
-| `MIT OR Apache-2.0` | 139 |
-| `MIT` | 51 |
+| `MIT OR Apache-2.0` | 140 |
+| `MIT` | 52 |
 | `MPL-2.0` | 9 |
 | `Apache-2.0` | 4 |
 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | 2 |
@@ -55,7 +65,7 @@ Shipped targets: `aarch64-apple-darwin`, `aarch64-apple-ios` (and its simulator)
 | `BSD-3-Clause` | 1 |
 | `MIT OR Zlib OR Apache-2.0` | 1 |
 | `Unlicense OR MIT` | 1 |
-| **Total** | **220** |
+| **Total** | **222** |
 
 ### 1.2 Code in shipped crates that is not Rust or has its own license
 
@@ -104,6 +114,7 @@ Shipped targets: `aarch64-apple-darwin`, `aarch64-apple-ios` (and its simulator)
 | colorchoice | 1.0.5 | `MIT OR Apache-2.0` | runtime | https://github.com/rust-cli/anstyle |
 | compact_str | 0.9.1 | `MIT` | runtime | https://github.com/ParkMyCar/compact_str |
 | convert_case | 0.10.0 | `MIT` | build | https://github.com/rutrum/convert-case |
+| core-foundation-sys | 0.8.7 | `MIT OR Apache-2.0` | runtime | https://github.com/servo/core-foundation-rs |
 | cpufeatures | 0.2.17 | `MIT OR Apache-2.0` | runtime | https://github.com/RustCrypto/utils |
 | crossterm | 0.29.0 | `MIT` | runtime | https://github.com/crossterm-rs/crossterm |
 | crypto-common | 0.1.7 | `MIT OR Apache-2.0` | runtime | https://github.com/RustCrypto/traits |
@@ -234,6 +245,7 @@ Shipped targets: `aarch64-apple-darwin`, `aarch64-apple-ios` (and its simulator)
 | subtle | 2.6.1 | `BSD-3-Clause` | runtime | https://github.com/dalek-cryptography/subtle |
 | syn | 2.0.119 | `MIT OR Apache-2.0` | build | https://github.com/dtolnay/syn |
 | syn | 3.0.10 | `MIT OR Apache-2.0` | build | https://github.com/dtolnay/syn |
+| sysinfo | 0.33.1 | `MIT` | runtime | https://github.com/GuillaumeGomez/sysinfo |
 | tempfile | 3.27.0 | `MIT OR Apache-2.0` | runtime | https://github.com/Stebalien/tempfile |
 | textwrap | 0.16.4 | `MIT` | runtime | https://github.com/mgeisler/textwrap |
 | thiserror | 2.0.21 | `MIT OR Apache-2.0` | runtime | https://github.com/dtolnay/thiserror |

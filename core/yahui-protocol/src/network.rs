@@ -89,6 +89,7 @@ impl Purpose {
         if method.starts_with(NETWORK_PREFIX)
             || method.starts_with(crate::trace::TRACE_PREFIX)
             || method == crate::methods::SOURCE_PING
+            || method == crate::resources::MACHINE_RESOURCES
         {
             return Purpose::Debug;
         }

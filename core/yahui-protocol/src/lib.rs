@@ -49,6 +49,7 @@ pub mod jsonrpc;
 pub mod methods;
 pub mod network;
 pub mod pairing;
+pub mod resources;
 pub mod terminal;
 pub mod trace;
 pub mod version;

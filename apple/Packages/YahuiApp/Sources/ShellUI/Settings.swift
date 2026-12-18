@@ -195,6 +195,12 @@ private struct AppearancePage: View {
                 Toggle(L10n.t("settings.showAgentStatus"), isOn: Binding(get: { preferences.showAgentStatus },
                                                                        set: { preferences.showAgentStatus = $0 }))
                     .debugFrame("settings-agent-status")
+                Toggle(isOn: Binding(get: { preferences.showMachineResources },
+                                     set: { preferences.showMachineResources = $0 })) {
+                    Text(L10n.t("settings.showMachineResources"))
+                    Text(L10n.t("settings.showMachineResourcesDetail"))
+                }
+                .debugFrame("settings-machine-resources")
                 Toggle(L10n.t("settings.showInspectorOnLaunch"), isOn: Binding(get: { preferences.showInspectorOnLaunch },
                                                                              set: { preferences.showInspectorOnLaunch = $0 }))
                 Toggle(L10n.t("settings.showSidebarOnHover"), isOn: Binding(get: { preferences.showSidebarOnHover },

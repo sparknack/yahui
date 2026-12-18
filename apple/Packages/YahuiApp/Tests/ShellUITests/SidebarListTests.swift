@@ -24,6 +24,11 @@ struct SidebarListTests {
         var tree: SidebarTree
         /// The machines' catalogs (none by default).
         var catalogs: [String: CatalogSnapshot] = [:]
+        var offline: Set<String> = []
+        func setOffline(_ id: String, _ value: Bool) {
+            lock.withLock { if value { offline.insert(id) } else { offline.remove(id) } }
+            continuation?.yield(.machines)
+        }
         private var continuation: AsyncStream<ClientSignal>.Continuation?
         init(_ tree: SidebarTree) { self.tree = tree }
 
@@ -34,7 +39,9 @@ struct SidebarListTests {
         func signals() -> AsyncStream<ClientSignal> { AsyncStream { c in lock.withLock { continuation = c } } }
         func hubs() -> [HubInfo] { [HubInfo(index: 0, gatewayId: "g", connected: true)] }
         func machines() -> [MachineInfo] {
-            ["A", "B"].map { MachineInfo(id: $0, label: $0, reachable: true, link: "online") }
+            lock.withLock {
+                ["A", "B"].map { MachineInfo(id: $0, label: $0, reachable: !offline.contains($0), link: offline.contains($0) ? "reconnecting" : "online") }
+            }
         }
         func discoverySettled() -> Bool { true }
         func catalog(machineId: String) -> CatalogSnapshot? { lock.withLock { catalogs[machineId] } }
@@ -142,6 +149,38 @@ struct SidebarListTests {
 
     private func outlineViews(_ v: NSView) -> [String] {
         (v is NSTableView ? [String(describing: type(of: v))] : []) + v.subviews.flatMap(outlineViews)
+    }
+
+    @Test func resourcePreferenceImmediatelyRemovesAndRestoresTheLine() async throws {
+        let (window, model) = try await host(Stub(Self.tree()))
+        defer { window.close() }
+        let key = "machine-resources:A"
+        #expect(DebugFrames.shared.frames[key] == nil, "off by default")
+        model.preferences.showMachineResources = true
+        await pump(0.4)
+        #expect(DebugFrames.shared.frames[key] != nil)
+        model.preferences.showMachineResources = false
+        await pump(0.4)
+        #expect(DebugFrames.shared.frames[key] == nil)
+        model.preferences.showMachineResources = true
+        await pump(0.4)
+        #expect(DebugFrames.shared.frames[key] != nil)
+    }
+
+    @Test func resourcesDisappearOfflineAndReturnOnReconnect() async throws {
+        let stub = Stub(Self.tree())
+        let (window, model) = try await host(stub)
+        defer { window.close() }
+        model.preferences.showMachineResources = true
+        await pump(0.4)
+        let key = "machine-resources:A"
+        #expect(DebugFrames.shared.frames[key] != nil)
+        stub.setOffline("A", true)
+        await pump(0.4)
+        #expect(DebugFrames.shared.frames[key] == nil, "offline machines have no resource line")
+        stub.setOffline("A", false)
+        await pump(0.4)
+        #expect(DebugFrames.shared.frames[key] != nil)
     }
 
     @Test func noOutlineViewDrawsTheSidebar() async throws {

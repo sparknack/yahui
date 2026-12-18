@@ -1001,6 +1001,8 @@ public enum L10n {
         "settings.sectionSidebar": "Sidebar",
         "settings.themeLight": "Light",
         "settings.themeDark": "Dark",
+        "settings.showMachineResources": "Show machine CPU and memory usage",
+        "settings.showMachineResourcesDetail": "Show CPU history and memory usage below each online machine.",
         "settings.showAgentStatus": "Show agent status",
         "settings.showInspectorOnLaunch": "Show right sidebar on launch",
         "settings.showSidebarOnHover": "Show sidebar on hover at the left edge",

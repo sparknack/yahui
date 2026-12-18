@@ -32,7 +32,12 @@ truncating numbers. CPU >=75% and memory >=80% use warning colour; >=90% uses
 critical colour. Text remains readable without colour. These are utilization
 thresholds, not a diagnosis of system health or memory pressure.
 
+Settings → Appearance → Sidebar has a persisted, per-device “Show machine CPU
+and memory usage” switch (off by default). Turning it off removes the resource
+views and cancels their polling tasks. Offline machines have no resource line;
+reconnecting restores it only once the machine is reachable.
+
 Visible, active views poll every two seconds with a three-second request limit;
-failures back off to thirty seconds. Offline, inactive, failed and expired
+failures back off to thirty seconds. Inactive, failed and expired
 readings show a status instead of presenting old values as current. Resuming
 clears the old graph. Switching machines never reuses another machine's data.

@@ -64,4 +64,16 @@ import Testing
         #expect(m.sample == nil && m.history.isEmpty)
     }
 
+    @Test func resourcePreferenceDefaultsOffAndPersistsWithoutChangingOtherSettings() {
+        let storage = MemoryStorage()
+        storage.set(Data(#"{"showAgentStatus":false}"#.utf8), forKey: PreferenceKey.appearance)
+        let preferences = AppPreferences(storage: storage)
+        #expect(!preferences.showMachineResources)
+        preferences.showMachineResources = true
+        let restored = AppPreferences(storage: storage)
+        #expect(restored.showMachineResources && !restored.showAgentStatus)
+        restored.showMachineResources = false
+        #expect(!AppPreferences(storage: storage).showMachineResources)
+    }
+
 }

@@ -165,13 +165,21 @@ struct HomeStack<Foot: View>: View {
                 .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: PL10n.t("home.search"))
                 .safeAreaInset(edge: .bottom) { foot() }
                 .navigationDestination(for: PhoneRoute.self) { route in
-                    switch route {
-                    case let .group(rowId, title): GroupView(env: env, rowId: rowId, title: title)
-                    case .workspace(let ref): PaneScreen(env: env, ref: ref)
+                    Group {
+                        switch route {
+                        case let .group(rowId, title): GroupView(env: env, rowId: rowId, title: title)
+                        case .workspace(let ref): PaneScreen(env: env, ref: ref)
+                        }
                     }
+                    // Also from the pushed screens: a stack restored at a start shows its last screen, and the
+                    // list under it is not laid out (nor its hook made) until it is shown.
+                    .background(InteractivePop().frame(width: 0, height: 0).accessibilityHidden(true))
                 }
                 // The system's back swipe from the left edge also on screens without the navigation bar.
                 .background(InteractivePop().frame(width: 0, height: 0).accessibilityHidden(true))
+                // On the way back from a pane screen the tab bar comes in with the list, not after it, and the
+                // list keeps the bar's room meanwhile (iPhone: the iPad's sidebar has no tab bar).
+                .background { if sidebarPick == nil { TabBarAlongsideBack().ignoresSafeArea().accessibilityHidden(true) } }
                 // The search field hidden at rest, until pulled down.
                 .background(SearchDrawerHidden(settles: sidebarPick != nil).frame(width: 0, height: 0).accessibilityHidden(true))
         }
@@ -549,6 +557,9 @@ struct GroupView: View {
         .scrollContentBackground(sidebarPick == nil ? .automatic : .hidden)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        // On the way back from a pane screen the tab bar comes in with the list, not after it, and the list keeps
+        // the bar's room meanwhile (iPhone).
+        .background { if sidebarPick == nil { TabBarAlongsideBack().ignoresSafeArea().accessibilityHidden(true) } }
     }
 }
 #endif

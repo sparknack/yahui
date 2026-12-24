@@ -98,10 +98,9 @@ struct PaneScreen: View {
         .coordinateSpace(.named(PopupStage.space))
         .background(theme.color(.nativeCanvas).ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
-        // The pane has its own bars and the keyboard at the bottom: no tab bar over it.
+        // The pane has its own bars and the keyboard at the bottom: no tab bar over it (on the way back it comes
+        // in with Home: `TabBarAlongsideBack`).
         .toolbar(.hidden, for: .tabBar)
-        // On the way back the bar comes in with Home, not after it.
-        .background(TabBarAlongsideBack().frame(width: 0, height: 0).accessibilityHidden(true))
         // Close Tab, Close Pane from the pane menu: the confirmation dialog the iPad asks too.
         .touchCloseConfirmations(model)
         // Rename Tab… / Rename Pane… from the pane menu: the name in an alert's field (the iPad's window asks the same way).

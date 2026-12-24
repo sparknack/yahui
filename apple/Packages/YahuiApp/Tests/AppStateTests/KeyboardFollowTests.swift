@@ -156,4 +156,27 @@ import Testing
         let above = e.values.filter { !$0.hidden && $0.y < 0 }.count
         #expect(above == 0, "nothing above the grid's top")
     }
+
+    /// A plate whose content insets itself for the keyboard (a chat drawn on a canvas) keeps its height where it
+    /// reaches the room's foot: drawn from the same top, the keyboard over its bottom. With a plate under it in the
+    /// room it is shortened as any other; the plates beside it are fitted as before.
+    @Test func aCanvasPlateKeepsItsHeightAndTheKeyboardLiesOverItsBottom() {
+        let one = [PaneGeometry.Plate(id: "c", rect: .init(x: 0, y: 0, width: 1194, height: 727))]
+        let a = TouchLayout.keyboardPlates(one, focused: "c", keyboardTop: 400, gap: 8, header: 44, overlaid: ["c"])
+        #expect(a["c"] == .init(y: 0, height: 727, clipTop: 0, hidden: false, under: 327))
+        let two = [PaneGeometry.Plate(id: "c", rect: .init(x: 0, y: 0, width: 593, height: 727)),
+                   PaneGeometry.Plate(id: "t", rect: .init(x: 601, y: 0, width: 593, height: 727))]
+        let b = TouchLayout.keyboardPlates(two, focused: "t", keyboardTop: 400, gap: 8, header: 44, overlaid: ["c"])
+        #expect(b["c"] == .init(y: 0, height: 727, clipTop: 0, hidden: false, under: 327), "the chat beside the focused terminal")
+        #expect(b["t"] == .init(y: 0, height: 392, clipTop: 335, hidden: false), "the terminal fitted above the keyboard")
+        let stacked = [PaneGeometry.Plate(id: "top", rect: .init(x: 0, y: 0, width: 1194, height: 359)),
+                       PaneGeometry.Plate(id: "bottom", rect: .init(x: 0, y: 367, width: 1194, height: 360))]
+        let lower = TouchLayout.keyboardPlates(stacked, focused: "bottom", keyboardTop: 266, gap: 8, header: 44, overlaid: ["top", "bottom"])
+        #expect(lower["bottom"] == .init(y: 52, height: 360, clipTop: 0, hidden: false, under: 146), "lifted, its height kept")
+        #expect(lower["top"] == .init(y: 0, height: 44, clipTop: 315, hidden: false), "the header above it shortened: a plate is under it")
+        let upper = TouchLayout.keyboardPlates(stacked, focused: "top", keyboardTop: 266, gap: 8, header: 44, overlaid: ["top"])
+        #expect(upper["top"] == .init(y: 0, height: 206, clipTop: 153, hidden: false), "the other plate's header under it: shortened")
+        #expect(TouchLayout.keyboardPlates(one, focused: "c", keyboardTop: nil, gap: 8, header: 44, overlaid: ["c"])["c"]
+                == .init(y: 0, height: 727, clipTop: 0, hidden: false))
+    }
 }

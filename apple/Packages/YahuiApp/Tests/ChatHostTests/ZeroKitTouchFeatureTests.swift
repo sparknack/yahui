@@ -116,4 +116,17 @@ struct ZeroKitTouchFeatureTests {
         #expect(ZeroKitChatSettings(preferences).apply(to: controller))
         #expect(!controller.showMessageTimes)
     }
+
+    /// The window's chat text size (⌘+ on a keyboard, View › Increase Text Size) reaches a touch chat, which is given
+    /// only the settings: the next frame is drawn at it.
+    @Test func theChatTextSizeReachesTheController() {
+        let preferences = AppPreferences(storage: MemoryStorage())
+        let controller = ZeroKitChatController(machineId: "m1", paneId: "p1", model: nil)
+        ZeroKitChatSettings(preferences).apply(to: controller)
+        #expect(controller.zoomPercent == 100)
+        preferences.setChatZoomPercent(130)
+        #expect(ZeroKitChatSettings(preferences).apply(to: controller), "a change of size draws again")
+        #expect(controller.zoomPercent == 130)
+        #expect(!ZeroKitChatSettings(preferences).apply(to: controller))
+    }
 }

@@ -131,8 +131,10 @@ public enum PlateContent: Equatable {
 /// shortened terminal keeps its size and shows its bottom part, a chat or a
 /// placeholder is laid out in what is left, and content that does not fit
 /// there is not drawn (`TouchLayout.ContentRoom`: a plate given its header
-/// line shows its header alone); the grid keeps its size, no terminal is
-/// resized and nothing folds for it.
+/// line shows its header alone); a chat drawn by ZeroKit that reaches the
+/// keyboard keeps its height, the keyboard over its bottom and its box on the
+/// keyboard's edge; the grid keeps its size, no terminal is resized and
+/// nothing folds for it.
 public struct PaneGrid: View {
     let model: AppModel
     let tab: TabInfo
@@ -208,9 +210,11 @@ public struct PaneGrid: View {
                 let plates = PlatePinch.shared.keep(arrange(maximized), tab: tab.id, area: area)
                 let keyboardTop = keyboardTop(height: size.height)
                 // Over a docked keyboard the plates are drawn in the room above it (`keyboardPlates`; nothing is
-                // resized for it): the focused one in view, every other one's header where there is room.
+                // resized for it): the focused one in view, every other one's header where there is room. A chat
+                // drawn on a canvas keeps its height there, the keyboard over its bottom.
+                let overlaid = overlaidPlates(plates.panes)
                 let overKeyboard = TouchLayout.keyboardPlates(plates.panes, focused: focusedId, keyboardTop: keyboardTop, gap: gap,
-                                                              header: Double(metrics.header))
+                                                              header: Double(metrics.header), overlaid: overlaid)
                 let drawn = { (p: PaneGeometry.Plate) in
                     overKeyboard[p.id] ?? TouchLayout.LiftedPlate(y: p.rect.y, height: p.rect.height, clipTop: 0, hidden: false)
                 }
@@ -253,7 +257,8 @@ public struct PaneGrid: View {
                         let d = drawn(plate)
                         PanePlate(model: model, tab: tab, paneId: plate.id, session: session, surfaces: surfaces,
                                   maximized: shown == plate.id, width: plate.rect.width, height: d.height, drag: drag,
-                                  folded: plate.folded, metrics: metrics, keyboardClip: d.clipTop, badge: badges[plate.id])
+                                  folded: plate.folded, metrics: metrics, keyboardClip: d.clipTop, keyboardUnder: d.under,
+                                  badge: badges[plate.id])
                             .opacity(drag.dragging == plate.id ? 0.55 : 1)
                             .frame(width: max(0, plate.rect.width), height: max(0, d.height))
                             .modifier(PinchedPlate(tabId: tab.id, paneId: plate.id,
@@ -398,7 +403,8 @@ public struct PaneGrid: View {
                 // iPad: two fingers on a plate pinch it to maximize or restore it (`PlatePinch`).
                 .platePinchGrid(PlatePinch.Grid(model: model, tab: tab, plates: plates.panes, lifted: overKeyboard,
                                                 layout: shown == nil ? plates.panes : arrange(nil).panes, area: area,
-                                                keyboardTop: keyboardTop, gap: gap, header: Double(metrics.header)))
+                                                keyboardTop: keyboardTop, gap: gap, header: Double(metrics.header),
+                                                overlaid: overlaid))
                 .coordinateSpace(name: PaneGrid.space)
                 .swipeDownTakesKeyboard(content: focusedContent)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { f in
@@ -436,6 +442,16 @@ public struct PaneGrid: View {
     private func drawsCanvas(_ paneId: String) -> Bool {
         let machineId = model.window.selectedWorkspace?.machineId ?? ""
         return model.drawsChat(machineId, paneId) && model.chatRenderer(machineId, paneId) != .web
+    }
+
+    /// The plates whose content insets itself for a keyboard over its bottom: the open ones with a chat drawn on a
+    /// canvas (`ZeroKitTouchChatPane`), which keep their size under the keyboard (`TouchLayout.keyboardPlates`).
+    private func overlaidPlates(_ plates: [PaneGeometry.Plate]) -> Set<String> {
+        #if os(iOS)
+        return Set(plates.filter { !$0.folded && drawsCanvas($0.id) }.map(\.id))
+        #else
+        return []
+        #endif
     }
 
     /// The docked keyboard's top edge in the grid's space, while it covers part of the grid.
@@ -914,6 +930,9 @@ struct PanePlate: View {
     /// the part above takes no touches). A chat or a placeholder is laid out in what is
     /// left instead.
     var keyboardClip: Double = 0
+    /// Over a docked keyboard: the points of the plate's bottom under it, for content that insets itself and keeps
+    /// its size (a chat drawn on a canvas; `TouchLayout.keyboardPlates`).
+    var keyboardUnder: Double = 0
     var badge: PlateBadge?
     @State private var hovered = false
     @Environment(\.theme) private var theme
@@ -1125,8 +1144,10 @@ struct PanePlate: View {
             #else
             if model.chatRenderer(machineId, paneId) == .zerokit {
                 // The iPhone's chat drawn by ZeroKit, its box under it; of several plates only the focused one's box
-                // holds the keyboard.
-                ZeroKitTouchChatPane(model: model, machineId: machineId, paneId: paneId, focused: focused && model.focusArea == .panes)
+                // holds the keyboard. Over a docked keyboard the box rides on its edge (the grid lets no keyboard
+                // push the plates' content).
+                ZeroKitTouchChatPane(model: model, machineId: machineId, paneId: paneId, focused: focused && model.focusArea == .panes,
+                                     keyboardLift: max(0, keyboardUnder - PaneGrid.contentInset))
                     .debugFrame("chat:\(paneId)")
                     .accessibilityLabel(L10n.t("plate.chat"))
             } else {

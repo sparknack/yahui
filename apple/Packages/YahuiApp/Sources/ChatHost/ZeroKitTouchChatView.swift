@@ -874,6 +874,7 @@ final class ZeroKitChatScrollView: UIScrollView {
             + "pill=\(chat.showsLatestPill ? 1 : 0) copyPill=\(chat.copyPill.map { $0.markdown ? "md" : "plain" } ?? "-") send=\(sendLog.isEmpty ? "-" : sendLog.joined(separator: ";")) "
             + "regions=\(menuRegions) zz=\(zoneReading) "
             + "find=\(chat.searchMatches.isEmpty ? 0 : chat.currentSearchMatchIndex + 1)/\(chat.searchMatches.count) findRect=\(findRect) "
+            + "top=\(chat.rowOnScreen(atY: chat.contentInsetTop + 1).map { "\(Self.oneWord($0.id))@\(f($0.top))" } ?? "-") "
             + "mem=\(Self.footprintMB) drawable=\(canvas.map { "\(Int($0.metalLayer.drawableSize.width))x\(Int($0.metalLayer.drawableSize.height))" } ?? "-") "
             + (textView?.debugState ?? "sel=none")
     }

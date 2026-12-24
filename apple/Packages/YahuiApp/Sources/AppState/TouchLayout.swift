@@ -132,15 +132,17 @@ public enum TouchLayout {
     /// Where a plate is drawn over a docked keyboard (`keyboardPlates`): from `y` (the grid's space),
     /// `height` high, `clipTop` points of its content clipped off the top (a terminal keeps its size and
     /// shows whole rows, `terminalRows`; other content is laid out in what is left, `ContentRoom`). A `hidden` plate had no
-    /// room: drawn out of view and not touchable.
+    /// room: drawn out of view and not touchable. `under`: the points of the plate's bottom the keyboard lies over (a
+    /// plate whose content insets itself for the keyboard keeps its height).
     public struct LiftedPlate: Equatable, Sendable {
         public var y: Double
         public var height: Double
         public var clipTop: Double
         public var hidden: Bool
+        public var under: Double
 
-        public init(y: Double, height: Double, clipTop: Double, hidden: Bool) {
-            self.y = y; self.height = height; self.clipTop = clipTop; self.hidden = hidden
+        public init(y: Double, height: Double, clipTop: Double, hidden: Bool, under: Double = 0) {
+            self.y = y; self.height = height; self.clipTop = clipTop; self.hidden = hidden; self.under = under
         }
     }
 
@@ -150,9 +152,12 @@ public enum TouchLayout {
     /// height, or at least half the room; every other plate of its column keeps at least its header line
     /// where the room allows, above or below it; plates side by side share their row's height; a column
     /// without the focused plate keeps its proportions. A plate left less than its header line is hidden.
+    /// A plate of `overlaid` (content that insets itself for the keyboard: a chat drawn on a canvas, which a
+    /// change of size would lay out and draw again) that reaches the room's foot keeps its height instead of
+    /// being shortened: it is drawn from the same top, and the keyboard lies over its bottom (`under`).
     /// Nil keyboard, or one covering no plate: each plate as it is.
     public static func keyboardPlates(_ plates: [PaneGeometry.Plate], focused: String?, keyboardTop: Double?, gap: Double,
-                                      header: Double) -> [String: LiftedPlate] {
+                                      header: Double, overlaid: Set<String> = []) -> [String: LiftedPlate] {
         var out: [String: LiftedPlate] = [:]
         for p in plates { out[p.id] = LiftedPlate(y: p.rect.y, height: p.rect.height, clipTop: 0, hidden: false) }
         guard let keyboardTop, let top = plates.map(\.rect.y).min(), let bottom = plates.map(\.rect.maxY).max(),
@@ -206,6 +211,12 @@ public enum TouchLayout {
             place(c.second, at: y + first + c.gap, height: room - first)
         }
         place(plates, at: top, height: room)
+        // Nothing is placed below a plate that reaches the room's foot: one that insets itself keeps its height there.
+        for p in plates where overlaid.contains(p.id) {
+            guard let d = out[p.id], !d.hidden, d.height < p.rect.height, d.y + d.height >= keyboardTop - gap - 0.5 else { continue }
+            out[p.id] = LiftedPlate(y: d.y, height: p.rect.height, clipTop: 0, hidden: false,
+                                    under: max(0, d.y + p.rect.height - keyboardTop))
+        }
         return out
     }
 

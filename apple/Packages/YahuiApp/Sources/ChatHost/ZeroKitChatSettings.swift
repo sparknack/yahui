@@ -13,6 +13,9 @@ public struct ZeroKitChatSettings: Equatable, Sendable {
     public var autoDismissTasks = false
     /// The column's measure (Settings › Appearance › Message width); nil: as the host sets it.
     public var messageWidth: MessageWidth?
+    /// The window's chat text size in percent (View › Increase, Decrease and Reset Text Size, ⌘+ ⌘− ⌘0 on a keyboard);
+    /// nil: as the host sets it.
+    public var zoomPercent: Int?
 
     public init() {}
 
@@ -24,6 +27,7 @@ public struct ZeroKitChatSettings: Equatable, Sendable {
         dimCompacted = preferences.dimCompacted
         autoDismissTasks = preferences.autoDismissTasks
         messageWidth = preferences.messageWidth
+        zoomPercent = preferences.chatZoomPercent
     }
 
     /// A document read in a chat's view (a plan): drawn by none of the conversation's settings.
@@ -47,6 +51,7 @@ public struct ZeroKitChatSettings: Equatable, Sendable {
         let changed = controller.showMessageTimes != showMessageTimes || controller.showCopyFinal != showCopyFinal
             || controller.showUnrenderable != showUnrenderable || controller.showHooks != showHooks
             || controller.dimCompacted != dimCompacted || messageWidth.map { $0 != controller.messageWidth } == true
+            || zoomPercent.map { $0 != controller.zoomPercent } == true
         controller.showMessageTimes = showMessageTimes
         controller.showCopyFinal = showCopyFinal
         controller.showUnrenderable = showUnrenderable
@@ -54,6 +59,7 @@ public struct ZeroKitChatSettings: Equatable, Sendable {
         controller.dimCompacted = dimCompacted
         controller.autoDismissTasks = autoDismissTasks
         if let messageWidth { controller.messageWidth = messageWidth }
+        if let zoomPercent { controller.zoomPercent = zoomPercent }
         return changed
     }
 }

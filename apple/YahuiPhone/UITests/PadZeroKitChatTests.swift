@@ -226,4 +226,139 @@ final class PadZeroKitChatTests: XCTestCase {
         XCTAssertTrue(waitFor(5) { self.isFocused(b) && !self.keyboardUp }, "the tapped conversation's plate focused, the keyboard away")
         shot("zk-focus-side-by-side")
     }
+
+    // MARK: - The keyboard and size changes
+
+    /// A software keyboard was raised in this run.
+    var sawSoftwareKeyboard = false
+
+    /// The software keyboard as drawn (the key bar alone of a hardware keyboard is not it).
+    var softwareKeyboard: XCUIElement? {
+        let kb = app.keyboards.firstMatch
+        return kb.exists && kb.frame.height > 150 ? kb : nil
+    }
+
+    /// The message box over the chat (anywhere over it: the keyboard may lift it).
+    func liftedBox(_ chat: XCUIElement) -> XCUIElement? {
+        app.descendants(matching: .any).matching(identifier: "composer.box").allElementsBoundByIndex.first { b in
+            b.frame.midX > chat.frame.minX && b.frame.midX < chat.frame.maxX && b.frame.maxY <= chat.frame.maxY + 1 && b.frame.minY >= chat.frame.minY
+        }
+    }
+
+    func number(_ chat: XCUIElement, _ key: String) -> Double? { reading(chat, key).flatMap { Double($0) } }
+
+    /// With the software keyboard docked: every ZeroKit plate keeps its frame and its canvas its size, the keyboard
+    /// lies over the bottom of those it reaches, the focused plate's box rides on the keyboard's edge and its
+    /// conversation ends at the box's top; after the keyboard the plates are as before. `tag` names the pictures.
+    func checkDockedKeyboard(_ tag: String) throws {
+        let all = chats()
+        let before = all.map { ($0.frame, number($0, "ch") ?? -1) }
+        guard let name = names.prefix(all.count).first(where: { isFocused($0) }), let c = chat(name), let f = field(c) else {
+            return XCTFail("\(tag): a focused plate with a box")
+        }
+        f.tap()
+        guard waitFor(8, { self.softwareKeyboard != nil }) else {
+            // A Simulator run without its window may keep a hardware keyboard connected whatever its settings say:
+            // then no software keyboard is raised and nothing here can be seen.
+            if !sawSoftwareKeyboard {
+                throw XCTSkip("no software keyboard: the Simulator has a hardware keyboard connected (\(app.keyboards.firstMatch.frame))")
+            }
+            return XCTFail("\(tag): the software keyboard docked: \(app.keyboards.firstMatch.frame)")
+        }
+        sawSoftwareKeyboard = true
+        sleep(2)
+        guard let kb = softwareKeyboard?.frame else { return }
+        let now = chats()
+        XCTAssertEqual(now.count, all.count, "\(tag): the plates stay")
+        for (i, x) in now.enumerated() where i < before.count {
+            XCTAssertEqual(x.frame, before[i].0, "\(tag) plate \(i): its frame kept under the keyboard")
+            XCTAssertEqual(number(x, "ch") ?? -2, before[i].1, accuracy: 0.5, "\(tag) plate \(i): its canvas not resized")
+        }
+        guard let c2 = chat(name), let b = liftedBox(c2) else { return XCTFail("\(tag): the focused plate's box over its conversation") }
+        let inset = number(c2, "insetBottom") ?? -1
+        print("PadZeroKitChatTests keyboard \(tag) keyboard=\(kb) chat=\(c2.frame) box=\(b.frame) insetBottom=\(inset)")
+        if c2.frame.maxY > kb.minY {
+            XCTAssertEqual(b.frame.maxY, kb.minY, accuracy: 12, "\(tag): the box on the keyboard's edge")
+            XCTAssertEqual(c2.frame.maxY - inset, b.frame.minY, accuracy: 16, "\(tag): the conversation ends at the box's top")
+        }
+        XCTAssertLessThanOrEqual(b.frame.maxY, kb.minY + 1, "\(tag): the box above the keyboard")
+        shot("zk-keyboard-\(tag)")
+    }
+
+    /// The software keyboard docked over one plate and over two side by side, landscape and portrait, light and dark
+    /// (`checkDockedKeyboard`); then floating, if the Simulator floats it: it covers nothing, the box at the plate's
+    /// foot. Pictures: zk-keyboard-<plates>-<orientation>-<mode>, zk-keyboard-floating.
+    func testTheKeyboardLiesOverThePlate() throws {
+        for (n, dark) in [(1, false), (2, false), (2, true)] {
+            let mode = dark ? "dark" : "light"
+            open(dark: dark, plates: n)
+            if n == 2, app.buttons["Hide Sidebar"].exists { app.buttons["Hide Sidebar"].tap(); sleep(2) }
+            try checkDockedKeyboard("\(n)-landscape-\(mode)")
+            hideKeyboard()
+            turn(.portrait)
+            try checkDockedKeyboard("\(n)-portrait-\(mode)")
+            hideKeyboard()
+            turn(.landscapeLeft)
+            if n == 1, !dark, let c = chats().first, let f = field(c) {
+                f.tap()
+                guard let kb = waitFor(8, { self.softwareKeyboard != nil }) ? softwareKeyboard : nil else { continue }
+                kb.pinch(withScale: 0.4, velocity: -2)
+                sleep(2)
+                let floated = app.keyboards.firstMatch
+                if floated.exists, floated.frame.width < win.width - 100, let b = liftedBox(c) {
+                    print("PadZeroKitChatTests keyboard floating=\(floated.frame) box=\(b.frame) insetBottom=\(reading(c, "insetBottom") ?? "-")")
+                    XCTAssertEqual(b.frame.maxY, c.frame.maxY, accuracy: 30, "floating: the box at the plate's foot")
+                    XCTAssertLessThan(number(c, "insetBottom") ?? 999, b.frame.height + 30, "floating: no keyboard in the conversation's inset")
+                    shot("zk-keyboard-floating")
+                    // Docked again for the next runs (the device keeps the keyboard's form).
+                    floated.pinch(withScale: 3, velocity: 2)
+                    sleep(2)
+                } else {
+                    print("PadZeroKitChatTests keyboard floating: not produced (\(floated.exists ? "\(floated.frame)" : "none"))")
+                }
+                hideKeyboard()
+            }
+            app.terminate()
+        }
+    }
+
+    /// The reading place through width changes: two plates side by side, the first one's long conversation read back
+    /// from its end; the sidebar shown and hidden (the plates' width changes as in a window resized), the iPad turned
+    /// and back: the row at the conversation's top stays there, at about the same place, and
+    /// the conversation does not return to following its end. Pictures: zk-reading-<step>.
+    func testTheReadingPlaceSurvivesWidthChanges() throws {
+        app.launchEnvironment["YAHUI_UITEST_DEMO_LONG"] = "1"
+        open(dark: false, plates: 2)
+        if app.buttons["Hide Sidebar"].exists { app.buttons["Hide Sidebar"].tap(); sleep(2) }
+        guard let first = chats().first else { return XCTFail("the first plate") }
+        for _ in 0..<2 {
+            first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+                .press(forDuration: 0.05, thenDragTo: first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)),
+                       withVelocity: 600, thenHoldForDuration: 0.4)
+        }
+        XCTAssertTrue(waitFor(5) { self.reading(first, "dec") == "0" && self.reading(first, "follow") == "0" }, "read back from the end")
+        func top() -> (id: String, y: Double)? {
+            guard let c = chats().first, let t = reading(c, "top"), let at = t.lastIndex(of: "@") else { return nil }
+            return (String(t[..<at]), Double(t[t.index(after: at)...]) ?? .nan)
+        }
+        guard let start = top() else { return XCTFail("the row at the top: \(chats().first.flatMap { reading($0, "top") } ?? "-")") }
+        let steps: [(String, () -> Void)] = [
+            ("sidebar", { if self.app.buttons["Show Sidebar"].exists { self.app.buttons["Show Sidebar"].tap() } }),
+            ("sidebar-hidden", { if self.app.buttons["Hide Sidebar"].exists { self.app.buttons["Hide Sidebar"].tap() } }),
+            ("portrait", { XCUIDevice.shared.orientation = .portrait }),
+            ("landscape", { XCUIDevice.shared.orientation = .landscapeLeft }),
+        ]
+        for (step, act) in steps {
+            let width = chats().first?.frame.width ?? 0
+            act()
+            sleep(3)
+            guard let c = chats().first, let now = top() else { XCTFail("\(step): the first plate's top row"); continue }
+            print("PadZeroKitChatTests reading \(step) width \(width) -> \(c.frame.width) top \(start) -> \(now)")
+            XCTAssertGreaterThan(abs(c.frame.width - width), 50, "\(step): the plate's width changed")
+            XCTAssertEqual(now.id, start.id, "\(step): the same row at the top")
+            XCTAssertEqual(now.y, start.y, accuracy: 24, "\(step): at about the same place")
+            XCTAssertEqual(reading(c, "follow"), "0", "\(step): still read back, not following the end")
+            shot("zk-reading-\(step)")
+        }
+    }
 }

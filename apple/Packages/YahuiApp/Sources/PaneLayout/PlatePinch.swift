@@ -205,9 +205,12 @@ extension PlatePinch {
         let keyboardTop: Double?
         let gap: Double
         let header: Double
+        /// The plates that keep their height over the keyboard (`TouchLayout.keyboardPlates`).
+        let overlaid: Set<String>
 
         init(model: AppModel, tab: TabInfo, plates: [PaneGeometry.Plate], lifted: [String: TouchLayout.LiftedPlate],
-             layout: [PaneGeometry.Plate], area: PaneGeometry.Rect, keyboardTop: Double?, gap: Double, header: Double) {
+             layout: [PaneGeometry.Plate], area: PaneGeometry.Rect, keyboardTop: Double?, gap: Double, header: Double,
+             overlaid: Set<String>) {
             self.model = model
             tabId = tab.id
             machineId = model.window.selectedWorkspace?.machineId ?? ""
@@ -221,12 +224,14 @@ extension PlatePinch {
             self.keyboardTop = keyboardTop
             self.gap = gap
             self.header = header
+            self.overlaid = overlaid
         }
 
         /// Plate `id` among `plates` as drawn with it focused (`TouchLayout.keyboardPlates`).
         func drawnRect(_ id: String, among plates: [PaneGeometry.Plate]) -> CGRect? {
             guard let plate = plates.first(where: { $0.id == id }) else { return nil }
-            let d = TouchLayout.keyboardPlates(plates, focused: id, keyboardTop: keyboardTop, gap: gap, header: header)[id]
+            let d = TouchLayout.keyboardPlates(plates, focused: id, keyboardTop: keyboardTop, gap: gap, header: header,
+                                               overlaid: overlaid)[id]
             return CGRect(x: plate.rect.x, y: d?.y ?? plate.rect.y, width: plate.rect.width, height: d?.height ?? plate.rect.height)
         }
     }

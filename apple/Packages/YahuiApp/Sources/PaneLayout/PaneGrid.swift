@@ -229,8 +229,10 @@ public struct PaneGrid: View {
                 // While a drop lands, the plates whose snapshots slide (and the one carried) are not drawn at their
                 // old places.
                 let landing = landingHides()
-                // Maximize, restore, fold and unfold by touch move the plates with the iPhone's spring.
-                let motion = shownTab == tab.id ? PlateMotion.spring(reduceMotion: reduceMotion) : nil
+                // Maximize, restore, fold and unfold by touch move the plates with the iPhone's spring; on the Mac a
+                // maximize and a restore move them with the same spring.
+                let motion = shownTab == tab.id ? PlateMotion.arrangement(reduceMotion: reduceMotion) : nil
+                let arrangement = PlateMotion.follows(Arrangement(maximized: shown, folded: fit.folded, stacked: fit.stacked))
                 ZStack(alignment: .topLeading) {
                     // The glass of every plate in one container, behind the
                     // content: a glass container draws its glass over whatever
@@ -255,18 +257,15 @@ public struct PaneGrid: View {
                     .accessibilityHidden(true)
                     ForEach(plates.panes) { plate in
                         let d = drawn(plate)
-                        PanePlate(model: model, tab: tab, paneId: plate.id, session: session, surfaces: surfaces,
-                                  maximized: shown == plate.id, width: plate.rect.width, height: d.height, drag: drag,
-                                  folded: plate.folded, metrics: metrics, keyboardClip: d.clipTop, keyboardUnder: d.under,
-                                  badge: badges[plate.id])
-                            .opacity(drag.dragging == plate.id ? 0.55 : 1)
-                            .frame(width: max(0, plate.rect.width), height: max(0, d.height))
-                            .modifier(PinchedPlate(tabId: tab.id, paneId: plate.id,
-                                                   frame: CGRect(x: plate.rect.x, y: d.y, width: plate.rect.width, height: d.height),
-                                                   focused: focusedId == plate.id))
-                            // Inside the offset: the recorded frame includes it.
-                            .debugFrame("plate:\(plate.id)")
-                            .offset(x: plate.rect.x, y: d.y)
+                        PinchedPlate(tabId: tab.id, paneId: plate.id,
+                                     frame: CGRect(x: plate.rect.x, y: d.y, width: plate.rect.width, height: d.height),
+                                     focused: focusedId == plate.id, live: laysOutLive(plate.id)) { laid in
+                            PanePlate(model: model, tab: tab, paneId: plate.id, session: session, surfaces: surfaces,
+                                      maximized: shown == plate.id, width: laid.width, height: laid.height, drag: drag,
+                                      folded: plate.folded, metrics: metrics, keyboardClip: d.clipTop, keyboardUnder: d.under,
+                                      badge: badges[plate.id])
+                                .opacity(drag.dragging == plate.id ? 0.55 : 1)
+                        }
                             .opacity(d.hidden || landing.contains(plate.id) ? 0 : 1)
                             .allowsHitTesting(!d.hidden && !landing.contains(plate.id))
                             // A canvas under it draws nothing while the plate is not drawn.
@@ -388,11 +387,11 @@ public struct PaneGrid: View {
                                        size: size, gap: gap, header: Double(metrics.header), cell: surfaces.runtime.cellSize)
                     }
                 }
-                .animation(motion, value: Arrangement(maximized: shown, folded: fit.folded, stacked: fit.stacked))
+                .animation(motion, value: arrangement)
                 // The spring holds the layout until the plates are at rest; so does a pane dragged or carried
                 // (a tab it springs open, a drop landing).
-                .onChange(of: Arrangement(maximized: shown, folded: fit.folded, stacked: fit.stacked)) { _, _ in
-                    if motion != nil { PlateMotion.holdLayout(reduceMotion: reduceMotion) }
+                .onChange(of: arrangement) { _, _ in
+                    if motion != nil { PlateMotion.holdArrangement(reduceMotion: reduceMotion) }
                 }
                 .modifier(PaneDragHold(drag: drag))
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -402,7 +401,7 @@ public struct PaneGrid: View {
                 .platePinchGrid(PlatePinch.Grid(model: model, tab: tab, plates: plates.panes, lifted: overKeyboard,
                                                 layout: shown == nil ? plates.panes : arrange(nil).panes, area: area,
                                                 keyboardTop: keyboardTop, gap: gap, header: Double(metrics.header),
-                                                overlaid: overlaid))
+                                                overlaid: overlaid, live: Set(plates.panes.map(\.id).filter(laysOutLive))))
                 .coordinateSpace(name: PaneGrid.space)
                 .swipeDownTakesKeyboard(content: focusedContent)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { f in
@@ -440,6 +439,14 @@ public struct PaneGrid: View {
     private func drawsCanvas(_ paneId: String) -> Bool {
         let machineId = model.window.selectedWorkspace?.machineId ?? ""
         return model.drawsChat(machineId, paneId) && model.chatRenderer(machineId, paneId) != .web
+    }
+
+    /// The pane's content lays out for its plate's size in every frame of a motion, at no cost worth holding it back
+    /// for: its chat drawn by ZeroKit alone. A pinch lays such a plate out at its rect; other content keeps the size
+    /// it is laid out at (`PlatePinch`).
+    private func laysOutLive(_ paneId: String) -> Bool {
+        let machineId = model.window.selectedWorkspace?.machineId ?? ""
+        return model.drawsChat(machineId, paneId) && model.chatRenderer(machineId, paneId) == .zerokit
     }
 
     /// The plates whose content insets itself for a keyboard over its bottom: the open ones with a chat drawn on a
@@ -637,11 +644,13 @@ public struct PaneGrid: View {
         }
     }
 
-    /// Holds the layout for the plates' spring of a change the model makes, before the grid draws it
-    /// (`ZoomChanges.platesMove`; nothing on the Mac or with Reduce Motion).
+    /// Holds the layout for the plates' spring of a maximize or restore the model makes, before the grid draws it
+    /// (`ZoomChanges.platesMove`; nothing with Reduce Motion).
     public static func holdForChange() {
         #if os(iOS)
-        PlateMotion.holdLayout(reduceMotion: UIAccessibility.isReduceMotionEnabled)
+        PlateMotion.holdArrangement(reduceMotion: UIAccessibility.isReduceMotionEnabled)
+        #else
+        PlateMotion.holdArrangement(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         #endif
     }
 
@@ -662,19 +671,37 @@ public struct PaneGrid: View {
 
 /// How the plates' arrangement changes by touch: maximize and restore, fold
 /// and unfold, a flick, a gap set to half and half move the plates with the
-/// iPhone's spring and end with a selection tick. With Reduce Motion they move
-/// at once; the Mac keeps its own (no spring, no haptics).
+/// iPhone's spring and end with a selection tick. On the Mac a maximize and a
+/// restore move them with the same spring (the pane's plate from its place to
+/// the whole area and back), the rest at once and without haptics. With Reduce
+/// Motion they move at once.
 enum PlateMotion {
     @MainActor private static let plates = Spring(duration: 0.35, bounce: 0.15)
 
+    /// The spring of a change made by touch (a gap set to half, a fold): none on the Mac.
     @MainActor static func spring(reduceMotion: Bool) -> Animation? {
-        Platform.isMac || reduceMotion ? nil : .spring(plates)
+        Platform.isMac ? nil : arrangement(reduceMotion: reduceMotion)
     }
 
-    /// Holds the layout while the spring moves the plates (`LayoutRest`): their terminals' size is
-    /// reported once they are at rest.
+    /// The spring of a change of the arrangement the grid follows (`follows`): on every platform.
+    @MainActor static func arrangement(reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : .spring(plates)
+    }
+
+    /// What of the arrangement moves with the spring: everything by touch, a maximize or restore on the Mac.
+    @MainActor static func follows(_ a: PaneGrid.Arrangement) -> PaneGrid.Arrangement {
+        Platform.isMac ? PaneGrid.Arrangement(maximized: a.maximized, folded: [], stacked: []) : a
+    }
+
+    /// Holds the layout while the spring moves the plates for a change made by touch (`LayoutRest`): their
+    /// terminals' size is reported once they are at rest.
     @MainActor static func holdLayout(reduceMotion: Bool) {
-        if !(Platform.isMac || reduceMotion) { LayoutRest.shared.hold(.plates, settling: plates) }
+        if !Platform.isMac { holdArrangement(reduceMotion: reduceMotion) }
+    }
+
+    /// The same for a change of the arrangement the grid follows (`follows`), on every platform.
+    @MainActor static func holdArrangement(reduceMotion: Bool) {
+        if !reduceMotion { LayoutRest.shared.hold(.plates, settling: plates) }
     }
 
     /// The selection tick of a change made by touch (iPad, iPhone).

@@ -442,36 +442,51 @@ final class PadZeroKitChatTests: XCTestCase {
     }
 
     /// The reading's ticks and frames since the chat's size last changed (`size=`, `ZeroKitTouchChatAdapter.noteSizeFrame`):
-    /// every frame built laid the canvas out at the chat's width with a drawable of that width; at every tick the
-    /// canvas on screen held a drawable drawn for its size (none shown stretched or cut); and with `follows`, frames
-    /// were built at more than two widths on the way.
-    func checkFramesFollow(_ chat: XCUIElement, _ step: String, follows: Bool) {
+    /// the chat lays out live, so every frame built laid the canvas out at the chat's width with a drawable of that width,
+    /// and at every tick the chat on screen (with any scale it is drawn at) was as wide as the drawable shown in it: no
+    /// frame showed the content at another size than its plate, none scaled, none stretched or cut. Frames were built at
+    /// more than two widths on the way; the last frame built is at the plate's width at rest (`width`), and no frame after
+    /// the motion's end was laid out at another width. A chat that follows its end kept the end at the box in every frame;
+    /// one that does not kept the same row at the top.
+    func checkFramesFollow(_ chat: XCUIElement, _ step: String, width: CGFloat) {
         let log = reading(chat, "size") ?? "-"
         print("PadZeroKitChatTests motion zerokit \(step) size=\(log)")
-        // Each: the width on screen, the chat's laid out, the canvas's laid out and presented, the drawable's.
-        func entries(_ kind: String) -> [[Double]] {
-            log.split(separator: ";").filter { $0.hasPrefix(kind) }.compactMap { e -> [Double]? in
-                let v = e.split(separator: ":").last?.split(separator: "/").compactMap { Double($0) } ?? []
-                return v.count == 5 ? v : nil
+        // Each: the width on screen, the chat's laid out, the canvas's laid out and presented, the drawable's; a frame
+        // adds the gap to the end while following (-1: not following) and the top row.
+        func entries(_ kind: String) -> [(v: [Double], top: String)] {
+            log.split(separator: ";").filter { $0.hasPrefix(kind) }.compactMap { e in
+                let parts = (e.split(separator: ":", maxSplits: 1).last ?? "").split(separator: "/").map(String.init)
+                let v = parts.prefix(kind == "f" ? 6 : 5).compactMap { Double($0) }
+                guard v.count == (kind == "f" ? 6 : 5) else { return nil }
+                return (v, kind == "f" && parts.count > 6 ? parts[6...].joined(separator: "/") : "")
             }
         }
         let frames = entries("f"), ticks = entries("t")
         XCTAssertFalse(frames.isEmpty, "\(step): frames built since the size changed: \(log)")
-        let off = frames.filter { abs($0[1] - $0[2]) > 1.5 || abs($0[4] - $0[2]) > 1.5 }
-        XCTAssertTrue(off.isEmpty, "\(step): \(off.count) of \(frames.count) frames not built at the chat's width: \(log)")
-        let shown = ticks.filter { abs($0[3] - $0[4]) > 1.5 }
-        XCTAssertTrue(shown.isEmpty, "\(step): \(shown.count) of \(ticks.count) ticks with a drawable of another width on screen: \(log)")
-        if follows {
-            let widths = Set(frames.map { Int($0[2].rounded()) })
-            XCTAssertGreaterThan(widths.count, 2, "\(step): the canvas laid out on the way, not only at the end: \(widths.sorted())")
+        let off = frames.filter { abs($0.v[1] - $0.v[2]) > 1.5 || abs($0.v[4] - $0.v[2]) > 1.5 || abs($0.v[0] - $0.v[1]) > 1.5 }
+        XCTAssertTrue(off.isEmpty, "\(step): \(off.count) of \(frames.count) frames not built at the chat's width on screen: \(log)")
+        let shown = ticks.filter { abs($0.v[3] - $0.v[4]) > 1.5 || abs($0.v[0] - $0.v[4]) > 1.5 }
+        XCTAssertTrue(shown.isEmpty, "\(step): \(shown.count) of \(ticks.count) ticks with the content at another width than the chat on screen: \(log)")
+        let widths = frames.map { Int($0.v[2].rounded()) }
+        XCTAssertGreaterThan(Set(widths).count, 2, "\(step): the chat laid out on the way, not only at the end: \(Set(widths).sorted())")
+        XCTAssertLessThanOrEqual(abs(Double(widths.last ?? 0) - Double(width)), 1.5, "\(step): the last frame at the plate's width \(width): \(widths)")
+        if let settled = widths.lastIndex(where: { abs(Double($0) - Double(widths.last ?? 0)) > 1.5 }) {
+            let tail = widths[(settled + 1)...]
+            XCTAssertTrue(tail.allSatisfy { $0 == widths.last }, "\(step): laid out again after the motion's end: \(widths)")
+        }
+        let following = frames.filter { $0.v[5] >= 0 }
+        if following.count == frames.count {
+            XCTAssertTrue(following.allSatisfy { $0.v[5] <= 1.5 }, "\(step): the end left the box: \(following.map { $0.v[5] })")
+        } else {
+            XCTAssertEqual(Set(frames.map(\.top)).count, 1, "\(step): the top row changed: \(frames.map(\.top))")
         }
     }
 
     /// The plates' motion for the chat page (Renderer Web) and ZeroKit: two plates side by side, the first maximized by
-    /// a double tap on its header and restored by another, then by a pinch out and a pinch in. Each step's time goes to
-    /// the log (to find it in a screen recording of the run). The ZeroKit plate's frames in each motion follow it at its
-    /// size as drawn (`checkFramesFollow`); in a pinch the plate is relaid out once, at the end. Pictures:
-    /// motion-<web|zerokit>-<step>.
+    /// a double tap on its header and restored by another, then by a pinch out and a pinch in, then a pinch given up (a
+    /// small slow one: the plate goes back). Each step's time goes to the log (to find it in a screen recording of the
+    /// run). The ZeroKit plate lays out live: in each motion every frame is laid out at the plate's size as drawn
+    /// (`checkFramesFollow`). Pictures: motion-<web|zerokit>-<step>.
     func testPlatesFollowTheirMotionEveryFrame() throws {
         continueAfterFailure = true
         for zk in [false, true] {
@@ -479,13 +494,15 @@ final class PadZeroKitChatTests: XCTestCase {
             open(dark: false, plates: 2, zeroKit: zk)
             if app.buttons["Hide Sidebar"].exists { app.buttons["Hide Sidebar"].tap(); sleep(2) }
             let first = { zk ? self.chats().first : self.pages().first }
+            // Each: the step, whether the plate ends at another size, the action.
             let steps: [(String, Bool, (XCUIElement) -> Void)] = [
                 ("maximize", true, { c in self.header(over: c.frame)?.doubleTap() }),
                 ("restore", true, { c in self.header(over: c.frame)?.doubleTap() }),
-                ("pinch-out", false, { c in c.pinch(withScale: 3, velocity: 2) }),
-                ("pinch-in", false, { c in c.pinch(withScale: 0.35, velocity: -2) }),
+                ("pinch-out", true, { c in c.pinch(withScale: 3, velocity: 2) }),
+                ("pinch-in", true, { c in c.pinch(withScale: 0.35, velocity: -2) }),
+                ("pinch-given-up", false, { c in c.pinch(withScale: 1.25, velocity: 0.3) }),
             ]
-            for (step, follows, act) in steps {
+            for (step, changes, act) in steps {
                 guard let c = first() else { XCTFail("\(renderer) \(step): the first plate"); continue }
                 let from = c.frame
                 print(String(format: "PadZeroKitChatTests motion %@ %@ at %.3f from %@", renderer, step, Date().timeIntervalSince1970, "\(from)"))
@@ -493,8 +510,13 @@ final class PadZeroKitChatTests: XCTestCase {
                 sleep(2)
                 let to = first()?.frame ?? .zero
                 print("PadZeroKitChatTests motion \(renderer) \(step) to \(to)")
-                XCTAssertGreaterThan(abs(to.width - from.width) + abs(to.height - from.height), 100, "\(renderer) \(step): \(from) -> \(to)")
-                if zk, let now = first() { checkFramesFollow(now, step, follows: follows) }
+                let moved = abs(to.width - from.width) + abs(to.height - from.height)
+                if changes {
+                    XCTAssertGreaterThan(moved, 100, "\(renderer) \(step): \(from) -> \(to)")
+                } else {
+                    XCTAssertLessThan(moved, 2, "\(renderer) \(step): back where it was: \(from) -> \(to)")
+                }
+                if zk, let now = first() { checkFramesFollow(now, step, width: now.frame.width) }
                 shot("motion-\(renderer)-\(step)")
             }
             app.terminate()

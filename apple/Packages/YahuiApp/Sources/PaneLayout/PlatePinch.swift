@@ -21,9 +21,11 @@ import SwiftUI
 /// command's own toast says why). With Reduce Motion nothing follows the fingers: a pinch that
 /// completes cross-fades.
 ///
-/// The plate is never relaid out under the fingers (a terminal keeps its size): its ground goes from
-/// one rect to the other and its content stays where it is, scaled down to fit while it shrinks; the
-/// change is made, with a short cross-fade, when the spring arrives.
+/// Content that lays out live (a chat drawn by ZeroKit) is laid out at the plate's rect in every frame,
+/// under the fingers and in the spring: it is never scaled, and the change made when the spring arrives
+/// draws it at the rect it is at. Other content is never relaid out under the fingers (a terminal keeps
+/// its size): its ground goes from one rect to the other and its content stays where it is, scaled down
+/// to fit while it shrinks; the change is made, with a short cross-fade, when the spring arrives.
 ///
 /// One pinch recognizer on the window (`PlatePinchRecognizer`), recognized together with every other
 /// gesture. It begins only for two fingers that came down on the same plate (on a plate of the grid
@@ -146,6 +148,8 @@ import SwiftUI
 
     /// How a plate (or the viewer) is drawn now.
     struct Look: Equatable {
+        /// Where the view is laid out, in its area's space: its frame, or the pinch's rect for content that lays out live.
+        var frame: CGRect
         var scale: CGFloat = 1
         var anchor: UnitPoint = .center
         /// The pinched plate's ground, relative to the view's frame.
@@ -155,29 +159,40 @@ import SwiftUI
         var refusal: String?
     }
 
-    /// `target`'s look: `frame` is its view's frame in its area's space, `plate` the plate's inside it.
-    /// Reads the progress only while a pinch moves a plate of the same area.
-    func look(of target: Target, frame: CGRect, plate: CGRect? = nil) -> Look {
-        var l = Look()
+    /// `target`'s look: `frame` is its view's frame in its area's space, `plate` the plate's inside it; `live`: its
+    /// content lays out for any size at once, and is laid out at the pinch's rect. Reads the progress only while a
+    /// pinch moves a plate of the same area.
+    func look(of target: Target, frame: CGRect, plate: CGRect? = nil, live: Bool = false) -> Look {
+        var l = Look(frame: frame)
         if let r = refusal, r.target == target { l.refusal = r.text }
         guard let p = pinched, p.target.shares(target) else { return l }
-        let q = progress
+        Self.move(&l, of: target, plate: plate, live: live, by: p, at: progress)
+        return l
+    }
+
+    /// `target`'s look `l` (laid out at its frame) while the pinch `p` of its area is at `q`.
+    static func move(_ l: inout Look, of target: Target, plate: CGRect?, live: Bool, by p: Pinched, at q: Double) {
+        let frame = l.frame
         guard p.target == target else {
             let t = min(max(q, 0), 1)
             l.opacity = 1 - t
             l.scale = 1 - CGFloat(Self.recede * t)
-            return l
+            return
+        }
+        let r = p.rect(at: q)
+        l.z = 1
+        if live {
+            l.frame = r
+            l.ground = CGRect(origin: .zero, size: r.size)
+            return
         }
         let plate = plate ?? frame
-        let r = p.rect(at: q)
         l.ground = r.offsetBy(dx: -frame.minX, dy: -frame.minY)
         // Never larger than laid out (no blur); scaled down to fit a rect smaller than where it is laid out.
         l.scale = min(1, r.width / max(plate.width, 1), r.height / max(plate.height, 1))
         let x = p.fixedPoint
         l.anchor = UnitPoint(x: frame.width > 0 ? (x.x - frame.minX) / frame.width : 0,
                              y: frame.height > 0 ? (x.y - frame.minY) / frame.height : 0)
-        l.z = 1
-        return l
     }
 
     /// The panes under the viewer while a pinch moves it: they fade back as it covers them.
@@ -207,10 +222,12 @@ extension PlatePinch {
         let header: Double
         /// The plates that keep their height over the keyboard (`TouchLayout.keyboardPlates`).
         let overlaid: Set<String>
+        /// The plates whose content lays out live (`PinchedPlate`).
+        let live: Set<String>
 
         init(model: AppModel, tab: TabInfo, plates: [PaneGeometry.Plate], lifted: [String: TouchLayout.LiftedPlate],
              layout: [PaneGeometry.Plate], area: PaneGeometry.Rect, keyboardTop: Double?, gap: Double, header: Double,
-             overlaid: Set<String>) {
+             overlaid: Set<String>, live: Set<String>) {
             self.model = model
             tabId = tab.id
             machineId = model.window.selectedWorkspace?.machineId ?? ""
@@ -225,6 +242,7 @@ extension PlatePinch {
             self.gap = gap
             self.header = header
             self.overlaid = overlaid
+            self.live = live
         }
 
         /// Plate `id` among `plates` as drawn with it focused (`TouchLayout.keyboardPlates`).
@@ -303,20 +321,27 @@ extension View {
 
 // MARK: - Effects
 
-/// A plate of the grid while a pinch moves a plate of its tab: the pinched one over the others, its
-/// ground at the pinch's rect and its content where it is laid out (scaled down to fit while it
-/// shrinks); the others fading back. Applied to every plate whatever happens, so no plate's content is
-/// ever made anew by a pinch (a terminal keeps the keyboard).
-struct PinchedPlate: ViewModifier {
+/// A plate of the grid, laid out at `frame` (in the grid's space) or, while a pinch moves it and its content
+/// lays out live, at the pinch's rect: `content` is the plate at the size it is laid out at. While a pinch
+/// moves a plate of its tab: the pinched one over the others, its ground at the pinch's rect and content
+/// that does not lay out live where it is laid out (scaled down to fit while it shrinks); the others
+/// fading back. Applied to every plate whatever happens, so no plate's content is ever made anew by a
+/// pinch (a terminal keeps the keyboard).
+struct PinchedPlate<Content: View>: View {
     let tabId: String
     let paneId: String
     /// Where the plate is laid out (as drawn), in the grid's space.
     let frame: CGRect
     let focused: Bool
+    /// Its content lays out for any size at once (a chat drawn by ZeroKit).
+    let live: Bool
+    @ViewBuilder let content: (CGSize) -> Content
 
-    func body(content: Content) -> some View {
-        let look = PlatePinch.shared.look(of: .pane(tab: tabId, pane: paneId), frame: frame)
-        content
+    var body: some View {
+        let look = PlatePinch.shared.look(of: .pane(tab: tabId, pane: paneId), frame: frame, live: live)
+        let r = look.frame
+        content(r.size)
+            .frame(width: max(0, r.width), height: max(0, r.height))
             .scaleEffect(look.scale, anchor: look.anchor)
             .background(alignment: .topLeading) {
                 if let g = look.ground {
@@ -325,8 +350,11 @@ struct PinchedPlate: ViewModifier {
                         .offset(x: g.minX, y: g.minY)
                 }
             }
-            .overlay { if let r = look.refusal { RefusalCapsule(text: r).fixedSize() } }
+            .overlay { if let t = look.refusal { RefusalCapsule(text: t).fixedSize() } }
             .opacity(look.opacity)
+            // Inside the offset: the recorded frame includes it.
+            .debugFrame("plate:\(paneId)")
+            .offset(x: r.minX, y: r.minY)
             .zIndex(look.z)
     }
 }
@@ -388,6 +416,8 @@ extension PlatePinch {
     struct Candidate {
         let pinched: Pinched
         let resists: String?
+        /// Its content lays out live: it is drawn at the pinch's rect, and the change needs no cross-fade.
+        var live = false
         /// Makes the change.
         let commit: @MainActor () -> Commit
         /// The plate's area (the grid, the viewer area): its picture cross-fades into the change.
@@ -530,7 +560,8 @@ extension PlatePinch {
     /// where the change is made in the same update that draws the plates from it.
     private func arrived(_ side: PinchMotion.Side) {
         guard let c = current, side != c.pinched.start else { return clear() }
-        let fade = Self.picture(of: c.area)
+        // Content laid out at the pinch's rect is drawn where the change draws it: nothing to fade from.
+        let fade = c.live && !motion.reduceMotion ? nil : Self.picture(of: c.area)
         var outcome = Commit.done
         var t = Transaction()
         t.disablesAnimations = true
@@ -662,6 +693,7 @@ extension PlatePinch {
         return Candidate(
             pinched: Pinched(target: .pane(tab: tabId, pane: id), start: start, layout: layout, alone: alone),
             resists: resists,
+            live: g.live.contains(id),
             commit: { [weak model] in
                 guard let model, model.canMaximize(m, id).isEnabled else { return .refused }
                 model.window.focusPane(id, in: tabId)

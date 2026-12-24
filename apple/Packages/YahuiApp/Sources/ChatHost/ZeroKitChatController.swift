@@ -3287,6 +3287,9 @@ import simd
         let alpha: Float
     }
 
+    /// The width the rows were last laid out for (the column's, in whole points).
+    var layoutWidthForTesting: Float { lastLayoutWidth }
+
     /// The rows intersecting the viewport as the last layout placed them.
     func rowsOnScreenForTesting() -> [RowPlacementProbe] {
         guard let palette = lastPaletteSnapshot, rowTopY.count == cachedRows.count, rowHeights.count == cachedRows.count else { return [] }

@@ -77,12 +77,12 @@ public struct ZeroKitTouchChatView: UIViewRepresentable {
 /// to will-enter-foreground. While the app is only inactive (Control Centre, a banner, the app switcher opening) it keeps
 /// drawing, so the last frame shown, which the system's snapshot takes, is current. It is suspended too while it is
 /// not drawn on screen (`canvasDrawn`: an iPad plate hidden over the keyboard), and draws its content once shown again.
-/// The canvas's size follows this view's in each frame of a motion that resizes it (an iPad plate maximized, restored,
-/// folded or set to half by the plates' spring, which lays the plate out anew in every frame): while the canvas draws
-/// frame after frame its size is set in its own frame, just before that frame is built (`followSize`), so a size and
-/// the picture drawn for it reach the screen together, never the last frame's picture stretched to the new size. At
-/// rest it takes a new size at once and draws it at once. A drawable that is still a frame late is drawn at its own
-/// size from the top left, not stretched.
+/// The chat lays out live: in every frame of a motion that resizes it (an iPad plate pinched, maximized, restored,
+/// folded or set to half, which gives the plate its size anew in every frame) the canvas takes this view's size in the
+/// same update and the content laid out for that size is drawn at once (`followSize`), so the plate's size and the
+/// picture drawn for it reach the screen together; the reading place holds (the row at the top stays, a chat that
+/// follows its end keeps it at the box). A drawable that is still late is drawn at its own size from the top left,
+/// never stretched.
 public final class ZeroKitTouchChatHostView: UIView {
     private let canvas: ZeroKitIOSCanvasView?
     private let scrollView = ZeroKitChatScrollView()
@@ -136,7 +136,6 @@ public final class ZeroKitTouchChatHostView: UIView {
         addSubview(keyboardEdge)
         adapter.bottomInset = { [weak self] in self?.bottomInset ?? 0 }
         adapter.bottomMoving = { [weak self] in self?.keyboardMoving ?? false }
-        adapter.followSize = { [weak self] in self?.followSize() }
         inBackground = UIApplication.shared.applicationState == .background
         updateSuspended()
         let center = NotificationCenter.default
@@ -284,21 +283,27 @@ public final class ZeroKitTouchChatHostView: UIView {
         if scrollView.frame != bounds { scrollView.frame = bounds }
         adapter.fitTextView()
         guard let canvas else { return }
-        // Drawing frame after frame, the canvas takes the size in its next frame; at rest, now (and draws it now).
-        if adapter.drawsFrames {
-            if canvas.frame != bounds { canvas.requestRender() }
-        } else {
-            followSize()
-        }
+        followSize(canvas)
         makeTransparent(canvas)
         adapter.apply()
     }
 
-    /// Sets the canvas to this view's bounds; its frame is never animated.
-    private func followSize() {
-        guard let canvas, canvas.frame != bounds else { return }
+    /// Sets the canvas to this view's bounds (its frame is never animated) and, when its size changed, draws the content
+    /// laid out for the new size now, in the update that gave this view its size. At rest the canvas's own layout draws
+    /// it (an idle canvas wakes with a frame); while it draws frame after frame it would wait for its next display frame,
+    /// so it is drawn here: the end of a suspension draws the current content at the current size at once.
+    private func followSize(_ canvas: ZeroKitIOSCanvasView) {
+        guard canvas.frame != bounds else { return }
+        let resized = canvas.bounds.size != bounds.size
         UIView.performWithoutAnimation { canvas.frame = bounds }
         canvas.layer.removeAllAnimations()
+        guard resized, !canvas.isSuspended else { return }
+        let drawing = !canvas.isIdleSuspended
+        canvas.layoutIfNeeded()
+        if drawing {
+            canvas.isSuspended = true
+            canvas.isSuspended = false
+        }
     }
 
     /// The chat draws no background of its own (as on the Mac's glass plate): the pane's background shows through.
@@ -545,11 +550,13 @@ final class ZeroKitChatScrollView: UIScrollView {
         sendLog.append("\(Int((CACurrentMediaTime() - since) * 1000)):" + entry)
     }
 
-    /// From a change of the chat's size on, for a second and a half: each display tick (`t`) and each frame built
+    /// From a change of the chat's size on (a change a second and a half after the last start starts it again), for three
+    /// seconds, room for a whole pinch: each display tick (`t`) and each frame built
     /// (`f`): ms since the change, then the chat's width on screen (its layer as presented, in the window, with any
     /// scale it is drawn at), its width as laid out, the canvas's width as laid out and as presented, and the
-    /// drawable's width in points (`size=`). At a tick, a canvas presented at another width than its drawable shows
-    /// that drawable stretched or cut.
+    /// drawable's width in points (`size=`); a frame built adds how far the view is from the content's end while it
+    /// follows the end (-1: it does not) and the row at the top of the readable area. At a tick, a canvas presented at
+    /// another width than its drawable shows that drawable stretched or cut.
     private var sizeLog: [String] = []
     private var sizeLogSince: CFTimeInterval?
 
@@ -563,7 +570,7 @@ final class ZeroKitChatScrollView: UIScrollView {
     private func noteSizeFrame(_ kind: String) {
         guard let since = sizeLogSince, let canvas, let host = canvas.superview, let window = host.window else { return }
         let ms = Int((CACurrentMediaTime() - since) * 1000)
-        guard ms < 1500, sizeLog.count < 240 else { return }
+        guard ms < 3000, sizeLog.count < 900 else { return }
         let root = window.layer.presentation() ?? window.layer
         func onScreen(_ v: UIView) -> CGFloat {
             guard let p = v.layer.presentation() else { return v.convert(v.bounds, to: nil).width }
@@ -571,8 +578,14 @@ final class ZeroKitChatScrollView: UIScrollView {
         }
         func presented(_ v: UIView) -> CGFloat { (v.layer.presentation() ?? v.layer).bounds.width }
         let d = canvas.metalLayer.drawableSize.width / max(1, canvas.metalLayer.contentsScale)
-        sizeLog.append(String(format: "%@%d:%.0f/%.0f/%.0f/%.0f/%.0f", kind, ms, onScreen(host), host.bounds.width,
-                              canvas.bounds.width, presented(canvas), d))
+        var entry = String(format: "%@%d:%.0f/%.0f/%.0f/%.0f/%.0f", kind, ms, onScreen(host), host.bounds.width,
+                           canvas.bounds.width, presented(canvas), d)
+        if kind == "f", let chat {
+            let end = chat.isAutoFollow ? chat.scroll.maxOffset - chat.scroll.offset : -1
+            let top = chat.rowOnScreen(atY: chat.contentInsetTop + 1).map { Self.oneWord($0.id) } ?? "-"
+            entry += String(format: "/%.0f/", end) + top
+        }
+        sizeLog.append(entry)
     }
 
     func noteSuspended(_ on: Bool) {
@@ -589,12 +602,6 @@ final class ZeroKitChatScrollView: UIScrollView {
     /// What lies over the canvas's bottom as drawn now (nil: the safe area's bottom), and whether it is moving.
     var bottomInset: (() -> CGFloat)?
     var bottomMoving: (() -> Bool)?
-    /// Sets the canvas to the chat's size.
-    var followSize: (() -> Void)?
-    /// When the canvas's display link last stepped.
-    private var steppedAt: CFTimeInterval = 0
-    /// The canvas draws frame after frame: its display link stepped within the last frames.
-    var drawsFrames: Bool { CACurrentMediaTime() - steppedAt < 0.05 }
 
     /// Sets the chat's insets; true if they changed.
     @discardableResult
@@ -612,9 +619,6 @@ final class ZeroKitChatScrollView: UIScrollView {
 
     func step(dt: Float, viewportPt: CGSize, safeArea: UIEdgeInsets, now: CFTimeInterval) -> Bool {
         guard let chat else { return false }
-        // The chat's size, set on the canvas before this frame is built at it.
-        steppedAt = CACurrentMediaTime()
-        followSize?()
         // The content's layout holds the insets, and they change without a frame of their own (the safe area's
         // bottom shrinking as a tab bar goes): a frame lays the content out with the new ones, or it stays drawn
         // with the old ones until something else draws.

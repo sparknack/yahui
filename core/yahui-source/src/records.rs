@@ -1,6 +1,7 @@
 //! A small set of records the source keeps in its state store (one JSON
 //! file, 0600, written atomically), never in the cache: the mutes
-//! ([`crate::mutes`]) and the seen marks ([`crate::seen`]).
+//! ([`crate::mutes`]), the seen marks ([`crate::seen`]), the shown times
+//! ([`crate::shown`]) and the workspace hues ([`crate::hues`]).
 //!
 //! A command's change ([`RecordStore::set`]) is written to the file before
 //! it takes effect. The engine reads the records when it publishes and
@@ -162,6 +163,19 @@ impl<T: Records> RecordStore<T> {
     pub fn prune_with(&self, prune: impl FnOnce(&mut T) -> bool) -> T {
         let mut st = self.state.lock().unwrap();
         if !st.records.is_empty() && prune(&mut st.records) {
+            st.version += 1;
+            self.dirty.notify_one();
+        }
+        st.records.clone()
+    }
+
+    /// Changes the records in memory with `update` (what publishing adds or
+    /// drops, under the engine's lock; no file I/O) and answers them; the
+    /// store's task writes them. `update` says whether it changed anything;
+    /// unlike [`RecordStore::prune_with`] it is called on an empty store too.
+    pub fn update_with(&self, update: impl FnOnce(&mut T) -> bool) -> T {
+        let mut st = self.state.lock().unwrap();
+        if update(&mut st.records) {
             st.version += 1;
             self.dirty.notify_one();
         }

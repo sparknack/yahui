@@ -976,6 +976,22 @@ mod tests {
     }
 
     #[test]
+    fn a_workspace_s_hue_serializes_and_an_older_source_has_none() {
+        let ws = json!({"id": "ws-1", "runtime_id": "rt-1", "label": "app", "order": 0, "active_tab_id": null,
+                        "worktree": null, "branch": null, "hue": 195, "revision": "4"});
+        let w: crate::catalog::Workspace = serde_json::from_value(ws.clone()).unwrap();
+        assert_eq!(w.hue, Some(195));
+        assert!(!w.extra.contains_key("hue"));
+        assert_eq!(serde_json::to_value(&w).unwrap(), ws);
+        // An older source: no key, no hue; none is written back.
+        let mut old = ws.clone();
+        old.as_object_mut().unwrap().remove("hue");
+        let w: crate::catalog::Workspace = serde_json::from_value(old.clone()).unwrap();
+        assert_eq!(w.hue, None);
+        assert_eq!(serde_json::to_value(&w).unwrap(), old);
+    }
+
+    #[test]
     fn pane_move_capability_entries_are_not_required_by_the_command() {
         // Whether a runtime takes left/up or a same-tab destination depends on
         // where the panes are; the backend decides, the bare kind admits it.

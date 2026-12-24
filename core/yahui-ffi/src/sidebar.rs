@@ -158,6 +158,10 @@ pub struct SidebarNode {
     pub stale: bool,
     pub upgrade_required: bool,
     pub linked_worktree: bool,
+    /// Workspace rows: the workspace's own hue in degrees (catalog
+    /// `Workspace.hue`); `None` from an older source and on other rows.
+    /// Display: the Mac sidebar's colour block.
+    pub hue: Option<u16>,
     pub counts: SidebarCounts,
     /// The most urgent status below and including the row (shown collapsed).
     pub status: Option<SidebarStatus>,
@@ -204,6 +208,7 @@ impl From<sb::SidebarNode> for SidebarNode {
             stale: n.stale,
             upgrade_required: n.upgrade_required,
             linked_worktree: n.linked_worktree,
+            hue: n.hue,
             counts: SidebarCounts {
                 workspaces: n.counts.workspaces,
                 tabs: n.counts.tabs,
@@ -485,6 +490,7 @@ mod tests {
             stale: false,
             upgrade_required: false,
             linked_worktree: false,
+            hue: None,
             counts: sb::SidebarCounts::default(),
             status: None,
             own_status: None,
@@ -497,6 +503,16 @@ mod tests {
             children: Vec::new(),
             runtimes: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_workspace_row_s_hue_reaches_the_record() {
+        let mut machine = ws("machine", "machine");
+        let mut child = ws("machine", "child");
+        child.hue = Some(285);
+        machine.children.push(child);
+        let n = SidebarNode::from(machine);
+        assert_eq!((n.hue, n.children[0].hue), (None, Some(285)));
     }
 
     #[test]

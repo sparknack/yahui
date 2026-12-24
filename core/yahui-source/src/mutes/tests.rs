@@ -285,12 +285,14 @@ impl Machine {
             mutes_file: Some(state.join(FILE_NAME)),
             seen_file: Some(state.join(crate::seen::FILE_NAME)),
             shown_file: Some(state.join(crate::shown::FILE_NAME)),
+            hues_file: Some(state.join(crate::hues::FILE_NAME)),
             ..SourceConfig::default()
         };
         let source = Source::new(engine.clone(), Arc::new(Journal::open(journal.path()).unwrap()), None, cfg);
         tokio::spawn(source.mutes.clone().run());
         tokio::spawn(source.seen.clone().run());
         tokio::spawn(source.shown.clone().run());
+        tokio::spawn(source.hues.clone().run());
         let wire = Wire::open(&source).await;
         Machine { fb, engine, source, wire, n: 0, _journal: journal }
     }

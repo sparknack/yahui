@@ -13114,6 +13114,12 @@ public struct SidebarNode: Equatable, Hashable {
     public var stale: Bool
     public var upgradeRequired: Bool
     public var linkedWorktree: Bool
+    /**
+     * Workspace rows: the workspace's own hue in degrees (catalog
+     * `Workspace.hue`); `None` from an older source and on other rows.
+     * Display: the Mac sidebar's colour block.
+     */
+    public var hue: UInt16?
     public var counts: SidebarCounts
     /**
      * The most urgent status below and including the row (shown collapsed).
@@ -13165,7 +13171,12 @@ public struct SidebarNode: Equatable, Hashable {
          */id: String, kind: SidebarKind, title: String, subtitle: String?, machineId: String?, runtimeId: String?, workspaceId: String?, terminalId: String?, 
         /**
          * Display only; enable actions from `actions`.
-         */backend: String?, reachable: Bool, stale: Bool, upgradeRequired: Bool, linkedWorktree: Bool, counts: SidebarCounts, 
+         */backend: String?, reachable: Bool, stale: Bool, upgradeRequired: Bool, linkedWorktree: Bool, 
+        /**
+         * Workspace rows: the workspace's own hue in degrees (catalog
+         * `Workspace.hue`); `None` from an older source and on other rows.
+         * Display: the Mac sidebar's colour block.
+         */hue: UInt16?, counts: SidebarCounts, 
         /**
          * The most urgent status below and including the row (shown collapsed).
          */status: SidebarStatus?, 
@@ -13210,6 +13221,7 @@ public struct SidebarNode: Equatable, Hashable {
         self.stale = stale
         self.upgradeRequired = upgradeRequired
         self.linkedWorktree = linkedWorktree
+        self.hue = hue
         self.counts = counts
         self.status = status
         self.ownStatus = ownStatus
@@ -13252,6 +13264,7 @@ public struct FfiConverterTypeSidebarNode: FfiConverterRustBuffer {
                 stale: FfiConverterBool.read(from: &buf), 
                 upgradeRequired: FfiConverterBool.read(from: &buf), 
                 linkedWorktree: FfiConverterBool.read(from: &buf), 
+                hue: FfiConverterOptionUInt16.read(from: &buf), 
                 counts: FfiConverterTypeSidebarCounts.read(from: &buf), 
                 status: FfiConverterOptionTypeSidebarStatus.read(from: &buf), 
                 ownStatus: FfiConverterOptionTypeSidebarStatus.read(from: &buf), 
@@ -13280,6 +13293,7 @@ public struct FfiConverterTypeSidebarNode: FfiConverterRustBuffer {
         FfiConverterBool.write(value.stale, into: &buf)
         FfiConverterBool.write(value.upgradeRequired, into: &buf)
         FfiConverterBool.write(value.linkedWorktree, into: &buf)
+        FfiConverterOptionUInt16.write(value.hue, into: &buf)
         FfiConverterTypeSidebarCounts.write(value.counts, into: &buf)
         FfiConverterOptionTypeSidebarStatus.write(value.status, into: &buf)
         FfiConverterOptionTypeSidebarStatus.write(value.ownStatus, into: &buf)

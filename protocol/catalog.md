@@ -79,6 +79,7 @@ RatioRange (keeps unknown fields): `min`, `max` (numbers, both ends kept).
 | `remote_url?` | string | the repository's `origin` URL without user and password; left out when none |
 | `root?` | string | the workspace's directory as its backend determines it now; left out when the backend reports none |
 | `shown_at?` | string | RFC 3339 time (the source's clock) a device last showed the workspace (`workspace.shown`); kept by the source, not the backend, over a restart; dropped with the workspace; left out until it is shown. GUI: control (Recent: the workspaces shown in the last 24 hours on any device, the later of this time and the device's own visit; not drawn) |
+| `hue?` | integer | the workspace's own hue in degrees, 0–359: chosen by the source the first time it publishes the workspace and kept in its state store (`hues.json`) over a restart, dropped with the workspace; no action changes it; a linked worktree has its own; left out by an older source. GUI: display (the Mac sidebar's colour block in place of the folder symbol of a workspace without its own icon; the client turns the hue into the colour) |
 | `revision` | decimal | |
 
 Worktree (keeps unknown fields): `repo_key` (canonical path of the main repository's git directory, the same for the main checkout and all its linked worktrees), `repo_name`, `checkout_path` (top of this checkout), `is_linked_worktree` (bool).
@@ -203,7 +204,7 @@ A snapshot of a machine with one Herdr runtime, one workspace and a tab of two p
  "workspaces": [{"id": "ws-1", "runtime_id": "rt-1", "label": "app", "order": 0, "active_tab_id": "tab-1",
    "worktree": {"repo_key": "/Users/example/src/app/.git", "repo_name": "app",
      "checkout_path": "/Users/example/src/app", "is_linked_worktree": false, "repo_root": "/Users/example/src/app"},
-   "branch": "main", "remote_url": "https://example.com/team/app", "root": "/Users/example/src/app",
+   "branch": "main", "remote_url": "https://example.com/team/app", "root": "/Users/example/src/app", "hue": 5,
    "revision": "38", "native_id": "w1"}],
  "tabs": [{"id": "tab-1", "workspace_id": "ws-1", "label": "main", "order": 0, "pane_ids": ["pane-1", "pane-2"],
    "layout": {"kind": "split", "axis": "horizontal", "ratio": 0.5,
@@ -257,6 +258,8 @@ Muting the tab (`tab.mute {tab_id: "tab-1", muted: true}`); the source keeps the
 ```
 
 Muting a pane (`terminal.mute {terminal_id: "term-1", muted: true}`) upserts `term-1` with `"muted": true` the same way. Unmuting writes the object again without `muted`.
+
+A source publishes every workspace with its `hue` (`"hue": 5` on `ws-1` above, from a source that keeps hues). It chooses from twelve hues spread evenly (5, 35, … 335): the one least used among the runtime's workspaces, of those the farthest round the circle from the hue of the runtime's workspace chosen just before, ties to the first in that order. So a new workspace's row differs from its neighbour's, and given the kept hues the choice is fixed.
 
 Showing `ws-1` (`workspace.shown {machine_id: "machine-a", runtime_id: "rt-1", workspace_id: "ws-1"}`) upserts `ws-1` with `"shown_at": "2026-12-01T09:05:00.000Z"`; showing it again within the minute publishes nothing.
 

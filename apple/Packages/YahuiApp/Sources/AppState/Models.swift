@@ -547,6 +547,9 @@ public struct SidebarRow: Equatable, Hashable, Sendable, Identifiable {
     /// A machine's rows of its runtimes (more than one runtime), id `<machine row id>#<runtime id>`:
     /// each with its runtime's status, attention, staleness and actions, without children.
     public var runtimes: [SidebarRow]
+    /// A workspace row's own hue in degrees (catalog `Workspace.hue`, a linked worktree's its own); nil from an
+    /// older source and on every other row. The Mac sidebar draws its colour block from it (`WorkspaceTint`).
+    public var hue: Int?
 
     public init(id: String, kind: SidebarRowKind, title: String, subtitle: String? = nil, machineId: String? = nil,
                 runtimeId: String? = nil, workspaceId: String? = nil, terminalId: String? = nil, backend: String? = nil,
@@ -554,7 +557,7 @@ public struct SidebarRow: Equatable, Hashable, Sendable, Identifiable {
                 attentionCount: Int = 0, status: SidebarRowStatus? = nil, ownStatus: SidebarRowStatus? = nil,
                 ownAttentionCount: Int = 0, marks: [SidebarRowAgent] = [], ownMarks: [SidebarRowAgent] = [],
                 muted: Bool = false, actions: [SidebarRowAction] = [],
-                collapsed: Bool = false, children: [SidebarRow] = [], runtimes: [SidebarRow] = []) {
+                collapsed: Bool = false, children: [SidebarRow] = [], runtimes: [SidebarRow] = [], hue: Int? = nil) {
         self.id = id; self.kind = kind; self.title = title; self.subtitle = subtitle; self.machineId = machineId
         self.runtimeId = runtimeId; self.workspaceId = workspaceId; self.terminalId = terminalId; self.backend = backend
         self.reachable = reachable; self.stale = stale; self.upgradeRequired = upgradeRequired
@@ -562,6 +565,7 @@ public struct SidebarRow: Equatable, Hashable, Sendable, Identifiable {
         self.ownStatus = ownStatus; self.ownAttentionCount = ownAttentionCount; self.marks = marks; self.ownMarks = ownMarks
         self.muted = muted
         self.actions = actions; self.collapsed = collapsed; self.children = children; self.runtimes = runtimes
+        self.hue = hue
     }
 
     /// A row that offers no actions: unreachable, stale or needing an upgrade.

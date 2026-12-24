@@ -1249,16 +1249,29 @@ struct SidebarLabel: View {
     @ViewBuilder private var icon: some View {
             // Agent rows show their agent's own mark (the terminal symbol for
             // unknown agents and plain shells); linked worktrees the design's branch glyph.
-            if let data = model.projectIcon(row), let img = Self.image(data) {
+            let img = model.projectIcon(row).flatMap(Self.image)
+            switch SidebarLeading.of(row, ownIcon: img != nil) {
+            case .ownIcon:
                 // A project on GitHub: its owner's picture, masked like the row's symbol (cross-faded in).
-                img.resizable().interpolation(.high).aspectRatio(contentMode: .fill)
+                img?.resizable().interpolation(.high).aspectRatio(contentMode: .fill)
                     .frame(width: 16, height: 16)
                     .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                     .opacity(unavailable ? 0.5 : 1)
                     .transition(.opacity)
                     .accessibilityHidden(true)
                     .debugFrame("project-icon:\(row.title)")
-            } else if row.kind == .workspace && row.linkedWorktree {
+            case .block(let hue):
+                // The workspace's own colour, dimmed with its row.
+                WorkspaceBlock(hue: hue, dark: theme.appearance == .dark)
+                    .opacity(unavailable ? 0.5 : 1)
+                    .debugFrame("workspace-block:\(row.title)")
+            case .symbol:
+                symbolIcon
+            }
+    }
+
+    @ViewBuilder private var symbolIcon: some View {
+            if row.kind == .workspace && row.linkedWorktree {
                 WorktreeIcon(size: 15, color: theme.color(unavailable ? .nativeTertiary : .link))
                     .debugFrame("worktree-icon:\(row.title)")
             } else if row.kind == .agent, let kind = agentKind, AgentBrandIcon.hasMark(kind) {

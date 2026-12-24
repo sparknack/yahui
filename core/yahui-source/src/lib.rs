@@ -68,6 +68,7 @@ pub mod proxy;
 pub mod real_git;
 pub mod records;
 pub mod remotes;
+pub mod hues;
 pub mod seen;
 pub mod shown;
 pub mod server;

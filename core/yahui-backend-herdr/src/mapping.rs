@@ -321,6 +321,7 @@ pub fn map_snapshot(
             worktree_group: None,
             remote_url: None,
             shown_at: None,
+            hue: None,
             root: None,
             revision: 0.into(),
             extra: native_id(&w.workspace_id),

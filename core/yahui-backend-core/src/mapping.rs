@@ -320,6 +320,7 @@ pub fn map_arrangement(a: &Arrangement, doc: &DocKind, statuses: &Statuses) -> N
             worktree_group: None,
             remote_url: None,
             shown_at: None,
+            hue: None,
             root: (!w.place.is_empty()).then(|| w.place.clone()),
             revision: 0.into(),
             extra: wextra,

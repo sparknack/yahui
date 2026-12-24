@@ -22,7 +22,7 @@ struct MuteMappingTests {
 
     static func agentRow(_ id: String, muted: Bool, children: [SidebarNode] = []) -> SidebarNode {
         SidebarNode(id: id, kind: .agent, title: id, subtitle: nil, machineId: "machine-a", runtimeId: "r1", workspaceId: "w1",
-                    terminalId: id, backend: nil, reachable: true, stale: false, upgradeRequired: false, linkedWorktree: false,
+                    terminalId: id, backend: nil, reachable: true, stale: false, upgradeRequired: false, linkedWorktree: false, hue: nil,
                     counts: SidebarCounts(workspaces: 0, tabs: 0, terminals: 1, agents: 1, attention: 0), status: nil,
                     ownStatus: nil, ownAttention: 0, marks: [], ownMarks: [], muted: muted, actions: [], collapsed: false, children: children, runtimes: [])
     }

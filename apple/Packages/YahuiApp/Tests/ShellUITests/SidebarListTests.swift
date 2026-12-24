@@ -228,6 +228,60 @@ struct SidebarListTests {
         }
     }
 
+    /// The workspaces' colour blocks, light and dark, when `YAHUI_SIDEBAR_SHOTS_DIR` is set: a dozen rows with the hues
+    /// a source gives them in turn, a linked worktree with its own, a workspace from an older source (the folder), and
+    /// an offline machine's row (dimmed).
+    @Test func tintShots() async throws {
+        guard let dir = ProcessInfo.processInfo.environment["YAHUI_SIDEBAR_SHOTS_DIR"], !dir.isEmpty else { return }
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let runtime = try #require(Self.runtime, "a Ghostty runtime for the shell")
+        func w(_ id: String, _ m: String, _ title: String, hue: Int?, linked: Bool = false, branch: String? = nil,
+               reachable: Bool = true, children: [SidebarRow] = []) -> SidebarRow {
+            SidebarRow(id: "workspace:\(id)", kind: .workspace, title: title, subtitle: branch, machineId: m, runtimeId: "rt-\(m)",
+                       workspaceId: id, reachable: reachable, stale: !reachable, linkedWorktree: linked, children: children, hue: hue)
+        }
+        let a = SidebarRow(id: "machine:A", kind: .machine, title: "machine-a", machineId: "A", children: [
+            w("a1", "A", "meadow", hue: 5, children: [w("a2", "A", "meadow-fix", hue: 185, linked: true, branch: "fix-tests")]),
+            w("a3", "A", "support", hue: 35), w("a4", "A", "notes", hue: 215), w("a5", "A", "harbor", hue: 65),
+            w("a6", "A", "lantern", hue: 245), w("a7", "A", "orchard", hue: 95), w("a8", "A", "quarry", hue: 275),
+            w("a9", "A", "ribbon", hue: 125), w("a10", "A", "summit", hue: 305), w("a11", "A", "tundra", hue: 155),
+            w("a12", "A", "willow", hue: 335),
+        ])
+        let b = SidebarRow(id: "machine:B", kind: .machine, title: "machine-b", machineId: "B",
+                           children: [w("b1", "B", "docs", hue: nil), w("b2", "B", "release", hue: 5)])
+        let c = SidebarRow(id: "machine:C", kind: .machine, title: "machine-c", machineId: "C", reachable: false, stale: true,
+                           // An offline machine's rows are unreachable too, as the library sends them.
+                           children: [w("c1", "C", "archive", hue: 185, reachable: false), w("c2", "C", "drafts", hue: nil, reachable: false)])
+        let stub = Stub(SidebarTree(machines: [a, b, c]))
+        stub.machineIds = ["A", "B", "C"]
+        stub.offline = ["C"]
+        for dark in [false, true] {
+            let mode = dark ? "dark" : "light"
+            DebugFrames.recordsAll = true
+            let model = AppModel(storage: MemoryStorage())
+            model.attach(stub)
+            for _ in 0..<50 where model.sidebar.shape.machines.isEmpty { await pump(0.05) }
+            let theme = Theme.system(for: dark ? .dark : .light)
+            let shell = Shell(model: model, runtime: runtime)
+            let root = SidebarView(shell: shell, visibility: .constant(.all)).frame(width: 280, height: 760)
+                .background(theme.color(.nativeCanvas))
+                .environment(\.theme, theme)
+                .environment(\.colorScheme, theme.appearance.colorScheme)
+            let hosting = NSHostingView(rootView: root)
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 280, height: 760), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            window.contentView = hosting
+            window.orderFront(nil)
+            defer { window.close() }
+            await pump(0.8)
+            #expect(DebugFrames.shared.frames["workspace-block:meadow-fix"] != nil, "the worktree's own block")
+            #expect(DebugFrames.shared.frames["workspace-block:docs"] == nil, "an older source's workspace keeps the folder")
+            #expect(DebugFrames.shared.frames["workspace-block:archive"] != nil, "an offline machine's row keeps its block, dimmed")
+            try save(hosting, to: "\(dir)/tint-\(mode).png")
+        }
+    }
+
     private func save(_ view: NSView, to path: String) throws {
         let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: rep)

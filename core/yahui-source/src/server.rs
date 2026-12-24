@@ -174,6 +174,9 @@ pub struct SourceConfig {
     /// The shown times file (`<state-dir>/shown.json`); `None` keeps them in
     /// memory only (tests).
     pub shown_file: Option<std::path::PathBuf>,
+    /// The workspace hues file (`<state-dir>/hues.json`); `None` keeps them
+    /// in memory only (tests).
+    pub hues_file: Option<std::path::PathBuf>,
     /// The account usage settings file (`<state-dir>/account-usage.json`);
     /// `None` keeps them in memory only (tests).
     pub account_usage_file: Option<std::path::PathBuf>,
@@ -198,6 +201,7 @@ impl Default for SourceConfig {
             mutes_file: None,
             seen_file: None,
             shown_file: None,
+            hues_file: None,
             account_usage_file: None,
             tools_dir: None,
             gateway_version: None,
@@ -271,6 +275,9 @@ pub struct Source {
     /// When each workspace of the machine was last shown (`workspace.shown`),
     /// published with the catalog.
     pub shown: Arc<crate::shown::ShownStore>,
+    /// Each workspace's hue, chosen by the engine and published with the
+    /// catalog.
+    pub hues: Arc<crate::hues::HuesStore>,
     /// Account usage on this machine (`account_usage.*`).
     pub account_usage: Arc<crate::account_usage::AccountUsage>,
     next_conn: AtomicU64,
@@ -692,6 +699,8 @@ impl Source {
         engine.set_seen(seen.clone());
         let shown = Arc::new(crate::shown::ShownStore::open(cfg.shown_file.clone()));
         engine.set_shown(shown.clone());
+        let hues = Arc::new(crate::hues::HuesStore::open(cfg.hues_file.clone()));
+        engine.set_hues(hues.clone());
         let tool: Arc<dyn crate::account_usage::Tool> = match &cfg.tools_dir {
             Some(d) => Arc::new(crate::tokscale::Tokscale::new(d.clone())),
             None => Arc::new(crate::account_usage::NoTool),
@@ -709,6 +718,7 @@ impl Source {
             mutes,
             seen,
             shown,
+            hues,
             account_usage,
             engine,
             journal,

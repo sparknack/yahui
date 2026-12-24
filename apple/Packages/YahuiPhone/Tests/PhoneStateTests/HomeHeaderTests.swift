@@ -90,6 +90,25 @@ import Testing
         #expect(machines.map(\.detail) == ["herdr-core · default"])
     }
 
+    /// Only the Mac's sidebar draws a workspace's colour block: the touch lists draw a workspace with a hue, and a
+    /// linked worktree with its own, as they did (the folder and the worktree glyph).
+    @Test func theTouchListsDrawAWorkspaceWithAHueAsBefore() {
+        let c = CatalogSnapshot(machineId: "m1", runtimes: [RuntimeInfo(id: "r1", backend: "herdr", sessionName: "default")],
+                                workspaces: [WorkspaceInfo(id: "w1", runtimeId: "r1", label: "meadow"),
+                                             WorkspaceInfo(id: "w2", runtimeId: "r1", label: "notes")])
+        let tree = SidebarTree(machines: [SidebarRow(id: "m", kind: .machine, title: "studio", machineId: "m1", children: [
+            SidebarRow(id: "w1", kind: .workspace, title: "meadow", machineId: "m1", runtimeId: "r1", workspaceId: "w1", hue: 5),
+            SidebarRow(id: "w2", kind: .workspace, title: "notes", machineId: "m1", runtimeId: "r1", workspaceId: "w2",
+                       linkedWorktree: true, hue: 185),
+        ])])
+        let m = AppModel(storage: MemoryStorage())
+        m.attach(StaticClient(catalogs: ["m1": c], tree: tree, machines: [MachineInfo(id: "m1", label: "studio", reachable: true)]))
+        m.flushNow()
+        let rows = HomeModel.sections(.machines, model: m).flatMap(\.rows)
+        #expect(rows.map(\.id) == ["w1", "w2"])
+        #expect(rows.map(\.icon) == ["folder", "branch"])
+    }
+
     @Test func oneRuntimeHasNoSecondLine() {
         let c = CatalogSnapshot(machineId: "m1", runtimes: [RuntimeInfo(id: "r1", backend: "herdr", sessionName: "default")],
                                 workspaces: [WorkspaceInfo(id: "w1", runtimeId: "r1", label: "meadow")])

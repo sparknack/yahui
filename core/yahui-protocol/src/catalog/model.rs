@@ -146,6 +146,12 @@ pub struct Workspace {
     /// shown. Clients' Recent reads it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shown_at: Option<String>,
+    /// The workspace's own hue, in degrees (0–359): chosen by the source
+    /// the first time it sees the workspace and kept in its state store,
+    /// never changed by an action. Clients draw the workspace's colour from
+    /// it. Absent from an older source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hue: Option<u16>,
     pub revision: Revision,
     #[serde(flatten)]
     pub extra: Extra,

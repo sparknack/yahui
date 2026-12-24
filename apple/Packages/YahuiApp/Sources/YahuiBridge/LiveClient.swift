@@ -573,7 +573,7 @@ public final class LiveClient: ClientAPI, @unchecked Sendable {
             status: n.status.map(rowStatus), ownStatus: n.ownStatus.map(rowStatus), ownAttentionCount: Int(n.ownAttention),
             marks: n.marks.map(rowAgent), ownMarks: n.ownMarks.map(rowAgent), muted: n.muted,
             actions: n.actions.map { SidebarRowAction(kind: $0.kind, runtimeId: $0.runtimeId) },
-            collapsed: n.collapsed, children: n.children.map(row), runtimes: n.runtimes.map(row))
+            collapsed: n.collapsed, children: n.children.map(row), runtimes: n.runtimes.map(row), hue: n.hue.map(Int.init))
     }
 
     static func rowStatus(_ s: SidebarStatus) -> SidebarRowStatus {

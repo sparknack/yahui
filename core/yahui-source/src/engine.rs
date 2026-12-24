@@ -130,6 +130,9 @@ pub struct Engine {
     /// When each workspace was last shown ([`crate::shown`]): published as
     /// `Workspace.shown_at`; pruned when publishing.
     shown: Mutex<Option<Arc<crate::shown::ShownStore>>>,
+    /// Each workspace's hue ([`crate::hues`]): published as `Workspace.hue`;
+    /// chosen for a new workspace and pruned when publishing.
+    hues: Mutex<Option<Arc<crate::hues::HuesStore>>>,
 }
 
 /// A runtime's capabilities with the commands the source runs itself, for
@@ -138,10 +141,10 @@ pub fn source_capabilities(capabilities: &[String]) -> Vec<String> {
     crate::shown::with_shown_capability(crate::seen::with_seen_capability(crate::mutes::with_mute_capabilities(capabilities)))
 }
 
-/// What pruning the shown times needs ([`crate::shown::Shown::prune`]):
-/// every runtime, with the workspace IDs of each live one; `None` before
-/// the backend listed its runtimes once.
-fn shown_listing(inner: &Inner) -> Option<HashMap<&str, crate::shown::Listed<'_>>> {
+/// What pruning the shown times and the hues needs
+/// ([`crate::shown::Shown::prune`]): every runtime, with the workspace IDs
+/// of each live one; `None` before the backend listed its runtimes once.
+fn workspace_listing(inner: &Inner) -> Option<HashMap<&str, crate::shown::Listed<'_>>> {
     inner.listed.then(|| {
         inner
             .slots
@@ -320,6 +323,7 @@ impl Engine {
             mutes: Mutex::new(None),
             seen: Mutex::new(None),
             shown: Mutex::new(None),
+            hues: Mutex::new(None),
             inner: Mutex::new(Inner {
                 state,
                 rev: 0,
@@ -388,6 +392,13 @@ impl Engine {
     /// it.
     pub fn set_shown(&self, s: Arc<crate::shown::ShownStore>) {
         *self.shown.lock().unwrap() = Some(s);
+        self.publish();
+    }
+
+    /// Installs the workspace hues store (once, at startup) and publishes
+    /// with it.
+    pub fn set_hues(&self, h: Arc<crate::hues::HuesStore>) {
+        *self.hues.lock().unwrap() = Some(h);
         self.publish();
     }
 
@@ -734,9 +745,21 @@ impl Engine {
         // The times the workspaces were last shown, pruned against what the
         // slots hold now.
         if let Some(store) = self.shown.lock().unwrap().as_ref() {
-            let shown = store.prune_with(|s| s.prune(shown_listing(inner).as_ref()));
+            let shown = store.prune_with(|s| s.prune(workspace_listing(inner).as_ref()));
             for w in &mut cand.workspaces {
                 w.shown_at = shown.at(w.runtime_id.as_str(), w.id.as_str()).map(crate::shown::Record::rfc3339);
+            }
+        }
+        // Each workspace's hue: the gone ones' dropped, a new one's chosen.
+        if let Some(store) = self.hues.lock().unwrap().as_ref() {
+            let listing = workspace_listing(inner);
+            let hues = store.update_with(|h| {
+                let pruned = h.prune(listing.as_ref());
+                let chosen = h.assign(cand.workspaces.iter().map(|w| (w.runtime_id.as_str(), w.id.as_str(), w.order)));
+                pruned | chosen
+            });
+            for w in &mut cand.workspaces {
+                w.hue = hues.hue(w.runtime_id.as_str(), w.id.as_str());
             }
         }
         if let Some(d) = self.decorator.lock().unwrap().as_ref() {

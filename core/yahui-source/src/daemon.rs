@@ -186,6 +186,10 @@ pub async fn run(cfg: DaemonConfig) -> Result<(), DaemonError> {
     if source_cfg.shown_file.is_none() {
         source_cfg.shown_file = Some(store.shown_file());
     }
+    // And the workspace hues.
+    if source_cfg.hues_file.is_none() {
+        source_cfg.hues_file = Some(store.hues_file());
+    }
     // Account usage: its settings in the state store, tokscale beside them.
     if source_cfg.account_usage_file.is_none() {
         source_cfg.account_usage_file = Some(store.account_usage_file());
@@ -219,6 +223,7 @@ pub async fn run(cfg: DaemonConfig) -> Result<(), DaemonError> {
     let mutes_task = tokio::spawn(source.mutes.clone().run());
     let seen_task = tokio::spawn(source.seen.clone().run());
     let shown_task = tokio::spawn(source.shown.clone().run());
+    let hues_task = tokio::spawn(source.hues.clone().run());
 
     // Stale socket from a crashed daemon: we hold the lock, so it is ours to replace.
     match std::fs::remove_file(&cfg.socket) {
@@ -261,8 +266,9 @@ pub async fn run(cfg: DaemonConfig) -> Result<(), DaemonError> {
     mutes_task.abort();
     seen_task.abort();
     shown_task.abort();
-    let (mutes, seen, shown) = (source.mutes.clone(), source.seen.clone(), source.shown.clone());
-    match tokio::task::spawn_blocking(move || mutes.flush().and_then(|()| seen.flush()).and_then(|()| shown.flush())).await {
+    hues_task.abort();
+    let (mutes, seen, shown, hues) = (source.mutes.clone(), source.seen.clone(), source.shown.clone(), source.hues.clone());
+    match tokio::task::spawn_blocking(move || mutes.flush().and_then(|()| seen.flush()).and_then(|()| shown.flush()).and_then(|()| hues.flush())).await {
         Ok(Ok(())) => {}
         Ok(Err(e)) => warn!(error = %e, "could not write the mutes or seen store on the way out"),
         Err(e) => warn!(error = %e, "could not write the mutes or seen store on the way out"),

@@ -226,6 +226,10 @@ pub struct SidebarNode {
     pub upgrade_required: bool,
     /// Workspace rows: a linked worktree.
     pub linked_worktree: bool,
+    /// Workspace rows: the workspace's own hue in degrees (`Workspace.hue`);
+    /// `None` from an older source and on every other row. Display: the
+    /// Mac sidebar's colour block.
+    pub hue: Option<u16>,
     pub counts: SidebarCounts,
     /// The most urgent status below and including the node (what a
     /// collapsed row shows).
@@ -370,6 +374,7 @@ pub fn changes(old: &Sidebar, new: &Sidebar) -> SidebarChanges {
             stale,
             upgrade_required,
             linked_worktree,
+            hue,
             counts,
             status,
             own_status,
@@ -386,7 +391,7 @@ pub fn changes(old: &Sidebar, new: &Sidebar) -> SidebarChanges {
             == (&b.id, &b.kind, &b.title, &b.subtitle, &b.machine_id, &b.runtime_id, &b.workspace_id, &b.terminal_id)
             && (backend, reachable, stale, upgrade_required, linked_worktree, counts, status, actions, collapsed)
                 == (&b.backend, &b.reachable, &b.stale, &b.upgrade_required, &b.linked_worktree, &b.counts, &b.status, &b.actions, &b.collapsed)
-            && (own_status, own_attention, muted, runtimes) == (&b.own_status, &b.own_attention, &b.muted, &b.runtimes)
+            && (own_status, own_attention, muted, runtimes, hue) == (&b.own_status, &b.own_attention, &b.muted, &b.runtimes, &b.hue)
             && (marks, own_marks) == (&b.marks, &b.own_marks)
     }
     let a: Vec<&SidebarNode> = old.walk();
@@ -791,6 +796,7 @@ impl<'a> Prepared<'a> {
             stale,
             upgrade_required: false,
             linked_worktree: is_linked(w),
+            hue: w.hue,
             own_attention: counts.attention,
             own_status: status.clone(),
             own_marks: marks.clone(),
@@ -937,6 +943,7 @@ impl<'a> Prepared<'a> {
                         stale: self.stale || r.freshness != Freshness::Live,
                         upgrade_required: self.src.upgrade_required,
                         linked_worktree: false,
+                        hue: None,
                         counts: rc,
                         status: rs,
                         own_status: None,
@@ -966,6 +973,7 @@ impl<'a> Prepared<'a> {
             stale: self.stale || self.st.is_none() || none_live,
             upgrade_required: machine_row && self.src.upgrade_required,
             linked_worktree: false,
+            hue: None,
             counts,
             status,
             own_status: None,
@@ -1015,6 +1023,7 @@ impl<'a> Prepared<'a> {
                 stale,
                 upgrade_required: false,
                 linked_worktree: false,
+            hue: None,
                 counts: SidebarCounts {
                     terminals: 1,
                     agents: 1,
@@ -1269,6 +1278,7 @@ pub fn project_with_groups(
             stale,
             upgrade_required: false,
             linked_worktree: false,
+            hue: None,
             counts,
             status,
             own_status: None,
@@ -1744,6 +1754,45 @@ mod tests {
 
     fn term(id: &str) -> Vec<(&str, bool, Option<&str>)> {
         vec![(id, false, None)]
+    }
+
+    /// `c` with the hues of `hues` (workspace id, hue).
+    fn hued(c: CatalogState, hues: &[(&str, u16)]) -> CatalogState {
+        let mut snap = c.to_snapshot();
+        for w in &mut snap.workspaces {
+            w.hue = hues.iter().find(|(id, _)| w.id.as_str() == *id).map(|(_, h)| *h);
+        }
+        CatalogState::from_snapshot(snap).unwrap()
+    }
+
+    /// Each workspace row carries its own workspace's hue, a linked
+    /// worktree's its own too; other rows and a workspace from an older
+    /// source have none; a changed hue is a changed row.
+    #[test]
+    fn a_workspace_row_carries_its_own_hue() {
+        let a = MachineId::from("A");
+        let plain = catalog(
+            "A",
+            &[],
+            vec![
+                ("w-main", "repo", 0, Some(("k", false)), term("t1")),
+                ("w-feat", "feat", 1, Some(("k", true)), term("t2")),
+                ("w-old", "old", 2, None, term("t3")),
+            ],
+        );
+        let c = hued(plain.clone(), &[("w-main", 15), ("w-feat", 195)]);
+        let s = project(&[src(&a, "A", Some(&c))], &SidebarPrefs::default());
+        let m = &s.machines[0];
+        let main = m.children.iter().find(|n| n.id == "workspace:w-main").unwrap();
+        assert_eq!(main.hue, Some(15));
+        assert_eq!(ids(&main.children), ["workspace:w-feat"]);
+        assert_eq!(main.children[0].hue, Some(195), "the worktree's own, not its parent's");
+        assert_eq!(m.children.iter().find(|n| n.id == "workspace:w-old").unwrap().hue, None);
+        assert_eq!(m.hue, None);
+
+        let recoloured = hued(plain, &[("w-main", 15), ("w-feat", 225)]);
+        let t = project(&[src(&a, "A", Some(&recoloured))], &SidebarPrefs::default());
+        assert_eq!(changes(&s, &t).changed, ["workspace:w-feat"]);
     }
 
     #[test]

@@ -7589,6 +7589,8 @@ import simd
         let segment: InlineSegment
         let widthPt: Float
         let canBreakBefore: Bool
+        /// A line break written in the text: the line ends here (an empty line where two follow each other).
+        var isBreak = false
     }
 
     /// Space a formula keeps from the text on either side, besides the spaces written around it.
@@ -7812,6 +7814,16 @@ import simd
             prevNode = node
         }
         func addText(_ s: String, style: ZeroKitMarkdown.InlineStyle, icon: String?, node: Int) {
+            if s.contains("\n") {
+                for (k, part) in s.components(separatedBy: "\n").enumerated() {
+                    if k > 0 {
+                        atoms.append(InlineAtom(segment: .text("", style, 0, leadingIcon: nil), widthPt: 0, canBreakBefore: true, isBreak: true))
+                        prevLast = nil
+                    }
+                    if !part.isEmpty { addText(part, style: style, icon: k == 0 ? icon : nil, node: node) }
+                }
+                return
+            }
             let (role, sz, _) = fontMetrics(for: style, baseSize: sizePt)
             // A pane's address wraps as the text it is written in: being a link or not never moves it.
             let units = (style.isCode || style.target.map { !$0.isHerdr } == true) ? splitWrapUnits(s, isCode: true) : splitTextUnits(s)
@@ -7843,7 +7855,8 @@ import simd
     /// Breaks the inline nodes into lines no wider than `widthPt`. Lines are filled greedily; when a piece
     /// does not fit, the line ends before it, or before the last piece on the line a break is allowed before,
     /// so punctuation stays with the word, chip or formula it follows. Every line's width is measured as drawn,
-    /// and a line found too wide gives its last breakable piece to the next line.
+    /// and a line found too wide gives its last breakable piece to the next line. A line break in the text ends a
+    /// line where it stands.
     private func wrapInlineNodes(
         _ nodes: [ZeroKitMarkdown.InlineNode],
         widthPt: Float,
@@ -7935,6 +7948,14 @@ import simd
         while lineStart < atoms.count {
             var end = atoms.count
             if i < atoms.count {
+                if atoms[i].isBreak {
+                    // The line ends at a written break; the break ending the text adds no line after it.
+                    let next = appendLine(lineStart, i)
+                    lineStart = next == i ? i + 1 : next
+                    i = lineStart
+                    lineW = 0
+                    continue
+                }
                 let added = atoms[i].widthPt + insets(i, lineStart: lineStart)
                 if lineW + added <= maxW {
                     lineW += added

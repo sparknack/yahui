@@ -488,7 +488,10 @@ public enum ZeroKitMarkdown {
 
     // MARK: - Block Parser
 
-    public static func parse(_ source: String, allowHerdr: Bool = true) -> [Block] {
+    /// `hardBreaks`: a line break inside a paragraph, a list item or a quote is kept as a line break (`"\n"` in the
+    /// text, which starts a line where it is drawn), else it joins the lines with a space.
+    public static func parse(_ source: String, allowHerdr: Bool = true, hardBreaks: Bool = false) -> [Block] {
+        let lineJoin = hardBreaks ? "\n" : " "
         let lines = source.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         var blocks: [Block] = []
         var i = 0
@@ -598,7 +601,7 @@ public enum ZeroKitMarkdown {
                     }
                 }
                 for g in grouped where !g.parts.isEmpty {
-                    let joined = g.parts.joined(separator: " ")
+                    let joined = g.parts.joined(separator: lineJoin)
                     blocks.append(.quote(depth: g.depth, inlines: parseInline(joined, allowHerdr: allowHerdr)))
                 }
                 continue
@@ -615,7 +618,7 @@ public enum ZeroKitMarkdown {
                         break
                     }
                     if lines[i].hasPrefix("  ") || lines[i].hasPrefix("\t") {
-                        itemText += " " + nextTrim
+                        itemText += lineJoin + nextTrim
                         i += 1
                     } else {
                         break
@@ -659,7 +662,7 @@ public enum ZeroKitMarkdown {
                           case .remoteImage(let url, let alt, let host)? = style.target {
                     blocks.append(.image(source: .remoteURL(url: url, host: host, alt: alt), alt: alt))
                 } else if let last = blocks.last, case .paragraph(let prev) = last, paraLines.count > 1 && pLine != paraLines.first {
-                    blocks[blocks.count - 1] = .paragraph(inlines: mergeAdjacentText(prev + [.text(" ", .plain)] + parsedInlines))
+                    blocks[blocks.count - 1] = .paragraph(inlines: mergeAdjacentText(prev + [.text(lineJoin, .plain)] + parsedInlines))
                 } else {
                     blocks.append(.paragraph(inlines: parsedInlines))
                 }

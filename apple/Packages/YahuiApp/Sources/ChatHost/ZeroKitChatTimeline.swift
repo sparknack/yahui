@@ -2320,13 +2320,14 @@ public final class ZeroKitChatTimeline {
             let totalLines = lines.count
             let isLong = totalLines > Self.userLongLines
             let isMarkdown = isLong && Self.looksLikeMarkdown(joinedText)
-            let parsed = parseMessageBlocks(rawBlocks, asMarkdown: isMarkdown)
+            let parsed = parseMessageBlocks(rawBlocks, asMarkdown: isMarkdown, hardBreaks: true)
             let previewBlocks: [ZeroKitMarkdown.Block]?
             if isLong {
                 let previewText = lines.prefix(Self.userPreviewLines).joined(separator: "\n")
                 let previewParsed = parseMessageBlocks(
                     [["type": "text", "body": ["text": previewText]]],
-                    asMarkdown: isMarkdown
+                    asMarkdown: isMarkdown,
+                    hardBreaks: true
                 )
                 previewBlocks = previewParsed.blocks
             } else {
@@ -2347,7 +2348,7 @@ public final class ZeroKitChatTimeline {
                 .compactMap { bodyText($0["body"]) }
                 .joined(separator: "\n\n")
             if !joinedMd.isEmpty { rawMarkdown = joinedMd }
-            let parsed = parseMessageBlocks(rawBlocks, asMarkdown: true)
+            let parsed = parseMessageBlocks(rawBlocks, asMarkdown: true, hardBreaks: false)
             let phase = obj["phase"] as? String
             let streaming = (obj["streaming"] as? Bool) ?? false
             let author = (obj["author"] as? [String: Any]).map {
@@ -2826,9 +2827,14 @@ public final class ZeroKitChatTimeline {
         return b["preview"] as? String
     }
 
-    private static func parseMessageBlocks(_ rawBlocks: [[String: Any]], asMarkdown: Bool) -> (blocks: [ZeroKitMarkdown.Block], attachments: [UserAttachment]) {
+    /// A message's blocks as drawn. Text is Markdown (`asMarkdown`; `hardBreaks`: its single line breaks stay line
+    /// breaks, as a user typed them), else plain: one paragraph per run of text blocks holding its lines as typed, so every
+    /// line break starts a line and a blank line keeps its height.
+    private static func parseMessageBlocks(_ rawBlocks: [[String: Any]], asMarkdown: Bool, hardBreaks: Bool) -> (blocks: [ZeroKitMarkdown.Block], attachments: [UserAttachment]) {
         var blocks: [ZeroKitMarkdown.Block] = []
         var attachments: [UserAttachment] = []
+        /// The plain paragraph last made of a text block.
+        var plainEnd: Int?
         for b in rawBlocks {
             let type = b["type"] as? String ?? ""
             switch type {
@@ -2837,13 +2843,17 @@ public final class ZeroKitChatTimeline {
             case "text":
                 if let text = bodyText(b["body"]), !text.isEmpty {
                     if asMarkdown {
-                        blocks.append(contentsOf: ZeroKitMarkdown.parse(text, allowHerdr: true))
+                        blocks.append(contentsOf: ZeroKitMarkdown.parse(text, allowHerdr: true, hardBreaks: hardBreaks))
                     } else {
-                        for para in text.components(separatedBy: "\n\n") where !para.isEmpty {
-                            for line in para.components(separatedBy: "\n") {
-                                blocks.append(.paragraph(inlines: ZeroKitMarkdown.linkifyPlainText(line, allowHerdr: true)))
-                            }
+                        var lines = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+                        // Text blocks in a row read as one text with a blank line between them, as they are copied
+                        // and as the message box sends them.
+                        if let prev = plainEnd, prev == blocks.count - 1, case .paragraph(let inlines) = blocks[prev] {
+                            lines = inlines.map(\.plainText).joined() + "\n\n" + lines
+                            blocks.removeLast()
                         }
+                        blocks.append(.paragraph(inlines: ZeroKitMarkdown.linkifyPlainText(lines, allowHerdr: true)))
+                        plainEnd = blocks.count - 1
                     }
                 }
             case "image":

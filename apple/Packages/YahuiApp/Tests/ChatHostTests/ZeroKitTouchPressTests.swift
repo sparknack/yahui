@@ -4,6 +4,26 @@ import Testing
 
 @Suite("ZeroKit touch press")
 struct ZeroKitTouchPressTests {
+    /// A held finger's point read again after the content moved under it lands on the text it landed on; a point the
+    /// finger moved to is read against the content as it is; with no finger down every point is read fresh.
+    @Test func aHeldPointKeepsItsPlaceWhenTheContentMovesUnderIt() {
+        var points = ZeroKitTouchHeldPoints<String>()
+        var under = "word"
+        let p = CGPoint(x: 100, y: 300)
+        #expect(points.place(atScreen: p) { under } == "word", "no finger: read")
+        points.finger(down: true)
+        #expect(points.place(atScreen: p) { under } == "word")
+        // The content moved up under the still finger: other text is drawn there now.
+        under = "later text"
+        #expect(points.place(atScreen: p) { under } == "word", "the lift at the same place keeps the word")
+        #expect(points.place(atScreen: CGPoint(x: 100.1, y: 299.9)) { under } == "word")
+        #expect(points.place(atScreen: CGPoint(x: 100, y: 340)) { under } == "later text", "a point the finger moved to")
+        points.finger(down: false)
+        #expect(points.place(atScreen: p) { under } == "later text", "the lift handled: read")
+        points.finger(down: true)
+        #expect(points.place(atScreen: p) { under } == "later text", "a new finger reads afresh")
+    }
+
     /// A finger held still shows the pressed look after the delay, not at once (a scroll may be starting); its lift
     /// taps and the look goes with it.
     @Test func aStillFingerLooksPressedAfterTheDelayAndItsLiftTaps() {

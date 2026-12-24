@@ -106,6 +106,7 @@ public final class ZeroKitTouchChatHostView: UIView {
         super.init(frame: .zero)
         backgroundColor = .clear
         accessibilityIdentifier = "pane.chat.zerokit"
+        fingerWatch.onDown = { [weak textView] in textView?.fingerCameDown() }
         fingerWatch.onLift = { [weak textView] in textView?.fingersLifted() }
         addGestureRecognizer(fingerWatch)
         #if DEBUG
@@ -1055,9 +1056,12 @@ final class ZeroKitChatScrollView: UIScrollView {
 }
 
 /// Watches the fingers on the chat and takes part in no gesture: it never begins, prevents nothing and is prevented
-/// by nothing, and holds back no touch. It tells when the last finger lifted or was cancelled (`onLift`), and in DEBUG
+/// by nothing, and holds back no touch. It tells when the first finger came down (`onDown`) and when the last one lifted
+/// or was cancelled (`onLift`), and in DEBUG
 /// notes the fingers for the UI tests' reading (`ZeroKitTouchChatAdapter.noteFingerDown`).
 final class ZeroKitTouchFingerWatch: UIGestureRecognizer {
+    /// The first finger came down.
+    var onDown: (() -> Void)?
     var onLift: (() -> Void)?
     #if DEBUG
     weak var adapter: ZeroKitTouchChatAdapter?
@@ -1078,6 +1082,7 @@ final class ZeroKitTouchFingerWatch: UIGestureRecognizer {
         #if DEBUG
         if down == 0, let t = touches.first { adapter?.noteFingerDown(at: t.timestamp) }
         #endif
+        if down == 0 { onDown?() }
         down += touches.count
     }
 

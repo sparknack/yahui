@@ -19,17 +19,22 @@ extension ZeroKitTouchTextView: UIContextMenuInteractionDelegate {
     // MARK: The selection's edit menu
 
     func addCopyItems(to builder: any UIMenuBuilder) {
-        guard let chat, hasSelection else { return }
+        guard let group = copyItemsGroup() else { return }
+        if builder.menu(for: .standardEdit) != nil { builder.insertSibling(group, afterMenu: .standardEdit) }
+        else { builder.insertChild(group, atStartOfMenu: .root) }
+    }
+
+    /// The chat's copy items for the selection, as one inline group (nil: none).
+    func copyItemsGroup() -> UIMenu? {
+        guard let chat, hasSelection else { return nil }
         let copyMarkdown = chat.model?.preferences.copyMarkdown ?? true
         let message = selectedMessage()
         let items = ZeroKitChatController.touchCopyItems(copyMarkdown: copyMarkdown, message: message)
-        guard !items.isEmpty else { return }
+        guard !items.isEmpty else { return nil }
         let actions = items.map { item in
             UIAction(title: item.title) { [weak self] _ in self?.copy(item, message: message, markdown: copyMarkdown) }
         }
-        let group = UIMenu(options: .displayInline, children: actions)
-        if builder.menu(for: .standardEdit) != nil { builder.insertSibling(group, afterMenu: .standardEdit) }
-        else { builder.insertChild(group, atStartOfMenu: .root) }
+        return UIMenu(options: .displayInline, children: actions)
     }
 
     /// The message the selection starts in (its region holds the selection's first rect), as Copy Message copies it.

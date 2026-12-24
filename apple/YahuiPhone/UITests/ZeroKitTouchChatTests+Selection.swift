@@ -64,10 +64,10 @@ extension ZeroKitTouchChatTests {
         }
     }
 
-    /// A long press on a word selects it, with the system's handles and edit menu and no keyboard (the message box's
-    /// goes); Copy copies the word; dragging the end handle extends the selection over lines, paragraphs and into the
+    /// A long press on a word selects it, with the system's handles and edit menu and no keyboard; Copy copies the word; dragging the end handle extends the selection over lines, paragraphs and into the
     /// next messages without scrolling; Copy copies the longer text. With the selection, a drag scrolls and the
-    /// selection moves with the content; a tap on other text clears it.
+    /// selection moves with the content; a tap on other text clears it. With the message box's keyboard up, a long
+    /// press selects and the keyboard stays.
     func testLongPressSelectsAWordAndAHandleExtendsItAcrossMessages() throws {
         let chat = openChat()
         atRest(chat)
@@ -150,19 +150,18 @@ extension ZeroKitTouchChatTests {
         XCTAssertEqual(state()["fr"], "0", "no longer first responder")
         shot("sel-04-cleared")
 
-        // With the message box's keyboard up, a long press selects and the keyboard goes.
+        // With the message box's keyboard up, a long press selects and the keyboard stays
+        // (`testSelectingWithTheKeyboardUpKeepsTheMessageBox`).
         el("composer.box").tap()
-        let keyboardShown = app.keyboards.firstMatch.waitForExistence(timeout: 3)
-        print("selection: the message box's keyboard shown: \(keyboardShown)")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "the message box's keyboard")
         atRest(chat)
         s = state()
         let visible = try XCTUnwrap(firstLines(s).last { $0.rect.minY > chat.frame.minY + 10 && $0.rect.maxY < transcriptBottom(chat) - 10 },
                                     "a line above the keyboard: \(s["fl"] ?? "")")
         point(visible.rect.minX + 14, visible.rect.midY).press(forDuration: 1.0)
         XCTAssertNotNil(selectionEnds(state()), "selected with the keyboard up")
-        XCTAssertTrue(waitFor(3) { self.app.keyboards.count == 0 }, "the keyboard went")
-        print("selection: keyboards after the long press: \(app.keyboards.count)")
-        shot("sel-07-keyboard-gone")
+        XCTAssertGreaterThan(app.keyboards.count, 0, "the keyboard stayed")
+        shot("sel-07-keyboard-kept")
     }
 
     /// With a word selected, a tap on a Herdr address in a message still acts on it (the jump's question).

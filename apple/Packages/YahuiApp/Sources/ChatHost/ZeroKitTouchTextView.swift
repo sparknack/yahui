@@ -69,9 +69,12 @@ final class ZeroKitTouchNoHighlightView: UIView, UITextSelectionHighlightView {
 /// large as its content, so its coordinates are the content's and what the system draws in it scrolls with the
 /// content. Its text, order and geometry are its source's (`ZeroKitTouchTextSource`: the chat's or the file viewer's);
 /// its selection is the source's touch selection, which the canvas highlights (the system's highlight is replaced by
-/// nothing, its handles, loupe and menu stay) and copy reads. It is read-only: it takes no text, and as first responder (which the
-/// edit menu needs) it shows no keyboard. Losing first responder (the message box taking it, a tap that puts the
-/// keyboard away) selects nothing.
+/// nothing, its handles, loupe and menu stay) and copy reads. It is read-only: it takes no text, and as first responder (for
+/// the edit menu and the copy key of a hardware keyboard) it shows no keyboard. A field that takes typing (the message
+/// box, a find bar) keeps first responder: while one has the keyboard, the text is first responder only in its own
+/// reading (`besideField`), which the system's selection asks, so a selection leaves the keyboard, the field's focus
+/// and its text where they are, and the content does not move under the finger; typing goes to the field and ends the
+/// selection. Losing first responder (a field taking it, a tap that puts the keyboard away) selects nothing.
 final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate {
     /// The text: the chat's or the file viewer's.
     weak var source: (any ZeroKitTouchTextSource)? {
@@ -105,6 +108,8 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
     private var seenGeneration = 0
     private var lastRects: [ZeroKitTextRangeRect] = []
     private var lastShift: CGVector = .zero
+    /// Where the held finger's points landed in the text (`closestPosition(to:)`).
+    private var held = ZeroKitTouchHeldPoints<ZeroKitTextLocation>()
     #if DEBUG
     /// The text the last copy put on the pasteboard, and the lifts of the last finger seen (the UI tests' reading).
     var lastCopied: String?
@@ -122,6 +127,23 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
         // A long press on a link or an image: its menu (`ZeroKitTouchMenus`); elsewhere it selects.
         addInteraction(UIContextMenuInteraction(delegate: self))
         takeOverDisplay()
+        for name in [UITextView.textDidChangeNotification, UITextField.textDidChangeNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(fieldTyped(_:)), name: name, object: nil)
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillHide), name: UIResponder.keyboardWillHideNotification, object: nil)
+    }
+
+    /// The field's keyboard goes while the selection is beside it: the text takes first responder itself.
+    @objc private func keyboardWillHide() {
+        guard besideField else { return }
+        besideField = false
+        _ = super.becomeFirstResponder()
+    }
+
+    /// Typing in a field of this window (the message box, a find bar) ends the selection.
+    @objc private func fieldTyped(_ note: Notification) {
+        guard hasSelection, let field = note.object as? UIView, field !== self, field.window === window, let source else { return }
+        source.clearTouchSelection()
     }
 
     /// Replaces the highlight of the system's display of the selection, once the text interaction has added it.
@@ -164,6 +186,7 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
             inputDelegate?.selectionDidChange(self)
             if source.touchSelection == nil && isFirstResponder { _ = resignFirstResponder() }
             invalidateSelectionGeometry()
+            showHandles()
             return
         }
         guard let sel = source.touchSelection else { return }
@@ -181,6 +204,13 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
         if let display { display.setNeedsSelectionUpdate() } else { inputDelegate?.selectionDidChange(self) }
     }
 
+    /// The system shows the selection's handles while the text is first responder; beside a field, while there is a
+    /// selection.
+    private func showHandles() {
+        guard let display, besideField, display.isActivated != hasSelection else { return }
+        display.isActivated = hasSelection
+    }
+
     // MARK: Responder
 
     /// Where the last finger came down, in this view's points: the pans of the zones' scroll views in it begin only
@@ -194,15 +224,32 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
 
     override var canBecomeFirstResponder: Bool { true }
 
+    /// First responder in the text's own reading while a field that takes typing keeps it (`becomeFirstResponder`).
+    private(set) var besideField = false
+
+    override var isFirstResponder: Bool { besideField || super.isFirstResponder }
+
+    /// From a field that takes typing (it has the keyboard), the text does not take first responder: the field keeps
+    /// it, and the text is first responder beside it (`besideField`) until the selection ends.
     override func becomeFirstResponder() -> Bool {
-        let became = super.becomeFirstResponder()
         takeOverDisplay()
-        return became
+        if !isFirstResponder, let first = UIResponder.zeroKitFirstResponder, first !== self, first is UIKeyInput {
+            besideField = true
+            return true
+        }
+        return super.becomeFirstResponder()
     }
     override var inputView: UIView? { noKeyboard }
 
     override func resignFirstResponder() -> Bool {
-        let resigned = super.resignFirstResponder()
+        let resigned: Bool
+        if besideField {
+            besideField = false
+            display?.isActivated = false
+            resigned = true
+        } else {
+            resigned = super.resignFirstResponder()
+        }
         if resigned, hasSelection {
             inputDelegate?.selectionWillChange(self)
             source?.clearTouchSelection()
@@ -227,6 +274,14 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
     override func buildMenu(with builder: any UIMenuBuilder) {
         super.buildMenu(with: builder)
         addCopyItems(to: builder)
+    }
+
+    /// Beside a field the responder chain is the field's: the selection's menu is Copy and the chat's copy items,
+    /// acting on this text.
+    func editMenu(for textRange: UITextRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
+        guard besideField else { return nil }
+        let copy = UIAction(title: "Copy") { [weak self] _ in self?.copy(nil) }
+        return UIMenu(children: [copy] + (copyItemsGroup().map { [$0] } ?? []))
     }
 
     /// Copies the selection (`ZeroKitTouchTextSource.copyTouchSelection`). ⌘C on a hardware keyboard arrives with its
@@ -263,7 +318,15 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
         #if DEBUG
         liftsSeen += 1
         #endif
-        DispatchQueue.main.async { [weak self] in self?.settleShownRange() }
+        DispatchQueue.main.async { [weak self] in
+            self?.held.finger(down: false)
+            self?.settleShownRange()
+        }
+    }
+
+    /// The first finger came down on the chat.
+    func fingerCameDown() {
+        held.finger(down: true)
     }
 
     private func settleShownRange() {
@@ -295,6 +358,7 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
             showsOwnRange = false
             if let sel = source.touchSelection { lastRects = source.textRects(from: sel.start, to: sel.end) } else { lastRects = [] }
             lastShift = shift
+            showHandles()
             // Nothing selected (the system's tap ended the selection): first responder goes, once the gesture is over.
             if source.touchSelection == nil, isFirstResponder {
                 DispatchQueue.main.async { [weak self] in
@@ -436,8 +500,9 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
         return rects
     }
 
+    /// A point of the held finger lands where it landed while the finger was there (`ZeroKitTouchHeldPoints`).
     func closestPosition(to point: CGPoint) -> UITextPosition? {
-        pos(source?.textLocation(atViewPoint: canvasPoint(point)))
+        pos(held.place(atScreen: convert(point, to: nil)) { source?.textLocation(atViewPoint: canvasPoint(point)) })
     }
 
     func closestPosition(to point: CGPoint, within range: UITextRange) -> UITextPosition? {
@@ -487,7 +552,8 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
         let rects = sel.map { source.textRects(from: $0.start, to: $0.end).map { f($0.rect) } } ?? []
         let copied = Data((lastCopied ?? "").utf8).base64EncodedString()
         let handles = handleFrames.map { String(format: "%.1f,%.1f,%.1f,%.1f", $0.frame.minX, $0.frame.minY, $0.frame.width, $0.frame.height) }
-        return "sel=\(sel.map { "\($0.start)-\($0.end)" } ?? "none") fr=\(isFirstResponder ? 1 : 0) hl=\(display == nil ? 0 : 1) "
+        let first = UIResponder.zeroKitFirstResponder.map { String(describing: type(of: $0)).filter { !" ,<>.".contains($0) } } ?? "none"
+        return "sel=\(sel.map { "\($0.start)-\($0.end)" } ?? "none") fr=\(isFirstResponder ? 1 : 0) kfr=\(first) hl=\(display == nil ? 0 : 1) "
             + "copied=\(copied.isEmpty ? "-" : copied) selRects=\(rects.isEmpty ? "-" : rects.joined(separator: ";")) "
             + "handles=\(handles.isEmpty ? "-" : handles.joined(separator: ";")) lifts=\(liftsSeen) fl=\(firstLines.joined(separator: ";"))"
     }
@@ -501,4 +567,17 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
 }
 
 extension ZeroKitTouchChatAdapter: ZeroKitTouchFingers {}
+
+extension UIResponder {
+    /// The app's first responder (nil: none), found by an action sent to it.
+    static var zeroKitFirstResponder: UIResponder? {
+        foundFirstResponder = nil
+        UIApplication.shared.sendAction(#selector(zeroKitNoteFirstResponder), to: nil, from: nil, for: nil)
+        return foundFirstResponder
+    }
+
+    private static weak var foundFirstResponder: UIResponder?
+
+    @objc private func zeroKitNoteFirstResponder() { UIResponder.foundFirstResponder = self }
+}
 #endif

@@ -248,6 +248,7 @@ public final class ZeroKitTouchViewerHostView: UIView {
         canvas = try? ZeroKitIOSCanvasView(frame: .zero)
         super.init(frame: .zero)
         backgroundColor = .clear
+        fingerWatch.onDown = { [weak textView] in textView?.fingerCameDown() }
         fingerWatch.onLift = { [weak textView] in textView?.fingersLifted() }
         addGestureRecognizer(fingerWatch)
         #if DEBUG

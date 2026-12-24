@@ -61,6 +61,34 @@ struct ZeroKitTouchPress: Equatable {
     }
 }
 
+/// Where the points of a held finger landed in the text, by their place on the screen. The system reads a selection
+/// gesture's point again without the finger moving (as its lift); by then the content may have moved under the finger
+/// without the user (the keyboard, the content's height, the end followed): such a point lands where it landed while
+/// the finger was there, so the selection keeps the text the finger was on. A point the finger moved to lands on the
+/// text drawn under it then.
+struct ZeroKitTouchHeldPoints<Place> {
+    private var seen: [(screen: CGPoint, place: Place?)] = []
+    /// A finger is down.
+    private(set) var held = false
+
+    /// The first finger came down (`true`), or the last one's lift has been handled (`false`): what was seen goes.
+    mutating func finger(down: Bool) {
+        held = down
+        seen = []
+    }
+
+    /// The place of the point at `screen` (window points): the one it landed on before while the finger is held,
+    /// else `read()`.
+    mutating func place(atScreen screen: CGPoint, read: () -> Place?) -> Place? {
+        guard held else { return read() }
+        if let hit = seen.last(where: { abs($0.screen.x - screen.x) < 0.25 && abs($0.screen.y - screen.y) < 0.25 }) { return hit.place }
+        let place = read()
+        seen.append((screen, place))
+        if seen.count > 8 { seen.removeFirst(seen.count - 8) }
+        return place
+    }
+}
+
 /// The pointer of a trackpad or a mouse over a touch chat (an iPad's): the region under it is drawn hovered, as the
 /// Mac draws it. A frame is needed only when that region changes (the pointer moved onto another one, or the content
 /// moved under a pointer at rest), not for each move.

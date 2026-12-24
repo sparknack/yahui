@@ -22,6 +22,12 @@ pub const COMMAND_SUBMIT: &str = "command.submit";
 pub const COMMAND_GET: &str = "command.get";
 pub const COMMAND_RESOLVE: &str = "command.resolve";
 pub const WORKTREE_LIST: &str = "worktree.list";
+/// This device shows a workspace now: `{machine_id, runtime_id,
+/// workspace_id}` → `{}` ([`crate::command::WorkspaceShownParams`]). The
+/// source keeps the time as the workspace's `shown_at`; read permission
+/// suffices, as for watching the catalog. Every runtime of a source that
+/// takes it lists it in its capabilities.
+pub const WORKSPACE_SHOWN: &str = "workspace.shown";
 /// A round trip to a machine's source, routed by `machine_id` like any
 /// machine request: `{machine_id}` → `{}` (the network debug capsule's
 /// probe; a source before it answers "method not found", which measures the

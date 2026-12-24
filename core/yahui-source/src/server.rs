@@ -171,6 +171,9 @@ pub struct SourceConfig {
     /// The seen marks file (`<state-dir>/seen.json`); `None` keeps them in
     /// memory only (tests).
     pub seen_file: Option<std::path::PathBuf>,
+    /// The shown times file (`<state-dir>/shown.json`); `None` keeps them in
+    /// memory only (tests).
+    pub shown_file: Option<std::path::PathBuf>,
     /// The account usage settings file (`<state-dir>/account-usage.json`);
     /// `None` keeps them in memory only (tests).
     pub account_usage_file: Option<std::path::PathBuf>,
@@ -194,6 +197,7 @@ impl Default for SourceConfig {
             groups_file: None,
             mutes_file: None,
             seen_file: None,
+            shown_file: None,
             account_usage_file: None,
             tools_dir: None,
             gateway_version: None,
@@ -264,6 +268,9 @@ pub struct Source {
     /// The machine's seen marks (`terminal.seen` on runtimes that keep no
     /// "seen" of their own), published with the catalog.
     pub seen: Arc<crate::seen::SeenStore>,
+    /// When each workspace of the machine was last shown (`workspace.shown`),
+    /// published with the catalog.
+    pub shown: Arc<crate::shown::ShownStore>,
     /// Account usage on this machine (`account_usage.*`).
     pub account_usage: Arc<crate::account_usage::AccountUsage>,
     next_conn: AtomicU64,
@@ -400,6 +407,7 @@ fn catalog_method(m: &str) -> bool {
             | COMMAND_GET
             | COMMAND_RESOLVE
             | WORKTREE_LIST
+            | WORKSPACE_SHOWN
     )
 }
 
@@ -682,6 +690,8 @@ impl Source {
         engine.set_mutes(mutes.clone());
         let seen = Arc::new(crate::seen::SeenStore::open(cfg.seen_file.clone()));
         engine.set_seen(seen.clone());
+        let shown = Arc::new(crate::shown::ShownStore::open(cfg.shown_file.clone()));
+        engine.set_shown(shown.clone());
         let tool: Arc<dyn crate::account_usage::Tool> = match &cfg.tools_dir {
             Some(d) => Arc::new(crate::tokscale::Tokscale::new(d.clone())),
             None => Arc::new(crate::account_usage::NoTool),
@@ -698,6 +708,7 @@ impl Source {
             groups,
             mutes,
             seen,
+            shown,
             account_usage,
             engine,
             journal,
@@ -1137,6 +1148,7 @@ impl Source {
             .into(),
             COMMAND_RESOLVE => self.command_resolve(&req).await.into(),
             WORKTREE_LIST => self.worktree_list(&req).await.into(),
+            WORKSPACE_SHOWN => self.workspace_shown(&req).await.into(),
             TERMINAL_VIEW_OPEN => self.view_open(conn, &req).await,
             TERMINAL_VIEW_CLOSE => self.view_close(conn, &req).await.into(),
             TERMINAL_VIEW_READ_SELECTION => self.view_read_selection(conn, &req).await.into(),
@@ -2251,6 +2263,34 @@ impl Source {
         Ok(to_value(WorktreeListResult {
             worktrees: worktrees_to_public(entries, self.engine.deriver(), &rt.runtime_id),
         }))
+    }
+
+    /// `workspace.shown`: a device shows the workspace now. Read permission
+    /// suffices (as for watching the catalog). The source's clock's time is
+    /// kept (off the async workers) and published as `shown_at`; less than
+    /// a minute after the kept one it changes nothing.
+    async fn workspace_shown(&self, req: &Request<Value>) -> Result<Value, RpcError> {
+        let p: yahui_protocol::command::WorkspaceShownParams = req.parse_params().map_err(invalid_params)?;
+        self.check_machine(&p.machine_id)?;
+        let rt = self.engine.runtime_view(p.runtime_id.as_str()).ok_or_else(|| {
+            biz(ApiErrorCode::TargetStale, format!("no runtime {}", p.runtime_id), Retry::AfterResync)
+        })?;
+        if !rt.live {
+            return Err(biz(ApiErrorCode::RuntimeOffline, "runtime is stale", Retry::Safe));
+        }
+        if rt.reverse.native(IdKind::Workspace, p.workspace_id.as_str()).is_none() {
+            return Err(biz(ApiErrorCode::TargetStale, format!("no workspace {}", p.workspace_id), Retry::AfterResync));
+        }
+        let record = crate::shown::Record::now(rt.runtime_id.clone(), p.workspace_id);
+        let store = self.shown.clone();
+        let changed = tokio::task::spawn_blocking(move || store.set(&record))
+            .await
+            .map_err(|e| biz(ApiErrorCode::Unknown("io_error".into()), format!("the shown times store write did not finish: {e}"), Retry::Safe))?
+            .map_err(|e| RpcError::business(&e))?;
+        if changed {
+            self.engine.republish();
+        }
+        Ok(serde_json::json!({}))
     }
 
     /// A management command against its runtime's current facts (§8.1,

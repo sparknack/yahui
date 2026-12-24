@@ -109,6 +109,7 @@ impl Purpose {
             COMMAND_GET
             | COMMAND_RESOLVE
             | WORKTREE_LIST
+            | WORKSPACE_SHOWN
             | GATEWAY_ENDPOINTS_CHANGED
             | "hub.links" => Purpose::Management,
             TERMINAL_VIEW_SEND => Purpose::TerminalInput,

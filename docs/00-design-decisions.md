@@ -136,7 +136,7 @@ flowchart LR
 
 ## 数据与写入
 
-- **真相源有三个**：结构以 Herdr 为准，对话内容以 agent 的会话记录为准，用户写的数据（Workspace Group、账户用量设置、静音）以保存它的 source 为准（见下面三节）。Yahui 的一切缓存都可以删除重建，不做归档。
+- **真相源有三个**：结构以 Herdr 为准，对话内容以 agent 的会话记录为准，用户写的数据（Workspace Group、账户用量设置、静音）和 workspace 最近显示的时间以保存它的 source 为准（见下面几节）。Yahui 的一切缓存都可以删除重建，不做归档。
 - **不侵入现有运行。** 不替换 agent 的进程和启动方式，不修改或重启 Herdr。不往 agent 里安装 hook、插件或包装脚本，不改 agent 的设置：权限请求和提问靠读 agent 的会话记录和屏幕发现，靠按键回答，agent 改了界面就改读取器，不换成 hook。由 Yahui 启动的 agent 用的也是 agent 自己的命令，和用户在 shell 里输入的一样。
 - **Source 在每种后端面前都是一个普通客户端。** 它使用后端自己的协议、约定和冲突规则，不发明第二套机制，也不修改后端：在 Herdr 面前是一个官方 client，在 herdr-core 面前与 herdr-app 并列，读写同一份文档、遵守同样的标签约定。Yahui 的各个客户端在后端眼里只是这一个实例。
 - **结果未知就查询，绝不自动重发。** 命令的幂等记录在执行它的 source 上，经任何 hub 都能查。
@@ -207,6 +207,16 @@ Claude Code、Codex、Antigravity CLI、Grok Build 的订阅额度（账户用�
 
 详见 [目录协议](02-gateway/02.05-catalog.md#terminal-的状态) 和 [管理命令](02-gateway/02.06-management-commands.md)。
 
+### 最近显示
+
+Recent 列出最近 24 小时在任何一台设备上显示过的 workspace：在电脑上看过的，手机的 Recent 里也有。
+
+- **时间属于 workspace 所在的机器。** 一个 workspace 最后一次被显示的时间由那台机器的 source 记在自己的 state store 里（`shown.json`，不随清缓存删除），不记在 Herdr 或 herdr-core 里，所以两种后端一样；随目录发布为 `Workspace.shown_at`。只记一个时间，不记是哪台设备、显示过几次。workspace 从它的 runtime 的有效快照里消失时删掉；runtime 暂时 stale 时保留。理由：和静音一样，一个 workspace 只在一台机器上，经任何 hub 到达的都是同一个 source，所以每台设备看到同一份，设备之间不同步，hub 也不存业务数据。
+- **设备在显示时告诉机器。** workspace 成为一个窗口或 pane 屏幕显示的那一个时，设备发 `workspace.shown`，每台设备每个 workspace 每分钟最多一次；预加载、peek 和后台刷新不发。能读这台机器目录的设备就能发，和显示它的权限相同。source 记下的时间每个 workspace 每分钟最多变一次，经目录的普通 patch 发布，常用不会让目录变吵。
+- **设备仍记自己的访问。** 设备上的访问时间留着：刚显示的 workspace 立刻进 Recent，不等往返；runtime 没有 `workspace.shown` 能力的机器（旧的 source）只按它算。Recent 取设备自己的时间和机器的时间中较晚的一个。到不了的机器按它最后同步的目录里的时间算。
+
+详见 [目录协议](../protocol/catalog.md#workspace-keeps-unknown-fields) 和 [产品功能](01-overview/01.03-product-features.md)。
+
 ## 网络
 
 - **不看不传输。** 会话只为订阅（`agent.watch`）读取：客户端订阅它要画的会话和预加载的会话，source 只读取被订阅的会话；没有订阅的会话不解析、不读取。
@@ -238,7 +248,7 @@ Claude Code、Codex、Antigravity CLI、Grok Build 的订阅额度（账户用�
 - **路径输入框列出所选机器上的下一层文件夹，经文件协议读取，可达范围与链接相同。** New Workspace 和 New Worktree 的文件夹输入框下面列出所输入目录的子文件夹：`files.list`（link 范围，不带来源 terminal/conversation），由那台机器自己的 source 读，不经 Herdr，没有单独的管理请求。control 设备本来就能经终端读到整台机器；read 设备仍只到各工作区，也没有这两张表单。理由：读一层目录是文件协议已有的能力，按机器路由、权限和符号链接的规则都已定好，为表单另设一个请求就是第二套同样的规则。详见 [01.04](01-overview/01.04-files.md#path-inputs)。
 - **音视频按范围串流，用系统播放器。** `files.stream` 只传按文件头认出的音视频文件；它的可达范围与读文本、图片相同（read 设备只到各工作区），不是任意二进制文件的下载。字节走流帧，在每一跳都排在终端输出之后。播放器经 resource loader 向客户端库要字节，不在 App 里开本地 HTTP 服务，设备上不存盘。理由：音视频文件常比查看器的上限大得多，而系统播放器只需要它正在播的那一段。详见 [01.04](01-overview/01.04-files.md#media-streams)。
 - **移动端两套布局，按窗口宽度选择。** 紧凑宽度是单 pane 布局（一个 tab 胶囊、pane 按钮、滑动切换 tab），常规宽度是多 pane 布局（所有 tab 胶囊、可调整的 pane 网格、下拉胶囊显示所有 tab 的布局并可直接切到任一 pane）。选择只看窗口宽度，不看设备。pane 里面的内容在两套布局中是同一份实现；多 pane 布局不复用 Mac 的 pane 内容。详见 [01.03 平台](01-overview/01.03-product-features.md#移动端的两套布局)。
-- **侧边栏由客户端计算**，对所有 hub 的机器并集投影一次。机器的排列顺序是客户端自己的偏好。Workspace Group 的成员行也由这份投影给出；侧边栏的筛选（All、Recent、Needs You、Projects、Machines、某个分组）只换列表，不换中间的内容，筛选的选择是每个窗口自己的状态。Recent 依据的访问时间只存在本机，不同步。
+- **侧边栏由客户端计算**，对所有 hub 的机器并集投影一次。机器的排列顺序是客户端自己的偏好。Workspace Group 的成员行也由这份投影给出；侧边栏的筛选（All、Recent、Needs You、Projects、Machines、某个分组）只换列表，不换中间的内容，筛选的选择是每个窗口自己的状态。Recent 依据的显示时间由 workspace 所在机器的 source 记录（见上面“最近显示”）。
 
 详见 [产品功能与交互设计](01-overview/01.03-product-features.md)。
 

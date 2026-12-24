@@ -10,6 +10,7 @@
 //! groups.json   the Workspace Groups store (see `groups`), written on its first change
 //! mutes.json    the tab and terminal mutes (see `mutes`), written on the first mute
 //! seen.json     the seen marks (see `seen`), written on the first mark
+//! shown.json    when each workspace was last shown (see `shown`), written on the first time
 //! unheld-bindings.json     bindings to sessions their process does not hold (see `agent`)
 //! dismissed-requests.json  lapsed requests the user dismissed (see `agent`)
 //! source.log    stderr of a daemon started detached by `bridge`
@@ -300,6 +301,10 @@ impl StateStore {
     /// The seen marks file ([`crate::seen`]).
     pub fn seen_file(&self) -> PathBuf {
         self.dir.join(crate::seen::FILE_NAME)
+    }
+    /// The shown times file ([`crate::shown`]).
+    pub fn shown_file(&self) -> PathBuf {
+        self.dir.join(crate::shown::FILE_NAME)
     }
     /// The unheld bindings kept over a restart ([`crate::agent::UNHELD_FILE`]).
     pub fn unheld_file(&self) -> PathBuf {

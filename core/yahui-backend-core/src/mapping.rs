@@ -319,6 +319,7 @@ pub fn map_arrangement(a: &Arrangement, doc: &DocKind, statuses: &Statuses) -> N
             branch: w.repo.as_ref().and_then(|r| r.branch.clone()),
             worktree_group: None,
             remote_url: None,
+            shown_at: None,
             root: (!w.place.is_empty()).then(|| w.place.clone()),
             revision: 0.into(),
             extra: wextra,

@@ -320,6 +320,7 @@ pub fn map_snapshot(
             branch,
             worktree_group: None,
             remote_url: None,
+            shown_at: None,
             root: None,
             revision: 0.into(),
             extra: native_id(&w.workspace_id),

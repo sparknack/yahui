@@ -140,6 +140,12 @@ pub struct Workspace {
     /// the backend reports none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub root: Option<String>,
+    /// When a device last showed the workspace (RFC 3339, the source's
+    /// clock; `workspace.shown`). Kept by the source in its state store,
+    /// not the backend; at most one new time a minute; absent until it is
+    /// shown. Clients' Recent reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown_at: Option<String>,
     pub revision: Revision,
     #[serde(flatten)]
     pub extra: Extra,

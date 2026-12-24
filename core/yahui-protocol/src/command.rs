@@ -904,6 +904,18 @@ pub struct WorktreeListResult {
     pub worktrees: Vec<WorktreeEntry>,
 }
 
+// ---------------------------------------------------------------------------
+// workspace.shown (not a command: no journal, read permission)
+
+/// `workspace.shown` params: this device shows the workspace now. The
+/// result is `{}`; the time arrives as the workspace's `shown_at`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkspaceShownParams {
+    pub machine_id: MachineId,
+    pub runtime_id: RuntimeId,
+    pub workspace_id: WorkspaceId,
+}
+
 fn is_false(b: &bool) -> bool {
     !*b
 }
@@ -941,6 +953,26 @@ mod tests {
             PaneDirection::from("diagonal"),
             PaneDirection::Unknown("diagonal".into())
         );
+    }
+
+    #[test]
+    fn workspace_shown_and_the_workspace_s_shown_at_serialize() {
+        let p = json!({"machine_id": "machine-a", "runtime_id": "rt-1", "workspace_id": "ws-1"});
+        let shown: WorkspaceShownParams = serde_json::from_value(p.clone()).unwrap();
+        assert_eq!(shown.workspace_id.as_str(), "ws-1");
+        assert_eq!(serde_json::to_value(&shown).unwrap(), p);
+        assert!(serde_json::from_value::<WorkspaceShownParams>(json!({"machine_id": "machine-a"})).is_err());
+
+        let ws = json!({"id": "ws-1", "runtime_id": "rt-1", "label": "app", "order": 0, "active_tab_id": null,
+                        "worktree": null, "branch": null, "shown_at": "2026-12-01T09:05:00.000Z", "revision": "4"});
+        let w: crate::catalog::Workspace = serde_json::from_value(ws.clone()).unwrap();
+        assert_eq!(w.shown_at.as_deref(), Some("2026-12-01T09:05:00.000Z"));
+        assert!(!w.extra.contains_key("shown_at"));
+        assert_eq!(serde_json::to_value(&w).unwrap(), ws);
+        // Never shown: no key at all.
+        let mut never = w.clone();
+        never.shown_at = None;
+        assert!(serde_json::to_value(&never).unwrap().get("shown_at").is_none());
     }
 
     #[test]

@@ -127,12 +127,31 @@ pub struct Engine {
     /// The seen marks ([`crate::seen`]): a marked terminal's `done` is
     /// published `idle`; pruned when publishing.
     seen: Mutex<Option<Arc<crate::seen::SeenStore>>>,
+    /// When each workspace was last shown ([`crate::shown`]): published as
+    /// `Workspace.shown_at`; pruned when publishing.
+    shown: Mutex<Option<Arc<crate::shown::ShownStore>>>,
 }
 
 /// A runtime's capabilities with the commands the source runs itself, for
-/// every backend: the mutes and `terminal.seen`.
+/// every backend: the mutes, `terminal.seen` and `workspace.shown`.
 pub fn source_capabilities(capabilities: &[String]) -> Vec<String> {
-    crate::seen::with_seen_capability(crate::mutes::with_mute_capabilities(capabilities))
+    crate::shown::with_shown_capability(crate::seen::with_seen_capability(crate::mutes::with_mute_capabilities(capabilities)))
+}
+
+/// What pruning the shown times needs ([`crate::shown::Shown::prune`]):
+/// every runtime, with the workspace IDs of each live one; `None` before
+/// the backend listed its runtimes once.
+fn shown_listing(inner: &Inner) -> Option<HashMap<&str, crate::shown::Listed<'_>>> {
+    inner.listed.then(|| {
+        inner
+            .slots
+            .iter()
+            .map(|(id, slot)| {
+                let live = slot.mapped.as_ref().filter(|_| slot.live()).map(|m| m.workspaces.iter().map(|w| w.id.as_str()).collect());
+                (id.as_str(), live)
+            })
+            .collect()
+    })
 }
 
 /// What pruning the seen marks needs ([`crate::seen::Seen::prune`]): every
@@ -300,6 +319,7 @@ impl Engine {
             repos: Default::default(),
             mutes: Mutex::new(None),
             seen: Mutex::new(None),
+            shown: Mutex::new(None),
             inner: Mutex::new(Inner {
                 state,
                 rev: 0,
@@ -361,6 +381,13 @@ impl Engine {
     /// it.
     pub fn set_seen(&self, s: Arc<crate::seen::SeenStore>) {
         *self.seen.lock().unwrap() = Some(s);
+        self.publish();
+    }
+
+    /// Installs the shown times store (once, at startup) and publishes with
+    /// it.
+    pub fn set_shown(&self, s: Arc<crate::shown::ShownStore>) {
+        *self.shown.lock().unwrap() = Some(s);
         self.publish();
     }
 
@@ -702,6 +729,14 @@ impl Engine {
                     t.muted = mutes.terminal(id.as_str(), t.id.as_str(), &slot.info.epoch);
                     t
                 }));
+            }
+        }
+        // The times the workspaces were last shown, pruned against what the
+        // slots hold now.
+        if let Some(store) = self.shown.lock().unwrap().as_ref() {
+            let shown = store.prune_with(|s| s.prune(shown_listing(inner).as_ref()));
+            for w in &mut cand.workspaces {
+                w.shown_at = shown.at(w.runtime_id.as_str(), w.id.as_str()).map(crate::shown::Record::rfc3339);
             }
         }
         if let Some(d) = self.decorator.lock().unwrap().as_ref() {

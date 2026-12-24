@@ -204,10 +204,22 @@ impl Wire {
         serde_json::from_slice(&b).unwrap()
     }
 
+    /// A request as a hub forwards it for a device with `permission`.
+    pub(crate) async fn call_as(&mut self, permission: &str, method: &str, params: Value) -> Value {
+        self.send(method, params, Some(json!({"client_id": "c1", "permission": permission}))).await
+    }
+
     async fn call(&mut self, method: &str, params: Value) -> Value {
+        self.send(method, params, None).await
+    }
+
+    async fn send(&mut self, method: &str, params: Value, caller: Option<Value>) -> Value {
         self.next += 1;
         let id = format!("r{}", self.next);
-        let req = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
+        let mut req = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
+        if let Some(c) = caller {
+            req["caller"] = c;
+        }
         let frame = yahui_protocol::frame::encode_message(&req).unwrap();
         self.wr.write_all(&frame).await.unwrap();
         loop {
@@ -272,11 +284,13 @@ impl Machine {
         let cfg = SourceConfig {
             mutes_file: Some(state.join(FILE_NAME)),
             seen_file: Some(state.join(crate::seen::FILE_NAME)),
+            shown_file: Some(state.join(crate::shown::FILE_NAME)),
             ..SourceConfig::default()
         };
         let source = Source::new(engine.clone(), Arc::new(Journal::open(journal.path()).unwrap()), None, cfg);
         tokio::spawn(source.mutes.clone().run());
         tokio::spawn(source.seen.clone().run());
+        tokio::spawn(source.shown.clone().run());
         let wire = Wire::open(&source).await;
         Machine { fb, engine, source, wire, n: 0, _journal: journal }
     }

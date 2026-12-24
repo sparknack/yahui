@@ -18,6 +18,11 @@ Machines are not catalog objects: they are listed by `machines.watch` (`core/yah
 | `catalog.get` | `{machine_id}` | `{cache_epoch, snapshot}`: a one-time read, never joined with a later watch |
 | `catalog.watch` | `{machine_id}` | `{watch_id, cache_epoch, seq: "0", snapshot}`, then `watch.event` notifications |
 | `watch.close` | `{watch_id}` | `{closed}` |
+| `workspace.shown` | `{machine_id, runtime_id, workspace_id}` | `{}`: this device shows the workspace now (below) |
+
+### `workspace.shown`
+
+A client sends it when the workspace becomes the one shown in a window or on the pane screen, at most once a minute per workspace; never for a preload, a peek or a background refresh. A device that may watch the machine's catalog may send it (read permission suffices); the hub routes it by `machine_id` like `worktree.list`. The source records its own clock's time as the workspace's `shown_at` in its state store (`shown.json`) and publishes it with the next patch; a time less than a minute after the one it holds changes nothing, so the catalog gains at most one patch a minute per workspace. Every runtime lists `workspace.shown` in its `capabilities`; a client does not send it to a runtime that does not (an older source). Refusals: `target_stale` (no such runtime, or its current catalog has no such workspace; retry `after_resync`), `runtime_offline` (the runtime is stale; retry `safe`). A client never retries it.
 
 `watch.event` params are `{watch_id, cache_epoch, seq, type, data}`. A catalog watch carries `type: "catalog.patch"` (data below) and `type: "watch.closed"` (data `{reason}`, e.g. `resync_required`, `resource_limit`), after which the client watches again. Receivers ignore types they do not know.
 
@@ -73,6 +78,7 @@ RatioRange (keeps unknown fields): `min`, `max` (numbers, both ends kept).
 | `worktree_group?` | WorktreeGroup | the linked-worktree group it leads or belongs to; left out when none |
 | `remote_url?` | string | the repository's `origin` URL without user and password; left out when none |
 | `root?` | string | the workspace's directory as its backend determines it now; left out when the backend reports none |
+| `shown_at?` | string | RFC 3339 time (the source's clock) a device last showed the workspace (`workspace.shown`); kept by the source, not the backend, over a restart; dropped with the workspace; left out until it is shown. GUI: control (Recent: the workspaces shown in the last 24 hours on any device, the later of this time and the device's own visit; not drawn) |
 | `revision` | decimal | |
 
 Worktree (keeps unknown fields): `repo_key` (canonical path of the main repository's git directory, the same for the main checkout and all its linked worktrees), `repo_name`, `checkout_path` (top of this checkout), `is_linked_worktree` (bool).
@@ -251,5 +257,7 @@ Muting the tab (`tab.mute {tab_id: "tab-1", muted: true}`); the source keeps the
 ```
 
 Muting a pane (`terminal.mute {terminal_id: "term-1", muted: true}`) upserts `term-1` with `"muted": true` the same way. Unmuting writes the object again without `muted`.
+
+Showing `ws-1` (`workspace.shown {machine_id: "machine-a", runtime_id: "rt-1", workspace_id: "ws-1"}`) upserts `ws-1` with `"shown_at": "2026-12-01T09:05:00.000Z"`; showing it again within the minute publishes nothing.
 
 Looking at a finished terminal (`terminal.seen {terminal_id: "term-1"}` while its status is `done`) upserts `term-1` with `"status": {"state": "idle", …}`, its `source` and `observed_at` unchanged on Herdr. A `terminal.seen` on a terminal that is not `done` changes nothing.

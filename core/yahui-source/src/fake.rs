@@ -1496,6 +1496,7 @@ impl SessionWorld {
                 branch: w.branch.clone(),
                 worktree_group: None,
                 remote_url: repo.and_then(|r| r.remote.clone()),
+                shown_at: None,
                 // Like a backend: its first tab's first terminal's directory,
                 // else the folder it was made in.
                 root: w

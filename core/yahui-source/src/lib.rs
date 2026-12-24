@@ -69,6 +69,7 @@ pub mod real_git;
 pub mod records;
 pub mod remotes;
 pub mod seen;
+pub mod shown;
 pub mod server;
 mod resources;
 pub mod store;

@@ -239,7 +239,7 @@ fn machine_extra(l: &LinkEntry) -> serde_json::Map<String, Value> {
 fn protocol_of(method: &str) -> Option<&'static str> {
     match method {
         CATALOG_GET | CATALOG_WATCH | WATCH_CLOSE | COMMAND_SUBMIT | COMMAND_GET
-        | COMMAND_RESOLVE | WORKTREE_LIST => Some(CATALOG),
+        | COMMAND_RESOLVE | WORKTREE_LIST | WORKSPACE_SHOWN => Some(CATALOG),
         m if m.starts_with("terminal.view.") => Some(TERMINAL),
         m if m.starts_with("agent.") => Some(AGENT),
         m if m.starts_with("files.") => Some(yahui_protocol::files::FILES),
@@ -674,7 +674,7 @@ impl Hub {
         let mut capabilities = vec!["machines.watch".to_owned()];
         if negotiated.contains_key(CATALOG) {
             capabilities
-                .extend(["catalog.read", "catalog.watch", "worktree.list"].map(String::from));
+                .extend(["catalog.read", "catalog.watch", "worktree.list", WORKSPACE_SHOWN].map(String::from));
             if device.permission == Permission::Control {
                 capabilities.push("command.submit".into());
                 capabilities.push("command.resolve".into());

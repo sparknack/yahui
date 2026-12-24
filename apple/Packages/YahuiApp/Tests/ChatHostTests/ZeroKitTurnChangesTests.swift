@@ -12,7 +12,7 @@ import ZeroKitMac
 /// A conversation whose edits (and a reasoning item) are held as heads until read: `agent.items` by ids answers each
 /// as asked (its whole item, nothing, a failure, or, once released, what the release says); a read of runs answers
 /// by its runs the same way (the members are held from the start, so whole and nothing are alike).
-private final class EditsConversation: ConversationHandle, @unchecked Sendable {
+final class EditsConversation: ConversationHandle, @unchecked Sendable {
     enum Answer { case whole, nothing, fail, hold }
 
     private let lock = NSLock()
@@ -133,13 +133,16 @@ struct ZeroKitTurnChangesTests {
         let model = AppModel(storage: MemoryStorage())
         let controller: ZeroKitChatController
         let canvas: ZeroKitCanvasView
-        fileprivate let conversation: EditsConversation
+        let conversation: EditsConversation
         let session: ChatSession
-        let viewport = CGSize(width: 900, height: 1400)
+        let viewport: CGSize
         private var now = 10.0
 
-        init(turnId: String, light: Bool = true) throws {
+        /// `before`, `after`: messages of other turns before the turn and after the next one (a conversation longer
+        /// than the view).
+        init(turnId: String, light: Bool = true, before: Int = 0, after: Int = 0, height: CGFloat = 1400) throws {
             self.turnId = turnId
+            viewport = CGSize(width: 900, height: height)
             let next = turnId + "-next"
             func edit(_ id: String, _ pos: String, _ path: String, _ diff: String, head: Bool) -> String {
                 let headField = head ? #""head":true,"# : ""
@@ -149,7 +152,7 @@ struct ZeroKitTurnChangesTests {
             let diffA = #"@@ -1,2 +1,2 @@\n-old one\n-old two\n+new one\n+new two"#
             let diffB = #"@@ -1,2 +1,2 @@\n-let value = 1\n-let other = 1\n+let value = 2\n+let other = 2"#
             let diffC = #"@@ -1,2 +1,2 @@\n-held old\n-held old two\n+held new\n+held new two"#
-            let items: [(String, String)] = [
+            var items: [(String, String)] = [
                 ("u1", #"{"id":"u1","position":"100","revision":"2","turn_id":"\#(turnId)","kind":"user_message","blocks":[{"type":"text","body":{"text":"Change the settings and the app"}}]}"#),
                 ("w:e1", #"{"id":"w:e1","position":"200","revision":"2","turn_id":"\#(turnId)","kind":"work","last_position":"230","tool_calls":3,"files_changed":3,"added_lines":6,"removed_lines":6}"#),
                 ("r1", ""), ("tc-a", ""), ("tc-b", ""), ("tc-c", ""),
@@ -157,6 +160,10 @@ struct ZeroKitTurnChangesTests {
                 ("u2", #"{"id":"u2","position":"400","revision":"2","turn_id":"\#(next)","kind":"user_message","blocks":[{"type":"text","body":{"text":"Next question"}}]}"#),
                 ("a2", #"{"id":"a2","position":"500","revision":"2","turn_id":"\#(next)","kind":"assistant_message","blocks":[{"type":"text","body":{"text":"Next answer."}}]}"#)
             ]
+            func pad(_ id: String, _ pos: Int, turn: String) -> (String, String) {
+                (id, #"{"id":"\#(id)","position":"\#(String(format: "%03d", pos))","revision":"2","turn_id":"\#(turn)","kind":"assistant_message","blocks":[{"type":"text","body":{"text":"Earlier or later notes \#(id): the build passes and the docs are up to date."}}]}"#)
+            }
+            items = (0..<before).map { pad("p\($0)", 10 + $0, turn: "\(turnId)-before") } + items + (0..<after).map { pad("q\($0)", 600 + $0, turn: next) }
             let thought = #"{"id":"r1","position":"205","revision":"2","turn_id":"\#(turnId)","kind":"reasoning","visibility":"summary","duration_ms":3000"#
             let edits: [String: (head: String, whole: String)] = [
                 "r1": (thought + #","head":true}"#, thought + #","body":{"text":"Read the settings first.\nThen the app."}}"#),
@@ -213,6 +220,26 @@ struct ZeroKitTurnChangesTests {
         }
 
         func click(_ id: String) { controller.handleAction(id: id, pointPt: .zero, modifiers: [], clickCount: 1) }
+
+        /// One frame drawn with nothing stepped, the scroll left where it is (`shot`: written as `settle` writes it).
+        @discardableResult
+        func frame(shot: String? = nil) throws -> [HitRegion] {
+            let snap = try canvas.captureHeadlessSnapshot(scaleOverride: 2.0)
+            if let shot { Self.saveShot(snap.image, name: shot) }
+            return snap.scene.hitRegions
+        }
+
+        /// `n` steps at 60 Hz, a frame drawn after each, the scroll left where it is; the last frame's hit regions.
+        @discardableResult
+        func run(_ n: Int, shot: String? = nil) throws -> [HitRegion] {
+            var hits: [HitRegion] = []
+            for i in 0..<n {
+                now += 1.0 / 60.0
+                _ = controller.step(dt: 1.0 / 60.0, viewportPt: viewport, now: now)
+                hits = try frame(shot: i == n - 1 ? shot : nil)
+            }
+            return hits
+        }
 
         func fileHit(_ path: String) -> String { "chg-file:\(turnId):\(path)" }
 

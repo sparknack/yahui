@@ -6440,7 +6440,8 @@ import simd
 
         let canOpen = !chg.files.isEmpty || !chg.editWorkRunIds.isEmpty
         let isOpen = timeline.expandedTurnChangesIds.contains(chg.turnId)
-        let headH: CGFloat = isOpen ? 31 : cardRect.height
+        // The header keeps its height while the card opens and closes under it.
+        let headH: CGFloat = min(31, cardRect.height)
         let headRect = CGRect(x: cardRect.minX, y: cardRect.minY, width: cardRect.width, height: headH)
         let headId = "chg:\(chg.turnId)"
         if canOpen && hoveredID == headId {

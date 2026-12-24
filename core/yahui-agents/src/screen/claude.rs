@@ -401,9 +401,20 @@ fn dialog(s: &Screen, h: usize, kind: Hint) -> ScreenState {
     // its rows.
     let mut pages: Option<Pages> = None;
     let mut chosen: Option<usize> = None;
+    let mut requester: Option<String> = None;
     let (dkind, title, question, subject, esc, multi, several) = match kind {
         Hint::Permission => {
             let title = head.first().cloned().unwrap_or_default();
+            // A sub-agent's prompt drawn in the main view says who asks after
+            // its title: "Bash command · from the general-purpose agent"
+            // (2.1.332, observed).
+            let title = match title.split_once(" · from the ").and_then(|(t, who)| Some((t, who.strip_suffix(" agent")?))) {
+                Some((t, who)) if !who.trim().is_empty() => {
+                    requester = Some(who.trim().to_owned());
+                    t.trim_end().to_owned()
+                }
+                _ => title,
+            };
             let question = head.iter().rev().find(|t| t.starts_with("Do you want")).cloned();
             // The dashed block holds the command (Bash) or the diff (edits).
             let mut subject = Vec::new();
@@ -553,6 +564,7 @@ fn dialog(s: &Screen, h: usize, kind: Hint) -> ScreenState {
         dialog: Dialog {
             kind: dkind,
             title,
+            requester,
             question,
             subject,
             options,
@@ -865,6 +877,7 @@ fn head_rows(s: &Screen, b: &ConfirmBlock) -> Vec<String> {
 fn confirm_dialog(b: &ConfirmBlock, title: String, question: Option<String>, subject: Vec<String>) -> Dialog {
     let selected = b.opts.iter().position(|o| o.0);
     Dialog {
+        requester: None,
         kind: DialogKind::Other,
         title,
         question,
@@ -1002,6 +1015,7 @@ fn limit_menu(s: &Screen, h: usize) -> Option<Dialog> {
         return None;
     }
     Some(Dialog {
+        requester: None,
         kind: DialogKind::Question,
         // The question is the whole of it: no title of its own.
         title: String::new(),

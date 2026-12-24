@@ -552,6 +552,11 @@ pub struct Dialog {
     /// The dialog's title as shown ("Would you like to run the following
     /// command?", "Plan Review", "Ask").
     pub title: String,
+    /// Who asks, where the dialog says it: a sub-agent's name (Claude Code's
+    /// "· from the <name> agent" after a permission's title, which is then
+    /// the title without it).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requester: Option<String>,
     /// The question, when the dialog asks one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub question: Option<String>,

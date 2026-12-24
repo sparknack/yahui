@@ -981,6 +981,11 @@ impl Agy {
         let body = result_body(raw);
         let err = rec.str("/error");
         let declined = status == "ERROR" && err.is_some_and(denied);
+        // A step cut off because agy quit with it open: "Step was canceled",
+        // in the record once the conversation is resumed, whose screen then
+        // says the turn was interrupted (1.6.3, observed for a question; for
+        // other calls inferred). The turn stopped there.
+        let canceled = body.trim_start().starts_with("Step was canceled");
         // A call agy moved to the background (`RUNNING` with "task id: …").
         // A `schedule` call's task is its timer, and the call itself has
         // returned (it "returns immediately", agy's description says).
@@ -990,6 +995,8 @@ impl Agy {
             "RUNNING" if !timer => ToolState::Running,
             "ERROR" if declined => ToolState::Rejected,
             "ERROR" => ToolState::Failed,
+            // A question keeps its own ending (`Cancelled`, below).
+            _ if canceled && name != "ask_question" => ToolState::Interrupted,
             _ => ToolState::Succeeded,
         };
         let output = (!body.trim().is_empty()).then(|| p.body_text(rec, "/content", Render::AgyResult, body, None));
@@ -1019,7 +1026,7 @@ impl Agy {
         const SKIPPED: &str = "User Skipped";
         let ending = (name == "ask_question" && st == ToolState::Succeeded)
             .then(|| {
-                if body.trim_start().starts_with("Step was canceled") {
+                if canceled {
                     Some(RequestOutcome::Cancelled)
                 } else {
                     (!answers.is_empty() && answers.iter().all(|a| a.answers == [SKIPPED])).then_some(RequestOutcome::Skipped)
@@ -1146,6 +1153,10 @@ impl Agy {
         // after all runs in it again.
         if declined && self.pending.is_empty() {
             Self::end_turn(p, TurnOutcome::Interrupted, "declined", at);
+        }
+        // A step cut off by the quit: so was its turn.
+        if canceled && self.pending.is_empty() {
+            Self::end_turn(p, TurnOutcome::Interrupted, "cancelled", at);
         }
         Outcome::Merged
     }

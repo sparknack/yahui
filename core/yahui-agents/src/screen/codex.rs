@@ -484,6 +484,7 @@ fn queued_questions(s: &Screen) -> Option<Dialog> {
         None
     };
     Some(Dialog {
+        requester: None,
         kind: DialogKind::Question,
         title: "Question".into(),
         question: None,
@@ -611,6 +612,7 @@ fn question_editor(s: &Screen, h: usize) -> ScreenState {
     };
     ScreenState::Dialog {
         dialog: Dialog {
+            requester: None,
             kind: DialogKind::Question,
             title: "Question".into(),
             question: Some(q),
@@ -764,6 +766,7 @@ fn dialog(s: &Screen, h: usize, hint: &str) -> ScreenState {
         })
         .collect();
     let mut d = Dialog {
+        requester: None,
         kind: DialogKind::Other,
         title: String::new(),
         question: None,
@@ -939,6 +942,7 @@ fn continues(t: &str) -> bool {
 /// (a key its legend names).
 fn keyed_dialog(kind: DialogKind, title: String, question: Option<String>, subject: Vec<String>, options: Vec<ShownOption>, selected: Option<usize>) -> Dialog {
     Dialog {
+        requester: None,
         kind,
         title,
         question,
@@ -1120,6 +1124,7 @@ fn unknown_legend(s: &Screen, h: usize) -> ScreenState {
     let options = opts.iter().map(|(_, n, text)| ShownOption { label: text.clone(), digit: Some(*n), ..Default::default() }).collect();
     ScreenState::Dialog {
         dialog: Dialog {
+            requester: None,
             kind: DialogKind::Other,
             title,
             question: None,

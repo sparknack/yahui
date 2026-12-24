@@ -413,12 +413,14 @@ pub(super) fn request_of(id: RequestId, since: &str, d: &Dialog, record: Option<
             let asked = (d.kind == DialogKind::Question)
                 .then(|| pending_async(p).into_iter().rev().find(|(_, q)| d.question.as_deref() == Some(q.text.as_str())).map(|(id, _)| id))
                 .flatten();
-            asked.or_else(|| about(p, d.kind))
+            asked.or_else(|| about(p, d, subject.command.as_deref()))
         })),
+        // Who asks, where the screen says it (a sub-agent's permission in
+        // Claude Code's main view: "· from the <name> agent" in its title).
+        requester: d.requester.as_ref().map(|n| yahui_protocol::agent::AgentRef { task_id: None, name: Some(n.clone()), agent_type: None }),
         subject: (subject != RequestSubject::default()).then_some(subject),
         options,
         questions,
-        requester: None,
         created_at: Some(since.to_owned()),
         // The source's steady deadline ([`steady_deadline`]), set where the
         // request is published.
@@ -439,23 +441,44 @@ pub(super) fn request_of(id: RequestId, since: &str, d: &Dialog, record: Option<
     }
 }
 
-/// The record's item a dialog is about: the latest running tool call
-/// (permission, question), or the latest plan (plan approval).
-fn about(p: &yahui_agents::Projection, kind: DialogKind) -> Option<ItemId> {
+/// The record's item a dialog is about: a plan approval's latest plan; a
+/// question's open question call that asks the dialog's question (the
+/// first: the agents show one form at a time, in call order), else the
+/// latest open one; a permission's running call that runs the dialog's
+/// `command`, else the latest running call that asks nothing (a question
+/// call never needs a permission: Claude Code's Bash beside its
+/// AskUserQuestion, observed).
+fn about(p: &yahui_agents::Projection, d: &Dialog, command: Option<&str>) -> Option<ItemId> {
     let (items, _, _) = p.page(None, 40);
-    items.iter().rev().find_map(|it| {
-        let ItemBody::ToolCall(t) = &it.body else { return None };
-        let plan = t.kind == ToolKind::Plan || matches!(t.display, Some(ToolDisplay::Plan { .. }));
-        let running = matches!(t.state, ToolState::Running | ToolState::Preparing);
-        let hit = match kind {
-            DialogKind::PlanApproval | DialogKind::ModeExit => plan,
+    let calls: Vec<(&ItemId, &ToolCall)> = items
+        .iter()
+        .filter_map(|it| match &it.body {
+            ItemBody::ToolCall(t) => Some((&it.id, &**t)),
+            _ => None,
+        })
+        .collect();
+    let running = |t: &ToolCall| matches!(t.state, ToolState::Running | ToolState::Preparing);
+    let words = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let pick = match d.kind {
+        DialogKind::PlanApproval | DialogKind::ModeExit => calls.iter().rev().find(|(_, t)| t.kind == ToolKind::Plan || matches!(t.display, Some(ToolDisplay::Plan { .. }))),
+        DialogKind::Question => {
             // Codex 0.172's asynchronous question: its call ends at once.
-            DialogKind::Question if t.name == "request_user_input_async" => true,
-            DialogKind::Question => running && (matches!(t.display, Some(ToolDisplay::Question { .. })) || t.kind == ToolKind::Other),
-            _ => running,
-        };
-        hit.then(|| it.id.clone())
-    })
+            let open: Vec<_> = calls
+                .iter()
+                .filter(|(_, t)| t.name == "request_user_input_async" || (running(t) && (matches!(t.display, Some(ToolDisplay::Question { .. })) || t.kind == ToolKind::Other)))
+                .collect();
+            let asked = d.question.as_deref().or_else(|| d.form.as_ref().and_then(|f| f.fields.first()).map(|f| f.question.as_str())).map(words);
+            let asks = |t: &ToolCall| matches!((&t.display, &asked), (Some(ToolDisplay::Question { questions, .. }), Some(a)) if questions.iter().any(|q| words(&q.text) == *a));
+            open.iter().find(|(_, t)| asks(t)).or(open.last()).copied()
+        }
+        _ => {
+            let open: Vec<_> = calls.iter().filter(|(_, t)| running(t) && !matches!(t.display, Some(ToolDisplay::Question { .. }))).collect();
+            let wanted = command.map(words);
+            let runs = |t: &ToolCall| matches!((&t.display, &wanted), (Some(ToolDisplay::Shell { command: c, .. }), Some(w)) if words(c) == *w);
+            open.iter().rev().find(|(_, t)| runs(t)).or(open.last()).copied()
+        }
+    };
+    pick.map(|(id, _)| (*id).clone())
 }
 
 /// A collapsed question (Codex 0.172's queued asynchronous question): a
@@ -2468,6 +2491,80 @@ mod tests {
         let options: Vec<(&str, &str, OptionKind)> = req.options.iter().map(|o| (o.id.as_str(), o.label.as_str(), o.kind.clone())).collect();
         assert_eq!(options, [("o1", "Approve", OptionKind::AllowOnce), ("o2", "Approve bash for this session", OptionKind::AllowAlways), ("o3", "Deny", OptionKind::RejectOnce)]);
         assert_eq!((req.unavailable, req.answer_by, req.message), (None, None, None));
+    }
+
+    /// A Claude Code record whose one message opens `calls` (id, tool, input)
+    /// at once, none of them answered.
+    fn open_calls(calls: &[(&str, &str, serde_json::Value)]) -> (tempfile::TempDir, yahui_agents::Follower) {
+        use serde_json::json;
+        let ts = "2026-01-01T00:00:00.000Z";
+        let content: Vec<_> = calls.iter().map(|(id, name, input)| json!({"type": "tool_use", "id": id, "name": name, "input": input})).collect();
+        let lines = [
+            json!({"type": "user", "uuid": "u1", "sessionId": "s1", "timestamp": ts, "cwd": "/w", "origin": {"kind": "human"},
+                   "message": {"role": "user", "content": "Invented: do these at once"}}),
+            json!({"type": "assistant", "uuid": "a1", "parentUuid": "u1", "sessionId": "s1", "timestamp": ts,
+                   "message": {"id": "msg-1", "model": "model-x", "role": "assistant", "stop_reason": "tool_use", "content": content}}),
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("0199a0a0-0000-7000-8000-00000000000d.jsonl");
+        std::fs::write(&path, lines.iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n") + "\n").unwrap();
+        let f = yahui_agents::read_all(&path, yahui_agents::claude::factory).unwrap();
+        (dir, f)
+    }
+
+    fn item_of(f: &yahui_agents::Follower, call: &str) -> ItemId {
+        f.projection()
+            .items_in_order()
+            .into_iter()
+            .find_map(|i| matches!(&i.body, ItemBody::ToolCall(t) if t.call_id == call).then(|| i.id.clone()))
+            .unwrap_or_else(|| panic!("no call {call}"))
+    }
+
+    fn ask(text: &str) -> serde_json::Value {
+        serde_json::json!({"questions": [{"question": text, "header": "Pick", "multiSelect": false,
+            "options": [{"label": "One", "description": "Invented."}, {"label": "Two", "description": "Invented."}]}]})
+    }
+
+    /// A permission is about the open call that runs its command, never the
+    /// question asked beside it (Claude Code's Bash and AskUserQuestion in
+    /// one message: the Bash prompt shows first, observed with 2.1.332).
+    /// Before: the latest open call, the question.
+    #[test]
+    fn a_permission_is_about_the_call_that_runs_its_command() {
+        let (_d, f) = open_calls(&[
+            ("toolu_touch", "Bash", serde_json::json!({"command": "sleep 20 && touch done.txt", "description": "Invented"})),
+            ("toolu_ls", "Bash", serde_json::json!({"command": "ls", "description": "Invented"})),
+            ("toolu_ask", "AskUserQuestion", ask("Continue?")),
+        ]);
+        let d = claude_permission("permission-bash");
+        let req = request_of(request_id("tok", &d), "now", &d, Some(f.projection()));
+        assert_eq!(req.tool_call, Some(item_of(&f, "toolu_touch")));
+    }
+
+    /// A question is about the open question call that asks it: two calls
+    /// are shown one form at a time, in call order (opencode 2.4.2, omp
+    /// 19.8.12, observed). Before: the latest open call, the other question.
+    #[test]
+    fn a_question_is_about_the_call_that_asks_it() {
+        let (_d, f) = open_calls(&[("toolu_car", "AskUserQuestion", ask("Pick a car")), ("toolu_boat", "AskUserQuestion", ask("Pick a boat"))]);
+        let mut d = claude_permission("permission-bash");
+        d.kind = DialogKind::Question;
+        for (q, call) in [("Pick a car", "toolu_car"), ("Pick  a boat", "toolu_boat")] {
+            d.question = Some(q.to_owned());
+            assert_eq!(about(f.projection(), &d, None), Some(item_of(&f, call)), "{q}");
+        }
+        // A question no call asks: the latest open one, as before.
+        d.question = Some("Pick a plane".to_owned());
+        assert_eq!(about(f.projection(), &d, None), Some(item_of(&f, "toolu_boat")));
+    }
+
+    /// A sub-agent's permission in Claude Code's main view: the request says
+    /// who asks (`requester`), and its title is the prompt's own.
+    #[test]
+    fn a_sub_agents_permission_says_who_asks() {
+        let d = claude_permission("permission-bash-reason-child");
+        let req = request_of(request_id("tok", &d), "now", &d, None);
+        assert_eq!((req.title.as_deref(), req.requester.and_then(|r| r.name)), (Some("Bash command"), Some("general-purpose".to_owned())));
     }
 
     #[test]

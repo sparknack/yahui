@@ -5981,6 +5981,7 @@ mod delivery_tests {
         // place. One it knows (here one answered by its options): its own.
         let token = BindingToken::from("b_1");
         let other = |unknown: bool| yahui_agents::screen::Dialog {
+            requester: None,
             kind: yahui_agents::screen::DialogKind::Other,
             title: "Banner".into(),
             question: Some("Which one?".into()),

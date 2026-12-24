@@ -282,6 +282,7 @@ mod tests {
     fn ask() -> LaunchScreen {
         let opt = |l: &str| ShownOption { label: l.into(), digit: None, key: None, description: None, takes_text: false, ends_agent: false, ..Default::default() };
         let dialog = Dialog {
+            requester: None,
             kind: DialogKind::Other,
             title: "Accessing workspace:".into(),
             question: None,

@@ -348,6 +348,7 @@ fn permission(s: &Screen, first: usize, end: usize) -> Option<Dialog> {
         None => None,
     };
     Some(Dialog {
+        requester: None,
         kind: DialogKind::Permission,
         title,
         question: None,
@@ -492,6 +493,7 @@ fn question(s: &Screen, first: usize, end: usize, hint: &str) -> Option<Dialog> 
     f.sends = !tabbed;
     let answer_in_terminal = selected.is_none().then_some("selection_unreadable");
     Some(Dialog {
+        requester: None,
         kind: DialogKind::Question,
         title,
         question: (!question.is_empty()).then(|| question.join(" ")),
@@ -539,6 +541,7 @@ fn review(s: &Screen, title: String, tabs: &[String], body: usize, end: usize, c
     f.review = rows;
     f.sends = true;
     Dialog {
+        requester: None,
         kind: DialogKind::Question,
         title,
         question: None,

@@ -327,3 +327,115 @@ fn continued_in_is_not_drawn() {
     assert!(unsupported.is_empty(), "{unsupported:?}");
     assert!(f.stats().hidden.get("bookkeeping").is_some_and(|n| *n >= 1), "{:?}", f.stats().hidden);
 }
+
+// ---------------------------------------------------------------------------
+// Quit with a question form open, then resume (Claude Code 2.1.332, observed
+// twice on a synthetic test session; shapes only, text invented):
+// - at the quit (SIGTERM), after the open `AskUserQuestion` call: `cost-state`,
+//   `last-prompt`, `cost-state` (Claude Code writes `cost-state` only as its
+//   process leaves the session: seen at each quit and nowhere else);
+// - on resume, idle: `tools-used` only; the screen says "Interrupted · no
+//   answer saved for Claude's questions";
+// - with the next prompt: a `user` result for the open call (`toolDenialKind:
+//   "interrupted"`, `is_error`, `sourceToolAssistantUUID`), a `<synthetic>`
+//   assistant record (`stop_sequence`, `isApiErrorMessage: false`,
+//   `madeBy: "other"`, "No response requested."), then the prompt.
+
+/// The turn that asks, its call left open, and the quit (`quit`: the records
+/// of a quit Claude Code wrote; a kill writes none).
+fn asked_then_quit(quit: bool) -> Vec<Value> {
+    let mut recs = vec![
+        prompt("u1", None, AT, "ask me which planet"),
+        cc("a1", Some("u1"), AT, json!({"type":"assistant","message":{"id":"m1","model":"x","role":"assistant","stop_reason":"tool_use",
+            "content":[{"type":"tool_use","id":"toolu_ask","name":"AskUserQuestion","input":{"questions":[{"question":"Pick a planet","header":"Planet","multiSelect":false,
+                "options":[{"label":"Mars","description":"Invented."},{"label":"Venus","description":"Invented."}]}]}}]}})),
+    ];
+    if quit {
+        let cost = json!({"type":"cost-state","totalCostUSD":0.01,"modelUsage":{},"startTime":1,"totalDuration":1000});
+        recs.push(cost.clone());
+        recs.push(json!({"type":"last-prompt","lastPrompt":"ask me which planet","leafUuid":"a1","sessionId":"s1"}));
+        recs.push(cost);
+    }
+    recs.push(json!({"type":"tools-used","tools":["AskUserQuestion"],"sessionId":"s1"}));
+    recs
+}
+
+/// What the next prompt after the resume writes, and its turn.
+fn next_prompt_after_resume() -> Vec<Value> {
+    vec![
+        cc("r1", Some("a1"), LATER, json!({"type":"user","sourceToolAssistantUUID":"a1","toolDenialKind":"interrupted","toolUseResult":"[Invented: the call was cut off.]",
+            "message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_ask","content":"[Invented: the call was cut off.]","is_error":true}]}})),
+        cc("f1", Some("r1"), LATER, json!({"type":"assistant","isApiErrorMessage":false,"madeBy":"other",
+            "message":{"id":"f1","model":"<synthetic>","role":"assistant","stop_reason":"stop_sequence","content":[{"type":"text","text":"Invented filler."}]}})),
+        prompt("u2", Some("f1"), LATER, "say ok"),
+        answer("a2", "u2", LATER, "m2", "ok"),
+        cc("d2", Some("a2"), LATER, json!({"type":"system","subtype":"turn_duration","durationMs":1000})),
+    ]
+}
+
+fn turn_end(f: &Follower, id: &str) -> (TurnState, Option<TurnOutcome>) {
+    let t = f.projection().turn(id).unwrap_or_else(|| panic!("no turn {id}"));
+    (t.state.clone(), t.outcome.clone())
+}
+
+fn call_state(f: &Follower, call: &str) -> ToolState {
+    f.projection()
+        .items_in_order()
+        .into_iter()
+        .find_map(|i| match &i.body {
+            ItemBody::ToolCall(t) if t.call_id == call => Some(t.state.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no call {call}"))
+}
+
+fn answers(f: &Follower) -> Vec<String> {
+    f.projection()
+        .items_in_order()
+        .into_iter()
+        .filter_map(|i| match &i.body {
+            ItemBody::AssistantMessage(m) => Some(format!("{:?}", m.blocks)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The quit with the form open ends the turn and its call `interrupted` at
+/// once: the resumed process runs no turn, as its screen says. Before: both
+/// stayed `running` until the next prompt.
+#[test]
+fn a_question_left_open_at_quit_ends_its_turn_interrupted() {
+    let (_dir, f) = read(&asked_then_quit(true));
+    assert_eq!(turn_end(&f, "turn:u1"), (TurnState::Ended, Some(TurnOutcome::Interrupted)));
+    assert_eq!(call_state(&f, "toolu_ask"), ToolState::Interrupted);
+}
+
+/// What the next prompt writes keeps the earlier turn `interrupted` and its
+/// call `interrupted` (not denied), draws no filler, and the prompt has its
+/// own turn. Before: the call became `rejected`, the filler was drawn as a
+/// reply, and the earlier turn ended `completed`.
+#[test]
+fn the_next_prompt_after_the_resume_keeps_the_turn_interrupted() {
+    let mut recs = asked_then_quit(true);
+    recs.extend(next_prompt_after_resume());
+    let (_dir, f) = read(&recs);
+    assert_eq!(turn_end(&f, "turn:u1"), (TurnState::Ended, Some(TurnOutcome::Interrupted)));
+    assert_eq!(call_state(&f, "toolu_ask"), ToolState::Interrupted);
+    assert!(answers(&f).iter().all(|a| !a.contains("Invented filler.")), "{:?}", answers(&f));
+    assert_eq!(turn_end(&f, "turn:u2"), (TurnState::Ended, Some(TurnOutcome::Completed)));
+}
+
+/// Without the records of a quit (the process killed; inferred), the result
+/// written with the next prompt ends the turn `interrupted`.
+#[test]
+fn a_call_cut_off_without_a_quit_record_ends_its_turn_interrupted() {
+    let mut recs = asked_then_quit(false);
+    let (dir, f) = read(&recs);
+    assert_eq!(turn_end(&f, "turn:u1").0, TurnState::Running, "nothing says it ended yet");
+    drop((dir, f));
+    recs.extend(next_prompt_after_resume());
+    let (_dir, f) = read(&recs);
+    assert_eq!(turn_end(&f, "turn:u1"), (TurnState::Ended, Some(TurnOutcome::Interrupted)));
+    assert_eq!(call_state(&f, "toolu_ask"), ToolState::Interrupted);
+    assert_eq!(turn_end(&f, "turn:u2"), (TurnState::Ended, Some(TurnOutcome::Completed)));
+}

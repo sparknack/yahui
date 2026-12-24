@@ -1251,20 +1251,24 @@ fn claude_bash_permission() {
 /// Why a Bash permission asks: the rows between the command's closing
 /// dashed rule and "Do you want to proceed?" (2.1.332; main and a child's,
 /// at 120 and 52 columns, and the generic one). Not the tool's description
-/// above the command, not the options' explanations. Before: dropped.
+/// above the command, not the options' explanations. Before: dropped. A
+/// child's "· from the general-purpose agent" after the title is who asks
+/// (`requester`). Before: part of the title.
 #[test]
 fn claude_bash_permission_reason() {
     const MAIN: &str = r#"$ printf '%s\n' "$(printf '%s' SYNTHETIC_MAIN)" > /Users/example/test/outside/main.txt"#;
     const CHILD: &str = r#"$ printf '%s\n' "$(printf '%s' SYNTHETIC_CHILD)" > /Users/example/test/outside/child.txt"#;
     const QUOTED: &str = "Reason: Quoted text in this command can't be checked before it runs";
-    for (name, title, command) in [
-        ("permission-bash-reason", "Bash command", MAIN),
-        ("permission-bash-reason-child", "Bash command · from the general-purpose agent", CHILD),
+    // A child's prompt says who asks after its title: the requester.
+    for (name, requester, command) in [
+        ("permission-bash-reason", None, MAIN),
+        ("permission-bash-reason-child", Some("general-purpose"), CHILD),
         // The reason wrapped over two rows: one line again.
-        ("permission-bash-reason-child-52", "Bash command · from the general-purpose agent", CHILD),
+        ("permission-bash-reason-child-52", Some("general-purpose"), CHILD),
     ] {
         let d = dialog(claude::read(&ansi("claude", name)));
-        assert_eq!((d.kind, d.title.as_str(), d.question.as_deref()), (DialogKind::Permission, title, Some("Do you want to proceed?")), "{name}");
+        assert_eq!((d.kind, d.title.as_str(), d.question.as_deref()), (DialogKind::Permission, "Bash command", Some("Do you want to proceed?")), "{name}");
+        assert_eq!(d.requester.as_deref(), requester, "{name}");
         assert_eq!(d.subject, [command, QUOTED], "{name}");
         assert_eq!(labels(&d), ["Yes", "Yes, and switch to auto mode · auto mode handles these prompts for you", "No"], "{name}");
         assert_eq!(dialog(claude::read(&text("claude", name))), d, "{name}");

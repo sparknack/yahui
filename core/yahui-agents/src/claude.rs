@@ -1511,9 +1511,15 @@ impl Claude {
         let is_error = block.get("is_error").and_then(Value::as_bool).unwrap_or(false);
         let tur = if single { rec.get("/toolUseResult") } else { &Value::Null };
         let images = result_images(p, rec, &out_ptr, tur);
-        let denied = rec.get("/toolDenialKind").as_str().is_some() || rejection(is_error, &text, tur);
+        // The result Claude Code writes for a call its process left open when
+        // the session goes on after it (2.1.332, observed: an error result
+        // with `toolDenialKind: "interrupted"`, written with the next prompt
+        // after a resume): the call was cut off, not denied.
+        let cut_off = rec.str("/toolDenialKind") == Some("interrupted");
+        let denied = !cut_off && (rec.get("/toolDenialKind").as_str().is_some() || rejection(is_error, &text, tur));
         let feedback = denied.then(|| rejection_feedback(rec, &text)).flatten();
-        let interrupted = text.starts_with("[Request interrupted by user")
+        let interrupted = cut_off
+            || text.starts_with("[Request interrupted by user")
             || tur.get("interrupted").and_then(Value::as_bool) == Some(true);
         let name = self.tools.get(id).cloned();
         if !p.has(&item) {
@@ -1754,6 +1760,13 @@ impl Claude {
                 let single = results.len() == 1;
                 for (i, b) in results {
                     self.tool_result(p, rec, i, b, single);
+                }
+                // A call cut off by the end of its process ([`Self::tool_result`]):
+                // its turn ended with that process, if nothing said so before
+                // (the `cost-state` written as it left; none after a kill).
+                // When is not known.
+                if rec.str("/toolDenialKind") == Some("interrupted") && p.current_turn().is_some_and(|t| t.state == TurnState::Running) {
+                    self.interrupt(p, None);
                 }
                 return Outcome::Merged;
             }
@@ -2127,6 +2140,13 @@ impl Claude {
         // Any assistant record ends a retry: the request got an answer, or
         // the retries gave up with an error message (below).
         let api_error = rec.get("/isApiErrorMessage").as_bool() == Some(true);
+        // Claude Code's own filler after the result it writes for a call cut
+        // off by the end of its process (2.1.332, observed: model
+        // `<synthetic>`, no API error, "No response requested."): no reply,
+        // and the turn stays as it ended.
+        if rec.str("/message/model") == Some("<synthetic>") && !api_error && !p.current_turn().is_some_and(|t| t.state == TurnState::Running) {
+            return Outcome::Hidden("synthetic_filler");
+        }
         if p.facts().retry.is_some() || (!api_error && (p.facts().limit.is_some() || p.facts().auth.is_some())) {
             // A real reply (not a synthetic error): a usage limit is over,
             // and the agent is signed in.
@@ -3297,6 +3317,14 @@ impl Format for Claude {
             "attachment" => self.attachment(p, rec),
             "queue-operation" => self.queue_op(p, rec),
             "cost-state" => {
+                // Claude Code writes its cost state as its process leaves the
+                // session (2.1.332, observed at each quit and nowhere else): a
+                // turn still running ended with that process, and nothing is
+                // busy any more. When is not known (the record has no time).
+                if p.current_turn().is_some_and(|t| t.state == TurnState::Running) {
+                    self.interrupt(p, None);
+                }
+                self.stop_phase = None;
                 let mut u = Usage::default();
                 let mut any = false;
                 for (_, m) in rec.get("/modelUsage").as_object().into_iter().flatten() {

@@ -636,3 +636,27 @@ fn skipped_and_cancelled_questions_end_so() {
     assert!(matches!(&q[0].display, Some(ToolDisplay::Question { answers, .. }) if answers.is_empty()), "{:?}", q[0].display);
     assert_eq!(q[1].decision.as_ref().map(|d| d.outcome.clone()), Some(RequestOutcome::Cancelled));
 }
+
+/// agy quit with a question or a command open: once the conversation is
+/// resumed the step reads "Step was canceled", and the resumed screen says
+/// the turn was interrupted (1.6.3, observed for a question; a command's
+/// step inferred). The turn ends `interrupted` there and the next prompt
+/// has its own. Before: the turn stayed running until the next prompt, and
+/// the command read `succeeded`.
+#[test]
+fn a_step_cancelled_by_quitting_ends_its_turn_interrupted() {
+    let ask = response(2, None, serde_json::json!([{"name": "ask_question", "args": {"questions": [{"options": ["Mars", "Venus"], "question": "Which planet?"}]}}]));
+    let run = response(5, None, serde_json::json!([{"name": "run_command", "args": {"CommandLine": "sleep 60"}}]));
+    let lines = vec![prompt(1, "ask me"), ask, result(3, "DONE", "Step was canceled", None), prompt(4, "wait a minute"), run, result(6, "DONE", "Step was canceled", None)];
+    let (_home, path) = transcript(&lines);
+    let f = read_all(&path, agy::factory).unwrap();
+    let p = f.projection();
+    let turns = p.turns_in_order();
+    assert_eq!(turns.len(), 2);
+    for t in &turns {
+        assert_eq!((t.state.clone(), t.outcome.clone(), t.end_reason.as_deref()), (TurnState::Ended, Some(TurnOutcome::Interrupted), Some("cancelled")), "{}", t.id.as_str());
+    }
+    let items = p.items_in_order();
+    assert_eq!(tool(&items, "ask_question")[0].decision.as_ref().map(|d| d.outcome.clone()), Some(RequestOutcome::Cancelled));
+    assert_eq!(tool(&items, "run_command")[0].state, ToolState::Interrupted);
+}

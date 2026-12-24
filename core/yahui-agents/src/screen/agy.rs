@@ -461,6 +461,7 @@ fn dialog(s: &Screen, h: usize, hint_text: &str, entry: Option<String>) -> Scree
     let last = options.len().saturating_sub(1);
     ScreenState::Dialog {
         dialog: Dialog {
+            requester: None,
             kind,
             title,
             question: Some(q_text).filter(|x| !x.is_empty()),
@@ -529,6 +530,7 @@ fn trust(s: &Screen, h: usize) -> ScreenState {
     let selected = opts.iter().position(|o| o.0);
     ScreenState::Dialog {
         dialog: Dialog {
+            requester: None,
             kind: DialogKind::Trust,
             title: head.first().cloned().unwrap_or_default(),
             question: Some(question),

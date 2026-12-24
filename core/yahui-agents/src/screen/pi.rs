@@ -546,6 +546,7 @@ fn omp_box(s: &Screen, end: usize) -> ScreenState {
 
 fn blank_dialog(kind: DialogKind, title: String, esc: EscMeaning) -> Dialog {
     Dialog {
+        requester: None,
         kind,
         title,
         question: None,

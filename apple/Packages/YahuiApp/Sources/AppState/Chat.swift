@@ -1274,10 +1274,26 @@ public enum ChatPush: Equatable, Sendable {
         if hiddenComposers.contains(k) { hiddenComposers.remove(k) } else { hiddenComposers.insert(k) }
     }
 
-    /// A pane's chat moved to the id its create returned (a pending pane): its composer stays as it was.
-    public func handOverComposerHidden(machineId: String, from oldPaneId: String, to newPaneId: String) {
-        guard oldPaneId != newPaneId, hiddenComposers.remove(Self.key(machineId, oldPaneId)) != nil else { return }
-        hiddenComposers.insert(Self.key(machineId, newPaneId))
+    /// The pane `oldPaneId` goes on as `newPaneId` (moved into another workspace; a pending pane given the id its
+    /// create returned): what is kept for it (machine/pane) goes with it: its mode, its renderer, the sub-agent
+    /// its chat shows, its reading position, its hidden composer and a draft of its own. Nothing stays under the old id.
+    public func handOverPane(machineId: String, from oldPaneId: String, to newPaneId: String) {
+        guard oldPaneId != newPaneId else { return }
+        let old = Self.key(machineId, oldPaneId), new = Self.key(machineId, newPaneId)
+        func move<V>(_ d: inout [String: V]) {
+            if let v = d.removeValue(forKey: old) { d[new] = v }
+        }
+        let moded = modes[old] != nil
+        move(&modes)
+        move(&renderers)
+        move(&subagents)
+        move(&positions)
+        if hiddenComposers.remove(old) != nil { hiddenComposers.insert(new) }
+        if let d = drafts.removeValue(forKey: old) {
+            drafts[new] = d
+            storage.save(drafts, forKey: PreferenceKey.chatDrafts)
+        }
+        if moded { onModeChange?() }
     }
 
     // Finished sub-agents and background tasks the user dismissed from the strip above the composer:

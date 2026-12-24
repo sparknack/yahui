@@ -26,7 +26,11 @@ import UniformTypeIdentifiers
     var dragging: String? { session.paneId }
     /// What a release does there, or why it is refused, in the grid's space.
     var preview: Preview? {
-        session.preview.map { Preview(outcome: $0.outcome, rect: $0.rect.offsetBy(dx: -gridFrame.minX, dy: -gridFrame.minY)) }
+        session.preview.map { p in
+            var q = p
+            q.rect = p.rect.offsetBy(dx: -gridFrame.minX, dy: -gridFrame.minY)
+            return q
+        }
     }
     /// The grid in the window (set by the grid).
     var gridFrame: CGRect = .zero {
@@ -419,7 +423,8 @@ extension UTType {
     /// The pane `paneId` with what its runtime offers for it now.
     static func pane(_ model: AppModel, machineId: String, paneId: String) -> Carried? {
         guard let tab = model.catalog.catalog(machineId)?.pane(paneId)?.tabId else { return nil }
-        return .pane(TouchDrop.Pane(machineId: machineId, paneId: paneId, tabId: tab, move: model.canMovePane(machineId, paneId)))
+        return .pane(TouchDrop.Pane(machineId: machineId, paneId: paneId, tabId: tab, move: model.canMovePane(machineId, paneId),
+                                    workspaceId: model.catalog.catalog(machineId)?.pane(paneId)?.workspaceId))
     }
 
     /// The drag session ended, however it ended (each target that saw it says so; the first counts).
@@ -545,7 +550,7 @@ extension UTType {
         Task {
             switch command {
             case let .swap(machine, pane, other): await model.swapPane(machine, pane, with: other)
-            case let .move(machine, pane, destination): await model.movePane(machine, pane, to: destination)
+            case let .move(machine, pane, destination): await model.movePane(machine, pane, to: destination, following: true)
             case let .moveTab(machine, tab, before): _ = await model.moveTab(machine, tab, before: before)
             }
         }
@@ -1130,7 +1135,7 @@ struct PlateDropLayer: View {
             }
         case .refused:
             return under?.rect
-        case .home, .tab, .newTab, .reorder:
+        case .home, .tab, .newTab, .newTabIn, .reorder:
             return nil
         }
     }
@@ -1213,7 +1218,7 @@ private struct TargetGlass: View {
             case .down: "rectangle.bottomhalf.inset.filled"
             }
         case .tab: "arrow.right.square"
-        case .newTab: "plus.square"
+        case .newTab, .newTabIn: "plus.square"
         case .refused: "nosign"
         case .home, .reorder: "arrow.uturn.backward"
         }

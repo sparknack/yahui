@@ -19,8 +19,11 @@ public enum TouchDrop {
         case beside(tabId: String, paneId: String, direction: PaneDirection)
         /// `pane.move` into a tab (Herdr places it).
         case tab(String)
-        /// `pane.move` into a new tab of the workspace.
+        /// `pane.move` into a new tab of the pane's own workspace.
         case newTab
+        /// `pane.move` into a new tab of another workspace (`pane.move:other_workspace`): its row in the
+        /// sidebar, or ＋ while that workspace is shown.
+        case newTabIn(String)
         /// `tab.move`: the carried tab goes before `before` (nil: the end).
         case reorder(tabId: String, before: String?)
         /// Not a target: the capsule at the finger says why.
@@ -44,7 +47,7 @@ public enum TouchDrop {
             switch self {
             case .swap: L10n.t("drop.swap")
             case .beside, .tab: L10n.t("drop.moveHere")
-            case .newTab: L10n.t("drop.newTab")
+            case .newTab, .newTabIn: L10n.t("drop.newTab")
             case .refused(let r): r
             case .home, .reorder: nil
             }
@@ -82,6 +85,8 @@ public enum TouchDrop {
             return .move(machineId: p.machineId, paneId: p.paneId, to: .tab(tab))
         case let (.pane(p), .newTab):
             return .move(machineId: p.machineId, paneId: p.paneId, to: .newTab)
+        case let (.pane(p), .newTabIn(w)):
+            return .move(machineId: p.machineId, paneId: p.paneId, to: .newTabIn(w))
         case let (.tab(machine, _), .reorder(tab, before)):
             return .moveTab(machineId: machine, tabId: tab, before: before)
         default:
@@ -96,9 +101,12 @@ public enum TouchDrop {
         public var tabId: String
         /// `pane.move` for this pane (AppModel.canMovePane: refused out of a zoomed tab).
         public var move: Availability
+        /// The pane's own workspace (nil: not known to the caller; every workspace shown is then its own).
+        public var workspaceId: String?
 
-        public init(machineId: String, paneId: String, tabId: String, move: Availability) {
+        public init(machineId: String, paneId: String, tabId: String, move: Availability, workspaceId: String? = nil) {
             self.machineId = machineId; self.paneId = paneId; self.tabId = tabId; self.move = move
+            self.workspaceId = workspaceId
         }
     }
 
@@ -133,10 +141,27 @@ public enum TouchDrop {
         return moveTo.isEnabled ? .tab(tab) : .refused(moveTo.reason ?? L10n.t("drop.cannotMove"))
     }
 
-    /// Over ＋ (New Tab): a new tab holding the pane.
-    public static func overNewTab(_ p: Pane, machineId: String) -> Outcome {
+    /// Over ＋ (New Tab) of the workspace shown (`workspace`, nil: the pane's own): a new tab of it holding
+    /// the pane. Of another workspace (shown after a rest on its row) as far as `toWorkspace`
+    /// (`AppModel.canMovePane(_:_:toWorkspace:)`) allows.
+    public static func overNewTab(_ p: Pane, machineId: String, workspace: String? = nil,
+                                  toWorkspace: Availability = .hidden) -> Outcome {
         guard machineId == p.machineId else { return .refused(L10n.t("drop.otherMachine")) }
+        if let workspace, let own = p.workspaceId, workspace != own {
+            return toWorkspace.isEnabled ? .newTabIn(workspace) : .refused(toWorkspace.reason ?? L10n.t("drop.cannotMove"))
+        }
         return p.move.isEnabled ? .newTab : .refused(p.move.reason ?? L10n.t("drop.cannotMove"))
+    }
+
+    /// Over the sidebar's row of `workspace` (on `machineId`): the pane's own workspace is home; another
+    /// takes the pane into a new tab as far as `toWorkspace` (`AppModel.canMovePane(_:_:toWorkspace:)`)
+    /// allows. Nil where it is not a target (another machine or runtime, no capability: the row is dimmed,
+    /// takes no drop and does not open on a rest).
+    public static func overWorkspace(_ p: Pane, workspace: String, machineId: String, toWorkspace: Availability) -> Outcome? {
+        guard machineId == p.machineId else { return nil }
+        if workspace == p.workspaceId { return .home }
+        if toWorkspace.isHidden { return nil }
+        return toWorkspace.isEnabled ? .newTabIn(workspace) : .refused(toWorkspace.reason ?? L10n.t("drop.cannotMove"))
     }
 
     /// A tab carried over another tab of the same row (`ids` in order): it
@@ -180,7 +205,7 @@ public enum TouchDrop {
         case .tab(let t):
             // The shown tab is the source: the pane leaves it. (Shown, the destination keeps Herdr's placement.)
             return tabId == sourceTab && t != tabId ? layout.removing(paneId) : nil
-        case .newTab:
+        case .newTab, .newTabIn:
             return tabId == sourceTab ? layout.removing(paneId) : nil
         case .home, .reorder, .refused:
             return nil

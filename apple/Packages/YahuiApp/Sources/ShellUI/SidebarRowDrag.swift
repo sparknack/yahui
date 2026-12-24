@@ -99,8 +99,21 @@ enum WorkspaceDrop {
     /// The drop line at the row of `ref`: above it (true), below it (false), none (nil).
     func line(at ref: WorkspaceRef) -> Bool? { line?.target == ref ? line?.before : nil }
 
-    /// The row of `ref` is laid out at `rect` in the list. Sliding the column moves only `list`.
-    func frame(_ ref: WorkspaceRef, _ rect: CGRect) { frames[ref] = rect }
+    /// The row of `ref` (row id `rowId`) is laid out at `rect` in the list. Sliding the column moves only `list`.
+    func frame(_ ref: WorkspaceRef, _ rect: CGRect, row rowId: String? = nil) {
+        frames[ref] = rect
+        if let rowId { rowIds[ref] = rowId }
+    }
+    @ObservationIgnored private var rowIds: [WorkspaceRef: String] = [:]
+
+    /// The rows on screen for a pane's drag (`PanePointerDrag.rowFrames`): the part of each in the list's visible part.
+    var paneRows: [PanePointerDrag.Row] {
+        targets.compactMap { ref, rect in
+            let r = rect.intersection(list)
+            guard !r.isNull, !r.isEmpty, let id = rowIds[ref] else { return nil }
+            return PanePointerDrag.Row(workspace: ref, rowId: id, frame: r)
+        }
+    }
 
     /// The row of `ref` came on screen, or left it (then it takes no drop). Its frame is kept: shown again
     /// where it was (a lazy stack's row after its parent closed and opened), its geometry is not reported again.

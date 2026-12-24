@@ -82,11 +82,11 @@ The folder lists of path fields are `files.list` in a link scope without an orig
 
 `direction` is `right`, `down`, `left` or `up` (default `right`): the side of `beside_pane_id` the moved pane lands on. The other destinations are `{"tab_id"}` (the backend places the pane), `{"new_tab_in": workspace_id}` and `{"new_workspace": true}`. `pane.split` takes `right` and `down` only; `left` and `up` there are `invalid_input`.
 
-Whether a runtime accepts a destination in the pane's own tab, `left`/`up`, and a swap across tabs is in `Runtime.capabilities`. herdr-core lists the direct entries, Herdr the composed ones (carried out by several Herdr commands):
+Whether a runtime accepts a destination in another workspace of the same runtime (`pane.move:other_workspace`: a tab there, beside one of its panes, or a new tab there; the result's `pane_id` is the pane's ID in its new place, which may differ from the old one), in the pane's own tab, `left`/`up`, and a swap across tabs is in `Runtime.capabilities`. Both backends list `pane.move:other_workspace`; herdr-core lists the direct entries, Herdr the composed ones (carried out by several Herdr commands):
 
 ```json
-["pane.move", "pane.move:same_tab", "pane.move:left_up", "pane.swap", "pane.swap:cross_tab"]
-["pane.move", "pane.move:composed_left_up", "pane.move:composed_same_tab", "pane.move:composed_same_tab_left_up", "pane.swap"]
+["pane.move", "pane.move:other_workspace", "pane.move:same_tab", "pane.move:left_up", "pane.swap", "pane.swap:cross_tab"]
+["pane.move", "pane.move:other_workspace", "pane.move:composed_left_up", "pane.move:composed_same_tab", "pane.move:composed_same_tab_left_up", "pane.swap"]
 ```
 
 The backend checks these entries when it runs the command (whether two panes share a tab depends on the catalog); what it does not accept is `command_not_supported` with the reason in the message. The meaning of each entry and which drops a client may offer: 02.06 "Pane 的移动和交换".

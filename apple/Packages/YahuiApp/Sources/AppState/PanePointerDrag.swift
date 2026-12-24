@@ -14,6 +14,11 @@ import Foundation
 ///   tab of the workspace; refused with the reason `pane.move` cannot run now. Nothing where the runtime
 ///   has no `pane.move`. Resting on a tab of the shown workspace other than the shown one for
 ///   `WindowState.springDelay` opens it, and the drag goes on over its plates.
+/// - Over a workspace's row in the sidebar (`rowFrames`): a workspace that takes the pane
+///   (`AppModel.paneMoveWorkspaces`) takes it into a new tab; one that cannot now is refused with the
+///   reason; others are no target (dimmed while the drag is under way, `WindowState.carriedPane`).
+///   Resting on such a row, or on the pane's own, for `WindowState.springDelay` shows that workspace,
+///   and the drag goes on over its tabs, its ＋ and its plates as if it had begun there.
 /// - Let go: the command, once. A drag that sends none (let go over nothing, at home or on a refusal,
 ///   cancelled) shows the tab it began in again (`WindowState.endSpringOpen`).
 @MainActor @Observable public final class PanePointerDrag {
@@ -25,8 +30,10 @@ import Foundation
         /// swaps with, the tab or ＋ it goes into). Refused: what the reason is shown under, as a
         /// disabled control's: the tab or ＋, or the upper half of the plate (the reason at its middle).
         public var rect: CGRect
+        /// The sidebar's row of this workspace, when the target is a row (the sidebar draws its own highlight).
+        public var row: WorkspaceRef?
 
-        public init(outcome: TouchDrop.Outcome, rect: CGRect) { self.outcome = outcome; self.rect = rect }
+        public init(outcome: TouchDrop.Outcome, rect: CGRect, row: WorkspaceRef? = nil) { self.outcome = outcome; self.rect = rect; self.row = row }
     }
 
     /// The pane dragged, while the drag is under way.
@@ -38,6 +45,18 @@ import Foundation
     @ObservationIgnored public var tabFrames: @MainActor () -> [String: CGRect] = { [:] }
     /// New Tab (＋) of the window's tab row, while it is shown.
     @ObservationIgnored public var newTabFrame: @MainActor () -> CGRect? = { nil }
+    /// The sidebar's workspace rows, by workspace, with their row ids (by default those of the sidebar list on screen).
+    @ObservationIgnored public var rowFrames: @MainActor () -> [Row] = { PanePointerDrag.sidebarRows?() ?? [] }
+    /// The workspace rows of the sidebar list on screen, in the window's space: the list sets it while it is shown.
+    public static var sidebarRows: (@MainActor () -> [Row])?
+    public struct Row: Equatable, Sendable {
+        public var workspace: WorkspaceRef
+        public var rowId: String
+        public var frame: CGRect
+        public init(workspace: WorkspaceRef, rowId: String, frame: CGRect) { self.workspace = workspace; self.rowId = rowId; self.frame = frame }
+    }
+    /// What a rest opens: a tab of the workspace shown, or a workspace by its row.
+    enum Rest: Equatable { case tab(String), workspace(Row) }
     @ObservationIgnored var springDelay = WindowState.springDelay
 
     @ObservationIgnored private weak var model: AppModel?
@@ -47,8 +66,8 @@ import Foundation
     @ObservationIgnored private var plates: [String: CGRect] = [:]
     @ObservationIgnored private var platesTab: String?
     @ObservationIgnored private var last: CGPoint?
-    /// The tab the pointer rests on, waiting to open.
-    @ObservationIgnored private var resting: String?
+    /// The tab or row the pointer rests on, waiting to open.
+    @ObservationIgnored private var resting: Rest?
     @ObservationIgnored private var spring: Task<Void, Never>?
 
     public init() {}
@@ -70,6 +89,7 @@ import Foundation
         machineId = machine
         self.springs = springs
         self.paneId = paneId
+        model.window.carriedPane = WindowState.CarriedPane(machineId: machine, paneId: paneId)
         moved(to: point)
     }
 
@@ -89,7 +109,7 @@ import Foundation
         Task {
             switch command {
             case let .swap(machine, pane, other): await model.swapPane(machine, pane, with: other)
-            case let .move(machine, pane, destination): await model.movePane(machine, pane, to: destination)
+            case let .move(machine, pane, destination): await model.movePane(machine, pane, to: destination, following: true)
             case .moveTab: break
             }
         }
@@ -107,16 +127,22 @@ import Foundation
         guard paneId != nil else { return }
         paneId = nil
         preview = nil
+        model?.window.carriedPane = nil
+        model?.window.paneDropRow = nil
         model?.window.endSpringOpen(taken: taken)
     }
 
     private func update(at point: CGPoint) {
         guard let paneId else { return }
         let p = carried(paneId).flatMap { target($0, at: point) }
-        if p != preview { preview = p }
-        // A rest on a tab other than the one shown opens it.
-        let over = springs ? tabFrames().first(where: { $0.value.contains(point) })?.key : nil
-        let candidate = over == model?.displayedTab?.id ? nil : over
+        if p != preview {
+            preview = p
+            let row = p.flatMap { $0.outcome.accepted ? $0.row : nil }
+            if model?.window.paneDropRow != row { model?.window.paneDropRow = row }
+        }
+        // A rest on a tab other than the one shown opens it; on a row the pane can go to (or its own), that
+        // workspace.
+        let candidate = springs ? rest(at: point) : nil
         guard candidate != resting else { return }
         resting = candidate
         spring?.cancel()
@@ -130,9 +156,34 @@ import Foundation
         }
     }
 
+    private func rest(at point: CGPoint) -> Rest? {
+        guard let model, let paneId else { return nil }
+        if let row = rowFrames().first(where: { $0.frame.contains(point) }) {
+            guard row.workspace != model.window.selectedWorkspace, let p = carried(paneId),
+                  let o = TouchDrop.overWorkspace(p, workspace: row.workspace.workspaceId, machineId: row.workspace.machineId,
+                                                  toWorkspace: model.canMovePane(machineId, paneId, toWorkspace: row.workspace)),
+                  o == .home || o.accepted else { return nil }
+            return .workspace(row)
+        }
+        let over = tabFrames().first(where: { $0.value.contains(point) })?.key
+        return over == nil || over == model.displayedTab?.id ? nil : over.map(Rest.tab)
+    }
+
+    private func springOpen(_ rest: Rest) {
+        guard paneId != nil, resting == rest, let model else { return }
+        switch rest {
+        case .tab(let tabId): springOpen(tabId)
+        case .workspace(let row):
+            resting = nil
+            spring = nil
+            model.window.springOpen(workspace: row.workspace, row: row.rowId)
+            if let last { update(at: last) }
+        }
+    }
+
     /// Opens `tabId`, a tab of the workspace shown.
     private func springOpen(_ tabId: String) {
-        guard paneId != nil, resting == tabId, let model, let shown = model.window.selectedWorkspace,
+        guard paneId != nil, let model, let shown = model.window.selectedWorkspace,
               shown.machineId == machineId, let tab = model.catalog.catalog(machineId)?.tab(tabId),
               tab.workspaceId == shown.workspaceId else { return }
         resting = nil
@@ -144,14 +195,25 @@ import Foundation
     /// The pane dragged, with what its runtime offers for it now (nil: gone from the catalog).
     private func carried(_ paneId: String) -> TouchDrop.Pane? {
         guard let model, let tab = model.catalog.catalog(machineId)?.pane(paneId)?.tabId else { return nil }
-        return TouchDrop.Pane(machineId: machineId, paneId: paneId, tabId: tab, move: model.canMovePane(machineId, paneId))
+        return TouchDrop.Pane(machineId: machineId, paneId: paneId, tabId: tab, move: model.canMovePane(machineId, paneId),
+                              workspaceId: model.catalog.catalog(machineId)?.pane(paneId)?.workspaceId)
     }
 
     private func target(_ p: TouchDrop.Pane, at point: CGPoint) -> Preview? {
-        guard let model, let shown = model.window.selectedWorkspace?.machineId else { return nil }
-        // ＋ and the tab capsules: `pane.move` (nothing where the runtime has none).
+        guard let model, let shownRef = model.window.selectedWorkspace else { return nil }
+        let shown = shownRef.machineId
+        // A workspace's row: a new tab there.
+        if let row = rowFrames().first(where: { $0.frame.contains(point) }) {
+            guard !p.move.isHidden, let o = TouchDrop.overWorkspace(
+                p, workspace: row.workspace.workspaceId, machineId: row.workspace.machineId,
+                toWorkspace: model.canMovePane(p.machineId, p.paneId, toWorkspace: row.workspace)), o != .home else { return nil }
+            return Preview(outcome: o, rect: row.frame, row: row.workspace)
+        }
+        // ＋ and the tab capsules: `pane.move` (nothing where the runtime has none). ＋ is the shown workspace's.
         if let r = newTabFrame(), r.contains(point) {
-            return p.move.isHidden ? nil : Preview(outcome: TouchDrop.overNewTab(p, machineId: shown), rect: r)
+            return p.move.isHidden ? nil : Preview(outcome: TouchDrop.overNewTab(
+                p, machineId: shown, workspace: shownRef.workspaceId,
+                toWorkspace: model.canMovePane(p.machineId, p.paneId, toWorkspace: shownRef)), rect: r)
         }
         if let hit = tabFrames().first(where: { $0.value.contains(point) }) {
             guard !p.move.isHidden else { return nil }
@@ -171,7 +233,7 @@ import Foundation
         case .swap: return Preview(outcome: o, rect: r)
         case let .beside(_, _, d): return Preview(outcome: o, rect: Self.half(r, d))
         case .refused: return Preview(outcome: o, rect: CGRect(x: r.minX, y: r.minY, width: r.width, height: r.height / 2))
-        case .home, .tab, .newTab, .reorder: return nil
+        case .home, .tab, .newTab, .newTabIn, .reorder: return nil
         }
     }
 

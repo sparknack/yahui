@@ -604,8 +604,48 @@ extension AppModel {
         return t.sharedZoom != nil ? .disabled(L10n.t("availability.zoomedTab")) : .enabled
     }
 
+    /// The workspaces `paneId` can move into (Move to Workspace ▸; the sidebar's rows while the pane is dragged):
+    /// the other workspaces of its machine served by its runtime, where the runtime lists `pane.move` and
+    /// `pane.move:other_workspace`; in the sidebar's order. The catalog and the capabilities decide, never the
+    /// runtime's kind.
+    public func paneMoveWorkspaces(_ machineId: String, _ paneId: String) -> [WorkspaceInfo] {
+        guard let (p, _, c) = paneContext(machineId, paneId), let rt = c.runtime(p.runtimeId),
+              rt.supports("pane.move"), rt.supports("pane.move:other_workspace") else { return [] }
+        // The sidebar's order: the pane's own workspace's siblings first, as listed, then the others by the catalog's order.
+        let listed = siblings(WorkspaceRef(machineId: machineId, workspaceId: p.workspaceId)).map(\.workspaceId)
+        func rank(_ w: WorkspaceInfo) -> (Int, Int) { (listed.firstIndex(of: w.id) ?? Int.max, w.order) }
+        return c.workspaces.filter { $0.runtimeId == p.runtimeId && $0.id != p.workspaceId }.sorted { rank($0) < rank($1) }
+    }
+
+    /// While `paneId` is carried, the sidebar dims a row it cannot go to (no drop, no opening on a rest): a
+    /// machine other than its own, a workspace that is neither its own nor one of `paneMoveWorkspaces`.
+    public func dimsWhileCarrying(_ machineId: String, _ paneId: String, row: SidebarRow) -> Bool {
+        switch row.kind {
+        case .machine: return row.machineId != machineId
+        case .workspace:
+            guard let m = row.machineId, let w = row.workspaceId else { return true }
+            if m == machineId, catalog.catalog(m)?.pane(paneId)?.workspaceId == w { return false }
+            return canMovePane(machineId, paneId, toWorkspace: WorkspaceRef(machineId: m, workspaceId: w)).isHidden
+        case .agent, .project, .home: return false
+        }
+    }
+
+    /// `paneId` into a new tab of workspace `ref`: hidden where `ref` is not one of `paneMoveWorkspaces` (another
+    /// machine or runtime, its own workspace, no capability: not a target, dimmed while the pane is dragged);
+    /// otherwise whether `pane.move` can run now, disabled with its reason.
+    public func canMovePane(_ machineId: String, _ paneId: String, toWorkspace ref: WorkspaceRef) -> Availability {
+        guard ref.machineId == machineId, paneMoveWorkspaces(machineId, paneId).contains(where: { $0.id == ref.workspaceId })
+        else { return .hidden }
+        return canMovePane(machineId, paneId)
+    }
+
     /// A destination tab of Move to Tab ▸: not one zoomed in Herdr.
+    /// A tab of another workspace takes the pane only where that workspace does (`toWorkspace`).
     public func canMovePane(_ machineId: String, _ paneId: String, toTab tabId: String) -> Availability {
+        if let (p, _, c) = paneContext(machineId, paneId), let w = c.tab(tabId)?.workspaceId, w != p.workspaceId {
+            let a = canMovePane(machineId, paneId, toWorkspace: WorkspaceRef(machineId: machineId, workspaceId: w))
+            guard a.isEnabled else { return a }
+        }
         let a = canMovePane(machineId, paneId)
         guard a.isEnabled else { return a }
         return catalog.catalog(machineId)?.tab(tabId)?.sharedZoom != nil ? .disabled(L10n.t("availability.zoomedTab")) : .enabled
@@ -896,11 +936,16 @@ extension AppModel {
         /// Beside a pane, of its own tab or another (a drop on a plate's side).
         case beside(tabId: String, paneId: String, direction: PaneDirection)
         case newTab
+        /// A new tab of another workspace of the pane's runtime (`pane.move:other_workspace`): Move to Workspace ▸
+        /// (the window stays where it is) and a drop on a workspace's row.
+        case newTabIn(String)
         case newWorkspace
     }
 
     /// Move to Tab ▸ and header drags; focus follows the (possibly new) pane id.
-    public func movePane(_ machineId: String, _ paneId: String, to destination: PaneDestination) async {
+    /// `following`: a drop (pointer or touch) into a new tab of another workspace; the window follows the pane
+    /// there as it does for a new tab of its own workspace. Move to Workspace ▸ leaves the window where it is.
+    public func movePane(_ machineId: String, _ paneId: String, to destination: PaneDestination, following: Bool = false) async {
         guard canMovePane(machineId, paneId).isEnabled, let (p, t, c) = paneContext(machineId, paneId) else { return }
         let dest: JSONValue
         switch destination {
@@ -911,19 +956,37 @@ extension AppModel {
             dest = ["tab_id": .string(tabId), "beside_pane_id": .string(other), "direction": .string(direction.rawValue)]
         case .newTab:
             dest = ["new_tab_in": .string(p.workspaceId)]
+        case .newTabIn(let w):
+            guard canMovePane(machineId, paneId, toWorkspace: WorkspaceRef(machineId: machineId, workspaceId: w)).isEnabled else { return }
+            dest = ["new_tab_in": .string(w)]
         case .newWorkspace:
             dest = ["new_workspace": true]
         }
         // A new tab or workspace: the answer names the pane only, the window follows it through the catalog.
-        let follow = destination == .newTab || destination == .newWorkspace ? startMoveFollow(machineId, paneId, from: t.id) : nil
+        let followed: Bool = switch destination {
+        case .newTab, .newWorkspace: true
+        case .newTabIn: following
+        case .tab, .beside: false
+        }
+        let follow = followed ? startMoveFollow(machineId, paneId, from: t.id) : nil
+        let toWorkspace: String? = switch destination {
+        case .tab(let id), .beside(let id, _, _): c.tab(id)?.workspaceId
+        case .newTab: p.workspaceId
+        case .newTabIn(let w): w
+        case .newWorkspace: ""
+        }
+        if toWorkspace != p.workspaceId { startHandOver(machineId, paneId) }
         let r = await commands.perform(CommandIntent(
             machineId: machineId, runtimeId: p.runtimeId, kind: "pane.move",
             input: ["pane_id": .string(paneId), "destination": dest],
             target: target(.pane, paneId, machineId), verb: .move, name: paneName(paneId, machineId: machineId),
             machineLabel: machineName(machineId)))
         if let follow { moveAnswered(follow, r) }
-        guard case .done = r else { return }
+        guard case .done = r else { endHandOver(machineId, paneId, to: nil); return }
         let newId = r.resultField("pane_id") ?? paneId
+        // A pane that changed workspace has a new id there (its terminal is the same): what is kept for it follows,
+        // unless a catalog listing it there came first.
+        endHandOver(machineId, paneId, to: newId)
         let destTab: String?
         switch destination {
         case .tab(let id): destTab = id

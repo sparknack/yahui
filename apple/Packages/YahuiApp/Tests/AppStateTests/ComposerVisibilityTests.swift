@@ -27,7 +27,7 @@ struct ComposerVisibilityTests {
         #expect(!store.composerHidden(machineId: "m1", paneId: "p2"))
         #expect(!store.composerHidden(machineId: "m2", paneId: "p1"))
         // A pending pane's chat moves to the id its create returned: the choice goes with it.
-        store.handOverComposerHidden(machineId: "m1", from: "p1", to: "p9")
+        store.handOverPane(machineId: "m1", from: "p1", to: "p9")
         #expect(!store.composerHidden(machineId: "m1", paneId: "p1"))
         #expect(store.composerHidden(machineId: "m1", paneId: "p9"))
         store.toggleComposerHidden(machineId: "m1", paneId: "p9")

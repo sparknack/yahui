@@ -82,6 +82,7 @@ pub const FULL_CAPS: &[&str] = &[
     "pane.close:keep",
     "pane.rename",
     "pane.move",
+    "pane.move:other_workspace",
     "pane.move:same_tab",
     "pane.move:left_up",
     "pane.swap",
@@ -123,6 +124,7 @@ pub const LITE_CAPS: &[&str] = &[
     "pane.close",
     "pane.rename",
     "pane.move",
+    "pane.move:other_workspace",
     "pane.move:composed_left_up",
     "pane.move:composed_same_tab",
     "pane.move:composed_same_tab_left_up",
@@ -1269,6 +1271,17 @@ impl SessionWorld {
         self.capabilities.iter().any(|c| c == capability)
     }
 
+    /// Refuses a move from workspace `from` into another one (`to`) without
+    /// `pane.move:other_workspace`, as the real backends would.
+    fn check_workspace(&self, from: usize, to: usize) -> Result<(), ApiError> {
+        if from == to || self.has("pane.move:other_workspace") {
+            return Ok(());
+        }
+        Err(not_supported(
+            "this runtime cannot move a pane into another workspace (other_workspace)",
+        ))
+    }
+
     /// Refuses a move into a tab the capability list does not cover, as the
     /// real backends do. A composed entry covers a move beside a pane; the
     /// fake carries it out in one step.
@@ -1316,7 +1329,8 @@ impl SessionWorld {
                 beside_pane_id,
                 direction,
             } => {
-                self.tab_pos(tab_id.as_str())?;
+                let (dwi, _) = self.tab_pos(tab_id.as_str())?;
+                self.check_workspace(swi, dwi)?;
                 if let Some(b) = beside_pane_id {
                     if b.as_str() == id {
                         return Err(invalid("cannot move a pane beside itself"));
@@ -1339,7 +1353,9 @@ impl SessionWorld {
                 )
             }
             PaneDestination::NewTab { new_tab_in } => {
-                Dest::NewTab(self.ws_idx(new_tab_in.as_str())?)
+                let dwi = self.ws_idx(new_tab_in.as_str())?;
+                self.check_workspace(swi, dwi)?;
+                Dest::NewTab(dwi)
             }
             PaneDestination::NewWorkspace { new_workspace } => {
                 if !new_workspace {
@@ -3000,6 +3016,42 @@ mod tests {
             assert_eq!(code(r), "command_not_supported", "{pane} {dir} of {beside}");
         }
         mv(&mut s, &other, "tab-1", p2, "right").unwrap();
+    }
+
+    /// A pane moved into another workspace of the runtime gets a new ID there
+    /// (its terminal stays); without `pane.move:other_workspace` every such
+    /// destination is refused and nothing changes.
+    #[test]
+    fn a_move_into_another_workspace_needs_its_entry() {
+        let mut s = FakeWorld::seed().sessions["main"].clone();
+        assert!(s.has("pane.move:other_workspace"));
+        s.capabilities.retain(|c| c != "pane.move:other_workspace");
+        let kept = s.clone();
+        for dest in [
+            json!({"new_tab_in": "ws-2"}),
+            json!({"tab_id": "tab-3"}),
+            json!({"tab_id": "tab-3", "beside_pane_id": "pane-4", "direction": "down"}),
+        ] {
+            let r = apply(&mut s, "pane.move", json!({"pane_id": "pane-3", "destination": dest}));
+            assert_eq!(code(r), "command_not_supported", "{dest}");
+            assert_eq!(s, kept, "a refusal changes nothing");
+        }
+        // Inside its own workspace the entry is not needed.
+        apply(&mut s, "pane.move", json!({"pane_id": "pane-3", "destination": {"new_tab_in": "ws-1"}})).unwrap();
+
+        let mut s = FakeWorld::seed().sessions["main"].clone();
+        let Ok(R::PaneMoved(m)) = apply(
+            &mut s,
+            "pane.move",
+            json!({"pane_id": "pane-3", "destination":
+                {"tab_id": "tab-3", "beside_pane_id": "pane-4", "direction": "down"}}),
+        ) else {
+            panic!()
+        };
+        assert_ne!(m.pane_id.as_str(), "pane-3", "a new ID in the other workspace");
+        let (wi, _) = s.pane_pos(m.pane_id.as_str()).unwrap();
+        assert_eq!(s.workspaces[wi].id, "ws-2");
+        assert!(s.pane_pos("pane-3").is_err());
     }
 }
 

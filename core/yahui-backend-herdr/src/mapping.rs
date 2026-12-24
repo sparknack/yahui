@@ -47,6 +47,7 @@ pub const CAPABILITIES: &[&str] = &[
     "pane.close",
     "pane.rename",
     "pane.move",
+    "pane.move:other_workspace",
     "pane.move:composed_left_up",
     "pane.move:composed_same_tab",
     "pane.move:composed_same_tab_left_up",

@@ -676,7 +676,7 @@ import simd
     }
 
     func handOver(to newPaneId: String) {
-        model?.chats.handOverComposerHidden(machineId: machineId, from: paneId, to: newPaneId)
+        model?.chats.handOverPane(machineId: machineId, from: paneId, to: newPaneId)
         self.paneId = newPaneId
     }
 

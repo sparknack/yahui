@@ -185,7 +185,11 @@ struct MaximizeModelTests {
         #expect(c.submits.last?.input == #"{"pane_id":"p2","zoomed":true}"#)
         #expect(m.canMovePane("m1", "p1") == .disabled("Herdr can’t move panes into or out of a zoomed tab"))
         #expect(m.canMovePane("m1", "p3", toTab: "t1") == .disabled("Herdr can’t move panes into or out of a zoomed tab"))
-        #expect(m.canMovePane("m1", "p3", toTab: "t3") == .enabled)
+        // A tab of another workspace is a destination only where the runtime moves panes between workspaces.
+        #expect(m.canMovePane("m1", "p3", toTab: "t3") == .hidden)
+        let between = managedClient(extra: ["pane.zoom", "pane.move:other_workspace"]) { $0.tabs[0].zoomedPaneId = "p1" }
+        let m2 = await zoomModel(between)
+        #expect(m2.canMovePane("m1", "p3", toTab: "t3") == .enabled)
     }
 
     @Test func offlineDisablesTheZoomNotTheChatMaximize() async {

@@ -87,6 +87,8 @@ import Observation
     @ObservationIgnored var historyAwaiting: (pane: String, until: Date)?
     /// A pane moved to a new tab or workspace that the window follows once the catalog shows it (PaneMoveFollow.swift).
     @ObservationIgnored var moveFollow: PaneMoveFollow?
+    /// Panes moving into another workspace, whose kept state waits for their new id (`PaneHandOver`).
+    @ObservationIgnored var paneHandOvers: [PaneHandOver] = []
     /// Where the keyboard focus is (menu-bar targeting). Not persisted.
     public var focusArea: FocusArea = .sidebar
     /// The unplaced terminal shown live over the pane area (`showPeek(terminalId:machineId:)`); nil: none.
@@ -377,6 +379,7 @@ import Observation
         pruneWindow()
         fallBackIfSelectionGone(before: before, order: beforeOrder)
         fallBackIfTabOrPaneGone(tab: beforeTab, tabOrder: beforeTabs, focused: beforeFocus)
+        applyPaneHandOvers()
         applyMoveFollow()
         let catalogs = catalog.catalogs
         commands.catalogChanged(catalogs)

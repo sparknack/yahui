@@ -23,6 +23,7 @@ extension AppModel {
             otherTabs: (c?.tabs(of: tab.workspaceId) ?? []).filter { $0.id != tab.id }.map { t in
                 .init(id: t.id, name: tabName(t), availability: canMovePane(machineId, paneId, toTab: t.id))
             },
+            workspaces: paneMoveWorkspaces(machineId, paneId).map { .init(id: $0.id, name: workspaceName($0)) },
             maximized: maximized,
             showsChat: paneMode(machineId, paneId) == .chat,
             // Observed (the chat store): a menu drawn while open follows a toggle made elsewhere.

@@ -89,8 +89,23 @@ public struct WorkspaceRef: Equatable, Hashable, Sendable, Codable {
     }
     /// The tab to show again when a drag that sprang tabs open ends without a drop taken
     /// (`springOpen`, PaneDrops.swift). Not persisted.
-    struct SpringReturn: Equatable { var workspaceId: String; var tabId: String? }
+    struct SpringReturn: Equatable {
+        var workspaceId: String
+        var tabId: String?
+        var workspace: WorkspaceRef?
+        var rowId: String?
+    }
     @ObservationIgnored var springReturn: SpringReturn?
+    /// The pane a drag carries (pointer or touch) while it is under way: the sidebar dims the rows it
+    /// cannot go to (`AppModel.dimsWhileCarrying`) and they return in the frame the drag ends.
+    public var carriedPane: CarriedPane?
+    /// The sidebar row of the workspace a pointer drag of `carriedPane` would drop into now (a new tab there).
+    public var paneDropRow: WorkspaceRef?
+    public struct CarriedPane: Equatable, Sendable {
+        public let machineId: String
+        public let paneId: String
+        public init(machineId: String, paneId: String) { self.machineId = machineId; self.paneId = paneId }
+    }
 
     /// After every change (the model records Back / Forward history from it).
     @ObservationIgnored public var onChange: (() -> Void)?
@@ -119,8 +134,10 @@ public struct WorkspaceRef: Equatable, Hashable, Sendable, Codable {
 
     /// Selects a sidebar row; a workspace row (or an agent's workspace) also
     /// becomes the displayed workspace.
-    public func select(row: SidebarRow?, workspace: WorkspaceRef?) {
-        let old = selectedRowId, new = row?.id
+    public func select(row: SidebarRow?, workspace: WorkspaceRef?) { select(rowId: row?.id, workspace: workspace) }
+
+    func select(rowId new: String?, workspace: WorkspaceRef?) {
+        let old = selectedRowId
         if old != new {
             withMutation(keyPath: \.[selected: old]) {
                 withMutation(keyPath: \.[selected: new]) { selectedRowId = new }

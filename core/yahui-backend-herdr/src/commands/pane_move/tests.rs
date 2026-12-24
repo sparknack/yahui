@@ -658,3 +658,63 @@ fn moves_herdr_places_itself_are_one_command() {
         assert_eq!(out, ok("w1:p3"));
     }
 }
+
+#[test]
+fn moves_into_another_workspace_are_one_command_under_the_new_id() {
+    // Observed on Herdr 0.9.5 (`focus: false`): a tab or a new tab of
+    // another workspace of the same server is one `pane.move`. The pane gets
+    // the next pane ID of that workspace (the terminal is the same one, and
+    // the old ID still names it); the answer carries the source tab's layout
+    // while panes stay in it (`source_layout`), `created_tab` for a new tab,
+    // `closed_tab_id` for the tab its last pane left and
+    // `closed_workspace_id` as well when that was the workspace's last tab.
+    // The command answers with the new ID.
+    let cases = [
+        (
+            json!({"new_tab_in": "w2"}),
+            json!(["pane.move", "w1:p2", new_tab("w2")]),
+            moved("w1:p2", "w2:p2", "w2:t2", json!({
+                "source_layout": layout("w1:t1"),
+                "created_tab": {"tab_id": "w2:t2", "workspace_id": "w2", "number": 2, "label": "2",
+                                "focused": false, "pane_count": 1, "agent_status": "unknown"}})),
+            "w2:p2",
+        ),
+        (
+            json!({"tab_id": "w2:t1"}),
+            json!(["pane.move", "w1:p3", to_tab("w2:t1", None, "right")]),
+            moved("w1:p3", "w2:p3", "w2:t1", json!({"closed_tab_id": "w1:t2"})),
+            "w2:p3",
+        ),
+        (
+            json!({"tab_id": "w2:t1", "beside_pane_id": "w2:p1", "direction": "down"}),
+            json!(["pane.move", "w1:p1", to_tab("w2:t1", Some("w2:p1"), "down")]),
+            moved("w1:p1", "w2:p4", "w2:t1", json!({"closed_tab_id": "w1:t1", "closed_workspace_id": "w1"})),
+            "w2:p4",
+        ),
+    ];
+    for (destination, call, answer, now) in cases {
+        let pane_id = call[1].clone();
+        let (sent, out) = perform(json!({"pane_id": pane_id, "destination": destination}), vec![answer]);
+        assert_eq!(sent, vec![call]);
+        assert_eq!(out, ok(now));
+    }
+}
+
+#[test]
+fn a_zoomed_tab_on_either_side_of_a_move_into_another_workspace_moves_nothing() {
+    // Observed on Herdr 0.9.5: a zoomed destination tab (with or without a
+    // target pane) and a zoomed source tab both answer `changed: false`,
+    // `zoomed_tab`; the pane keeps its ID and place.
+    let cases = [
+        (json!({"tab_id": "w2:t1", "beside_pane_id": "w2:p1", "direction": "right"}),
+         json!(["pane.move", "w1:p3", to_tab("w2:t1", Some("w2:p1"), "right")])),
+        (json!({"tab_id": "w2:t1"}), json!(["pane.move", "w1:p3", to_tab("w2:t1", None, "right")])),
+        (json!({"new_tab_in": "w2"}), json!(["pane.move", "w1:p3", new_tab("w2")])),
+    ];
+    for (destination, call) in cases {
+        let (sent, out) = perform(json!({"pane_id": "w1:p3", "destination": destination}),
+                                  vec![unmoved("w1:p3", "w1:t2", "zoomed_tab")]);
+        assert_eq!(sent, vec![call]);
+        assert_eq!(failure(out), conflict(None, None));
+    }
+}

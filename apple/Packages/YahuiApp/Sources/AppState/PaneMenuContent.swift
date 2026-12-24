@@ -54,7 +54,7 @@ public struct PaneMenuEntry: Equatable, Sendable, Identifiable {
 /// The pane menu (a plate header's long press and its •••, the Mac header's
 /// menus, the menu bar's Pane menu), from what the model offers for the pane
 /// now: Split Right, Split Down, Start Agent… · Rename…, Clear Name, Swap With ▸,
-/// Move to Tab ▸, Maximize (or Restore) · Show Chat (or Show Terminal), Hide Composer
+/// Move to Tab ▸, Move to Workspace ▸ (only where another workspace can take the pane), Maximize (or Restore) · Show Chat (or Show Terminal), Hide Composer
 /// (or Show Composer), Mute Pane (or Unmute Pane), the remedy command, Copy Herdr Address,
 /// Copy Working Directory, Hide Pane · Close Pane. A toggle
 /// names what it does now.
@@ -83,6 +83,8 @@ public enum PaneMenuContent {
         public var move: Availability
         /// The workspace's other tabs, for Move to Tab.
         public var otherTabs: [Named]
+        /// The other workspaces that can take the pane (`AppModel.paneMoveWorkspaces`), for Move to Workspace.
+        public var workspaces: [Named]
         public var maximized: Bool
         /// The pane shows its chat (Show Terminal) rather than its terminal (Show Chat).
         public var showsChat: Bool
@@ -97,10 +99,10 @@ public enum PaneMenuContent {
 
         public init(commands: [ShortcutCommand: Availability], startAgent: Availability = .hidden, named: Bool = false,
                     swap: Availability = .hidden, otherPanes: [Named] = [], move: Availability = .hidden, otherTabs: [Named] = [],
-                    maximized: Bool = false, showsChat: Bool = false, composerHidden: Bool = false, muted: Bool = false,
+                    workspaces: [Named] = [], maximized: Bool = false, showsChat: Bool = false, composerHidden: Bool = false, muted: Bool = false,
                     remedyCommand: String? = nil, herdrAddress: String? = nil, hide: Availability = .hidden) {
             self.commands = commands; self.startAgent = startAgent; self.named = named; self.swap = swap
-            self.otherPanes = otherPanes; self.move = move; self.otherTabs = otherTabs; self.maximized = maximized
+            self.otherPanes = otherPanes; self.move = move; self.otherTabs = otherTabs; self.workspaces = workspaces; self.maximized = maximized
             self.showsChat = showsChat; self.composerHidden = composerHidden; self.muted = muted; self.remedyCommand = remedyCommand
             self.herdrAddress = herdrAddress; self.hide = hide
         }
@@ -127,6 +129,13 @@ public enum PaneMenuContent {
                       .action(.move(.newWorkspace)))
             ].compactMap { $0 }
         ] : []))
+        // Each workspace takes the pane into a new tab of its own; the window stays where it is.
+        let toWorkspace = i.workspaces.isEmpty ? nil : entry(
+            "moveToWorkspace", L10n.t("menu.moveToWorkspace"), MenuSymbol.moveToWorkspace, i.move, .submenu(i.move.isEnabled ? [
+                i.workspaces.compactMap { w in
+                    entry("moveToWorkspace:\(w.id)", w.name, MenuSymbol.workspace, w.availability, .action(.move(.newTabIn(w.id))))
+                }
+            ] : []))
         let out: [[PaneMenuEntry?]] = [
             [
                 command(.splitRight),
@@ -140,6 +149,7 @@ public enum PaneMenuContent {
                                 .action(.clearName)) : nil,
                 swap,
                 move,
+                toWorkspace,
                 command(.toggleMaximize, title: L10n.t(i.maximized ? "menu.restore" : "menu.maximize"),
                         symbol: i.maximized ? MenuSymbol.restore : nil)
             ],

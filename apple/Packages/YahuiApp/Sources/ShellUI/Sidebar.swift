@@ -235,10 +235,15 @@ private struct SidebarContent: View {
         }
         // What keeps the hover capsule away: a drag in flight, a menu open.
         #if os(macOS)
-        .onAppear { hover.watch(true) }
+        .onAppear {
+            hover.watch(true)
+            // A pane's drag takes the rows of the list (not the peek's) as targets.
+            if !floating { PanePointerDrag.sidebarRows = { [rowDrag] in rowDrag.paneRows } }
+        }
         .onDisappear {
             hover.watch(false)
             rowDrag.cancel()
+            if !floating { PanePointerDrag.sidebarRows = nil }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in hover.menu(open: true) }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in hover.menu(open: false) }
@@ -500,6 +505,10 @@ private struct SidebarLine: View {
                 Rectangle().fill(Color.accentColor).frame(height: DesignTokens.Layout.macDropLine).allowsHitTesting(false)
             }
         }
+        // A pane dragged over the row would go into a new tab there.
+        .overlay {
+            if let ref, model.window.paneDropRow == ref { DropTargetMark() }
+        }
         .contentShape(Rectangle())
         .modifier(RowPress(model: model, row: row, ref: ref, rowDrag: rowDrag,
                            ghost: { AnyView(rowContent(row).debugFramesHidden(true)) }) { pick(row) })
@@ -508,7 +517,7 @@ private struct SidebarLine: View {
         .accessibilityAction { pick(row) }
         // In a group's list the menu also offers Remove from that group.
         .contextMenu { RowMenu(model: model, row: row, inGroupList: item.section == .group) }
-        .modifier(WorkspaceDragDrop(model: model, ref: ref, rowDrag: rowDrag, dropBefore: $dropBefore, dragged: $dragged))
+        .modifier(WorkspaceDragDrop(model: model, ref: ref, rowId: row.id, rowDrag: rowDrag, dropBefore: $dropBefore, dragged: $dragged))
         // A row the pointer rests on is about to be clicked: its pane is preloaded first.
         .modifier(SidebarRowHover(lineId: item.id, selected: selected) { model.hoverPreload(row: row) })
     }
@@ -729,6 +738,7 @@ private struct RowPress: ViewModifier {
 private struct WorkspaceDragDrop: ViewModifier {
     let model: AppModel
     let ref: WorkspaceRef?
+    let rowId: String
     let rowDrag: SidebarRowDrag
     @Binding var dropBefore: Bool?
     @Binding var dragged: WorkspaceRef?
@@ -736,9 +746,9 @@ private struct WorkspaceDragDrop: ViewModifier {
     func body(content: Content) -> some View {
         if let ref {
             #if os(macOS)
-            let rowDrag = rowDrag
+            let (rowDrag, rowId) = (rowDrag, rowId)
             content
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("workspace-list")) } action: { rowDrag.frame(ref, $0) }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("workspace-list")) } action: { rowDrag.frame(ref, $0, row: rowId) }
                 .onAppear { rowDrag.shown(ref, true) }
                 .onDisappear { rowDrag.shown(ref, false) }
             #else
@@ -1074,6 +1084,11 @@ struct SidebarLabel: View {
         return mark
     }
 
+    /// Unavailable: the row's own state, or a pane being dragged that cannot go there (`AppModel.dimsWhileCarrying`).
+    private var unavailable: Bool {
+        row.disabled || model.window.carriedPane.map { model.dimsWhileCarrying($0.machineId, $0.paneId, row: row) } == true
+    }
+
     var body: some View {
         let _ = PerfProbe.count("SidebarLabel")
         let busy = target.map { model.commands.busy($0) } ?? false
@@ -1090,7 +1105,7 @@ struct SidebarLabel: View {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             // Too narrow: the name is cut at its end, the runtime stays whole.
                             line1.lineLimit(1)
-                                .foregroundStyle(theme.color(row.disabled ? .nativeSecondary : .nativeText))
+                                .foregroundStyle(theme.color(unavailable ? .nativeSecondary : .nativeText))
                                 .modifier(TruncationProbe(cut: $titleCut))
                             if let runtime {
                                 Text(runtime).font(.yahui(.macCaption))
@@ -1131,7 +1146,7 @@ struct SidebarLabel: View {
         } icon: {
             icon
         }
-        .opacity(row.disabled || (busy && row.kind == .workspace) ? 0.55 : 1)
+        .opacity(unavailable || (busy && row.kind == .workspace) ? 0.55 : 1)
         // The state's reason first; a title or line 2 cut off adds both in full.
         .help(SidebarRowHelp.text(state: stateText, title: title, caption: caption,
                                   titleCut: !renaming && titleCut, captionCut: captionCut) ?? "")
@@ -1147,19 +1162,19 @@ struct SidebarLabel: View {
                 img.resizable().interpolation(.high).aspectRatio(contentMode: .fill)
                     .frame(width: 16, height: 16)
                     .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    .opacity(row.disabled ? 0.5 : 1)
+                    .opacity(unavailable ? 0.5 : 1)
                     .transition(.opacity)
                     .accessibilityHidden(true)
                     .debugFrame("project-icon:\(row.title)")
             } else if row.kind == .workspace && row.linkedWorktree {
-                WorktreeIcon(size: 15, color: theme.color(row.disabled ? .nativeTertiary : .link))
+                WorktreeIcon(size: 15, color: theme.color(unavailable ? .nativeTertiary : .link))
                     .debugFrame("worktree-icon:\(row.title)")
             } else if row.kind == .agent, let kind = agentKind, AgentBrandIcon.hasMark(kind) {
                 AgentBrandIcon(kind: kind, size: 15)
-                    .opacity(row.disabled ? 0.5 : 1)
+                    .opacity(unavailable ? 0.5 : 1)
                     .debugFrame("agent-mark:\(row.title)")
             } else {
-                Image(systemName: symbol).foregroundStyle(theme.color(row.disabled ? .nativeTertiary : .nativeSecondary))
+                Image(systemName: symbol).foregroundStyle(theme.color(unavailable ? .nativeTertiary : .nativeSecondary))
             }
     }
 }

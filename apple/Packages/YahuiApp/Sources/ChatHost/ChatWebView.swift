@@ -233,7 +233,7 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
     /// The pending pane this page showed has the id its create returned: the page is that pane's now.
     /// (The launch follow reads `paneId` when it next runs.)
     func handOver(to paneId: String) {
-        model?.chats.handOverComposerHidden(machineId: machineId, from: self.paneId, to: paneId)
+        model?.chats.handOverPane(machineId: machineId, from: self.paneId, to: paneId)
         self.paneId = paneId
         #if os(macOS)
         (webView as? ChatWKWebView)?.paneKey = "\(machineId)/\(paneId)"

@@ -67,6 +67,9 @@ public enum MenuSymbol {
     public static let clearName = "pencil.slash"
     public static let swapWith = "arrow.left.arrow.right"
     public static let moveToTab = "rectangle.portrait.and.arrow.right"
+    public static let moveToWorkspace = "rectangle.stack"
+    /// A workspace named in Move to Workspace ▸.
+    public static let workspace = "macwindow"
     /// A pane named in Swap with ▸.
     public static let pane = "rectangle"
     /// A tab named in Move to Tab ▸.
@@ -79,6 +82,6 @@ public enum MenuSymbol {
     public static let newGroup = "plus"
 
     /// Every symbol here, for the tests that check they exist.
-    public static let all = [restore, showTerminal, showChat, hideComposer, unmute, startAgent, clearName, swapWith, moveToTab, pane, tab,
+    public static let all = [restore, showTerminal, showChat, hideComposer, unmute, startAgent, clearName, swapWith, moveToTab, moveToWorkspace, workspace, pane, tab,
                              copyRemedyCommand, copyHerdrAddress, hidePane, addToGroup, removeFromGroup, newGroup]
 }

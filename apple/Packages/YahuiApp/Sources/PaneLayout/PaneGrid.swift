@@ -372,11 +372,9 @@ public struct PaneGrid: View {
                                 .anchorPreference(key: HoverTipKey.self, value: .bounds) { [HoverTipItem(text: reason, anchor: $0)] }
                                 .position(x: p.rect.midX, y: p.rect.midY)
                                 .allowsHitTesting(false)
-                        } else {
-                            RoundedRectangle(cornerRadius: DesignTokens.Radius.plate)
-                                .fill(theme.color(.nativeAccent).opacity(0.18))
-                                .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.plate)
-                                    .strokeBorder(theme.color(.nativeAccent), lineWidth: 2))
+                        } else if p.row == nil {
+                            // A sidebar row draws its own (`DropTargetMark`), over the sidebar.
+                            DropTargetMark()
                                 .frame(width: p.rect.width, height: p.rect.height)
                                 // Inside the offset: the frame recorded is the one drawn (outside it, the layout's, at the origin).
                                 .debugFrame("drop-preview")
@@ -1327,3 +1325,16 @@ struct PlateGlass: View {
     }
 }
 
+/// What an accepted drop target shows while a pane is dragged over it: a translucent accent plate with an
+/// accent border (a plate's half, a tab, ＋, a sidebar row).
+public struct DropTargetMark: View {
+    @Environment(\.theme) private var theme
+    public init() {}
+    public var body: some View {
+        RoundedRectangle(cornerRadius: DesignTokens.Radius.plate)
+            .fill(theme.color(.nativeAccent).opacity(0.18))
+            .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.plate)
+                .strokeBorder(theme.color(.nativeAccent), lineWidth: 2))
+            .allowsHitTesting(false)
+    }
+}

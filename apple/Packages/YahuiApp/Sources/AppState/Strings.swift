@@ -768,6 +768,7 @@ public enum L10n {
         "menu.moveToTab": "Move to Tab",
         "menu.moveToNewTab": "New Tab",
         "menu.moveToNewWorkspace": "New Workspace",
+        "menu.moveToWorkspace": "Move to Workspace",
         "menu.maximize": "Maximize Pane",
         "menu.restore": "Restore Pane",
         "menu.copyHerdrAddress": "Copy Herdr Address",

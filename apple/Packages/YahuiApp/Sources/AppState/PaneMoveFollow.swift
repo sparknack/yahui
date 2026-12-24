@@ -57,3 +57,40 @@ extension AppModel {
         window.focusPane(p.id, in: p.tabId)
     }
 }
+
+/// A pane moving into another workspace: it goes on there under a new id (its terminal is the same one).
+/// What is kept for it (`ChatStore.handOverPane`: its mode, renderer, draft, reading place) goes to the new id
+/// at whichever comes first: a catalog that no longer lists the old id and lists the terminal under another
+/// pane, or the answer naming the new id. So no view of the new id is drawn without it.
+struct PaneHandOver: Equatable {
+    let machineId: String
+    let paneId: String
+    let terminalId: String
+}
+
+extension AppModel {
+    /// `pane.move` of `paneId` into another workspace is about to be sent.
+    func startHandOver(_ machineId: String, _ paneId: String) {
+        guard case .terminal(let t)? = catalog.catalog(machineId)?.pane(paneId)?.content else { return }
+        paneHandOvers.removeAll { $0.machineId == machineId && $0.paneId == paneId }
+        paneHandOvers.append(PaneHandOver(machineId: machineId, paneId: paneId, terminalId: t))
+    }
+
+    /// The move answered: done with the new id `newId` (nil: refused or failed, nothing moves). After a hand-over
+    /// the catalog made nothing is left under the old id, so this one moves nothing.
+    func endHandOver(_ machineId: String, _ paneId: String, to newId: String?) {
+        paneHandOvers.removeAll { $0.machineId == machineId && $0.paneId == paneId }
+        if let newId { chats.handOverPane(machineId: machineId, from: paneId, to: newId) }
+    }
+
+    /// After every catalog: a moving pane whose terminal the catalog lists under another pane, its old id gone.
+    func applyPaneHandOvers() {
+        guard !paneHandOvers.isEmpty else { return }
+        paneHandOvers.removeAll { h in
+            guard let c = catalog.catalog(h.machineId), c.pane(h.paneId) == nil,
+                  let now = c.panes.first(where: { $0.content == .terminal(h.terminalId) }) else { return false }
+            chats.handOverPane(machineId: h.machineId, from: h.paneId, to: now.id)
+            return true
+        }
+    }
+}

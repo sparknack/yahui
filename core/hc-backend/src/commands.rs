@@ -94,6 +94,8 @@ pub const TIER2: &[&str] = &[
     "pane.close:keep",
     "pane.rename",
     "pane.move",
+    // A destination in another workspace of the runtime.
+    "pane.move:other_workspace",
     // A destination in the pane's own tab; left of and above a pane.
     "pane.move:same_tab",
     "pane.move:left_up",
@@ -1219,7 +1221,7 @@ mod tests {
     #[test]
     fn capability_list_names_the_direct_moves_and_swaps() {
         let caps = capabilities(&DocKind::Understood);
-        for c in ["pane.move:same_tab", "pane.move:left_up", "pane.swap:cross_tab"] {
+        for c in ["pane.move:same_tab", "pane.move:left_up", "pane.move:other_workspace", "pane.swap:cross_tab"] {
             assert!(caps.iter().any(|x| x == c), "{c}");
         }
         assert!(!caps.iter().any(|x| x.contains(":composed_")), "herdr-core composes nothing");

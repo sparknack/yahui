@@ -133,9 +133,16 @@ extension AppModel {
     public func paneDropTarget(_ machineId: String, _ paneId: String, overTab tabId: String) -> PaneDropTarget {
         guard let (p, t, c) = paneContext(machineId, paneId), let rt = c.runtime(p.runtimeId) else { return .none }
         let same = t.id == tabId
-        let offer = PaneDropOffer.of(sameTab: same, supports: rt.supports, settings: preferences.paneDrops)
+        var offer = PaneDropOffer.of(sameTab: same, supports: rt.supports, settings: preferences.paneDrops)
+        // A tab of another workspace (shown after a rest on its row): only where that workspace takes the
+        // pane, and no swap across workspaces.
+        let across = c.tab(tabId).map { $0.workspaceId != p.workspaceId } ?? false
+        if across {
+            guard !canMovePane(machineId, paneId, toTab: tabId).isHidden else { return .none }
+            offer.swap = false
+        }
         return PaneDropTarget(offer: offer,
-                              swap: same ? canSwapPane(machineId, paneId) : canSwapPane(machineId, paneId, acrossTo: tabId),
+                              swap: same ? canSwapPane(machineId, paneId) : across ? .hidden : canSwapPane(machineId, paneId, acrossTo: tabId),
                               move: canMovePane(machineId, paneId, toTab: tabId))
     }
 
@@ -154,8 +161,24 @@ extension WindowState {
     /// A pane carried over tab `tabId` rested there: the tab opens, and the tab shown when the drag
     /// began (the first spring of the drag) is kept to go back to (`endSpringOpen`).
     public func springOpen(_ tabId: String, in workspaceId: String) {
-        if springReturn == nil { springReturn = SpringReturn(workspaceId: workspaceId, tabId: selectedTabs[workspaceId]) }
+        keepSpringReturn(workspaceId)
         selectTab(tabId, in: workspaceId)
+    }
+
+    /// A pane carried over the sidebar's row of workspace `ref` (row `rowId`) rested there: the window shows
+    /// that workspace, and the workspace, row and tab shown when the drag began are kept to go back to.
+    public func springOpen(workspace ref: WorkspaceRef, row rowId: String?) {
+        guard selectedWorkspace != ref else { return }
+        keepSpringReturn(ref.workspaceId)
+        select(rowId: rowId, workspace: ref)
+    }
+
+    /// The first spring of the drag keeps what the window showed (its tab of `workspaceId` when no
+    /// workspace is selected).
+    private func keepSpringReturn(_ workspaceId: String) {
+        guard springReturn == nil else { return }
+        let w = selectedWorkspace?.workspaceId ?? workspaceId
+        springReturn = SpringReturn(workspaceId: w, tabId: selectedTabs[w], workspace: selectedWorkspace, rowId: selectedRowId)
     }
 
     /// The drag ended. Without a drop taken (`taken` false: let go over nothing or on its own place,
@@ -165,7 +188,9 @@ extension WindowState {
     public func endSpringOpen(taken: Bool) {
         guard let r = springReturn else { return }
         springReturn = nil
-        if taken { onChange?() } else { restoreTab(r.tabId, in: r.workspaceId) }
+        if taken { onChange?(); return }
+        if let w = r.workspace, w != selectedWorkspace { select(rowId: r.rowId, workspace: w) }
+        restoreTab(r.tabId, in: r.workspaceId)
     }
 
     /// A tab sprang open during the drag under way.

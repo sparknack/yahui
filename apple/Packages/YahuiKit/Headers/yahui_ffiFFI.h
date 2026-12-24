@@ -669,6 +669,11 @@ void uniffi_yahui_ffi_fn_method_yahuiclient_network_changed(uint64_t ptr, RustCa
 uint64_t uniffi_yahui_ffi_fn_method_yahuiclient_open_view(uint64_t ptr, RustBuffer machine_id, RustBuffer target, uint16_t cols, uint16_t rows, uint32_t timeout_ms, RustBuffer terminals, RustBuffer trace
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_RECENT_WORKSPACES
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_RECENT_WORKSPACES
+RustBuffer uniffi_yahui_ffi_fn_method_yahuiclient_recent_workspaces(uint64_t ptr, RustBuffer own, int64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_RENAME_THIS_DEVICE
 #define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_RENAME_THIS_DEVICE
 uint64_t uniffi_yahui_ffi_fn_method_yahuiclient_rename_this_device(uint64_t ptr, uint32_t hub, RustBuffer name
@@ -722,6 +727,11 @@ uint64_t uniffi_yahui_ffi_fn_method_yahuiclient_wait_discovery(uint64_t ptr
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_WATCH_CATALOG
 #define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_WATCH_CATALOG
 void uniffi_yahui_ffi_fn_method_yahuiclient_watch_catalog(uint64_t ptr, RustBuffer machine_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_WORKSPACE_SHOWN
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_WORKSPACE_SHOWN
+void uniffi_yahui_ffi_fn_method_yahuiclient_workspace_shown(uint64_t ptr, RustBuffer machine_id, RustBuffer workspace_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_WORKTREES
@@ -2154,6 +2164,12 @@ uint16_t uniffi_yahui_ffi_checksum_method_yahuiclient_open_view(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_RECENT_WORKSPACES
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_RECENT_WORKSPACES
+uint16_t uniffi_yahui_ffi_checksum_method_yahuiclient_recent_workspaces(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_RENAME_THIS_DEVICE
 #define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_RENAME_THIS_DEVICE
 uint16_t uniffi_yahui_ffi_checksum_method_yahuiclient_rename_this_device(void
@@ -2217,6 +2233,12 @@ uint16_t uniffi_yahui_ffi_checksum_method_yahuiclient_wait_discovery(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_WATCH_CATALOG
 #define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_WATCH_CATALOG
 uint16_t uniffi_yahui_ffi_checksum_method_yahuiclient_watch_catalog(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_WORKSPACE_SHOWN
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_WORKSPACE_SHOWN
+uint16_t uniffi_yahui_ffi_checksum_method_yahuiclient_workspace_shown(void
     
 );
 #endif

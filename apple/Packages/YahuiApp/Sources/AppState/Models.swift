@@ -190,6 +190,10 @@ public struct WorkspaceInfo: Equatable, Hashable, Sendable, Identifiable {
     /// the machine (`AppModel.herdrAddress(_:workspace:)`); nil on a runtime
     /// that is not Herdr.
     public var herdrAddress: String?
+    /// When a device last showed it (`shown_at`, RFC 3339, the source's clock); nil until shown or on an
+    /// older source. Not drawn: Recent is the client's projection (`AppModel.recentWorkspaces`), and a
+    /// change of it alone changes the catalog, so Recent is read again.
+    public var shownAt: String?
 
     public init(id: String, runtimeId: String, label: String, order: Int = 0, tabIds: [String] = [],
                 activeTabId: String? = nil, branch: String? = nil, checkoutPath: String? = nil,

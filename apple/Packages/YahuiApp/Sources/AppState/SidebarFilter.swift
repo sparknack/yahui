@@ -5,8 +5,8 @@ import Foundation
 public enum SidebarFilter: Equatable, Hashable, Sendable, Codable {
     /// Projects (shared), Machines, Agents: the whole sidebar.
     case all
-    /// All's sidebar with only the workspaces this device showed in the last 24 hours
-    /// (`WorkspaceVisits`), and the rows that lead to them.
+    /// All's sidebar with only the workspaces shown in the last 24 hours on any device
+    /// (`AppModel.recentWorkspaces`), and the rows that lead to them.
     case recent
     /// Every agent waiting on the user, one section per project.
     case needsYou

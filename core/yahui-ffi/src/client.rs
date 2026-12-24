@@ -451,6 +451,30 @@ impl YahuiClient {
             .await?
     }
 
+    /// Recent: the workspaces shown in the last 24 hours on any device, from
+    /// every kept catalog's `shown_at` (an unreachable machine's last known
+    /// times too) and `own` (this device's visits), each with the later of
+    /// the two times; the latest first. A visit of a machine whose source
+    /// keeps no times counts as it is.
+    pub fn recent_workspaces(&self, own: Vec<WorkspaceVisit>, now_ms: i64) -> Vec<WorkspaceVisit> {
+        let own: Vec<yahui_client::recent::Shown> = own.into_iter().map(Into::into).collect();
+        self.client.recent(&own, now_ms).into_iter().map(Into::into).collect()
+    }
+
+    /// This device shows the workspace now (`workspace.shown`), sent in the
+    /// background only to a runtime that lists it and at most once a minute
+    /// per workspace; never retried. Called where a visit is recorded (the
+    /// workspace a window or the pane screen shows), never for a preload, a
+    /// peek or a background refresh.
+    pub fn workspace_shown(&self, machine_id: String, workspace_id: String) {
+        let c = self.client.clone();
+        self.rt.handle().spawn(async move {
+            let _ = c
+                .workspace_shown(&MachineId::from(machine_id), &WorkspaceId::from(workspace_id))
+                .await;
+        });
+    }
+
     /// Opens a terminal view of a tab or terminal over the machine's
     /// selected route (`cols` × `rows`: the tab area, or the terminal;
     /// `terminals`: each terminal's own size, used by a view whose

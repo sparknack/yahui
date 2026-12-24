@@ -29,6 +29,9 @@
 //!   settings, the projection per agent.
 //! - [`network`]: Network Debug: this client's counters per hub merged with
 //!   each hub's `network.watch` updates.
+//! - [`recent`]: Recent: the workspaces shown in the last 24 hours on any
+//!   device (each machine's times and this device's visits), and the send of
+//!   `workspace.shown`.
 //! - [`runtime`]: which runtime a command or a runtime spec means.
 //! - [`screen`]: a per-terminal screen on a VT parser, and stream-mode input
 //!   encoding.
@@ -51,6 +54,7 @@ pub mod kept;
 pub mod media;
 pub mod network;
 pub mod pair;
+pub mod recent;
 pub mod route;
 pub mod runtime;
 pub mod screen;

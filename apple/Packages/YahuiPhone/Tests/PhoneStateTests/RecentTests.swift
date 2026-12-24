@@ -4,7 +4,7 @@ import Testing
 @testable import PhoneState
 
 // Recent in the Needs you tab: the choice in the tab's column, kept with the navigation; the list is
-// the Projects and Machines tabs' with only the workspaces this device showed in the last 24 hours.
+// the Projects and Machines tabs' with only the workspaces shown in the last 24 hours on any device.
 
 @MainActor @Suite struct RecentTests {
     /// The first tap on Needs you and a tap on it when shown put its column up; another tap takes it
@@ -79,6 +79,19 @@ import Testing
         #expect(HomeModel.sections(.needsYou, model: m, needs: .recent).map(\.title) == ["studio", "build-box"])
         #expect(HomeModel.sections(.needsYou, model: m, search: "caro", needs: .recent).flatMap(\.rows).map(\.title) == ["carousel"])
         #expect(HomeModel.sections(.needsYou, model: m, needs: .needsYou) == HomeModel.needsYou(model: m), "Needs you as before")
+    }
+
+    /// Recent is the client's projection: a workspace another device showed (its machine's time) is
+    /// listed though this device never showed it; this device's own visits still count.
+    @Test func theRecentListTakesTheClientsProjection() throws {
+        let m = model()
+        let client = try #require(m.client as? StaticClient)
+        #expect(HomeModel.sections(.needsYou, model: m, needs: .recent).isEmpty)
+        client.shownElsewhere = [WorkspaceRef(machineId: "m2", workspaceId: "v1")]
+        let s = HomeModel.sections(.needsYou, model: m, needs: .recent)
+        #expect(s.map(\.title) == ["build-box"] && s[0].rows.map(\.title) == ["carousel"], "the second machine's workspace")
+        m.visits.visit(WorkspaceRef(machineId: "m1", workspaceId: "w1"))
+        #expect(HomeModel.sections(.needsYou, model: m, needs: .recent).map(\.title) == ["studio", "build-box"])
     }
 
     /// A project on several machines: under Recent the project, its machine and the visited

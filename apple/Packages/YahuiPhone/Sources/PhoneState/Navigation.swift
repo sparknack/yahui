@@ -12,7 +12,7 @@ public enum HomeTab: String, Codable, CaseIterable, Sendable {
 }
 
 /// What the Needs you tab lists, chosen in the column over its tab bar item: the agents that wait
-/// on the user, or the workspaces this device showed in the last 24 hours (`WorkspaceVisits`).
+/// on the user, or the workspaces shown in the last 24 hours on any device (`AppModel.recentWorkspaces`).
 public enum NeedsList: String, Codable, CaseIterable, Sendable {
     case needsYou, recent
 }

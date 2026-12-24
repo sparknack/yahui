@@ -417,16 +417,16 @@ extension AppModel {
     /// The sidebar's lines under a filter and a search. Reads the tree's shape (no statuses), the
     /// collapsed rows, the open Unplaced groups, "Show backends" and each machine's runtimes and unplaced terminals:
     /// an agent's status change does not recompute it (each row reads its own status), except
-    /// under Needs You, whose lines are the agents waiting. Under Recent it reads this device's
-    /// visits: a visit recomputes it, and a visit older than 24 hours goes at the next recompute
-    /// for any reason (no timer).
+    /// under Needs You, whose lines are the agents waiting. Under Recent it reads
+    /// `recentWorkspaces`: a visit on any device recomputes it, and a time older than 24 hours goes
+    /// at the next recompute for any reason (no timer).
     public func sidebarItems(filter: SidebarFilter, search: String) -> [SidebarItem] {
         let filter = filter.resolved(in: sidebar.shape, projects: sidebar.preferences.groupProjects)
         return SidebarItems.flatten(sidebar.shape, filter: filter, search: search, collapsed: Set(sidebar.preferences.collapsed),
                                     expandedUnplaced: sidebar.expandedUnplaced,
                                     runtimes: { catalog.runtimes($0) }, unplaced: { catalog.unplacedTerminals($0) },
                                     needsYou: filter == .needsYou ? NeedsYou.sections(model: self) : [],
-                                    recent: filter == .recent ? visits.recent : [], backends: preferences.showBackends)
+                                    recent: filter == .recent ? recentWorkspaces : [], backends: preferences.showBackends)
     }
 
     /// This window's filter as the list applies it (a group that is gone is All; so is

@@ -141,7 +141,7 @@ pub(crate) fn reading(s: &ConversationState) -> (String, Option<String>, Vec<Rat
 
 /// RFC 3339 (`YYYY-MM-DDTHH:MM:SS[.f](Z|±HH:MM)`) → milliseconds since the
 /// epoch; `None` for anything else.
-fn unix_ms(s: &str) -> Option<i64> {
+pub(crate) fn unix_ms(s: &str) -> Option<i64> {
     let b = s.as_bytes();
     if b.len() < 20
         || b[4] != b'-'

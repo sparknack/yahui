@@ -64,7 +64,7 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
     public static func sections(_ tab: HomeTab, model: AppModel, search: String = "", group: String? = nil,
                                 needs: NeedsList = .needsYou) -> [HomeSection] {
         switch tab {
-        case .needsYou where needs == .recent: matching(recent(model: model, visited: model.visits.recent), query(search))
+        case .needsYou where needs == .recent: matching(recent(model: model, visited: model.recentWorkspaces), query(search))
         case .needsYou: matching(needsYou(model: model), query(search))
         case .projects: projects(model: model, search: search)
         case .machines: machines(model: model, search: search)

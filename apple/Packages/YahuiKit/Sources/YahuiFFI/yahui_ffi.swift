@@ -4905,6 +4905,15 @@ public protocol YahuiClientProtocol: AnyObject, Sendable {
     func openView(machineId: String, target: ViewTarget, cols: UInt16, rows: UInt16, timeoutMs: UInt32, terminals: [TerminalSize], trace: String?) async throws  -> TerminalView
     
     /**
+     * Recent: the workspaces shown in the last 24 hours on any device, from
+     * every kept catalog's `shown_at` (an unreachable machine's last known
+     * times too) and `own` (this device's visits), each with the later of
+     * the two times; the latest first. A visit of a machine whose source
+     * keeps no times counts as it is.
+     */
+    func recentWorkspaces(own: [WorkspaceVisit], nowMs: Int64)  -> [WorkspaceVisit]
+    
+    /**
      * Renames this device on hub `hub` (the Mac it paired with).
      */
     func renameThisDevice(hub: UInt32, name: String) async throws 
@@ -4975,6 +4984,15 @@ public protocol YahuiClientProtocol: AnyObject, Sendable {
      * `catalog_events`). Idempotent.
      */
     func watchCatalog(machineId: String) throws 
+    
+    /**
+     * This device shows the workspace now (`workspace.shown`), sent in the
+     * background only to a runtime that lists it and at most once a minute
+     * per workspace; never retried. Called where a visit is recorded (the
+     * workspace a window or the pane screen shows), never for a preload, a
+     * peek or a background refresh.
+     */
+    func workspaceShown(machineId: String, workspaceId: String) 
     
     /**
      * The checkouts of a workspace's repository (`worktree.list`).
@@ -5714,6 +5732,24 @@ open func openView(machineId: String, target: ViewTarget, cols: UInt16, rows: UI
 }
     
     /**
+     * Recent: the workspaces shown in the last 24 hours on any device, from
+     * every kept catalog's `shown_at` (an unreachable machine's last known
+     * times too) and `own` (this device's visits), each with the later of
+     * the two times; the latest first. A visit of a machine whose source
+     * keeps no times counts as it is.
+     */
+open func recentWorkspaces(own: [WorkspaceVisit], nowMs: Int64) -> [WorkspaceVisit]  {
+    return try!  FfiConverterSequenceTypeWorkspaceVisit.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_yahui_ffi_fn_method_yahuiclient_recent_workspaces(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeWorkspaceVisit.lower(own),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Renames this device on hub `hub` (the Mac it paired with).
      */
 open func renameThisDevice(hub: UInt32, name: String)async throws   {
@@ -5880,6 +5916,23 @@ open func watchCatalog(machineId: String)throws   {try rustCallWithError(FfiConv
     uniffi_yahui_ffi_fn_method_yahuiclient_watch_catalog(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(machineId),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * This device shows the workspace now (`workspace.shown`), sent in the
+     * background only to a runtime that lists it and at most once a minute
+     * per workspace; never retried. Called where a visit is recorded (the
+     * workspace a window or the pane screen shows), never for a preload, a
+     * peek or a background refresh.
+     */
+open func workspaceShown(machineId: String, workspaceId: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_yahui_ffi_fn_method_yahuiclient_workspace_shown(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(machineId),
+        FfiConverterString.lower(workspaceId),uniffiCallStatus
     )
 }
 }
@@ -15222,6 +15275,12 @@ public struct Workspace: Equatable, Hashable {
      * that is not Herdr or an older source.
      */
     public var herdrAddress: String?
+    /**
+     * When a device last showed it (RFC 3339, the source's clock); `None`
+     * until shown, or on an older source. Recent reads it through
+     * `recent_workspaces`; a change of it alone is a catalog change.
+     */
+    public var shownAt: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -15242,7 +15301,12 @@ public struct Workspace: Equatable, Hashable {
          * The workspace's Herdr ID (`w1`), the part of its Herdr address after
          * the machine (see [`herdr_workspace_address`]). `None` on a runtime
          * that is not Herdr or an older source.
-         */herdrAddress: String?) {
+         */herdrAddress: String?, 
+        /**
+         * When a device last showed it (RFC 3339, the source's clock); `None`
+         * until shown, or on an older source. Recent reads it through
+         * `recent_workspaces`; a change of it alone is a catalog change.
+         */shownAt: String? = nil) {
         self.id = id
         self.runtimeId = runtimeId
         self.label = label
@@ -15255,6 +15319,7 @@ public struct Workspace: Equatable, Hashable {
         self.remoteUrl = remoteUrl
         self.revision = revision
         self.herdrAddress = herdrAddress
+        self.shownAt = shownAt
     }
 
     
@@ -15284,7 +15349,8 @@ public struct FfiConverterTypeWorkspace: FfiConverterRustBuffer {
                 worktreeGroup: FfiConverterOptionTypeWorktreeGroup.read(from: &buf), 
                 remoteUrl: FfiConverterOptionString.read(from: &buf), 
                 revision: FfiConverterString.read(from: &buf), 
-                herdrAddress: FfiConverterOptionString.read(from: &buf)
+                herdrAddress: FfiConverterOptionString.read(from: &buf), 
+                shownAt: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -15301,6 +15367,7 @@ public struct FfiConverterTypeWorkspace: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.remoteUrl, into: &buf)
         FfiConverterString.write(value.revision, into: &buf)
         FfiConverterOptionString.write(value.herdrAddress, into: &buf)
+        FfiConverterOptionString.write(value.shownAt, into: &buf)
     }
 }
 
@@ -15317,6 +15384,69 @@ public func FfiConverterTypeWorkspace_lift(_ buf: RustBuffer) throws -> Workspac
 #endif
 public func FfiConverterTypeWorkspace_lower(_ value: Workspace) -> RustBuffer {
     return FfiConverterTypeWorkspace.lower(value)
+}
+
+
+/**
+ * A workspace and when it was last shown (milliseconds since the epoch):
+ * one of this device's visits, or a Recent entry with the later of its
+ * machine's time and this device's (`recent_workspaces`).
+ */
+public struct WorkspaceVisit: Equatable, Hashable {
+    public var machineId: String
+    public var workspaceId: String
+    public var atMs: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(machineId: String, workspaceId: String, atMs: Int64) {
+        self.machineId = machineId
+        self.workspaceId = workspaceId
+        self.atMs = atMs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension WorkspaceVisit: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeWorkspaceVisit: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WorkspaceVisit {
+        return
+            try WorkspaceVisit(
+                machineId: FfiConverterString.read(from: &buf), 
+                workspaceId: FfiConverterString.read(from: &buf), 
+                atMs: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: WorkspaceVisit, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.machineId, into: &buf)
+        FfiConverterString.write(value.workspaceId, into: &buf)
+        FfiConverterInt64.write(value.atMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWorkspaceVisit_lift(_ buf: RustBuffer) throws -> WorkspaceVisit {
+    return try FfiConverterTypeWorkspaceVisit.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWorkspaceVisit_lower(_ value: WorkspaceVisit) -> RustBuffer {
+    return FfiConverterTypeWorkspaceVisit.lower(value)
 }
 
 
@@ -22661,6 +22791,31 @@ fileprivate struct FfiConverterSequenceTypeWorkspace: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeWorkspaceVisit: FfiConverterRustBuffer {
+    typealias SwiftType = [WorkspaceVisit]
+
+    public static func write(_ value: [WorkspaceVisit], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeWorkspaceVisit.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [WorkspaceVisit] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [WorkspaceVisit]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeWorkspaceVisit.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeWorktree: FfiConverterRustBuffer {
     typealias SwiftType = [Worktree]
 
@@ -23260,6 +23415,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_yahui_ffi_checksum_method_yahuiclient_open_view() != 15990) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_yahui_ffi_checksum_method_yahuiclient_recent_workspaces() != 11442) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_yahui_ffi_checksum_method_yahuiclient_rename_this_device() != 39396) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -23291,6 +23449,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_yahui_ffi_checksum_method_yahuiclient_watch_catalog() != 42770) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_yahui_ffi_checksum_method_yahuiclient_workspace_shown() != 39679) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_yahui_ffi_checksum_method_yahuiclient_worktrees() != 8306) {

@@ -215,7 +215,7 @@ Recent 列出最近 24 小时在任何一台设备上显示过的 workspace：�
 - **设备在显示时告诉机器。** workspace 成为一个窗口或 pane 屏幕显示的那一个时，设备发 `workspace.shown`，每台设备每个 workspace 每分钟最多一次；预加载、peek 和后台刷新不发。能读这台机器目录的设备就能发，和显示它的权限相同。source 记下的时间每个 workspace 每分钟最多变一次，经目录的普通 patch 发布，常用不会让目录变吵。
 - **设备仍记自己的访问。** 设备上的访问时间留着：刚显示的 workspace 立刻进 Recent，不等往返；runtime 没有 `workspace.shown` 能力的机器（旧的 source）只按它算。Recent 取设备自己的时间和机器的时间中较晚的一个。到不了的机器按它最后同步的目录里的时间算。
 
-详见 [目录协议](../protocol/catalog.md#workspace-keeps-unknown-fields) 和 [产品功能](01-overview/01.03-product-features.md)。
+详见 [目录协议](02-gateway/02.05-catalog.md#workspace-最近显示的时间)、[协议](../protocol/catalog.md#workspace-keeps-unknown-fields) 和 [产品功能](01-overview/01.03-product-features.md)。
 
 ## 网络
 

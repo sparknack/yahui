@@ -713,6 +713,33 @@ pub struct Workspace {
     /// the machine (see [`herdr_workspace_address`]). `None` on a runtime
     /// that is not Herdr or an older source.
     pub herdr_address: Option<String>,
+    /// When a device last showed it (RFC 3339, the source's clock); `None`
+    /// until shown, or on an older source. Recent reads it through
+    /// `recent_workspaces`; a change of it alone is a catalog change.
+    #[uniffi(default = None)]
+    pub shown_at: Option<String>,
+}
+
+/// A workspace and when it was last shown (milliseconds since the epoch):
+/// one of this device's visits, or a Recent entry with the later of its
+/// machine's time and this device's (`recent_workspaces`).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct WorkspaceVisit {
+    pub machine_id: String,
+    pub workspace_id: String,
+    pub at_ms: i64,
+}
+
+impl From<WorkspaceVisit> for yahui_client::recent::Shown {
+    fn from(v: WorkspaceVisit) -> Self {
+        yahui_client::recent::Shown { machine_id: v.machine_id.into(), workspace_id: v.workspace_id.into(), at_ms: v.at_ms }
+    }
+}
+
+impl From<yahui_client::recent::Shown> for WorkspaceVisit {
+    fn from(s: yahui_client::recent::Shown) -> Self {
+        WorkspaceVisit { machine_id: s.machine_id.to_string(), workspace_id: s.workspace_id.to_string(), at_ms: s.at_ms }
+    }
 }
 
 /// A linked-worktree group of one runtime (set on the parent and on every
@@ -1163,6 +1190,7 @@ impl Catalog {
                     remote_url: w.remote_url.clone(),
                     revision: w.revision.to_string(),
                     herdr_address: herdr_workspace_address(native_id(&w.extra)),
+                    shown_at: w.shown_at.clone(),
                 })
                 .collect(),
             tabs: tabs

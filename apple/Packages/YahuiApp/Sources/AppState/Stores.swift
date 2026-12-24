@@ -437,6 +437,8 @@ public typealias CatalogReader = @MainActor () -> CatalogUpdate
         var remoteURLs: [String: String] = [:]
         /// Workspaces whose Move Up / Move Down are not hidden (they can be dragged).
         var movable: Set<String> = []
+        /// When each workspace was last shown on any device (`shown_at`), by workspace.
+        var shown: [String: String] = [:]
         init() {}
 
         func derive() {
@@ -472,6 +474,9 @@ public typealias CatalogReader = @MainActor () -> CatalogUpdate
             var remotes: [String: String] = [:]
             for w in c?.workspaces ?? [] { if let r = w.remoteURL { remotes[w.id] = r } }
             if remotes != remoteURLs { remoteURLs = remotes }
+            var shown: [String: String] = [:]
+            for w in c?.workspaces ?? [] { if let t = w.shownAt { shown[w.id] = t } }
+            if shown != self.shown { self.shown = shown }
             let movable = Set((c?.workspaces ?? []).filter { w in
                 // `AppModel.canMoveWorkspace(_:up:) != .hidden`: not a linked worktree, and its
                 // runtime moves workspaces (groups with `workspace.move:group`).
@@ -576,6 +581,10 @@ public typealias CatalogReader = @MainActor () -> CatalogUpdate
 
     /// A machine's runtimes (observed apart from the rest of its catalog).
     public func runtimes(_ machineId: String) -> [RuntimeInfo] { entry(machineId).runtimes }
+
+    /// When each of a machine's workspaces was last shown on any device, by workspace (observed apart
+    /// from the rest of its catalog: only a new time invalidates its readers, such as Recent).
+    public func shownTimes(_ machineId: String) -> [String: String] { entry(machineId).shown }
 
     /// A terminal's agent (observed apart from the rest of its catalog).
     public func agentKind(_ machineId: String, _ terminalId: String) -> String? { entry(machineId).agentKinds[terminalId] }

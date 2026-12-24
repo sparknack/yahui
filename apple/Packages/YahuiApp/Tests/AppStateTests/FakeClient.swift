@@ -68,6 +68,15 @@ final class FakeClient: ClientAPI, @unchecked Sendable {
     }
 
     func watchCatalog(machineId: String) { lock.withLock { watched.insert(machineId); calls.append("watch \(machineId)") } }
+
+    /// The machines' part of the Recent projection (the workspaces other devices showed), and each
+    /// `workspaceShown` in order.
+    var shownElsewhere: Set<WorkspaceRef> = []
+    var shownCalls: [WorkspaceRef] = []
+    func recentWorkspaces(own: [WorkspaceRef: Date], now: Date) -> Set<WorkspaceRef> {
+        lock.withLock { shownElsewhere.union(own.filter { WorkspaceVisits.fresh($0.value, at: now) }.keys) }
+    }
+    func workspaceShown(_ workspace: WorkspaceRef) { lock.withLock { shownCalls.append(workspace) } }
     func unwatchCatalog(machineId: String) { lock.withLock { watched.remove(machineId); calls.append("unwatch \(machineId)") } }
 
     func sidebar(preferences: SidebarPreferences) -> SidebarTree {

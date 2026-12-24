@@ -126,6 +126,11 @@ final class StaticClient: ClientAPI, @unchecked Sendable {
     func machines() -> [MachineInfo] { machineList }
     func discoverySettled() -> Bool { true }
     func catalog(machineId: String) -> CatalogSnapshot? { catalogs[machineId] }
+    /// The machines' part of the Recent projection (the workspaces other devices showed).
+    var shownElsewhere: Set<WorkspaceRef> = []
+    func recentWorkspaces(own: [WorkspaceRef: Date], now: Date) -> Set<WorkspaceRef> {
+        shownElsewhere.union(own.filter { now.timeIntervalSince($0.value) < 24 * 60 * 60 }.keys)
+    }
     func watchCatalog(machineId: String) {}
     func unwatchCatalog(machineId: String) {}
     /// The projection's machine order (rule 4): the saved machines first, the others after them in their order.

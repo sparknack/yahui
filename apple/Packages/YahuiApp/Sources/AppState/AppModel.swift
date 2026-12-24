@@ -19,7 +19,7 @@ import Observation
     public let appIcon: AppIconPreference
     public let preferences: AppPreferences
     public let window: WindowState
-    /// When this device last showed each workspace (the Recent list; WorkspaceVisits.swift).
+    /// When this device last showed each workspace (one input of Recent; WorkspaceVisits.swift).
     public let visits: WorkspaceVisits
     /// Chat sessions, pane modes and drafts.
     public let chats: ChatStore
@@ -195,6 +195,8 @@ import Observation
         commands.isShown = { [weak self] m, k, id in self?.isShown(m, k, id) ?? false }
         commands.showObject = { [weak self] m, k, id in self?.showObject(m, k, id) }
         forwards.model = self
+        // A visit (a window's or the pane screen's workspace) is told to the workspace's machine.
+        visits.send = { [weak self] w in self?.client?.workspaceShown(w) }
         window.onChange = { [weak self] in self?.scheduleHistoryRecord(); self?.preloads.schedule() }
         traces.model = self
         debug.onLatencyTracing = { [weak self] on in self?.traces.setEnabled(on) }

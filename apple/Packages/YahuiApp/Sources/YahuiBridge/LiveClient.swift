@@ -219,6 +219,16 @@ public final class LiveClient: ClientAPI, @unchecked Sendable {
 
     public func watchCatalog(machineId: String) { try? client.watchCatalog(machineId: machineId) }
 
+    public func recentWorkspaces(own: [WorkspaceRef: Date], now: Date) -> Set<WorkspaceRef> {
+        let ms = { (d: Date) in Int64((d.timeIntervalSince1970 * 1000).rounded()) }
+        let visits = own.map { WorkspaceVisit(machineId: $0.key.machineId, workspaceId: $0.key.workspaceId, atMs: ms($0.value)) }
+        return Set(client.recentWorkspaces(own: visits, nowMs: ms(now)).map { WorkspaceRef(machineId: $0.machineId, workspaceId: $0.workspaceId) })
+    }
+
+    public func workspaceShown(_ workspace: WorkspaceRef) {
+        client.workspaceShown(machineId: workspace.machineId, workspaceId: workspace.workspaceId)
+    }
+
     public func unwatchCatalog(machineId: String) { client.unwatchCatalog(machineId: machineId) }
 
     private static func prefs(_ preferences: SidebarPreferences) -> SidebarPrefs {
@@ -487,6 +497,7 @@ public final class LiveClient: ClientAPI, @unchecked Sendable {
                                          isLinkedWorktree: w.worktree?.isLinkedWorktree ?? false, repoKey: w.worktree?.repoKey)
                 if let r = w.remoteUrl, !r.isEmpty { info.remoteURL = r }
                 info.herdrAddress = w.herdrAddress
+                info.shownAt = w.shownAt
                 if let g = w.worktreeGroup {
                     info.parentWorkspaceId = g.parentWorkspaceId
                     info.groupMemberIds = g.memberWorkspaceIds

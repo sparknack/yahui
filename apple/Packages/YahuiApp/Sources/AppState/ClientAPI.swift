@@ -66,6 +66,14 @@ public protocol ClientAPI: AnyObject, Sendable {
     func unwatchCatalog(machineId: String)
     /// The sidebar projection under `preferences` (the library computes it).
     func sidebar(preferences: SidebarPreferences) -> SidebarTree
+    /// Recent (yahui-client `recent`): the workspaces shown in the last 24 hours on any device, from each
+    /// kept catalog's `shown_at` (an unreachable machine's last known times too) and `own` (this device's
+    /// visits), the later of the two. On a machine whose source keeps no times only `own` counts.
+    func recentWorkspaces(own: [WorkspaceRef: Date], now: Date) -> Set<WorkspaceRef>
+    /// This device shows the workspace now (`workspace.shown`): the library sends it in the background,
+    /// only to a runtime that lists it and at most once a minute per workspace. Called where a visit is
+    /// recorded, never for a preload, a peek or a background refresh.
+    func workspaceShown(_ workspace: WorkspaceRef)
     /// A dedicated cursor for one store. Its first read is always a snapshot.
     func makeCatalogReader(machineId: String) -> CatalogReader?
     func makeSidebarReader() -> SidebarReader?
@@ -162,6 +170,11 @@ public protocol ClientAPI: AnyObject, Sendable {
 }
 
 extension ClientAPI {
+    /// A client without machine times: this device's visits of the last 24 hours.
+    public func recentWorkspaces(own: [WorkspaceRef: Date], now: Date) -> Set<WorkspaceRef> {
+        Set(own.filter { WorkspaceVisits.fresh($0.value, at: now) }.keys)
+    }
+    public func workspaceShown(_ workspace: WorkspaceRef) {}
     public func makeCatalogReader(machineId: String) -> CatalogReader? { nil }
     public func makeSidebarReader() -> SidebarReader? { nil }
     public func machineResources(machineId: String) async throws -> MachineResourceSample? { nil }

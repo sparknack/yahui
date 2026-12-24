@@ -31,7 +31,8 @@
 //!   the protocol views on the old route, and each view reopens itself on
 //!   the new one.
 //! - **Sidebar.** [`Client::sidebar`] projects the kept catalogs
-//!   ([`crate::sidebar`]).
+//!   ([`crate::sidebar`]); [`Client::recent`] lists the workspaces shown in
+//!   the last 24 hours on any device ([`crate::recent`]).
 //! - **Workspace Groups.** With [`Client::watch_groups`] on, every machine
 //!   whose selected route lists `groups` gets a `groups.watch` on that route,
 //!   kept like a catalog watch (re-watched on a route switch, `watch.closed`,
@@ -724,6 +725,8 @@ pub(crate) struct Inner {
     kept_watches: Mutex<crate::agent::KeptWatches>,
     /// The kept state's bytes last written.
     kept_saved: Mutex<Vec<u8>>,
+    /// When `workspace.shown` was last sent for each workspace ([`crate::recent`]).
+    pub(crate) shown_sends: Mutex<crate::recent::ShownSends>,
 }
 
 /// A client that does not keep it alive (tasks of the client's own parts).
@@ -739,7 +742,7 @@ impl WeakClient {
 /// The client. Cheap to clone.
 #[derive(Clone)]
 pub struct Client {
-    inner: Arc<Inner>,
+    pub(crate) inner: Arc<Inner>,
 }
 
 /// Why a submission has no final record.
@@ -1423,6 +1426,7 @@ impl Client {
             kept_kick: Arc::new(tokio::sync::Notify::new()),
             kept_watches: Mutex::new(crate::agent::KeptWatches::default()),
             kept_saved: Mutex::new(Vec::new()),
+            shown_sends: Mutex::new(Default::default()),
             opts,
             tasks: Mutex::new(Vec::new()),
             agent_routes: Mutex::new(crate::agent::AgentRoutes::default()),
@@ -4059,7 +4063,7 @@ impl Inner {
         }
     }
 
-    fn settle_by_limit(self: &Arc<Self>) {
+    pub(crate) fn settle_by_limit(self: &Arc<Self>) {
         {
             let mut st = self.st.lock().unwrap();
             if st.settled || st.stopped {

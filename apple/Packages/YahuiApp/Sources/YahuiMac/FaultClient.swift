@@ -175,6 +175,12 @@ final class FaultClient: ClientAPI, @unchecked Sendable {
     func setVisibleConversations(focused: PreloadTarget?, visible: [PreloadTarget]) {
         base.setVisibleConversations(focused: focused, visible: visible)
     }
+    func setReadingPlace(_ place: String, machineId: String, conversationId: String, anchor: String?) {
+        base.setReadingPlace(place, machineId: machineId, conversationId: conversationId, anchor: anchor)
+    }
+    func readingPlace(machineId: String, conversationId: String) -> String? {
+        base.readingPlace(machineId: machineId, conversationId: conversationId)
+    }
     func shutdown() { base.shutdown() }
     func setLatencyTracing(_ on: Bool) { base.setLatencyTracing(on) }
     func setTraceDevice(platform: String, build: String, network: String?) {

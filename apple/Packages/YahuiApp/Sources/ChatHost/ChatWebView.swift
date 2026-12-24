@@ -332,7 +332,7 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
         }
     }
 
-    /// The page's reset for the shown session: with the pane's last reading
+    /// The page's reset for the shown session: with the last reading
     /// position in this conversation (the page reports it), so a page made
     /// again (this view recreated, the web content reloaded) opens where the
     /// user was, or at the bottom when they were following it; and with the
@@ -343,7 +343,7 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
         let key = draftKey, draft = model?.chats.draft(key: key) ?? ""
         var fields = "\"draftKey\":\(Self.js(key)),\"draft\":\(Self.js(draft))"
         if carry { fields += ",\"carry\":true" }
-        if let s = session, let p = model?.chats.position(machineId: machineId, paneId: paneId, conversationId: s.conversationId) {
+        if let s = session, let p = model?.chats.position(machineId: machineId, conversationId: s.conversationId) {
             fields += ",\"position\":\(p)"
         }
         return "yahuiChat.reset({\(fields)})"
@@ -595,10 +595,10 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
             let key = (m["key"] as? String).flatMap { $0.hasPrefix(machineId + "/") ? $0 : nil } ?? draftKey
             model?.chats.setDraft(m["text"] as? String ?? "", key: key)
         case "position":
-            // The reading position, kept per pane for this conversation (resetJS).
+            // The reading position in this conversation (resetJS).
             if let p = m["position"] as? [String: Any], let s = session, JSONSerialization.isValidJSONObject(p),
                let d = try? JSONSerialization.data(withJSONObject: p) {
-                model?.chats.setPosition(String(decoding: d, as: UTF8.self), machineId: machineId, paneId: paneId, conversationId: s.conversationId)
+                model?.chats.setPosition(String(decoding: d, as: UTF8.self), machineId: machineId, conversationId: s.conversationId)
             }
         case "dismissTasks":
             // Finished sub-agents and background tasks dismissed from the strip: kept per conversation (meta.dismissedTasks).

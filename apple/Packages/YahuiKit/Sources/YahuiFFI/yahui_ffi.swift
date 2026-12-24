@@ -4759,6 +4759,20 @@ public protocol YahuiClientProtocol: AnyObject, Sendable {
     func watchAccountUsage() 
     
     /**
+     * The last reading place told for the conversation, in this run or an
+     * earlier one; nil: none.
+     */
+    func readingPlace(machineId: String, conversationId: String)  -> String?
+    
+    /**
+     * Where the user reads a conversation now: `place` in the app's own
+     * form, given back by `reading_place` in this run and after a restart
+     * (kept on this device with the conversation's items around it);
+     * `anchor_item_id` the item it is in (nil: the end).
+     */
+    func setReadingPlace(machineId: String, conversationId: String, place: String, anchorItemId: String?) 
+    
+    /**
      * What the user sees now, for the order in which conversation watches
      * ask for their snapshots (03.03 §8.2): `focused`, the conversation of
      * the pane with focus (nil: no chat pane has it); `visible`, the other
@@ -5359,6 +5373,39 @@ open func watchAccountUsage()  {try! rustCall() {
         uniffiCallStatus in
     uniffi_yahui_ffi_fn_method_yahuiclient_watch_account_usage(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The last reading place told for the conversation, in this run or an
+     * earlier one; nil: none.
+     */
+open func readingPlace(machineId: String, conversationId: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_yahui_ffi_fn_method_yahuiclient_reading_place(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(machineId),
+        FfiConverterString.lower(conversationId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Where the user reads a conversation now: `place` in the app's own
+     * form, given back by `reading_place` in this run and after a restart
+     * (kept on this device with the conversation's items around it);
+     * `anchor_item_id` the item it is in (nil: the end).
+     */
+open func setReadingPlace(machineId: String, conversationId: String, place: String, anchorItemId: String?)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_yahui_ffi_fn_method_yahuiclient_set_reading_place(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(machineId),
+        FfiConverterString.lower(conversationId),
+        FfiConverterString.lower(place),
+        FfiConverterOptionString.lower(anchorItemId),uniffiCallStatus
     )
 }
 }
@@ -8135,6 +8182,12 @@ public struct ConversationHeader: Equatable, Hashable {
      */
     public var liveJson: String?
     public var capabilitiesJson: String
+    /**
+     * The state is the one this device kept from an earlier run, held as
+     * unreachable until this run's first snapshot replaces it (a `Snapshot`
+     * event): drawn as last seen, nothing acts on it.
+     */
+    public var kept: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -8156,7 +8209,12 @@ public struct ConversationHeader: Equatable, Hashable {
          */turnsJson: String, infoJson: String, 
         /**
          * `None`: no process bound.
-         */liveJson: String?, capabilitiesJson: String) {
+         */liveJson: String?, capabilitiesJson: String, 
+        /**
+         * The state is the one this device kept from an earlier run, held as
+         * unreachable until this run's first snapshot replaces it (a `Snapshot`
+         * event): drawn as last seen, nothing acts on it.
+         */kept: Bool) {
         self.conversationId = conversationId
         self.machineId = machineId
         self.agentKind = agentKind
@@ -8175,6 +8233,7 @@ public struct ConversationHeader: Equatable, Hashable {
         self.infoJson = infoJson
         self.liveJson = liveJson
         self.capabilitiesJson = capabilitiesJson
+        self.kept = kept
     }
 
     
@@ -8210,7 +8269,8 @@ public struct FfiConverterTypeConversationHeader: FfiConverterRustBuffer {
                 turnsJson: FfiConverterString.read(from: &buf), 
                 infoJson: FfiConverterString.read(from: &buf), 
                 liveJson: FfiConverterOptionString.read(from: &buf), 
-                capabilitiesJson: FfiConverterString.read(from: &buf)
+                capabilitiesJson: FfiConverterString.read(from: &buf), 
+                kept: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -8233,6 +8293,7 @@ public struct FfiConverterTypeConversationHeader: FfiConverterRustBuffer {
         FfiConverterString.write(value.infoJson, into: &buf)
         FfiConverterOptionString.write(value.liveJson, into: &buf)
         FfiConverterString.write(value.capabilitiesJson, into: &buf)
+        FfiConverterBool.write(value.kept, into: &buf)
     }
 }
 
@@ -23134,6 +23195,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_yahui_ffi_checksum_method_yahuiclient_watch_account_usage() != 54067) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_yahui_ffi_checksum_method_yahuiclient_reading_place() != 30727) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_yahui_ffi_checksum_method_yahuiclient_set_reading_place() != 63396) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_yahui_ffi_checksum_method_yahuiclient_set_visible_conversations() != 30963) {

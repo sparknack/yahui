@@ -43,6 +43,10 @@ final class DemoConversation: ConversationHandle, @unchecked Sendable {
     private var workingSince: String?
     /// The pending requests (`YAHUI_UITEST_DEMO_REQUESTS`), as the live state carries them.
     private var requests: [(id: String, json: String)] = []
+    /// With `YAHUI_UITEST_DEMO_HELD` (StartCacheTests): the state the client library kept from the last run, held as
+    /// unreachable (every intent off, the activity stale) for that long; then this run's snapshot replaces it in
+    /// place, with the answer that came meanwhile at the end.
+    private var kept = false
 
     init(id: String = DemoConversation.id) {
         conversationId = id
@@ -74,6 +78,21 @@ final class DemoConversation: ConversationHandle, @unchecked Sendable {
         if Self.earlier { holdEarlier() }
         if Self.stream { startStreaming() }
         requests = Self.requestKinds.compactMap { k in Self.requestJSON(k).map { (k, $0) } }
+        if let wait = DemoClient.heldFor, id == Self.id {
+            kept = true
+            DispatchQueue.global().asyncAfter(deadline: .now() + wait) { [weak self] in self?.goLive() }
+        }
+    }
+
+    /// This run's first snapshot (`kept`): the same items, the answer that came since the last run after them.
+    private func goLive() {
+        lock.withLock {
+            kept = false
+            add(id: "a-since", kind: "assistant_message", turn: "TS",
+                text: "While you were away the second build finished: 41 s, reading only the new segments.")
+            revision += 1
+        }
+        emit(.snapshot)
     }
 
     /// With `YAHUI_UITEST_DEMO_REQUESTS` (the ZeroKit touch chat's request tests): the requests of the kinds it names
@@ -416,15 +435,18 @@ final class DemoConversation: ConversationHandle, @unchecked Sendable {
                 conversationJSON: "{\"id\":\"\(conversationId)\",\"agent\":{\"kind\":\"claude\"},\"generation\":\"\(generation)\"}", turnsJSON: turnsJSON,
                 infoJSON: "{\"cwd\":\"/Users/example/src/kingfish\",\"settings\":[{\"category\":\"model\",\"value\":\"\(model)\"},{\"category\":\"effort\",\"value\":\"\(effort)\"}],"
                     + "\"context\":{\"used_tokens\":52000,\"window_tokens\":200000}}",
-                liveJSON: "{\"activity\":{\"state\":\"\(working ? "working" : "idle")\"\(sinceJSON)},\"requests\":[\(requests.map(\.json).joined(separator: ","))],\"queue\":\(Self.queue ? Self.queueJSON : "[]"),\"schedules\":[],\"settings\":[],"
+                liveJSON: "{\"activity\":{\"state\":\"\(working ? "working" : "idle")\"\(sinceJSON)\(kept ? ",\"freshness\":\"stale\"" : "")},\"requests\":[\(requests.map(\.json).joined(separator: ","))],\"queue\":\(Self.queue ? Self.queueJSON : "[]"),\"schedules\":[],\"settings\":[],"
                     + "\"tasks\":\(conversationId == Self.id && Self.long ? Self.tasksJSON : "[]")}",
-                capabilitiesJSON: capabilitiesJSON())
+                capabilitiesJSON: capabilitiesJSON(), kept: kept)
         }
     }
 
     /// Stop only while it works, as a source says it (03.03 §7.3); every intent waits while a prompt holds the
     /// write gate. Under `lock`.
     private func capabilitiesJSON() -> String {
+        if kept {
+            return "{\"available\":[],\"unavailable\":{\"prompt.submit\":\"unreachable\",\"agent.interrupt\":\"unreachable\",\"setting.set\":\"unreachable\",\"request.answer\":\"unreachable\"}}"
+        }
         if !requests.isEmpty {
             return "{\"available\":[\"request.answer\",\"setting.set\"],\"unavailable\":{\"prompt.submit\":\"request_pending\",\"agent.interrupt\":\"not_working\"}}"
         }

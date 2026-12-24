@@ -97,6 +97,10 @@ public protocol ClientAPI: AnyObject, Sendable {
     /// watches ask again in this order: `focused`'s, then `visible`'s, then the rest in the order first
     /// watched. The last call holds, also for watches opened later; never called: the order first watched.
     func setVisibleConversations(focused: PreloadTarget?, visible: [PreloadTarget])
+    /// Where the user reads a conversation (the renderer's position JSON; `anchor`: the id of the item it is in, nil
+    /// at the bottom): given back by `readingPlace` in this run and after a restart (01.01 §6.5).
+    func setReadingPlace(_ place: String, machineId: String, conversationId: String, anchor: String?)
+    func readingPlace(machineId: String, conversationId: String) -> String?
     func shutdown()
     /// Every hub credential in use as a JSON array (with current address
     /// lists and the machine hubs from directories; it holds device keys:

@@ -131,15 +131,19 @@ public struct ConversationHeaderValue: Equatable, Sendable {
     public var infoJSON: String
     public var liveJSON: String?
     public var capabilitiesJSON: String
+    /// The state this device kept from an earlier run (01.01 §6.5), held as unreachable until this run's first
+    /// snapshot replaces it: drawn as last seen, nothing acts on it.
+    public var kept: Bool
 
     public init(conversationId: String, agentKind: String, agentName: String? = nil, generation: String, revision: String,
                 parentConversationId: String? = nil, title: String? = nil, activity: String? = nil, hasMore: Bool = false,
                 indexState: String = "ready", itemCount: Int = 0, conversationJSON: String = "{}", turnsJSON: String = "[]",
-                infoJSON: String = "{}", liveJSON: String? = nil, capabilitiesJSON: String = "{}") {
+                infoJSON: String = "{}", liveJSON: String? = nil, capabilitiesJSON: String = "{}", kept: Bool = false) {
         self.conversationId = conversationId; self.agentKind = agentKind; self.agentName = agentName; self.generation = generation
         self.revision = revision; self.parentConversationId = parentConversationId; self.title = title; self.activity = activity
         self.hasMore = hasMore; self.indexState = indexState; self.itemCount = itemCount; self.conversationJSON = conversationJSON
         self.turnsJSON = turnsJSON; self.infoJSON = infoJSON; self.liveJSON = liveJSON; self.capabilitiesJSON = capabilitiesJSON
+        self.kept = kept
     }
 }
 
@@ -402,6 +406,8 @@ extension ClientAPI {
     public func watchConversation(machineId: String, conversationId: String) throws -> any ConversationHandle {
         throw ChatSendError(code: "not_supported", message: "this client cannot watch conversations")
     }
+    public func readingPlace(machineId: String, conversationId: String) -> String? { nil }
+    public func setReadingPlace(_ place: String, machineId: String, conversationId: String, anchor: String?) {}
 }
 
 // MARK: - Pane mode
@@ -695,7 +701,8 @@ public enum ChatPush: Equatable, Sendable {
             emit(.reset)
         }
         header = h
-        onHeader?(h.capabilitiesJSON)
+        // The kept state is not a read of this run: no latency trace ends on it and no preload counts it loaded.
+        if !h.kept { onHeader?(h.capabilitiesJSON) }
         // Only the items changed since the last refresh (all of them after a new snapshot); of those, the ones the
         // view does not hold as they are now: another revision, or the whole item where it holds the head.
         let changes = handle.itemChanges(since: changesToken)
@@ -1246,19 +1253,22 @@ public enum ChatPush: Equatable, Sendable {
         storage.save(drafts, forKey: PreferenceKey.chatDrafts)
     }
 
-    // Reading positions: per pane (machine/pane), the page's last reported
-    // position in its conversation (JSON: following the bottom, or a row and
-    // the offset into it), given back when the pane's page is made again for
-    // the same conversation. For this run of the app only.
-    @ObservationIgnored private var positions: [String: (conversation: String, json: String)] = [:]
-
-    public func position(machineId: String, paneId: String, conversationId: String) -> String? {
-        guard let p = positions[Self.key(machineId, paneId)], p.conversation == conversationId else { return nil }
-        return p.json
+    // Reading positions: per conversation, the renderer's last reported position in it (JSON: following the
+    // bottom, or a row and the offset into it), given back when a page or view is made for the conversation, in this
+    // run and after a restart: the client keeps it on this device with the rows around it (01.01 §6.5).
+    public func position(machineId: String, conversationId: String) -> String? {
+        client?.readingPlace(machineId: machineId, conversationId: conversationId)
     }
 
-    public func setPosition(_ json: String, machineId: String, paneId: String, conversationId: String) {
-        positions[Self.key(machineId, paneId)] = (conversationId, json)
+    public func setPosition(_ json: String, machineId: String, conversationId: String) {
+        client?.setReadingPlace(json, machineId: machineId, conversationId: conversationId, anchor: Self.anchorRow(json))
+    }
+
+    /// The row a position is in (`anchor.key`, the id of the item it draws); nil while following the bottom.
+    nonisolated static func anchorRow(_ json: String) -> String? {
+        guard let obj = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any],
+              obj["following"] as? Bool != true, let anchor = obj["anchor"] as? [String: Any] else { return nil }
+        return anchor["key"] as? String
     }
 
     // Show or Hide Composer (Pane menu): the panes (machine/pane) whose composer the user hid, whichever
@@ -1276,7 +1286,8 @@ public enum ChatPush: Equatable, Sendable {
 
     /// The pane `oldPaneId` goes on as `newPaneId` (moved into another workspace; a pending pane given the id its
     /// create returned): what is kept for it (machine/pane) goes with it: its mode, its renderer, the sub-agent
-    /// its chat shows, its reading position, its hidden composer and a draft of its own. Nothing stays under the old id.
+    /// its chat shows, its hidden composer and a draft of its own (its reading position is its conversation's). Nothing
+    /// stays under the old id.
     public func handOverPane(machineId: String, from oldPaneId: String, to newPaneId: String) {
         guard oldPaneId != newPaneId else { return }
         let old = Self.key(machineId, oldPaneId), new = Self.key(machineId, newPaneId)
@@ -1287,7 +1298,6 @@ public enum ChatPush: Equatable, Sendable {
         move(&modes)
         move(&renderers)
         move(&subagents)
-        move(&positions)
         if hiddenComposers.remove(old) != nil { hiddenComposers.insert(new) }
         if let d = drafts.removeValue(forKey: old) {
             drafts[new] = d

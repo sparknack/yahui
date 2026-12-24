@@ -165,6 +165,10 @@ pub struct ConversationHeader {
     /// `None`: no process bound.
     pub live_json: Option<String>,
     pub capabilities_json: String,
+    /// The state is the one this device kept from an earlier run, held as
+    /// unreachable until this run's first snapshot replaces it (a `Snapshot`
+    /// event): drawn as last seen, nothing acts on it.
+    pub kept: bool,
 }
 
 /// What a reader compares to know whether it holds an item as it is now:
@@ -279,6 +283,7 @@ fn header_with(s: &ConversationState, turns_json: String) -> ConversationHeader 
         info_json: j(s.info()),
         live_json: s.live().map(|l| j(l)),
         capabilities_json: j(s.capabilities()),
+        kept: false,
     }
 }
 
@@ -447,6 +452,21 @@ impl YahuiClient {
         self.inner_client()
             .set_visible_conversations(focused.map(ConversationRef::key), visible.into_iter().map(ConversationRef::key).collect());
     }
+
+    /// Where the user reads a conversation now: `place` in the app's own
+    /// form, given back by `reading_place` in this run and after a restart
+    /// (kept on this device with the conversation's items around it);
+    /// `anchor_item_id` the item it is in (nil: the end).
+    pub fn set_reading_place(&self, machine_id: String, conversation_id: String, place: String, anchor_item_id: Option<String>) {
+        self.inner_client()
+            .set_reading_place(&MachineId::from(machine_id), &conversation_id, place, anchor_item_id.map(Into::into));
+    }
+
+    /// The last reading place told for the conversation, in this run or an
+    /// earlier one; nil: none.
+    pub fn reading_place(&self, machine_id: String, conversation_id: String) -> Option<String> {
+        self.inner_client().reading_place(&MachineId::from(machine_id), &conversation_id)
+    }
 }
 
 /// A conversation on a machine.
@@ -504,7 +524,7 @@ impl ConversationWatch {
             .lock()
             .unwrap()
             .as_ref()
-            .and_then(|w| w.with_changes(None, |c, s| self.turns.header(c.turns_version, s)))
+            .and_then(|w| w.with_changes_kept(None, |c, s, kept| ConversationHeader { kept, ..self.turns.header(c.turns_version, s) }))
     }
 
     /// Every item's stamp (unordered): a reader compares them with what it

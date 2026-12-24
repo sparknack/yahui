@@ -159,7 +159,7 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
     /// has not settled, the machines are listed without a route and every catalog is the kept one (stale: nothing may
     /// act on it); the projection draws the rows as last seen. Then the live state takes over, the same ids, and the
     /// signals say so as the first answers would.
-    private static let heldFor = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_HELD"].flatMap(TimeInterval.init)
+    static let heldFor = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_HELD"].flatMap(TimeInterval.init)
 
     /// Under `lock`: pane swaps and moves change them.
     private var catalogs: [String: CatalogSnapshot]
@@ -799,6 +799,17 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
     func watchConversation(machineId: String, conversationId: String) throws -> any ConversationHandle {
         guard conversationId.hasPrefix(DemoConversation.id) else { throw Unavailable() }
         return DemoConversation(id: conversationId)
+    }
+    /// Reading places, kept on this device between starts as the client library keeps them (the app's defaults:
+    /// `-YahuiReset` forgets them).
+    private static let placesKey = "demo.readingPlaces"
+    func setReadingPlace(_ place: String, machineId: String, conversationId: String, anchor: String?) {
+        var all = UserDefaults.standard.dictionary(forKey: Self.placesKey) as? [String: String] ?? [:]
+        all["\(machineId)/\(conversationId)"] = place
+        UserDefaults.standard.set(all, forKey: Self.placesKey)
+    }
+    func readingPlace(machineId: String, conversationId: String) -> String? {
+        (UserDefaults.standard.dictionary(forKey: Self.placesKey) as? [String: String])?["\(machineId)/\(conversationId)"]
     }
     func shutdown() { lock.withLock { continuation?.finish(); continuation = nil } }
 }

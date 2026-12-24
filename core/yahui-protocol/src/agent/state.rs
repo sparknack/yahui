@@ -388,6 +388,40 @@ impl ConversationState {
             .collect()
     }
 
+    /// The state as a snapshot of at most `max` items around `anchor` (the
+    /// last item when it is `None` or not held), in timeline order, with the
+    /// turns those items belong to. Earlier items left out make `has_more`
+    /// true. `from_snapshot` of it gives these items back.
+    pub fn to_snapshot_around(&self, anchor: Option<&str>, max: usize) -> ConversationSnapshot {
+        let items = self.items();
+        let n = items.len();
+        let at = anchor
+            .and_then(|a| items.iter().position(|i| i.id.as_str() == a))
+            .unwrap_or(n.saturating_sub(1));
+        // Half after the anchor at most, the rest before it; fewer before it
+        // than that leaves more after it.
+        let max = max.min(n);
+        let end = (at + 1 + n.saturating_sub(at + 1).min(max / 2)).min(n);
+        let start = end.saturating_sub(max);
+        let end = (start + max).min(n);
+        let kept: Vec<Item> = items[start..end].iter().map(|i| (*i).clone()).collect();
+        let turn_ids: BTreeSet<&TurnId> = kept.iter().filter_map(|i| i.turn_id.as_ref()).collect();
+        let turns = self.turns().into_iter().filter(|t| turn_ids.contains(&t.id)).cloned().collect();
+        ConversationSnapshot {
+            conversation: self.conversation.clone(),
+            revision: self.revision.clone(),
+            info: self.info.clone(),
+            live: self.live.clone(),
+            capabilities: self.capabilities.clone(),
+            turns,
+            items: kept,
+            page: PageInfo {
+                has_more: self.page.has_more || start > 0,
+                ..self.page.clone()
+            },
+        }
+    }
+
     /// Whether the agent is asking this request now.
     pub fn is_pending(&self, request: &str) -> bool {
         self.live
@@ -1147,5 +1181,26 @@ mod tests {
         let again = conversation(items, turns, "working");
         assert!(!again.held_unreachable());
         assert!(again.capabilities().allows("prompt.submit"));
+    }
+
+    /// Cut around an item: at most `max` items in timeline order, half after
+    /// it at most, with only their turns; earlier items left out say
+    /// `has_more`. No anchor: the end.
+    #[test]
+    fn a_snapshot_around_an_item_keeps_its_neighbours_and_their_turns() {
+        let items: Vec<_> = (1..=10).map(|i| user(&format!("i{i}"), &format!("{}", i * 100), &format!("t{i}"), "x")).collect();
+        let turns: Vec<_> = (1..=10).map(|i| turn(&format!("t{i}"), &format!("{}", i * 100), "ended")).collect();
+        let s = conversation(serde_json::json!(items), serde_json::json!(turns), "idle");
+        let ids = |c: &ConversationSnapshot| c.items.iter().map(|i| i.id.to_string()).collect::<Vec<_>>();
+        let c = s.to_snapshot_around(Some("i5"), 4);
+        assert_eq!(ids(&c), ["i4", "i5", "i6", "i7"]);
+        assert_eq!(c.turns.iter().map(|t| t.id.to_string()).collect::<Vec<_>>(), ["t4", "t5", "t6", "t7"]);
+        assert!(c.page.has_more);
+        assert_eq!(ids(&s.to_snapshot_around(None, 3)), ["i8", "i9", "i10"]);
+        assert_eq!(ids(&s.to_snapshot_around(Some("i2"), 4)), ["i1", "i2", "i3", "i4"], "fewer before: more after");
+        let whole = s.to_snapshot_around(Some("gone"), 50);
+        assert_eq!(whole.items.len(), 10);
+        assert!(!whole.page.has_more);
+        assert_eq!(ConversationState::from_snapshot(whole).unwrap(), s);
     }
 }

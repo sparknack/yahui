@@ -16,12 +16,14 @@ extension AppModel {
                    launching: paneLaunch(machineId, paneId) != nil)
     }
 
-    /// Whether the pane draws its chat: it is in chat mode and its machine is reachable, or the client holds its
-    /// conversation. While no hub reaches the machine what the client holds stays on screen, every action off
-    /// (03.03 §8 "Unreachable"); a conversation it never read leaves the pane to its unreachable placeholder.
+    /// Whether the pane draws its chat: it is in chat mode and its machine is reachable or not judged yet, or the
+    /// client holds its conversation. While no hub reaches the machine what the client holds stays on screen, every
+    /// action off (03.03 §8 "Unreachable"); a conversation it never read leaves the pane to its unreachable
+    /// placeholder. Until discovery settles no machine is judged: a start draws the chat, which opens with what this
+    /// device kept of the conversation (01.01 §6.5).
     public func drawsChat(_ machineId: String, _ paneId: String) -> Bool {
         guard paneMode(machineId, paneId) == .chat else { return false }
-        if connection.machine(machineId)?.reachable != false { return true }
+        if connection.machine(machineId)?.reachable != false || !connection.discoverySettled { return true }
         guard let conv = chatBinding(machineId, paneId)?.conversationId else { return false }
         return chats.existing(machineId, conv)?.holdsConversation == true || preloads.holds(machineId: machineId, conversationId: conv)
     }

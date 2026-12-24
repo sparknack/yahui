@@ -11,6 +11,10 @@
 //! the live state stale) until the next snapshot replaces it; it asks again
 //! until it has that snapshot, also while a source that has just started
 //! answers `index_not_ready`.
+//! A start is the same: a watch of a conversation this device kept
+//! ([`crate::kept`]) begins with the kept snapshot, held as unreachable,
+//! until its first snapshot of this run replaces it
+//! ([`AgentWatch::is_kept`]).
 //! Except: a watch the source refused because the conversation is gone
 //! (`target_stale`) or not allowed, a watch the source ended to make room
 //! (`watch.closed` reason `evicted`), and a preload watch the source refused
@@ -284,15 +288,86 @@ struct Shared {
     /// Watch again now (a send ended unconfirmed: the conversation is read
     /// afresh so the record can settle it).
     refresh: tokio::sync::Notify,
+    /// The state is the one this device kept: no snapshot of this run yet.
+    kept: std::sync::atomic::AtomicBool,
+    /// The state changed since the client last kept it ([`KeptWatches`]).
+    dirty: std::sync::atomic::AtomicBool,
+    /// The `cache_epoch` of the last snapshot taken.
+    epoch: Mutex<String>,
 }
 
 impl Shared {
+    /// The state changed: the client keeps it again with its next write
+    /// (a preload's state is not kept: nobody was shown it).
+    fn changed(&self) {
+        if !self.opts.preload {
+            self.dirty.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    /// The state as the client keeps it, cut around the reading place
+    /// `place` (the place, its item), when it changed since it was last
+    /// kept and is this run's.
+    fn kept_cut(&self, place: (Option<String>, Option<ItemId>)) -> Option<crate::kept::KeptConversation> {
+        use std::sync::atomic::Ordering::SeqCst;
+        if self.kept.load(SeqCst) || !self.dirty.swap(false, SeqCst) {
+            return None;
+        }
+        let (place, anchor) = place;
+        let snapshot = self
+            .state
+            .lock()
+            .unwrap()
+            .as_ref()?
+            .to_snapshot_around(anchor.as_ref().map(ItemId::as_str), crate::kept::CONVERSATION_ROWS);
+        let epoch = self.epoch.lock().unwrap().clone();
+        Some(crate::kept::KeptConversation::new(self.machine.clone(), self.conversation.to_string(), epoch, place, anchor, snapshot))
+    }
+
     /// No hub reaches the machine: what the watch holds stays readable,
     /// held as unreachable until the next snapshot (03.03 §8 "Unreachable").
     fn hold_unreachable(&self) {
         if let Some(s) = self.state.lock().unwrap().as_mut() {
             s.hold_unreachable();
         }
+    }
+}
+
+/// The conversation watches whose state this device keeps between starts
+/// ([`crate::kept`]): every watch but a preload. The client's writer takes
+/// the states changed since it last did, each cut around its reading place.
+#[derive(Default)]
+pub(crate) struct KeptWatches {
+    watches: Vec<Weak<Shared>>,
+    /// Cut when their watch ended, not written yet.
+    ended: Vec<crate::kept::KeptConversation>,
+}
+
+impl KeptWatches {
+    fn add(&mut self, w: Weak<Shared>) {
+        self.watches.retain(|w| w.strong_count() > 0);
+        self.watches.push(w);
+    }
+
+    /// The conversation's reading place moved: its watches' states are kept
+    /// again around it.
+    pub(crate) fn touch(&mut self, machine: &MachineId, conversation: &str) {
+        for w in self.watches.iter().filter_map(Weak::upgrade) {
+            if &w.machine == machine && w.conversation.as_str() == conversation {
+                w.changed();
+            }
+        }
+    }
+
+    /// The states changed since the last call, each cut around the place
+    /// `place_of` gives for it (the place, its item).
+    pub(crate) fn cuts(&mut self, place_of: impl Fn(&MachineId, &str) -> (Option<String>, Option<ItemId>)) -> Vec<crate::kept::KeptConversation> {
+        let mut out = std::mem::take(&mut self.ended);
+        self.watches.retain(|w| w.strong_count() > 0);
+        for w in self.watches.iter().filter_map(Weak::upgrade) {
+            out.extend(w.kept_cut(place_of(&w.machine, w.conversation.as_str())));
+        }
+        out
     }
 }
 
@@ -306,6 +381,14 @@ pub struct AgentWatch {
 impl Drop for AgentWatch {
     fn drop(&mut self) {
         self.shared.stopped.store(true, std::sync::atomic::Ordering::SeqCst);
+        // What changed since the client last kept it is kept now.
+        let sh = &self.shared;
+        if sh.dirty.load(std::sync::atomic::Ordering::SeqCst) {
+            if let Some(c) = sh.kept_cut(sh.client.kept_place(&sh.machine, sh.conversation.as_str())) {
+                sh.client.kept_watches().lock().unwrap().ended.push(c);
+                sh.client.kick_kept();
+            }
+        }
         self.task.abort();
         self.records.abort();
         self.shared.client.agent_order().remove(self.shared.order);
@@ -392,6 +475,22 @@ impl AgentWatch {
         &self.shared.conversation
     }
 
+    /// The state is the one this device kept from an earlier run (held as
+    /// unreachable): this run's first snapshot has not come yet.
+    pub fn is_kept(&self) -> bool {
+        self.shared.kept.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// [`AgentWatch::with_changes`], and whether the state is the kept one
+    /// ([`AgentWatch::is_kept`], read with it).
+    pub fn with_changes_kept<R>(&self, since: Option<u64>, f: impl FnOnce(WatchChanges<'_>, &ConversationState, bool) -> R) -> Option<R> {
+        let st = self.shared.state.lock().unwrap();
+        let s = st.as_ref()?;
+        let kept = self.shared.kept.load(std::sync::atomic::Ordering::SeqCst);
+        let log = self.shared.log.lock().unwrap();
+        Some(f(log.changes(since), s, kept))
+    }
+
     /// Loads the page before the earliest loaded item into the state.
     /// Returns the number of items it added (0: nothing earlier).
     pub async fn load_earlier(&self, limit: Option<u32>) -> Result<usize, AgentError> {
@@ -418,6 +517,7 @@ impl AgentWatch {
             if turns {
                 log.turns_touched();
             }
+            self.shared.changed();
         }
         Ok(n)
     }
@@ -649,20 +749,41 @@ impl Client {
     pub fn watch_agent_with(&self, machine: &MachineId, conversation: &ConversationId, opts: WatchOptions) -> AgentWatch {
         let (events, _) = broadcast::channel(256);
         let order = self.agent_order().add((machine.clone(), conversation.clone()));
+        // What this device kept of it, as after a lost connection, until
+        // the first snapshot (a preload starts empty: it is shown to nobody).
+        let seed = (!opts.preload)
+            .then(|| self.kept_conversation(machine, conversation.as_str()))
+            .flatten()
+            .and_then(|k| Some((ConversationState::from_snapshot(k.snapshot).ok()?, k.cache_epoch)));
+        let mut log = ItemLog::default();
+        let (state, epoch) = match seed {
+            Some((mut s, epoch)) => {
+                s.hold_unreachable();
+                log.reset();
+                (Some(s), epoch)
+            }
+            None => (None, String::new()),
+        };
         let shared = Arc::new(Shared {
             client: self.clone(),
             machine: machine.clone(),
             conversation: conversation.clone(),
             opts,
             order,
-            state: Mutex::new(None),
-            log: Mutex::new(ItemLog::default()),
+            kept: std::sync::atomic::AtomicBool::new(state.is_some()),
+            state: Mutex::new(state),
+            log: Mutex::new(log),
             outbox: Mutex::new(Outbox::default()),
             current: Mutex::new(None),
             events,
             stopped: std::sync::atomic::AtomicBool::new(false),
             refresh: tokio::sync::Notify::new(),
+            dirty: std::sync::atomic::AtomicBool::new(false),
+            epoch: Mutex::new(epoch),
         });
+        if !opts.preload {
+            self.kept_watches().lock().unwrap().add(Arc::downgrade(&shared));
+        }
         // Watching is part of the trace the caller works for (`pane.open`).
         let task = crate::trace::spawn(run(Arc::downgrade(&shared)));
         let records = tokio::spawn(follow_records(Arc::downgrade(&shared), self.subscribe()));
@@ -840,11 +961,14 @@ fn take_snapshot(sh: &Shared, conn: &Arc<Connection>, v: Value, tx: mpsc::Unboun
     })?;
     let revision = state.revision().to_string();
     let (agent, account, limits) = crate::usage::reading(&state);
-    {
+    // This run's state replaces the kept one (in place: the same items keep
+    // their ids); a reader of the state sees both change together.
+    let was_kept = {
         let mut st = sh.state.lock().unwrap();
         *st = Some(state);
         sh.log.lock().unwrap().reset();
-    }
+        sh.kept.swap(false, std::sync::atomic::Ordering::SeqCst)
+    };
     sh.client.offer_usage(&sh.machine, &agent, account.as_deref(), &limits);
     *sh.current.lock().unwrap() = Some(Current {
         conn: conn.clone(),
@@ -852,6 +976,15 @@ fn take_snapshot(sh: &Shared, conn: &Arc<Connection>, v: Value, tx: mpsc::Unboun
         cache_epoch: r.cache_epoch.clone(),
         seq: 0,
     });
+    // What was kept of another epoch goes; this one is kept.
+    *sh.epoch.lock().unwrap() = r.cache_epoch.clone();
+    if was_kept {
+        sh.client.kept_conversation_epoch(&sh.machine, sh.conversation.as_str(), &r.cache_epoch);
+    }
+    if !sh.opts.preload {
+        sh.changed();
+        sh.client.kick_kept();
+    }
     let _ = sh.events.send(AgentWatchEvent::Snapshot { revision });
     sh.settle();
     Ok(())
@@ -910,6 +1043,9 @@ async fn follow(sh: &Arc<Shared>, conn: &Arc<Connection>, mut rx: mpsc::Unbounde
                 // New session facts: the rate limits among them go to the client's usage book.
                 let usage = p.info.is_some().then(|| crate::usage::reading(s));
                 sh.log.lock().unwrap().patched(&p);
+                // Kept with the client's next write (not one of its own:
+                // a stream of patches is not written piece by piece).
+                sh.changed();
                 let _ = sh.events.send(AgentWatchEvent::Patched { revision: p.revision.to_string() });
                 drop(st);
                 if let Some((agent, account, limits)) = usage {
@@ -1573,6 +1709,9 @@ mod view_tests {
             events,
             stopped: std::sync::atomic::AtomicBool::new(false),
             refresh: tokio::sync::Notify::new(),
+            kept: std::sync::atomic::AtomicBool::new(false),
+            dirty: std::sync::atomic::AtomicBool::new(false),
+            epoch: Mutex::new(String::new()),
         }
     }
 
@@ -2057,6 +2196,98 @@ mod order_tests {
             assert_eq!(s.live().unwrap().activity.freshness, yahui_protocol::catalog::Freshness::Live);
         })
         .unwrap();
+        c.shutdown();
+    }
+
+    /// What this device kept of `conversation` (from cache epoch `epoch`),
+    /// its reading place `place` in its first item; the played hub's list
+    /// with the machine kept too.
+    fn keep_conversation(c: &Client, conversation: &str, epoch: &str, place: &str) -> Vec<String> {
+        let snap: yahui_protocol::agent::ConversationSnapshot = serde_json::from_value(snapshot(conversation)).unwrap();
+        let ids: Vec<String> = snap.items.iter().map(|i| i.id.to_string()).collect();
+        let first = snap.items.first().map(|i| i.id.clone());
+        c.keep(|b| {
+            let m: yahui_protocol::hub::Machine = serde_json::from_value(machines(true)["machines"][0].clone()).unwrap();
+            b.set_hub("gw", "e", vec![m]);
+            assert!(b.put_conversation(crate::kept::KeptConversation::new(machine(), conversation.into(), epoch.into(), Some(place.into()), first, snap)));
+        });
+        ids
+    }
+
+    fn item_ids(w: &AgentWatch) -> Vec<String> {
+        w.with_state(|s| s.items().iter().map(|i| i.id.to_string()).collect()).unwrap_or_default()
+    }
+
+    /// A start: a conversation this device kept is there before any hub
+    /// answers, as after a dropped link (held as unreachable: every intent
+    /// off, the activity stale), with its reading place; the first snapshot
+    /// replaces it in place (the same items) and is kept in its turn.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_kept_conversation_is_held_as_unreachable_until_its_first_snapshot() {
+        let c = Client::played(ClientOptions::default());
+        let ids = keep_conversation(&c, "conv-1", "e1", r#"{"following":false}"#);
+        assert!(!ids.is_empty());
+        let w = c.watch_agent(&machine(), &ConversationId::from("conv-1"), None);
+        assert!(w.is_kept());
+        assert_eq!(item_ids(&w), ids);
+        w.with_state(|s| {
+            assert!(s.held_unreachable());
+            assert!(s.capabilities().available.is_empty(), "no intent is offered on it");
+            assert_eq!(s.capabilities().reason("prompt.submit"), Some(yahui_protocol::agent::UnavailableReason::Unreachable));
+            assert_eq!(s.live().unwrap().activity.freshness, yahui_protocol::catalog::Freshness::Stale);
+        })
+        .unwrap();
+        assert_eq!(c.reading_place(&machine(), "conv-1").as_deref(), Some(r#"{"following":false}"#));
+        let mut ev = w.subscribe();
+        let mut hub = PlayedHub::connect(&c, false).await;
+        let (_, id) = hub.next_conversation().await;
+        assert!(w.is_kept(), "kept until the snapshot comes");
+        hub.answer(&id, "conv-1");
+        next_snapshot(&mut ev).await;
+        assert!(!w.is_kept());
+        assert_eq!(item_ids(&w), ids, "replaced in place");
+        assert!(w.with_state(|s| !s.held_unreachable() && s.capabilities().allows("prompt.submit")).unwrap());
+        let kept = c.kept_now();
+        let k = kept.conversation(&machine(), "conv-1").expect("kept again");
+        assert_eq!(k.cache_epoch, "e1");
+        assert_eq!(k.place.as_deref(), Some(r#"{"following":false}"#), "the place stays");
+        c.shutdown();
+    }
+
+    /// What was kept of another cache epoch goes with the first snapshot (the
+    /// new one is kept in its place); a preload starts empty and is not kept;
+    /// a reading place told moves what is kept around it.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn kept_rows_of_another_epoch_go_and_a_preload_is_not_kept() {
+        let c = Client::played(ClientOptions::default());
+        let ids = keep_conversation(&c, "conv-1", "e0", r#"{"following":true}"#);
+        // The old epoch had an item this one does not.
+        c.keep(|b| {
+            let mut k = b.conversation(&machine(), "conv-1").unwrap().clone();
+            let mut gone = k.snapshot.items[0].clone();
+            gone.id = "kept-only".into();
+            k.snapshot.items.push(gone);
+            assert!(b.put_conversation(k));
+        });
+        let pre = c.watch_agent_with(&machine(), &ConversationId::from("conv-1"), WatchOptions { preload: true, ..WatchOptions::default() });
+        assert!(pre.state().is_none() && !pre.is_kept());
+        drop(pre);
+        let w = c.watch_agent(&machine(), &ConversationId::from("conv-1"), None);
+        assert!(item_ids(&w).iter().any(|i| i == "kept-only"), "drawn as kept until the machine answers");
+        let mut ev = w.subscribe();
+        let mut hub = PlayedHub::connect(&c, false).await;
+        let (_, id) = hub.next_conversation().await;
+        hub.answer(&id, "conv-1");
+        next_snapshot(&mut ev).await;
+        assert_eq!(item_ids(&w), ids, "only this epoch's items: none of the old one stays");
+        assert!(c.keep_peek(|b| b.conversation(&machine(), "conv-1").is_none()), "the old epoch's rows went");
+        let last = ids.last().unwrap().clone();
+        c.set_reading_place(&machine(), "conv-1", r#"{"following":false}"#.into(), Some(last.as_str().into()));
+        let kept = c.kept_now();
+        let k = kept.conversation(&machine(), "conv-1").expect("this epoch's");
+        assert_eq!(k.cache_epoch, "e1");
+        assert_eq!(k.anchor.as_ref().map(|a| a.to_string()), Some(last));
+        assert_eq!(c.reading_place(&machine(), "conv-1").as_deref(), Some(r#"{"following":false}"#));
         c.shutdown();
     }
 

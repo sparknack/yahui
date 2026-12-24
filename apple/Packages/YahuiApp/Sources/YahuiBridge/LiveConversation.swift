@@ -31,7 +31,7 @@ final class LiveConversation: ConversationHandle, @unchecked Sendable {
                                        generation: h.generation, revision: h.revision, parentConversationId: h.parentConversationId,
                                        title: h.title, activity: h.activity, hasMore: h.hasMore, indexState: h.indexState,
                                        itemCount: Int(h.itemCount), conversationJSON: h.conversationJson, turnsJSON: h.turnsJson,
-                                       infoJSON: h.infoJson, liveJSON: h.liveJson, capabilitiesJSON: h.capabilitiesJson)
+                                       infoJSON: h.infoJson, liveJSON: h.liveJson, capabilitiesJSON: h.capabilitiesJson, kept: h.kept)
     }
 
     func itemStamps() -> [String: ItemStampValue] { Self.stamps(watch.itemStamps()) }
@@ -184,6 +184,14 @@ extension LiveClient {
     public func setVisibleConversations(focused: PreloadTarget?, visible: [PreloadTarget]) {
         func ref(_ t: PreloadTarget) -> ConversationRef { ConversationRef(machineId: t.machineId, conversationId: t.conversationId) }
         client.setVisibleConversations(focused: focused.map(ref), visible: visible.map(ref))
+    }
+
+    public func setReadingPlace(_ place: String, machineId: String, conversationId: String, anchor: String?) {
+        client.setReadingPlace(machineId: machineId, conversationId: conversationId, place: place, anchorItemId: anchor)
+    }
+
+    public func readingPlace(machineId: String, conversationId: String) -> String? {
+        client.readingPlace(machineId: machineId, conversationId: conversationId)
     }
 
     /// The tallest a chat pane can be before its page is laid out: the screen's height (0: not known, off the main thread).

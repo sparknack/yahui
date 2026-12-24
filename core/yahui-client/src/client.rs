@@ -644,6 +644,9 @@ struct State {
     /// What a start shows before the hubs answer ([`crate::kept`]), as
     /// last written or read.
     kept: crate::kept::KeptBook,
+    /// The reading places told in this run ([`Client::set_reading_place`]):
+    /// the place (the app's form) and the item it is in.
+    places: std::collections::HashMap<(MachineId, String), (String, Option<yahui_protocol::agent::ItemId>)>,
 }
 
 const MAX_ORPHANS: usize = 256;
@@ -717,6 +720,8 @@ pub(crate) struct Inner {
     account_usage_save: Mutex<Vec<u8>>,
     /// Wakes the writer of the kept state ([`Inner::save_kept`]).
     kept_kick: Arc<tokio::sync::Notify>,
+    /// The conversation watches whose state is kept ([`crate::agent::KeptWatches`]).
+    kept_watches: Mutex<crate::agent::KeptWatches>,
     /// The kept state's bytes last written.
     kept_saved: Mutex<Vec<u8>>,
 }
@@ -1410,11 +1415,13 @@ impl Client {
                     .as_deref()
                     .map(crate::kept::load)
                     .unwrap_or_default(),
+                places: Default::default(),
             }),
             events,
             groups_save: Mutex::new(()),
             account_usage_save: Mutex::new(Vec::new()),
             kept_kick: Arc::new(tokio::sync::Notify::new()),
+            kept_watches: Mutex::new(crate::agent::KeptWatches::default()),
             kept_saved: Mutex::new(Vec::new()),
             opts,
             tasks: Mutex::new(Vec::new()),
@@ -2269,6 +2276,66 @@ impl Client {
         &self.inner.agent_order
     }
 
+    pub(crate) fn kept_watches(&self) -> &Mutex<crate::agent::KeptWatches> {
+        &self.inner.kept_watches
+    }
+
+    /// Writes the kept state soon ([`Inner::save_kept`]).
+    pub(crate) fn kick_kept(&self) {
+        self.inner.kept_kick.notify_one();
+    }
+
+    /// What was kept of a conversation ([`crate::kept`]), if anything.
+    pub(crate) fn kept_conversation(&self, machine: &MachineId, conversation: &str) -> Option<crate::kept::KeptConversation> {
+        self.inner.st.lock().unwrap().kept.conversation(machine, conversation).cloned()
+    }
+
+    /// The conversation's reading place (the place, its item): this run's,
+    /// else the one kept.
+    pub(crate) fn kept_place(&self, machine: &MachineId, conversation: &str) -> (Option<String>, Option<yahui_protocol::agent::ItemId>) {
+        let st = self.inner.st.lock().unwrap();
+        match st.places.get(&(machine.clone(), conversation.to_owned())) {
+            Some((p, a)) => (Some(p.clone()), a.clone()),
+            None => st.kept.conversation(machine, conversation).map(|c| (c.place.clone(), c.anchor.clone())).unwrap_or_default(),
+        }
+    }
+
+    /// The conversation's live watch answered with `cache_epoch`: what was
+    /// kept of another epoch goes.
+    pub(crate) fn kept_conversation_epoch(&self, machine: &MachineId, conversation: &str, cache_epoch: &str) {
+        if self.inner.st.lock().unwrap().kept.conversation_epoch(machine, conversation, cache_epoch) {
+            self.kick_kept();
+        }
+    }
+
+    /// Where the user reads conversation `conversation` of `machine` now:
+    /// `place` in the app's own form (given back by [`Client::reading_place`],
+    /// in this run and after a restart), `anchor` the item it is in (`None`:
+    /// the end). The conversation's kept items are the ones around it.
+    pub fn set_reading_place(&self, machine: &MachineId, conversation: &str, place: String, anchor: Option<yahui_protocol::agent::ItemId>) {
+        let key = (machine.clone(), conversation.to_owned());
+        let v = (place, anchor);
+        {
+            let mut st = self.inner.st.lock().unwrap();
+            if st.places.get(&key) == Some(&v) {
+                return;
+            }
+            st.places.insert(key, v);
+        }
+        self.inner.kept_watches.lock().unwrap().touch(machine, conversation);
+        self.kick_kept();
+    }
+
+    /// The last reading place told for the conversation, in this run or (kept
+    /// on this device) in an earlier one; `None`: none.
+    pub fn reading_place(&self, machine: &MachineId, conversation: &str) -> Option<String> {
+        let st = self.inner.st.lock().unwrap();
+        if let Some((p, _)) = st.places.get(&(machine.clone(), conversation.to_owned())) {
+            return Some(p.clone());
+        }
+        st.kept.conversation(machine, conversation).and_then(|c| c.place.clone())
+    }
+
     /// The newest rate-limit reading of every provider (an agent kind on
     /// one machine) any watched conversation gave, except the agent kinds
     /// with an account usage assignment (their meters come from
@@ -2942,11 +3009,7 @@ impl Inner {
         let Some(path) = self.opts.kept.clone() else {
             return;
         };
-        let bytes = {
-            let mut st = self.st.lock().unwrap();
-            st.refresh_kept();
-            st.kept.to_bytes()
-        };
+        let bytes = self.update_kept();
         if *self.kept_saved.lock().unwrap() == bytes {
             return;
         }
@@ -2956,6 +3019,38 @@ impl Inner {
             Ok(Err(e)) => warn!(error = %e, "kept state not written"),
             Err(e) => warn!(error = %e, "kept state not written"),
         }
+    }
+
+    /// The kept state from the live one (lists, catalogs, the changed
+    /// conversations), as the file's bytes.
+    fn update_kept(&self) -> Vec<u8> {
+        // The watches' states are cut without the state's lock held (lock
+        // order: a watch's state never waits for it), each around its
+        // reading place: this run's, else the one kept.
+        let places: std::collections::HashMap<_, _> = {
+            let st = self.st.lock().unwrap();
+            let kept = st
+                .kept
+                .conversations()
+                .iter()
+                .map(|c| ((c.machine_id.clone(), c.conversation_id.clone()), (c.place.clone(), c.anchor.clone())));
+            let told = st.places.iter().map(|(k, (p, a))| (k.clone(), (Some(p.clone()), a.clone())));
+            kept.chain(told).collect()
+        };
+        let cuts = self
+            .kept_watches
+            .lock()
+            .unwrap()
+            .cuts(|m, c| places.get(&(m.clone(), c.to_owned())).cloned().unwrap_or_default());
+        let bytes = {
+            let mut st = self.st.lock().unwrap();
+            st.refresh_kept();
+            for c in cuts {
+                st.kept.put_conversation(c);
+            }
+            st.kept.to_bytes()
+        };
+        bytes
     }
 
     /// Rewrites the groups cache file (if the app named one) from the book
@@ -4479,6 +4574,23 @@ async fn probe_direct(
 
 #[cfg(test)]
 impl Client {
+    /// Tests: changes what this device keeps ([`crate::kept`]).
+    pub(crate) fn keep(&self, f: impl FnOnce(&mut crate::kept::KeptBook)) {
+        f(&mut self.inner.st.lock().unwrap().kept);
+    }
+
+    /// Tests: reads what this device keeps, as it is.
+    pub(crate) fn keep_peek<R>(&self, f: impl FnOnce(&crate::kept::KeptBook) -> R) -> R {
+        f(&self.inner.st.lock().unwrap().kept)
+    }
+
+    /// Tests: what this device keeps now, brought up to date as a write
+    /// would ([`Inner::save_kept`]).
+    pub(crate) fn kept_now(&self) -> crate::kept::KeptBook {
+        self.inner.update_kept();
+        self.inner.st.lock().unwrap().kept.clone()
+    }
+
     /// Tests: a client with one hub that is never dialled: the tests play
     /// it on in-memory connections, each served by [`Client::serve_played`]
     /// as a dialled one is.

@@ -1,8 +1,8 @@
 //! What this device keeps between starts, so that a start shows what was on
 //! screen last time (01.01 §6.5 "客户端持久缓存"): per paired hub its last
-//! machine list, per machine its last catalog snapshot, per conversation the
-//! rows shown around the reading place and the place itself. Opened tool
-//! contents are not kept (they load on expansion).
+//! machine list, per machine its last catalog snapshot, per conversation its
+//! watch's own snapshot cut to the items around the reading place, and the
+//! place itself. Opened tool contents are not kept (they load on expansion).
 //!
 //! Display only: capabilities, input and the preconditions of every command
 //! come from the live connection. Each kept part carries the `cache_epoch`
@@ -17,13 +17,14 @@
 
 use serde::{Deserialize, Serialize};
 use std::path::Path;
+use yahui_protocol::agent::{ConversationSnapshot, ItemId};
 use yahui_protocol::catalog::CatalogSnapshot;
 use yahui_protocol::hub::Machine;
 use yahui_protocol::MachineId;
 
-/// A conversation keeps at most this many rows...
+/// A conversation keeps at most this many items...
 pub const CONVERSATION_ROWS: usize = 120;
-/// ...and at most this many bytes (its rows and its place).
+/// ...and at most this many bytes (its snapshot and its place).
 pub const CONVERSATION_BYTES: usize = 256 * 1024;
 /// The store keeps at most this many conversations...
 pub const CONVERSATIONS: usize = 48;
@@ -54,49 +55,80 @@ pub struct KeptCatalog {
     bytes: usize,
 }
 
-/// A conversation as it was last shown: its rows around the reading place,
-/// and the place. Both are the app's own form, kept as given.
+/// A conversation as it was last shown: its watch's own snapshot cut to the
+/// items around the reading place, and the place.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct KeptConversation {
     pub machine_id: MachineId,
     pub conversation_id: String,
-    /// The `cache_epoch` of the `agent.watch` the rows came from.
+    /// The `cache_epoch` of the `agent.watch` the snapshot came from.
     pub cache_epoch: String,
-    /// Where the user was reading.
-    pub place: String,
-    /// The rows shown, in order.
-    pub rows: Vec<String>,
-    /// The row the place is in (an index into `rows`): trimming keeps the
-    /// rows nearest to it.
-    pub anchor: usize,
+    /// Where the user was reading, in the app's form; `None`: not told.
+    pub place: Option<String>,
+    /// The item the place is in; `None`: the end. Trimming keeps the items
+    /// nearest to it.
+    pub anchor: Option<ItemId>,
+    /// The snapshot, its items in timeline order.
+    pub snapshot: ConversationSnapshot,
+    /// Its size in the file (counted against the limits).
+    #[serde(skip)]
+    bytes: usize,
+}
+
+fn json_bytes<T: Serialize>(v: &T) -> usize {
+    serde_json::to_vec(v).map(|b| b.len()).unwrap_or(0)
 }
 
 impl KeptConversation {
+    /// `snapshot` (a watch's, cut to at most [`CONVERSATION_ROWS`] items
+    /// around `anchor`), its work items as heads, trimmed to
+    /// [`CONVERSATION_BYTES`] by the item farthest from the anchor first
+    /// (the one before it on a tie); only the turns of the items kept stay.
+    pub fn new(
+        machine_id: MachineId,
+        conversation_id: String,
+        cache_epoch: String,
+        place: Option<String>,
+        anchor: Option<ItemId>,
+        mut snapshot: ConversationSnapshot,
+    ) -> KeptConversation {
+        // Opened contents are not kept: they load when opened again.
+        let items: Vec<_> = std::mem::take(&mut snapshot.items).iter().map(|i| i.to_head()).collect();
+        let mut at = anchor
+            .as_ref()
+            .and_then(|a| items.iter().position(|i| &i.id == a))
+            .unwrap_or(items.len().saturating_sub(1));
+        let sizes: Vec<usize> = items.iter().map(json_bytes).collect();
+        let (mut lo, mut hi) = (0, items.len());
+        let mut bytes = place.as_ref().map_or(0, String::len) + json_bytes(&snapshot) + sizes.iter().sum::<usize>();
+        while hi > lo && (hi - lo > CONVERSATION_ROWS || bytes > CONVERSATION_BYTES) {
+            if at - lo >= hi - 1 - at && at > lo {
+                bytes -= sizes[lo];
+                lo += 1;
+            } else if hi - 1 > at {
+                hi -= 1;
+                bytes -= sizes[hi];
+            } else {
+                // Only the anchor is left and it is over the limit.
+                bytes -= sizes[lo];
+                lo += 1;
+                at = lo;
+            }
+        }
+        snapshot.page.has_more |= lo > 0;
+        snapshot.items = items.into_iter().skip(lo).take(hi - lo).collect();
+        let turns: std::collections::BTreeSet<_> = snapshot.items.iter().filter_map(|i| i.turn_id.clone()).collect();
+        snapshot.turns.retain(|t| turns.contains(&t.id));
+        let bytes = place.as_ref().map_or(0, String::len) + json_bytes(&snapshot);
+        KeptConversation { machine_id, conversation_id, cache_epoch, place, anchor, snapshot, bytes }
+    }
+
     fn bytes(&self) -> usize {
-        self.place.len() + self.rows.iter().map(String::len).sum::<usize>()
+        self.bytes
     }
 
     fn is(&self, machine: &MachineId, conversation: &str) -> bool {
         &self.machine_id == machine && self.conversation_id == conversation
-    }
-
-    /// Down to [`CONVERSATION_ROWS`] rows and [`CONVERSATION_BYTES`]: the
-    /// row farthest from the anchor goes first (the one before it on a tie).
-    fn trim(&mut self) {
-        self.anchor = self.anchor.min(self.rows.len().saturating_sub(1));
-        let mut bytes = self.bytes();
-        while !self.rows.is_empty()
-            && (self.rows.len() > CONVERSATION_ROWS || bytes > CONVERSATION_BYTES)
-        {
-            let after = self.rows.len() - 1 - self.anchor;
-            let gone = if self.anchor >= after && self.anchor > 0 {
-                self.anchor -= 1;
-                self.rows.remove(0)
-            } else {
-                self.rows.pop().expect("not empty")
-            };
-            bytes -= gone.len();
-        }
     }
 }
 
@@ -218,20 +250,20 @@ impl KeptBook {
     }
 
     /// A conversation as it is shown now (only of a machine a kept hub
-    /// lists): trimmed to its limits, it becomes the most recently shown;
+    /// lists): it becomes the most recently shown;
     /// the least recently shown go while the store is over its limits.
     /// Returns whether anything changed.
-    pub fn put_conversation(&mut self, mut c: KeptConversation) -> bool {
+    pub fn put_conversation(&mut self, c: KeptConversation) -> bool {
         if !self.listed(&c.machine_id) {
             return false;
         }
-        c.trim();
         let i = self
             .conversations
             .iter()
             .position(|x| x.is(&c.machine_id, &c.conversation_id));
         if c.bytes() > CONVERSATION_BYTES {
-            // Its place alone is over the limit: nothing of it is kept.
+            // Its place and header alone are over the limit: nothing of it
+            // is kept.
             return i.map(|i| self.conversations.remove(i)).is_some();
         }
         if let Some(i) = i {
@@ -245,8 +277,8 @@ impl KeptBook {
         true
     }
 
-    /// The conversation's live watch answered with `cache_epoch`: kept rows
-    /// of another epoch go. Returns whether they did.
+    /// The conversation's live watch answered with `cache_epoch`: what was
+    /// kept of another epoch goes. Returns whether they did.
     pub fn conversation_epoch(&mut self, machine: &MachineId, conversation: &str, cache_epoch: &str) -> bool {
         let before = self.conversations.len();
         self.conversations
@@ -303,6 +335,9 @@ impl KeptBook {
         };
         for c in &mut book.catalogs {
             c.bytes = snapshot_bytes(&c.snapshot);
+        }
+        for c in &mut book.conversations {
+            c.bytes = c.place.as_ref().map_or(0, String::len) + json_bytes(&c.snapshot);
         }
         book.prune();
         book
@@ -375,21 +410,28 @@ mod tests {
         MachineId::from(s)
     }
 
-    fn conv(m: &str, c: &str, rows: usize, row_len: usize) -> KeptConversation {
-        KeptConversation {
-            machine_id: mid(m),
-            conversation_id: c.to_owned(),
-            cache_epoch: "e1".into(),
-            place: "p".into(),
-            // Row i: its number, padded to `row_len` bytes.
-            rows: (0..rows)
-                .map(|i| {
-                    let n = i.to_string();
-                    n.clone() + &"x".repeat(row_len.saturating_sub(n.len()))
-                })
-                .collect(),
-            anchor: rows.saturating_sub(1),
-        }
+    /// A conversation's snapshot of `items` items, item i (`i<i>`, in turn
+    /// `t<i>`) holding `item_len` bytes of text.
+    fn conversation_snapshot(items: usize, item_len: usize) -> ConversationSnapshot {
+        let items: Vec<_> = (0..items)
+            .map(|i| json!({"id": format!("i{i}"), "position": format!("{}", i + 1), "revision": "1", "turn_id": format!("t{i}"),
+                "kind": "assistant_message", "blocks": [{"type": "text", "body": {"text": "x".repeat(item_len)}}]}))
+            .collect();
+        let turns: Vec<_> = (0..items.len()).map(|i| json!({"id": format!("t{i}"), "position": format!("{}", i + 1), "revision": "1", "state": "ended"})).collect();
+        serde_json::from_value(json!({
+            "conversation": {"id": "k", "machine_id": "m1", "agent": {"kind": "claude"}, "generation": "g1"},
+            "revision": "1", "info": {}, "capabilities": {"available": ["prompt.submit"]},
+            "turns": turns, "items": items, "page": {"has_more": false, "index_state": "ready"}
+        }))
+        .expect("a conversation snapshot")
+    }
+
+    fn conv(m: &str, c: &str, items: usize, item_len: usize) -> KeptConversation {
+        KeptConversation::new(mid(m), c.to_owned(), "e1".into(), Some("p".into()), None, conversation_snapshot(items, item_len))
+    }
+
+    fn ids(c: &KeptConversation) -> Vec<String> {
+        c.snapshot.items.iter().map(|i| i.id.to_string()).collect()
     }
 
     fn book(machines: &[&str]) -> KeptBook {
@@ -407,7 +449,7 @@ mod tests {
         assert_eq!(back, b);
         assert_eq!(back.hub("gw-1").map(|h| h.machines.len()), Some(2));
         assert_eq!(back.catalog(&mid("m1")).map(|c| c.cache_epoch.as_str()), Some("c1"));
-        assert_eq!(back.conversation(&mid("m1"), "k1").map(|c| c.rows.len()), Some(3));
+        assert_eq!(back.conversation(&mid("m1"), "k1").map(|c| c.snapshot.items.len()), Some(3));
         assert!(back.bytes() > 0);
     }
 
@@ -420,24 +462,28 @@ mod tests {
     }
 
     #[test]
-    fn a_conversation_keeps_the_rows_nearest_its_place() {
+    fn a_conversation_keeps_the_items_nearest_its_place() {
         let mut b = book(&["m1"]);
-        let mut c = conv("m1", "k1", 200, 2);
-        c.anchor = 50;
-        b.put_conversation(c.clone());
+        let c = KeptConversation::new(mid("m1"), "k1".into(), "e1".into(), Some("p".into()), Some("i150".into()), conversation_snapshot(200, 2));
+        b.put_conversation(c);
         let kept = b.conversation(&mid("m1"), "k1").unwrap();
-        assert_eq!(kept.rows.len(), CONVERSATION_ROWS);
-        // The row at the place stays, with rows on both sides of it.
-        assert_eq!(kept.rows[kept.anchor], c.rows[50]);
-        assert!(kept.anchor > 0 && kept.anchor < kept.rows.len() - 1);
-        // Bytes: 10 rows of 64 KiB do not fit in 256 KiB.
-        let mut big = conv("m1", "k2", 10, 64 * 1024);
-        big.anchor = 9;
-        b.put_conversation(big.clone());
+        let got = ids(kept);
+        assert_eq!(got.len(), CONVERSATION_ROWS);
+        // The item at the place stays, with items on both sides of it, and
+        // only their turns; earlier items left out say so.
+        let at = got.iter().position(|i| i == "i150").expect("the anchor stays");
+        assert!(at > 0 && at < got.len() - 1);
+        assert_eq!(kept.snapshot.turns.len(), CONVERSATION_ROWS);
+        assert!(kept.snapshot.page.has_more);
+        // Bytes: 10 items of 64 KiB do not fit in 256 KiB; the end stays.
+        let big = conv("m1", "k2", 10, 64 * 1024);
+        b.put_conversation(big);
         let kept = b.conversation(&mid("m1"), "k2").unwrap();
         assert!(kept.bytes() <= CONVERSATION_BYTES);
-        assert_eq!(kept.rows.last(), big.rows.last());
-        assert_eq!(kept.rows.len(), 3);
+        assert_eq!(ids(kept), ["i7", "i8", "i9"]);
+        // What the file gives back is sized the same.
+        let back = KeptBook::from_bytes(&b.to_bytes());
+        assert_eq!(back.bytes(), b.bytes());
     }
 
     #[test]
@@ -448,7 +494,7 @@ mod tests {
         }
         // Shown again: k0 is now the most recent.
         let mut again = conv("m1", "k0", 1, 1);
-        again.place = "q".into();
+        again.place = Some("q".into());
         b.put_conversation(again);
         b.put_conversation(conv("m1", "new", 1, 1));
         assert_eq!(b.conversations().len(), CONVERSATIONS);
@@ -472,8 +518,7 @@ mod tests {
         assert!(b.conversation(&mid("m1"), "k0").is_none());
         assert_eq!(b.conversations().last().map(|c| c.conversation_id.as_str()), Some("k47"));
         // A place alone over a conversation's limit is not kept.
-        let mut odd = conv("m1", "odd", 1, 1);
-        odd.place = "p".repeat(CONVERSATION_BYTES + 1);
+        let odd = KeptConversation::new(mid("m1"), "odd".into(), "e1".into(), Some("p".repeat(CONVERSATION_BYTES + 1)), None, conversation_snapshot(1, 1));
         assert!(!b.put_conversation(odd));
         assert!(b.conversation(&mid("m1"), "odd").is_none());
     }

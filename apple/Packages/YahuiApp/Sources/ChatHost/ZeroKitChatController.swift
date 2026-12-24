@@ -758,7 +758,7 @@ import simd
             anchoredRowID = nil
             anchoredRowScreenY = 0
             if let s = newSession {
-                let rawPos = model?.chats.position(machineId: machineId, paneId: paneId, conversationId: s.conversationId)
+                let rawPos = model?.chats.position(machineId: machineId, conversationId: s.conversationId)
                 lastSavedPositionJSON = rawPos
                 pendingRestorePosition = SavedReadingPosition.decode(rawPos)
                 isAutoFollow = pendingRestorePosition?.following ?? true
@@ -912,7 +912,7 @@ import simd
         guard let json = SavedReadingPosition.encode(following: following, anchorKey: key, anchorOff: off),
               json != lastSavedPositionJSON else { return }
         lastSavedPositionJSON = json
-        model.chats.setPosition(json, machineId: machineId, paneId: paneId, conversationId: conversationId)
+        model.chats.setPosition(json, machineId: machineId, conversationId: conversationId)
     }
 
     func flashScrollbar() {

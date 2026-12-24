@@ -163,6 +163,15 @@ final class FakeClient: ClientAPI, @unchecked Sendable {
         lock.withLock { onScreenLog.append("visible \(focused?.key ?? "-") [\(visible.map(\.key).joined(separator: ","))]") }
     }
 
+    /// Reading places told (machine/conversation → place, anchor), as the client library keeps them.
+    var places: [String: (place: String, anchor: String?)] = [:]
+    func setReadingPlace(_ place: String, machineId: String, conversationId: String, anchor: String?) {
+        lock.withLock { places["\(machineId)/\(conversationId)"] = (place, anchor) }
+    }
+    func readingPlace(machineId: String, conversationId: String) -> String? {
+        lock.withLock { places["\(machineId)/\(conversationId)"]?.place }
+    }
+
     func recheckConnections() { lock.withLock { calls.append("recheck") } }
 
     // Latency traces: the library's side played here. With `tracing` on, `traceBegin` hands out

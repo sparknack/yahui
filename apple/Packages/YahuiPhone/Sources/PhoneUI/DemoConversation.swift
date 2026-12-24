@@ -70,6 +70,7 @@ final class DemoConversation: ConversationHandle, @unchecked Sendable {
         if Self.kinds { addKinds() }
         if Self.media { addMedia() }
         if Self.tools { addTools() }
+        if DemoClient.linkFiles { addFileLinks() }
         if Self.earlier { holdEarlier() }
         if Self.stream { startStreaming() }
         requests = Self.requestKinds.compactMap { k in Self.requestJSON(k).map { (k, $0) } }
@@ -317,6 +318,18 @@ final class DemoConversation: ConversationHandle, @unchecked Sendable {
                 display: ["type": "diff", "files": [["path": "/Users/example/compaction/groups.txt", "op": "modify", "added": 90, "removed": 0,
                                                      "diff": ["text": diff]]]])
         add(id: "ta1", kind: "assistant_message", turn: "R1", text: "The plan merges small segments into groups; the last build wrote every group.")
+    }
+
+    /// With `YAHUI_UITEST_DEMO_FILES` (ZeroKitTouchViewerTests): one turn more whose answer links files of the meadow
+    /// checkout, one link per line: code at a line, a long table, Markdown, a picture, a file too large to view, one
+    /// that reads slowly, one whose first read fails, and one that does not exist.
+    private func addFileLinks() {
+        add(id: "fu1", kind: "user_message", turn: "F1", text: "Where is the level table?")
+        let links = [("Store.swift", "Sources/Meadow/Store.swift#L4"), ("Table.swift", "/Users/example/src/meadow/Sources/Meadow/Table.swift#L60"),
+                     ("README.md", "README.md"), ("layout.png", "docs/layout.png"), ("dump.log", "docs/dump.log"),
+                     ("Slow.swift", "Sources/Meadow/Slow.swift"), ("Flaky.swift", "Sources/Meadow/Flaky.swift"), ("Gone.swift", "Sources/Meadow/Gone.swift")]
+        add(id: "fa1", kind: "assistant_message", turn: "F1",
+            text: "The files:\n\n" + links.map { "- [\($0.0)](\($0.1))" }.joined(separator: "\n"))
     }
 
     private func addTool(id: String, turn: String, name: String, kind: String, summary: String, display: [String: Any],

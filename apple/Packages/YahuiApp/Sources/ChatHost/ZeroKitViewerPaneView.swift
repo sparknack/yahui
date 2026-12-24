@@ -26,7 +26,7 @@ import ZeroKitMac
         super.init(frame: .zero)
         wantsLayer = true
         layer?.backgroundColor = nil
-        controller.canvasController.canvasView = view
+        controller.canvasController.canvasHost = view
     }
 
     @available(*, unavailable)
@@ -230,14 +230,14 @@ public struct ZeroKitViewerCanvasRepresentable: NSViewRepresentable {
 
     public func makeNSView(context: Context) -> ZeroKitViewerContainerView {
         let container = try! ZeroKitViewerContainerView(controller: controller)
-        controller.canvasController.canvasView = container.canvasView
+        controller.canvasController.canvasHost = container.canvasView
         return container
     }
 
     public func updateNSView(_ container: ZeroKitViewerContainerView, context: Context) {
         if container.canvasView.controller !== controller.canvasController {
             container.canvasView.controller = controller.canvasController
-            controller.canvasController.canvasView = container.canvasView
+            controller.canvasController.canvasHost = container.canvasView
         }
         let changed = controller.theme.id != theme.id
         controller.setTheme(theme.id)
@@ -250,8 +250,8 @@ public struct ZeroKitViewerCanvasRepresentable: NSViewRepresentable {
     }
 
     public static func dismantleNSView(_ container: ZeroKitViewerContainerView, coordinator: ()) {
-        if container.viewer?.canvasController.canvasView === container.canvasView {
-            container.viewer?.canvasController.canvasView = nil
+        if container.viewer?.canvasController.canvasHost === container.canvasView {
+            container.viewer?.canvasController.canvasHost = nil
         }
     }
 }

@@ -18,22 +18,61 @@ extension DemoClient: FilesAPI, GitAPI {
         DemoTree(scope: scope, listed: demoFiles(machineId, scope.workspaceId))
     }
 
+    /// With `YAHUI_UITEST_DEMO_FILES` (ZeroKitTouchViewerTests): a link to a file of the meadow checkout (a path in
+    /// it, or under its folder, with an optional `#L12`) resolves on every machine, in the link scope, and reads
+    /// there; so do the files only links reach (`DemoTree.linkFiles`). Without it no link resolves.
+    static let linkFiles = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_FILES"] != nil
+
+    /// The checkout's path of `path` read in `scope`: as it is in meadow's workspace; under the checkout's folder in
+    /// the link scope (with `linkFiles`).
+    private func demoPath(_ machineId: String, _ scope: FileScope, _ path: String) -> String? {
+        if demoFiles(machineId, scope.workspaceId) { return path }
+        guard Self.linkFiles, scope.workspaceId == nil, path.hasPrefix(DemoTree.dir + "/") else { return nil }
+        return String(path.dropFirst(DemoTree.dir.count + 1))
+    }
+
     func filesResolve(machineId: String, link: String, workspaceId: String?, terminalId: String?,
                       conversationId: String?) async throws -> ResolvedFile {
-        throw FilesError(code: "not_found")
+        var path = link, line: Int?
+        if let h = path.range(of: "#L") {
+            line = Int(path[h.upperBound...])
+            path = String(path[..<h.lowerBound])
+        }
+        if path.hasPrefix(DemoTree.dir + "/") { path.removeFirst(DemoTree.dir.count + 1) }
+        guard Self.linkFiles, let size = DemoTree.size(path) else { throw FilesError(code: "not_found") }
+        let scope = FileScope.link(terminalId: terminalId, conversationId: conversationId), absolute = DemoTree.dir + "/" + path
+        return ResolvedFile(root: FileRoot(scope: scope, dir: nil), scope: scope, path: absolute, absolute: absolute, line: line,
+                            stat: FileStat(kind: "file", size: size, revision: "r1"))
     }
 
     func filesStat(machineId: String, scope: FileScope, path: String) async throws -> FileStat {
-        guard demoFiles(machineId, scope.workspaceId), let text = DemoTree.texts[path] else { throw FilesError(code: "not_found") }
-        return FileStat(kind: "file", size: UInt64(text.utf8.count), revision: "r1")
+        guard let p = demoPath(machineId, scope, path), let size = DemoTree.size(p) else { throw FilesError(code: "not_found") }
+        return FileStat(kind: "file", size: size, revision: "r1")
     }
 
     func filesRead(machineId: String, scope: FileScope, path: String, offset: UInt64, maxBytes: UInt64?,
                    revision: String?) async throws -> FileChunk {
-        guard demoFiles(machineId, scope.workspaceId), let text = DemoTree.texts[path] else { throw FilesError(code: "not_found") }
-        let size = UInt64(text.utf8.count)
-        return FileChunk(root: FileRoot(scope: scope, dir: DemoTree.dir), path: path, kind: "text", mime: "text/plain", size: size,
-                         revision: "r1", offset: 0, nextOffset: size, eof: true, text: text)
+        guard let p = demoPath(machineId, scope, path), let size = DemoTree.size(p) else { throw FilesError(code: "not_found") }
+        let root = FileRoot(scope: scope, dir: scope.workspaceId == nil ? nil : DemoTree.dir)
+        switch DemoTree.linkFiles[p] {
+        case .picture?:
+            let data = DemoConversation.demoImage("demo-img-after") ?? Data()
+            return FileChunk(root: root, path: path, kind: "image", mime: "image/png", size: UInt64(data.count), revision: "r1",
+                             offset: 0, nextOffset: UInt64(data.count), eof: true, data: data)
+        case .huge?:
+            return FileChunk(root: root, path: path, kind: "text", mime: "text/plain", size: size, revision: "r1", offset: 0,
+                             nextOffset: 0, eof: false, text: "")
+        case .slow?:
+            try await Task.sleep(for: .seconds(3))
+        case .failsOnce?:
+            if DemoTree.failOnce(p) { throw FilesError(code: "unavailable") }
+        case nil:
+            break
+        }
+        let text = DemoTree.texts[p] ?? ""
+        let n = UInt64(text.utf8.count)
+        return FileChunk(root: root, path: path, kind: "text", mime: "text/plain", size: n, revision: "r1", offset: 0, nextOffset: n,
+                         eof: true, text: text)
     }
 
     func watchFile(machineId: String, scope: FileScope, path: String) -> (any FileWatchHandle)? { nil }
@@ -107,7 +146,34 @@ private final class DemoTree: FileTreeHandle, @unchecked Sendable {
         "Sources/Meadow/Store.swift": "/// The store: a log and its segments.\nfinal class Store {\n    var segments: [Segment] = []\n\n    func put(_ key: String, _ value: String) {}\n}\n",
         "Sources/Meadow/Index/Segment.swift": "/// One sorted run of keys.\nstruct Segment {\n    var keys: [String]\n}\n",
         "Tests/MeadowTests/CompactionTests.swift": "import Testing\n@testable import Meadow\n\n@Test func dueAboveThreshold() {\n    #expect(Compaction(level: 0).due(5))\n}\n",
+        "Sources/Meadow/Table.swift": "/// The level table: one row per level, some wider than a phone.\nenum Table {\n    static let rows = [\n"
+            + (1...120).map { i in
+                i % 9 == 4 ? "        Row(level: \(i), segments: \(i * 3), note: \"" + String(repeating: "merged into larger segments ", count: 4) + "\"),"
+                    : "        Row(level: \(i), segments: \(i * 3)),"
+            }.joined(separator: "\n") + "\n    ]\n}\n",
+        "Sources/Meadow/Slow.swift": "/// Read after a while.\nstruct Slow {}\n",
+        "Sources/Meadow/Flaky.swift": "/// Read on the second try.\nstruct Flaky {}\n",
     ]
+
+    /// The files only a link reaches (`DemoClient.linkFiles`), and how they read: a picture; a file larger than the
+    /// viewer takes; one that answers after three seconds; one whose first read fails (`unavailable`).
+    enum LinkFile { case picture, huge, slow, failsOnce }
+    static let linkFiles: [String: LinkFile] = ["docs/layout.png": .picture, "docs/dump.log": .huge,
+                                                "Sources/Meadow/Slow.swift": .slow, "Sources/Meadow/Flaky.swift": .failsOnce]
+
+    /// The size `path` states, nil for no such file.
+    static func size(_ path: String) -> UInt64? {
+        switch linkFiles[path] {
+        case .picture?: return 4096
+        case .huge?: return 64 << 20
+        default: return texts[path].map { UInt64($0.utf8.count) }
+        }
+    }
+
+    private static let failedLock = NSLock()
+    nonisolated(unsafe) private static var failed: Set<String> = []
+    /// True the first time it is asked for `path`.
+    static func failOnce(_ path: String) -> Bool { failedLock.withLock { failed.insert(path).inserted } }
 
     private let scope: FileScope
     /// The meadow checkout; any other workspace's tree only answers `protocol_unavailable`.

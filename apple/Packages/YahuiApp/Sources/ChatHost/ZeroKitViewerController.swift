@@ -1,5 +1,3 @@
-#if os(macOS)
-import AppKit
 import AppState
 import AVKit
 import CoreGraphics
@@ -10,7 +8,13 @@ import Metal
 import QuartzCore
 import SwiftUI
 import ZeroKitCore
+#if os(macOS)
+import AppKit
 import ZeroKitMac
+#elseif os(iOS)
+import UIKit
+import ZeroKitIOS
+#endif
 
 // MARK: - Palette
 
@@ -62,12 +66,7 @@ struct ZeroKitViewerPalette {
         synFunction = Self.rgba(theme.color(.ansi04))
     }
 
-    static func rgba(_ color: Color) -> SIMD4<Float> {
-        let ns = NSColor(color).usingColorSpace(.sRGB) ?? NSColor.white
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        ns.getRed(&r, green: &g, blue: &b, alpha: &a)
-        return SIMD4<Float>(Float(r), Float(g), Float(b), Float(a))
-    }
+    static func rgba(_ color: Color) -> SIMD4<Float> { ZeroKitColorShim.srgba(color) }
 
     static func hex(_ c: SIMD4<Float>) -> String {
         let r = max(0, min(255, Int((c.x * 255).rounded())))
@@ -544,8 +543,7 @@ public final class ZeroKitViewerController {
             stepChangedFile(delta: -1)
         case "copyPath":
             guard let tab = tabs.first(where: { $0.id == targetId }) ?? activeTab else { return }
-            NSPasteboard.yahui.clearContents()
-            NSPasteboard.yahui.setString(tab.file.path, forType: .string)
+            YahuiPasteboard.copy(tab.file.path)
         case "copyPatch":
             copyPatch(for: targetId)
         case "openFile":
@@ -1044,8 +1042,7 @@ public final class ZeroKitViewerController {
         Task { @MainActor [weak self] in
             guard let self else { return }
             if let patch = try? await self.model?.changesPatch(machineId: tab.file.machineId, workspaceId: ws, file: cf) {
-                NSPasteboard.yahui.clearContents()
-                NSPasteboard.yahui.setString(patch.patch, forType: .string)
+                YahuiPasteboard.copy(patch.patch)
             }
         }
     }
@@ -1057,6 +1054,7 @@ public final class ZeroKitViewerController {
     }
 
     private func openExternalOrReveal(tabId: String?, reveal: Bool) {
+        #if os(macOS)
         guard let tab = tabs.first(where: { $0.id == tabId }) ?? activeTab else { return }
         guard let model, model.isThisMac(tab.file.machineId) else { return }
         let (termId, convId): (String?, String?) = {
@@ -1085,6 +1083,7 @@ public final class ZeroKitViewerController {
                 }
             }
         }
+        #endif
     }
 
     // MARK: - Helpers
@@ -1276,9 +1275,18 @@ struct ZeroKitViewerSelectionText {
 
 // MARK: - ZeroKitViewerCanvasController (120Hz Metal Renderer)
 
-@MainActor public final class ZeroKitViewerCanvasController: ZeroKitPageController {
+@MainActor public final class ZeroKitViewerCanvasController {
     public weak var viewer: ZeroKitViewerController?
-    public weak var canvasView: ZeroKitCanvasView?
+    /// The canvas the view is drawn in (the Mac's or the touch one).
+    public weak var canvasHost: (any ZeroKitCanvasHost)?
+    /// How the view is used, set by its host. By touch the host's scroll view scrolls it (`setExternalScrolling`)
+    /// and its controls are finger sized.
+    public var inputIdiom: ZeroKitInputIdiom = .pointer
+    /// The host's scroll view moves the view (the finger, its deceleration, a status bar tap): the offsets are the
+    /// scroll view's, drawn as they come, past the ends while it rubber-bands. At rest the controller's again.
+    public private(set) var isExternalScrollMoving = false
+    /// What lies over the view's bottom (the home indicator by touch): the end of a scrolling view clears it.
+    public var contentInsetBottom: Float = 0
     /// The pointer `preferredCursor(for:pointPt:)` gives where the pointer is, for the SwiftUI pointer style.
     public let pointer = ZeroKitPointerState()
 
@@ -1309,7 +1317,13 @@ struct ZeroKitViewerSelectionText {
     private var isSelectingText: Bool = false
     private var selectableTextZones: [CGRect] = []
     /// The line-number gutters drawn this frame.
-    private var gutterRects: [CGRect] = []
+    private(set) var gutterRects: [CGRect] = []
+
+    /// A line-number column is as wide as its largest number needs (at least two digits) plus its padding: the source
+    /// view's gutter and each of the unified diff's two columns.
+    static func lineNumberColumnWidth(largest: Int, digitWidth: Float, padding: Float) -> Float {
+        Float(max(2, String(max(1, largest)).count)) * digitWidth + padding
+    }
     /// The one sideways scroll area: the whole pane while its widest line is wider than the pane.
     static let horizontalScrollZoneID = "viewer-hscroll"
     /// The selectable texts of the view drawn last, by the selection's block index: one for a file or a unified
@@ -1355,11 +1369,12 @@ struct ZeroKitViewerSelectionText {
     }
 
     public var isScrollingInMotion: Bool {
-        isDirectTouchGestureActive || isMomentumScrollActive || isDraggingScrollbar || scroll.isInMotion || highlightFlashAlpha > 0.01
+        isDirectTouchGestureActive || isMomentumScrollActive || isDraggingScrollbar || isExternalScrollMoving || scroll.isInMotion
+            || highlightFlashAlpha > 0.01
     }
 
     public func requestRender(immediateWake: Bool = false) {
-        canvasView?.requestRender(immediateWake: immediateWake)
+        canvasHost?.requestRender(immediateWake: immediateWake)
     }
 
     public func invalidateLayout() {
@@ -1380,6 +1395,9 @@ struct ZeroKitViewerSelectionText {
             if let id = viewer?.activeTabId { viewer?.pendingSourceTops.remove(id) }
             highlightedLine = line
             highlightFlashAlpha = 1.0
+            // The extents now are the view drawn last (a Loading screen has none): unbounded until the file is drawn,
+            // so neither the jump's target nor `step` before that draw cuts the jump to them.
+            scroll.contentExtent = 1e9
             jumpToSourceLine(line)
         } else {
             highlightedLine = nil
@@ -1432,15 +1450,18 @@ struct ZeroKitViewerSelectionText {
         if isMomentumScrollActive && (now - lastMomentumEventTime) > 0.10 {
             isMomentumScrollActive = false
         }
-        if scroll.step(dt: dt) {
-            active = true
-        }
-        if scroll.offset < 0 {
-            scroll.snapTo(0)
-            scroll.velocity = 0
-        } else if scroll.offset > scroll.maxOffset {
-            scroll.snapTo(scroll.maxOffset)
-            scroll.velocity = 0
+        // While the host's scroll view moves the view, the offsets are its own.
+        if !isExternalScrollMoving {
+            if scroll.step(dt: dt) {
+                active = true
+            }
+            if scroll.offset < 0 {
+                scroll.snapTo(0)
+                scroll.velocity = 0
+            } else if scroll.offset > scroll.maxOffset {
+                scroll.snapTo(scroll.maxOffset)
+                scroll.velocity = 0
+            }
         }
 
         if highlightFlashAlpha > 0.005 {
@@ -1470,8 +1491,48 @@ struct ZeroKitViewerSelectionText {
         return pacing.stepEnded(active)
     }
 
+    #if os(macOS)
     public func didCommitFrame(totalAppWorkMs: Double, cpuEncodeMs: Double, gpuExecMs: Double?) {
-        pacing.frameCommitted(canvas: canvasView, offset: scroll.offset, fingersOn: isDirectTouchGestureActive)
+        pacing.frameCommitted(canvas: canvasHost as? ZeroKitCanvasView, offset: scroll.offset, fingersOn: isDirectTouchGestureActive)
+    }
+    #endif
+
+    /// The host's scroll view begins (`true`) or ends moving the view. Its start stops a motion of the controller's
+    /// own (a jump to a line) where it is.
+    public func setExternalScrolling(_ moving: Bool) {
+        guard isExternalScrollMoving != moving else { return }
+        isExternalScrollMoving = moving
+        if moving {
+            scroll.snapTo(scroll.offset)
+            scroll.velocity = 0
+        } else {
+            clampScrollOffset()
+            clampHorizontalOffset()
+        }
+        requestRender(immediateWake: true)
+    }
+
+    /// The host's scroll view's offsets while it moves the view.
+    public func setExternalOffset(x: Float, y: Float) {
+        guard isExternalScrollMoving else { return }
+        scroll.offset = y
+        horizontalOffset = x
+        requestRender(immediateWake: true)
+    }
+
+    /// Keeps the offset inside the view's extents, except while the host's scroll view moves it.
+    private func clampScrollOffset() {
+        guard !isExternalScrollMoving else { return }
+        if scroll.offset < 0 { scroll.snapTo(0) } else if scroll.offset > scroll.maxOffset { scroll.snapTo(scroll.maxOffset) }
+    }
+
+    private func clampHorizontalOffset() {
+        if !isExternalScrollMoving { horizontalOffset = max(0, min(horizontalOffset, maxHorizontalOffset)) }
+    }
+
+    /// A scrolling view's extents: its content and, past its end, what lies over the view's bottom.
+    private func updateScrollExtents(content: Float, viewport: Float) {
+        scroll.updateExtents(content: content + contentInsetBottom, viewport: viewport)
     }
 
     public func buildScene(
@@ -1497,7 +1558,9 @@ struct ZeroKitViewerSelectionText {
         actionCommands.removeAll(keepingCapacity: true)
         foldToggleIds.removeAll(keepingCapacity: true)
         // Content that moved under a resting pointer changes what is under it.
+        #if os(macOS)
         defer { updatePointer(at: lastPointerPt, hoveredID: lastPointerPt.flatMap { ctx.currentHitID(at: $0) }) }
+        #endif
 
         guard let viewer else { return }
         let sideBySideRoom = hasRoomForSideBySide
@@ -1521,6 +1584,8 @@ struct ZeroKitViewerSelectionText {
             ctx.setBackdropAlpha(0.0)
             ctx.subpixelVerticalPositioning = isScrollingInMotion
             let vpRect = CGRect(origin: .zero, size: viewportPt)
+            // The state screens and a picture are centred on the room above what lies over the bottom.
+            let screenRect = CGRect(x: 0, y: 0, width: vpRect.width, height: max(40, vpRect.height - CGFloat(contentInsetBottom)))
 
             guard let tab = viewer.activeTab else {
                 scroll.updateExtents(content: max(40, Float(vpRect.height)), viewport: max(40, Float(vpRect.height)))
@@ -1528,7 +1593,7 @@ struct ZeroKitViewerSelectionText {
                 viewer.media.frame([:])
                 drawMessageScreen(
                     ctx: ctx,
-                    vpRect: vpRect,
+                    vpRect: screenRect,
                     palette: palette,
                     title: "No file selected",
                     detail: "Select a file in the Files tree or Changes list to preview.",
@@ -1556,7 +1621,7 @@ struct ZeroKitViewerSelectionText {
             case .loading(let detail):
                 scroll.updateExtents(content: max(40, Float(vpRect.height)), viewport: max(40, Float(vpRect.height)))
                 maxHorizontalOffset = 0
-                drawLoadingScreen(ctx: ctx, vpRect: vpRect, palette: palette, detail: detail)
+                drawLoadingScreen(ctx: ctx, vpRect: screenRect, palette: palette, detail: detail)
 
             case .text(let lines, let lang, _, let revision, let partial):
                 drawSourceView(
@@ -1633,7 +1698,7 @@ struct ZeroKitViewerSelectionText {
             case .image(let asset, let sizeBytes, let mime, _):
                 scroll.updateExtents(content: max(40, Float(vpRect.height)), viewport: max(40, Float(vpRect.height)))
                 maxHorizontalOffset = 0
-                drawImageView(ctx: ctx, vpRect: vpRect, palette: palette, tabId: tab.id, asset: asset, sizeBytes: sizeBytes, mime: mime)
+                drawImageView(ctx: ctx, vpRect: screenRect, palette: palette, tabId: tab.id, asset: asset, sizeBytes: sizeBytes, mime: mime)
 
             case .imageDiff(let oldAsset, let newAsset, let status, let oldDetail, let newDetail):
                 scroll.updateExtents(content: max(40, Float(vpRect.height)), viewport: max(40, Float(vpRect.height)))
@@ -1644,7 +1709,7 @@ struct ZeroKitViewerSelectionText {
                 scroll.updateExtents(content: max(40, Float(vpRect.height)), viewport: max(40, Float(vpRect.height)))
                 maxHorizontalOffset = 0
                 if let state {
-                    drawMessageScreen(ctx: ctx, vpRect: vpRect, palette: palette, title: mime.isEmpty ? "Media" : mime, detail: state, canRetry: true, canOpenExternal: false, isClean: false)
+                    drawMessageScreen(ctx: ctx, vpRect: screenRect, palette: palette, title: mime.isEmpty ? "Media" : mime, detail: state, canRetry: true, canOpenExternal: false, isClean: false)
                 }
 
             case .message(let title, let detail, _, let canRetry, let canOpenExternal, let isClean):
@@ -1652,7 +1717,7 @@ struct ZeroKitViewerSelectionText {
                 maxHorizontalOffset = 0
                 drawMessageScreen(
                     ctx: ctx,
-                    vpRect: vpRect,
+                    vpRect: screenRect,
                     palette: palette,
                     title: title,
                     detail: detail,
@@ -1710,8 +1775,8 @@ struct ZeroKitViewerSelectionText {
         func lineStart(_ i: Int) -> Int { lineRanges[i]?.location ?? 0 }
 
         let lineH: Float = 20.0
-        let digits = max(3, String(max(1, lines.count)).count)
-        let gutterW = Float(digits) * 8.0 + 22.0
+        let gutterW = Self.lineNumberColumnWidth(largest: lines.count, digitWidth: Float(ctx.atlas.measureWidth(text: "0", role: .mono, sizePt: 11)),
+                                                 padding: 22)
         let textX = Float(vpRect.minX) + gutterW + 10.0
         let availTextW = max(140.0, Float(vpRect.width) - gutterW - 22.0)
 
@@ -1748,12 +1813,12 @@ struct ZeroKitViewerSelectionText {
                 (i + 1, lines[i], lineStart(i), i < cachedHighlightedLines.count ? cachedHighlightedLines[i] : [ZeroKitCodeHighlighter.Span(role: .plain, text: lines[i])])
             }
             maxHorizontalOffset = max(0, cachedSourceMaxLineW - availTextW + 32)
-            horizontalOffset = max(0, min(horizontalOffset, maxHorizontalOffset))
+            clampHorizontalOffset()
         }
 
         let contentH = Float(max(1, visualRows.count)) * lineH + 28.0
-        scroll.updateExtents(content: contentH, viewport: max(40, Float(vpRect.height)))
-        if scroll.offset > scroll.maxOffset { scroll.snapTo(scroll.maxOffset) }
+        updateScrollExtents(content: contentH, viewport: max(40, Float(vpRect.height)))
+        clampScrollOffset()
         rowStep = lineH
         syncSourceTop(tabId: sourceTabId, complete: complete, lineCount: lines.count,
                       lineNumbers: visualRows.map(\.lineNumber), lineH: lineH)
@@ -1884,13 +1949,15 @@ struct ZeroKitViewerSelectionText {
         let rowH: Float = 21.0
         rowStep = rowH
         let monoSz: CGFloat = 12.2
-        let oldGutterW: Float = 44.0
-        let newGutterW: Float = 44.0
+        // Sized by each side's whole file, not the rows shown: opening a fold does not move the text sideways.
+        let digitW = Float(ctx.atlas.measureWidth(text: "0", role: .mono, sizePt: 10.5))
+        let oldGutterW = Self.lineNumberColumnWidth(largest: document.oldLines.count, digitWidth: digitW, padding: 14)
+        let newGutterW = Self.lineNumberColumnWidth(largest: document.newLines.count, digitWidth: digitW, padding: 14)
         let markerW: Float = 18.0
         let leftChromeW = oldGutterW + newGutterW + markerW
         let contentH = Float(max(1, rows.count)) * rowH + 28.0
-        scroll.updateExtents(content: contentH, viewport: max(40, Float(vpRect.height)))
-        if scroll.offset > scroll.maxOffset { scroll.snapTo(scroll.maxOffset) }
+        updateScrollExtents(content: contentH, viewport: max(40, Float(vpRect.height)))
+        clampScrollOffset()
         useSelectionTexts(key: "unified|\(tabId)|\(rows.count)") {
             [ZeroKitViewerSelectionText(rows: rows.map { row -> String? in
                 if case let .line(_, _, _, _, t, _) = row { return t }
@@ -1905,7 +1972,7 @@ struct ZeroKitViewerSelectionText {
             return nil
         }.max() ?? 0)
         maxHorizontalOffset = max(0, maxW - availW + 24)
-        horizontalOffset = max(0, min(horizontalOffset, maxHorizontalOffset))
+        clampHorizontalOffset()
 
         let gutterArea = CGRect(x: vpRect.minX, y: vpRect.minY, width: CGFloat(oldGutterW + newGutterW), height: vpRect.height)
         gutterRects.append(gutterArea)
@@ -2054,8 +2121,8 @@ struct ZeroKitViewerSelectionText {
         let rightPane = CGRect(x: vpRect.minX + CGFloat(halfW), y: vpRect.minY, width: vpRect.width - CGFloat(halfW), height: vpRect.height)
 
         let contentH = Float(max(1, rows.count)) * rowH + 28.0
-        scroll.updateExtents(content: contentH, viewport: max(40, Float(vpRect.height)))
-        if scroll.offset > scroll.maxOffset { scroll.snapTo(scroll.maxOffset) }
+        updateScrollExtents(content: contentH, viewport: max(40, Float(vpRect.height)))
+        clampScrollOffset()
         // Each column is its own selectable text: block 0 the old side, block 1 the new side.
         useSelectionTexts(key: "split|\(tabId)|\(rows.count)") {
             [ZeroKitViewerSelectionText(rows: rows.map { row -> String? in
@@ -2077,7 +2144,7 @@ struct ZeroKitViewerSelectionText {
             return nil
         }.max() ?? 0)
         maxHorizontalOffset = max(0, maxSideW - paneAvail + 20)
-        horizontalOffset = max(0, min(horizontalOffset, maxHorizontalOffset))
+        clampHorizontalOffset()
 
         // Gutters + center divider
         let leftGutter = CGRect(x: leftPane.minX, y: leftPane.minY, width: CGFloat(gutterW), height: vpRect.height)
@@ -2280,8 +2347,8 @@ struct ZeroKitViewerSelectionText {
             totalH = finalH
         }
 
-        scroll.updateExtents(content: totalH, viewport: max(40, Float(vpRect.height)))
-        if scroll.offset > scroll.maxOffset { scroll.snapTo(scroll.maxOffset) }
+        updateScrollExtents(content: totalH, viewport: max(40, Float(vpRect.height)))
+        clampScrollOffset()
         maxHorizontalOffset = 0
         horizontalOffset = 0
         // The selectable blocks are the headings and paragraphs, one line each in the selectable text.
@@ -2678,17 +2745,25 @@ struct ZeroKitViewerSelectionText {
             btns.append(("viewer-msg-reveal", "Reveal in Finder", "revealInFinder"))
         }
         if !btns.isEmpty {
-            let widths = btns.map { Float(ctx.atlas.measureWidth(text: $0.label, role: .medium, sizePt: 11.5)) + 20 }
+            // Finger sized by touch.
+            let touch = inputIdiom == .touch
+            let btnH: Float = touch ? Float(ZeroKitTouchTargets.minimumSide) : 26
+            let labelSz: CGFloat = touch ? 15 : 11.5
+            let padX: Float = touch ? 20 : 10
+            let radius: Float = touch ? 10 : 6
+            let widths = btns.map { Float(ctx.atlas.measureWidth(text: $0.label, role: .medium, sizePt: labelSz)) + padX * 2 }
             let totalW = widths.reduce(0, +) + Float(max(0, btns.count - 1)) * 8
             var bx = midX - totalW * 0.5
+            if touch { btnY += 6 }
             for (b, bw) in zip(btns, widths) {
-                let pill = CGRect(x: CGFloat(bx), y: CGFloat(btnY), width: CGFloat(bw), height: 26)
-                ctx.addRect(pill, radiusPt: 6, fill: palette.codeBg, border: palette.line, borderWidthPt: 0.75, clipPt: vpRect, layer: .cards)
-                ctx.drawText(b.label, xPt: bx + 10, yPt: btnY + 6, role: .medium, sizePt: 11.5, color: palette.textPrimary, clipPt: vpRect, layer: .cards)
+                let pill = CGRect(x: CGFloat(bx), y: CGFloat(btnY), width: CGFloat(bw), height: CGFloat(btnH))
+                ctx.addRect(pill, radiusPt: radius, fill: palette.codeBg, border: palette.line, borderWidthPt: 0.75, clipPt: vpRect, layer: .cards)
+                ctx.drawText(b.label, xPt: bx + padX, yPt: btnY + (btnH - Float(labelSz) * 1.2) * 0.5, role: .medium, sizePt: labelSz,
+                             color: palette.textPrimary, clipPt: vpRect, layer: .cards)
                 actionCommands[b.id] = b.cmd
                 interactiveHitIds.insert(b.id)
                 ctx.registerButton(HitRegion(id: b.id, rectPt: pill, clipRectPt: vpRect, zOrder: 10, role: .button, label: b.label),
-                                   radiusPt: 6, ink: palette.textPrimary)
+                                   radiusPt: radius, ink: palette.textPrimary)
                 bx += bw + 8
             }
         }
@@ -2728,8 +2803,7 @@ struct ZeroKitViewerSelectionText {
         if let cmd = actionCommands[id] {
             if cmd.hasPrefix("copy-snippet:") {
                 let code = String(cmd.dropFirst("copy-snippet:".count))
-                NSPasteboard.yahui.clearContents()
-                NSPasteboard.yahui.setString(code, forType: .string)
+                YahuiPasteboard.copy(code)
             } else {
                 viewer?.command(cmd)
             }
@@ -2737,7 +2811,11 @@ struct ZeroKitViewerSelectionText {
         }
         if let href = actionLinks[id] {
             if href.hasPrefix("http://") || href.hasPrefix("https://"), let url = URL(string: href) {
+                #if os(macOS)
                 NSWorkspace.shared.open(url)
+                #else
+                UIApplication.shared.open(url)
+                #endif
             } else if let tab = viewer?.activeTab, let viewer {
                 let (termId, convId): (String?, String?) = {
                     if case .link(let t, let c) = tab.file.scope { return (t, c) }
@@ -2757,6 +2835,9 @@ struct ZeroKitViewerSelectionText {
         }
     }
 
+    #if os(macOS)
+    // The Mac's pointer, scroll wheel and cursor (touch has its own host).
+
     public func handlePointerDown(pointPt: CGPoint, clickCount: Int, modifiers: KeyModifiers) -> Bool {
         if lastScrollbarThumb.height > 1 && lastScrollbarThumb.insetBy(dx: -5, dy: -4).contains(pointPt) {
             isDraggingScrollbar = true
@@ -2772,7 +2853,7 @@ struct ZeroKitViewerSelectionText {
             requestRender(immediateWake: true)
             return true
         }
-        if let hit = canvasView?.lastScene?.hitTest(pointPt: pointPt), interactiveHitIds.contains(hit.id) {
+        if let hit = canvasHost?.lastScene?.hitTest(pointPt: pointPt), interactiveHitIds.contains(hit.id) {
             return false
         }
         guard let atlas = lastAtlas else {
@@ -2836,7 +2917,7 @@ struct ZeroKitViewerSelectionText {
             requestRender()
         }
         if wasDragging {
-            updatePointer(at: pointPt, hoveredID: canvasView?.lastScene?.hitTest(pointPt: pointPt)?.id)
+            updatePointer(at: pointPt, hoveredID: canvasHost?.lastScene?.hitTest(pointPt: pointPt)?.id)
         }
     }
 
@@ -2911,6 +2992,7 @@ struct ZeroKitViewerSelectionText {
         if selectableTextZones.contains(where: { $0.contains(pointPt) }) { return .iBeam }
         return .arrow
     }
+    #endif
 
     // MARK: - Selection & Copy
 
@@ -2999,9 +3081,13 @@ struct ZeroKitViewerSelectionText {
 
     /// Gives the canvas the keyboard (a bar of the viewer closed with Esc).
     func takeKeyboard() {
-        guard let canvasView, let window = canvasView.window else { return }
+        #if os(macOS)
+        guard let canvasView = canvasHost as? ZeroKitCanvasView, let window = canvasView.window else { return }
         window.makeFirstResponder(canvasView)
+        #endif
     }
+
+    #if os(macOS)
 
     // MARK: - Keyboard
 
@@ -3009,7 +3095,7 @@ struct ZeroKitViewerSelectionText {
     /// less a row; Home/End and ⌘↑/⌘↓ the top and the bottom; ←/→ a few characters sideways while a line is wider
     /// than the pane. The canvas also offers ⌘ keys here while another view has the keyboard: those are not taken.
     public func handleKeyDown(_ event: KeyEvent) -> Bool {
-        guard let canvasView, canvasView.window?.firstResponder === canvasView else { return false }
+        guard let canvasView = canvasHost as? ZeroKitCanvasView, canvasView.window?.firstResponder === canvasView else { return false }
         let mods = event.modifiers
         let page = max(rowStep, Float(lastViewportPt.height) - rowStep)
         switch event.keyCode {
@@ -3039,6 +3125,7 @@ struct ZeroKitViewerSelectionText {
         horizontalOffset = max(0, min(maxHorizontalOffset, horizontalOffset + direction * step))
         requestRender(immediateWake: true)
     }
+    #endif
 
     /// Edit › Copy, ⌘C and the context menu's Copy reach the canvas view, which asks these two.
     public func canCopyReadOnlySelection() -> Bool {
@@ -3049,11 +3136,11 @@ struct ZeroKitViewerSelectionText {
     public func copyReadOnlySelection() -> Bool {
         let txt = selectedText()
         guard !txt.isEmpty else { return false }
-        NSPasteboard.yahui.clearContents()
-        NSPasteboard.yahui.setString(txt, forType: .string)
+        YahuiPasteboard.copy(txt)
         return true
     }
 
+    #if os(macOS)
     public func contextMenu(at pointPt: CGPoint, hit: HitRegion?, defaultMenu: NSMenu?) -> NSMenu? {
         _ = pointPt
         _ = hit
@@ -3062,7 +3149,7 @@ struct ZeroKitViewerSelectionText {
         let menu = NSMenu(title: "Viewer")
         if textSelection.hasSelection {
             let copyItem = NSMenuItem(title: "Copy", action: #selector(ZeroKitCanvasView.copy(_:)), keyEquivalent: "c")
-            copyItem.target = canvasView
+            copyItem.target = canvasHost as? ZeroKitCanvasView
             menu.addItem(copyItem)
             menu.addItem(.separator())
         }
@@ -3111,12 +3198,13 @@ struct ZeroKitViewerSelectionText {
             viewer?.command(cmd)
         }
     }
+    #endif
 
     // MARK: - Helpers
 
     private func resolveTexturePool() -> TexturePool? {
         if let existing = texturePool { return existing }
-        guard let comp = canvasView?.compositor else { return nil }
+        guard let comp = canvasHost?.compositor else { return nil }
         let pool = TexturePool(device: comp.device, commandQueue: comp.commandQueue, maxBudgetMB: 128)
         texturePool = pool
         return pool
@@ -3199,4 +3287,7 @@ struct ZeroKitViewerSelectionText {
         return nil
     }
 }
+
+#if os(macOS)
+extension ZeroKitViewerCanvasController: ZeroKitPageController {}
 #endif

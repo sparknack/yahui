@@ -110,6 +110,8 @@ public final class KeychainVault: InviteVault {
     public let terminals: PhoneTerminals
     /// The file viewer of the phone's sheet (made when first shown).
     @ObservationIgnored var viewerStorage: AnyObject?
+    /// The same, drawn by ZeroKit (made when first shown).
+    @ObservationIgnored var zeroKitViewerStorage: AnyObject?
     /// The Changes sheet's workspace while it shows (ChangesSheet.swift).
     public var changesSheet: WorkspaceRef?
     @ObservationIgnored let vault: InviteVault

@@ -8,7 +8,8 @@ import SwiftUI
 // The iPhone's file viewer: no panel and no file tabs; a
 // file link tapped in a chat opens a bottom sheet with the viewer (one file,
 // its title and a close button; swipe down dismisses), the same reads as the
-// Mac's, the page's phone layout with the chat's text-size zoom.
+// Mac's. Drawn by the renderer the settings choose: ZeroKit's touch viewer, or
+// the page's phone layout with the chat's text-size zoom.
 
 extension FilePanelStore.PendingOpen: @retroactive Identifiable {
     public var id: Int { serial }
@@ -21,6 +22,70 @@ extension PhoneEnvironment {
         viewerStorage = v
         return v
     }
+
+    var zeroKitViewer: ZeroKitViewerController {
+        if let v = zeroKitViewerStorage as? ZeroKitViewerController { return v }
+        let v = ZeroKitViewerController(model: model)
+        zeroKitViewerStorage = v
+        return v
+    }
+
+    /// The file viewer is drawn by ZeroKit (Settings › Renderer).
+    var viewerIsZeroKit: Bool { model.filePanel.viewerRenderer == .zerokit }
+}
+
+/// The viewer of the file sheet and the Changes sheet's diff, drawn by the renderer the settings choose.
+struct PhoneViewerBody: View {
+    let env: PhoneEnvironment
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if env.viewerIsZeroKit {
+            ZeroKitTouchViewerView(controller: env.zeroKitViewer, theme: theme, inSheet: true)
+        } else {
+            ViewerView(controller: env.viewer)
+        }
+    }
+}
+
+/// The viewer's actions for the file it shows, in the sheet bar's trailing slot: Markdown's Preview and Source, Wrap
+/// Lines for a file's text, Copy Patch for a diff, Copy Path. ZeroKit only: the page draws its own.
+struct PhoneViewerMenu: View {
+    let env: PhoneEnvironment
+
+    var body: some View {
+        if env.viewerIsZeroKit, let tab = env.zeroKitViewer.activeTab {
+            let v = env.zeroKitViewer
+            let isMarkdown: Bool = { if case .markdown = tab.content { return true } else { return false } }()
+            let wraps: Bool = {
+                switch tab.content {
+                case .text: return true
+                case .markdown: return tab.showMarkdownSource
+                default: return false
+                }
+            }()
+            Menu {
+                if isMarkdown {
+                    Picker(selection: Binding(get: { tab.showMarkdownSource },
+                                              set: { if $0 != tab.showMarkdownSource { v.command("togglePreview", tabId: tab.id) } })) {
+                        Text(PL10n.t("viewer.preview")).tag(false)
+                        Text(PL10n.t("viewer.source")).tag(true)
+                    } label: { EmptyView() }
+                    .pickerStyle(.inline)
+                }
+                if wraps {
+                    Toggle(PL10n.t("viewer.wrap"), isOn: Binding(get: { v.wrapLines },
+                                                                 set: { if $0 != v.wrapLines { v.command("toggleWrap", tabId: tab.id) } }))
+                }
+                if tab.isDiff { Button(PL10n.t("viewer.copyPatch")) { v.command("copyPatch", tabId: tab.id) } }
+                Button(PL10n.t("viewer.copyPath")) { v.command("copyPath", tabId: tab.id) }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .accessibilityLabel(PL10n.t("viewer.actions"))
+            .accessibilityIdentifier("fileSheet.menu")
+        }
+    }
 }
 
 struct PhoneFileSheet: View {
@@ -31,7 +96,7 @@ struct PhoneFileSheet: View {
 
     var body: some View {
         NavigationStack {
-            ViewerView(controller: env.viewer)
+            PhoneViewerBody(env: env)
                 .ignoresSafeArea(.container, edges: .bottom)
                 .navigationTitle(open.file.displayName)
                 .navigationBarTitleDisplayMode(.inline)
@@ -39,20 +104,31 @@ struct PhoneFileSheet: View {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(PL10n.t("pane.done"), action: close).accessibilityIdentifier("fileSheet.close")
                     }
+                    ToolbarItem(placement: .primaryAction) { PhoneViewerMenu(env: env) }
                 }
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .accessibilityIdentifier("fileSheet")
         .onAppear {
-            let v = env.viewer
-            v.setTheme(theme.id)
-            v.open(open)
+            if env.viewerIsZeroKit {
+                let v = env.zeroKitViewer
+                v.setTheme(theme.id)
+                v.open(open)
+            } else {
+                let v = env.viewer
+                v.setTheme(theme.id)
+                v.open(open)
+            }
         }
         // The system's full-screen player covers the sheet for a while: the sheet stays open under it.
-        .onDisappear { if !MediaFullScreen.isUp { env.viewer.closeAll() } }
+        .onDisappear {
+            if env.viewerIsZeroKit { env.zeroKitViewer.closeAll() } else if !MediaFullScreen.isUp { env.viewer.closeAll() }
+        }
         // The viewer's reads follow the client (a reconnect makes a new one).
-        .onChange(of: env.model.client.map { ObjectIdentifier($0) }) { _, _ in env.viewer.followClient() }
+        .onChange(of: env.model.client.map { ObjectIdentifier($0) }) { _, _ in
+            if env.viewerIsZeroKit { env.zeroKitViewer.followClient() } else { env.viewer.followClient() }
+        }
     }
 }
 

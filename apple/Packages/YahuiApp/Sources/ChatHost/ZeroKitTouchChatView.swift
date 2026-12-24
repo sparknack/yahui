@@ -141,6 +141,9 @@ public final class ZeroKitTouchChatHostView: UIView {
                 self?.updateSuspended()
             }
         })
+        observers.append(center.addObserver(forName: .zeroKitTouchSheetViewersChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyScrollsToTop() }
+        })
         // The keyboard is about to move: its edge moves with it, and frames are drawn from now while it moves
         // (`keyboardMoving`).
         observers.append(center.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) { [weak self] note in
@@ -197,11 +200,13 @@ public final class ZeroKitTouchChatHostView: UIView {
     /// The keyboard's edge is being animated.
     private var keyboardMoving: Bool { keyboardEdge.layer.presentation().map { $0.frame != keyboardEdge.layer.frame } ?? false }
 
-    /// Whether a status bar tap scrolls this chat: only the shown pane's (a neighbour in the tab pager does not), so
-    /// one scroll view on screen does.
-    var scrollsToTop: Bool {
-        get { scrollView.scrollsToTop }
-        set { if scrollView.scrollsToTop != newValue { scrollView.scrollsToTop = newValue } }
+    /// Whether a status bar tap scrolls this chat: only the shown pane's (a neighbour in the tab pager does not), and
+    /// not while a viewer in a sheet covers it, so one scroll view on screen does.
+    var scrollsToTop = true { didSet { applyScrollsToTop() } }
+
+    private func applyScrollsToTop() {
+        let on = scrollsToTop && ZeroKitTouchViewerHostView.sheetViewersShown == 0
+        if scrollView.scrollsToTop != on { scrollView.scrollsToTop = on }
     }
 
     func setIdentifier(_ id: String) {

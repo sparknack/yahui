@@ -8,8 +8,9 @@ import SwiftUI
 // The iPhone's Changes: the pane button's menu offers
 // "Changes…" when the pane's workspace is a repository with changes; a
 // bottom sheet lists them (Uncommitted | Branch, the sections) and a tap
-// pushes the file's unified diff inside the sheet (the viewer page in its
-// phone layout). Done or a swipe down closes it. Read-only.
+// pushes the file's unified diff inside the sheet (the file sheet's viewer,
+// drawn by the renderer the settings choose). Done or a swipe down closes it.
+// Read-only.
 
 struct PhoneChangesSheet: View {
     let env: PhoneEnvironment
@@ -111,7 +112,7 @@ struct PhoneChangesSheet: View {
     }
 }
 
-/// One file's unified diff inside the Changes sheet (the viewer page, phone layout).
+/// One file's unified diff inside the Changes sheet (the file sheet's viewer).
 struct PhoneDiffPage: View {
     let env: PhoneEnvironment
     let ref: WorkspaceRef
@@ -119,23 +120,34 @@ struct PhoneDiffPage: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        ViewerView(controller: env.viewer)
+        PhoneViewerBody(env: env)
             .ignoresSafeArea(.container, edges: .bottom)
             .navigationTitle(file.name)
             .navigationBarTitleDisplayMode(.inline)
+            // A container: the viewer inside keeps its own name.
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("changesSheet.diff")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(PL10n.t("pane.done")) { env.changesSheet = nil }.accessibilityIdentifier("changesSheet.close")
                 }
+                ToolbarItem(placement: .primaryAction) { PhoneViewerMenu(env: env) }
             }
             .onAppear {
-                let v = env.viewer
-                v.setTheme(theme.id)
                 let panel = env.model.filePanel
                 panel.open(FileRef(machineId: ref.machineId, scope: .workspace(ref.workspaceId), path: file.path, diff: DiffRef(file)), preview: false)
                 // Not the file sheet's open (PhoneFileSheetHost follows pendingOpen): handed to the viewer here.
-                if let p = panel.pendingOpen { panel.pendingOpen = nil; v.openChange(p) }
+                guard let p = panel.pendingOpen else { return }
+                panel.pendingOpen = nil
+                if env.viewerIsZeroKit {
+                    let v = env.zeroKitViewer
+                    v.setTheme(theme.id)
+                    v.open(p)
+                } else {
+                    let v = env.viewer
+                    v.setTheme(theme.id)
+                    v.openChange(p)
+                }
             }
     }
 }
@@ -146,7 +158,11 @@ struct PhoneChangesSheetHost: ViewModifier {
 
     func body(content: Content) -> some View {
         content.sheet(isPresented: Binding(get: { env.changesSheet != nil }, set: { if !$0 { env.changesSheet = nil } })) {
-            if let ref = env.changesSheet { PhoneChangesSheet(env: env, ref: ref) { env.changesSheet = nil } }
+            if let ref = env.changesSheet {
+                PhoneChangesSheet(env: env, ref: ref) { env.changesSheet = nil }
+                    // The diffs it opened go with it.
+                    .onDisappear { if env.viewerIsZeroKit { env.zeroKitViewer.closeAll() } }
+            }
         }
     }
 }

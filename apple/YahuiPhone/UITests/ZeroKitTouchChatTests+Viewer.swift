@@ -220,6 +220,27 @@ extension ZeroKitTouchChatTests {
     /// The Changes sheet of meadow (its bench pane's menu): a file's unified diff drawn by ZeroKit in the sheet; only it
     /// scrolls to its top on a status bar tap; at its top a drag down takes the sheet away (light), Done closes it (dark).
     private func diffPass(_ theme: String) {
+        let probe = openCompactionDiff(theme)
+        Thread.sleep(forTimeInterval: 0.5)
+        shot("v-diff-" + theme)
+        wait(el("fileSheet.menu"), 5, "the sheet's menu").tap()
+        XCTAssertTrue(wait(app.buttons["Copy Patch"], 5, "Copy Patch").exists)
+        shot("v-diff-menu-" + theme)
+        app.buttons["Copy Patch"].tap()
+        XCTAssertEqual(viewerState()["stt"], "ZeroKitTouchViewerScrollView", "a status bar tap scrolls only the diff")
+        if theme == "light" {
+            let f = el("changesSheet.diff").frame
+            point(CGPoint(x: f.midX, y: f.minY + f.height * 0.3)).press(forDuration: 0.05, thenDragTo: point(CGPoint(x: f.midX, y: f.maxY - 20)),
+                                                                       withVelocity: .default, thenHoldForDuration: 0)
+        } else {
+            el("changesSheet.close").tap()
+        }
+        XCTAssertTrue(probe.waitForNonExistence(timeout: 5), "the sheet closed")
+    }
+
+    /// The Changes sheet of meadow open on Compaction.swift's unified diff, at rest; the viewer's reading.
+    @discardableResult
+    func openCompactionDiff(_ theme: String) -> XCUIElement {
         app.launchArguments = ["-YahuiReset", "-appearanceTheme", theme]
         app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
         app.launch()
@@ -237,21 +258,7 @@ extension ZeroKitTouchChatTests {
         XCTAssertTrue(waitFor(8) { self.viewerState()["kind"] == "diff" }, "a diff: \(viewerState())")
         XCTAssertFalse(app.webViews.matching(NSPredicate(format: "label == 'File viewer'")).firstMatch.exists, "no viewer page")
         viewerAtRest()
-        Thread.sleep(forTimeInterval: 0.5)
-        shot("v-diff-" + theme)
-        wait(el("fileSheet.menu"), 5, "the sheet's menu").tap()
-        XCTAssertTrue(wait(app.buttons["Copy Patch"], 5, "Copy Patch").exists)
-        shot("v-diff-menu-" + theme)
-        app.buttons["Copy Patch"].tap()
-        XCTAssertEqual(viewerState()["stt"], "ZeroKitTouchViewerScrollView", "a status bar tap scrolls only the diff")
-        if theme == "light" {
-            let f = el("changesSheet.diff").frame
-            point(CGPoint(x: f.midX, y: f.minY + f.height * 0.3)).press(forDuration: 0.05, thenDragTo: point(CGPoint(x: f.midX, y: f.maxY - 20)),
-                                                                       withVelocity: .default, thenHoldForDuration: 0)
-        } else {
-            el("changesSheet.close").tap()
-        }
-        XCTAssertTrue(probe.waitForNonExistence(timeout: 5), "the sheet closed")
+        return probe
     }
 
     func testViewerDiffLight() { diffPass("light") }

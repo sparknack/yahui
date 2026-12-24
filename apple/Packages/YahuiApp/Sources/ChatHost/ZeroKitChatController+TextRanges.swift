@@ -31,13 +31,8 @@ public struct ZeroKitTextRangeRect: Equatable, Sendable {
 /// come from the rows; geometry comes from the lines the last frame registered with `textSelection`, the same
 /// registry the Mac's pointer selection, its highlight and copy use.
 extension ZeroKitChatController {
-    /// The touch host's selection: `start` before `end`, both in rows with text, and the text between them when it
-    /// was made.
-    struct TouchSelection: Equatable {
-        let start: ZeroKitTextLocation
-        let end: ZeroKitTextLocation
-        let text: String
-    }
+    /// The touch host's selection: both ends in rows with text.
+    typealias TouchSelection = ZeroKitTouchSelection
 
     // MARK: Rows
 

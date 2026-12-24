@@ -92,7 +92,7 @@ extension ZeroKitTouchTextView: UIContextMenuInteractionDelegate {
     /// The region as it is drawn on screen (a snapshot of it), lifted from where it is.
     private func preview(_ configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
         guard let rect = (configuration.identifier as? NSValue)?.cgRectValue, let window else { return nil }
-        let local = rect.offsetBy(dx: 0, dy: shift).insetBy(dx: -4, dy: -3)
+        let local = rect.offsetBy(dx: shift.dx, dy: shift.dy).insetBy(dx: -4, dy: -3)
         guard let snapshot = window.resizableSnapshotView(from: convert(local, to: window), afterScreenUpdates: false,
                                                           withCapInsets: .zero) else { return nil }
         let parameters = UIPreviewParameters()
@@ -149,7 +149,7 @@ extension ZeroKitTouchTextView: UIContextMenuInteractionDelegate {
             },
             UIAction(title: "Share", image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in
                 guard let self, let top = ZeroKitTouchShare.presenter(for: self) else { return }
-                top.present(ZeroKitTouchShare.sheet(image, from: self, rect: rect.offsetBy(dx: 0, dy: self.shift)), animated: true)
+                top.present(ZeroKitTouchShare.sheet(image, from: self, rect: rect.offsetBy(dx: self.shift.dx, dy: self.shift.dy)), animated: true)
             },
         ])
     }

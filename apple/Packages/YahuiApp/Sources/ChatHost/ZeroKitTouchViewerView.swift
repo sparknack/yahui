@@ -16,11 +16,19 @@ public struct ZeroKitTouchViewerView: UIViewRepresentable {
     /// Held by a sheet over the rest of the app: a drag down with the content at its top is the sheet's, and a status
     /// bar tap scrolls this viewer and none of what the sheet covers.
     let inSheet: Bool
+    /// How far what lies over the viewer's bottom reaches up from its bottom edge (the find bar, and the keyboard under
+    /// it): room past the end of the content, in place of the safe area's bottom where it reaches higher.
+    let bottomOverlay: CGFloat
+    /// The chat's text size in percent, which the viewer's text follows.
+    let textZoom: Int
 
-    public init(controller: ZeroKitViewerController, theme: Theme, inSheet: Bool = false, identifier: String = "fileViewer.zerokit") {
+    public init(controller: ZeroKitViewerController, theme: Theme, inSheet: Bool = false, bottomOverlay: CGFloat = 0,
+                textZoom: Int = 100, identifier: String = "fileViewer.zerokit") {
         self.controller = controller
         self.theme = theme
         self.inSheet = inSheet
+        self.bottomOverlay = bottomOverlay
+        self.textZoom = textZoom
         self.identifier = identifier
     }
 
@@ -29,8 +37,10 @@ public struct ZeroKitTouchViewerView: UIViewRepresentable {
     public func updateUIView(_ view: ZeroKitTouchViewerHostView, context: Context) {
         view.setIdentifier(identifier)
         view.inSheet = inSheet
+        if view.bottomOverlay != bottomOverlay { view.bottomOverlay = bottomOverlay }
         let changed = controller.theme.id != theme.id
         controller.setTheme(theme.id)
+        controller.setTextZoom(percent: textZoom)
         view.host(controller, isLight: theme.appearance == .light)
         if changed { controller.canvasController.requestRender(immediateWake: true) }
     }
@@ -52,6 +62,9 @@ public final class ZeroKitTouchViewerHostView: UIView {
     private let canvas: ZeroKitIOSCanvasView?
     private let scrollView = ZeroKitTouchViewerScrollView()
     private let adapter = ZeroKitTouchViewerAdapter()
+    /// The view's text for the system's selection, in the scroll view and as large as its content.
+    private let textView = ZeroKitTouchTextView(frame: .zero)
+    private let fingerWatch = ZeroKitTouchFingerWatch()
     private var observers: [NSObjectProtocol] = []
     #if DEBUG
     private let probe = ZeroKitTouchViewerProbe()
@@ -61,6 +74,8 @@ public final class ZeroKitTouchViewerHostView: UIView {
         canvas = try? ZeroKitIOSCanvasView(frame: .zero)
         super.init(frame: .zero)
         backgroundColor = .clear
+        fingerWatch.onLift = { [weak textView] in textView?.fingersLifted() }
+        addGestureRecognizer(fingerWatch)
         #if DEBUG
         probe.adapter = adapter
         addSubview(probe)
@@ -68,6 +83,9 @@ public final class ZeroKitTouchViewerHostView: UIView {
         guard let canvas else { return }
         adapter.canvas = canvas
         adapter.scrollView = scrollView
+        adapter.textView = textView
+        textView.canvas = canvas
+        textView.touches = adapter
         canvas.followSystemAppearance = false
         canvas.controller = adapter
         canvas.isUserInteractionEnabled = false
@@ -83,6 +101,7 @@ public final class ZeroKitTouchViewerHostView: UIView {
         let tap = UITapGestureRecognizer(target: adapter, action: #selector(ZeroKitTouchViewerAdapter.tapped(_:)))
         tap.delegate = adapter
         scrollView.addGestureRecognizer(tap)
+        scrollView.addSubview(textView)
         addSubview(scrollView)
         setSuspended(UIApplication.shared.applicationState == .background)
         let center = NotificationCenter.default
@@ -129,6 +148,15 @@ public final class ZeroKitTouchViewerHostView: UIView {
         Self.sheetViewersShown += shown ? 1 : -1
     }
 
+    /// How far what lies over the bottom edge reaches up from it (`ZeroKitTouchViewerView.bottomOverlay`).
+    var bottomOverlay: CGFloat {
+        get { adapter.bottomOverlay }
+        set {
+            adapter.bottomOverlay = newValue
+            adapter.viewer?.canvasController.requestRender(immediateWake: true)
+        }
+    }
+
     func setIdentifier(_ id: String) {
         accessibilityIdentifier = id
         #if DEBUG
@@ -146,6 +174,7 @@ public final class ZeroKitTouchViewerHostView: UIView {
             if c.inputIdiom != .touch { c.inputIdiom = .touch }
             if c.canvasHost !== canvas { c.canvasHost = canvas }
         }
+        if textView.source !== viewer?.canvasController { textView.source = viewer?.canvasController }
         if canvas.isLightMode != isLight { canvas.isLightMode = isLight }
     }
 
@@ -195,12 +224,22 @@ final class ZeroKitTouchViewerScrollView: UIScrollView {
 }
 
 /// The library's touch page controller over the viewer's canvas controller: steps and draws it, keeps the scroll view
-/// and the controller in step, and acts on a tap on a control (Retry, a fold, a link). A touch that stops a moving
-/// scroll taps nothing.
-@MainActor final class ZeroKitTouchViewerAdapter: NSObject, ZeroKitIOSPageController, UIScrollViewDelegate, UIGestureRecognizerDelegate {
+/// and the text view (the selection's) and the controller in step, and acts on a tap on a control (Retry, a fold, a
+/// link). A touch that stops a moving scroll taps nothing.
+@MainActor final class ZeroKitTouchViewerAdapter: NSObject, ZeroKitIOSPageController, UIScrollViewDelegate, UIGestureRecognizerDelegate,
+                                                  ZeroKitTouchFingers {
     weak var viewer: ZeroKitViewerController?
     weak var canvas: ZeroKitIOSCanvasView?
     weak var scrollView: UIScrollView?
+    weak var textView: ZeroKitTouchTextView?
+    var bottomOverlay: CGFloat = 0
+    /// The finger that came down last on the view.
+    private weak var pressing: UITouch?
+    /// Whether that finger has lifted: its lift is being recognised (a tap), not a held press.
+    var fingerLifted: Bool {
+        guard let t = pressing else { return false }
+        return t.phase == .ended || t.phase == .cancelled
+    }
     /// The scroll view is being set from the controller: its offsets are not the reader's.
     private var applying = false
     #if DEBUG
@@ -218,7 +257,7 @@ final class ZeroKitTouchViewerScrollView: UIScrollView {
 
     func step(dt: Float, viewportPt: CGSize, safeArea: UIEdgeInsets, now: CFTimeInterval) -> Bool {
         guard let content else { return false }
-        content.contentInsetBottom = Float(safeArea.bottom)
+        content.contentInsetBottom = Float(max(safeArea.bottom, bottomOverlay))
         let moving = content.step(dt: dt, viewportPt: viewportPt, now: now)
         apply()
         return moving
@@ -227,14 +266,16 @@ final class ZeroKitTouchViewerScrollView: UIScrollView {
     func buildScene(ctx: RenderContext, viewportPt: CGSize, safeArea: UIEdgeInsets, scale: Float, isLightMode: Bool,
                     activeTouchPt: CGPoint?, pressedID: String?) {
         guard let content else { return }
-        content.contentInsetBottom = Float(safeArea.bottom)
-        if let sv = scrollView, sv.verticalScrollIndicatorInsets.bottom != safeArea.bottom {
-            sv.verticalScrollIndicatorInsets.bottom = safeArea.bottom
-            sv.horizontalScrollIndicatorInsets.bottom = safeArea.bottom
+        let bottom = max(safeArea.bottom, bottomOverlay)
+        content.contentInsetBottom = Float(bottom)
+        if let sv = scrollView, sv.verticalScrollIndicatorInsets.bottom != bottom {
+            sv.verticalScrollIndicatorInsets.bottom = bottom
+            sv.horizontalScrollIndicatorInsets.bottom = bottom
         }
         content.buildScene(ctx: ctx, viewportPt: viewportPt, scale: scale, isLightMode: isLightMode,
                            hoveredID: nil, focusedID: nil, pointerPt: nil)
         apply()
+        textView?.controllerDidDraw()
         #if DEBUG
         frames += 1
         #endif
@@ -251,6 +292,7 @@ final class ZeroKitTouchViewerScrollView: UIScrollView {
         let size = CGSize(width: sv.bounds.width + CGFloat(content.maxHorizontalOffset),
                           height: sv.bounds.height + CGFloat(content.scroll.maxOffset))
         if sv.contentSize != size { sv.contentSize = size }
+        if let tv = textView, tv.frame != CGRect(origin: .zero, size: size) { tv.frame = CGRect(origin: .zero, size: size) }
         guard !content.isExternalScrollMoving else { return }
         let origin = CGPoint(x: CGFloat(content.horizontalOffset), y: CGFloat(content.scroll.offset))
         if sv.bounds.origin != origin { sv.bounds.origin = origin }
@@ -299,8 +341,13 @@ final class ZeroKitTouchViewerScrollView: UIScrollView {
 
     /// A touch that stops a moving scroll view taps nothing.
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        !(scrollView?.isDecelerating ?? false)
+        pressing = touch
+        return !(scrollView?.isDecelerating ?? false)
     }
+
+    /// A tap is the text's too (`ZeroKitTouchTextView`): with text selected, one on no control ends the selection.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
     @objc func tapped(_ recognizer: UITapGestureRecognizer) {
         guard recognizer.state == .ended, let canvas, let content else { return }
@@ -345,7 +392,8 @@ final class ZeroKitTouchViewerScrollView: UIScrollView {
             + "track=\(sv.isTracking ? 1 : 0) dec=\(sv.isDecelerating ? 1 : 0) moving=\(content.isExternalScrollMoving ? 1 : 0) "
             + "pastStart=\(f(pastStart)) pastEnd=\(f(pastEnd)) stt=\(scrollsToTopViews) drags=\(drags) "
             + "top=\(top) frames=\(frames) taps=\(taps) lastTap=\(lastTap.isEmpty ? "none" : lastTap) "
-            + "regions=\(regions.isEmpty ? "-" : regions.joined(separator: ";"))"
+            + "regions=\(regions.isEmpty ? "-" : regions.joined(separator: ";")) "
+            + (textView?.debugState ?? "sel=none")
     }
 
     /// The scroll views in the window a status bar tap may scroll (`scrollsToTop`, shown): their type.

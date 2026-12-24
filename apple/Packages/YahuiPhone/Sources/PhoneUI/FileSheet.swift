@@ -41,15 +41,40 @@ struct PhoneViewerBody: View {
 
     var body: some View {
         if env.viewerIsZeroKit {
-            ZeroKitTouchViewerView(controller: env.zeroKitViewer, theme: theme, inSheet: true)
+            PhoneZeroKitViewerBody(viewer: env.zeroKitViewer)
         } else {
             ViewerView(controller: env.viewer)
         }
     }
 }
 
-/// The viewer's actions for the file it shows, in the sheet bar's trailing slot: Markdown's Preview and Source, Wrap
-/// Lines for a file's text, Copy Patch for a diff, Copy Path. ZeroKit only: the page draws its own.
+/// The viewer drawn by ZeroKit, and while find is open the chat's find bar over its bottom (above the keyboard while
+/// it is up): what lies from the bar's top down to the viewer's bottom is room past the end of the content.
+private struct PhoneZeroKitViewerBody: View {
+    let viewer: ZeroKitViewerController
+    @State private var viewerBottom: CGFloat = 0
+    @State private var findBarTop: CGFloat = 0
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let finding = viewer.touchFind.isOpen
+        ZStack(alignment: .bottom) {
+            ZeroKitTouchViewerView(controller: viewer, theme: theme, inSheet: true, bottomOverlay: finding ? max(0, viewerBottom - findBarTop) : 0,
+                                   textZoom: viewer.model?.preferences.chatZoomPercent ?? 100)
+                .ignoresSafeArea(.keyboard, edges: .bottom)
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { viewerBottom = $0 }
+            if finding {
+                ZeroKitTouchFindBar(viewer: viewer)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { findBarTop = $0 }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+    }
+}
+
+/// The viewer's actions for the file it shows, in the sheet bar's trailing slot: Markdown's Preview and Source, Find
+/// where the view's text is searched (a file's text, Markdown's source, a diff), Wrap Lines for a file's text, Copy
+/// Patch for a diff, Copy Path. ZeroKit only: the page draws its own.
 struct PhoneViewerMenu: View {
     let env: PhoneEnvironment
 
@@ -72,6 +97,11 @@ struct PhoneViewerMenu: View {
                         Text(PL10n.t("viewer.source")).tag(true)
                     } label: { EmptyView() }
                     .pickerStyle(.inline)
+                }
+                if wraps || tab.isDiff {
+                    Button(PL10n.t("viewer.find"), systemImage: "magnifyingglass") {
+                        v.touchFind.open()
+                    }
                 }
                 if wraps {
                     Toggle(PL10n.t("viewer.wrap"), isOn: Binding(get: { v.wrapLines },

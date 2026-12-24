@@ -226,6 +226,8 @@ extension ZeroKitViewerContainerView: NSMenuItemValidation {
 public struct ZeroKitViewerCanvasRepresentable: NSViewRepresentable {
     let controller: ZeroKitViewerController
     let theme: Theme
+    /// The chat's text size in percent, which the viewer's text follows.
+    let textZoom: Int
     let mediaShownKey: String?
 
     public func makeNSView(context: Context) -> ZeroKitViewerContainerView {
@@ -241,6 +243,7 @@ public struct ZeroKitViewerCanvasRepresentable: NSViewRepresentable {
         }
         let changed = controller.theme.id != theme.id
         controller.setTheme(theme.id)
+        controller.setTextZoom(percent: textZoom)
         container.canvasView.isLightMode = (theme.appearance == .light)
         container.syncMediaOverlay()
         if changed {
@@ -289,6 +292,7 @@ public struct ZeroKitViewerPaneView: View {
             ZeroKitViewerCanvasRepresentable(
                 controller: controller,
                 theme: theme,
+                textZoom: controller.model?.preferences.chatZoomPercent ?? 100,
                 mediaShownKey: controller.media.shown.map { "\($0.tabId):\($0.frame.debugDescription)" }
             )
             .zeroKitPointerStyle(controller.canvasController.pointer)

@@ -138,7 +138,7 @@ private final class DemoTree: FileTreeHandle, @unchecked Sendable {
     ]
     static let texts: [String: String] = [
         ".gitignore": ".build/\n*.xcodeproj\n",
-        "README.md": "# Meadow\n\nA small key-value store with background compaction.\n\n## Build\n\n    swift build\n",
+        "README.md": "# Meadow\n\nA small key-value store with background compaction.\n\n## Build\n\n```sh\nswift build\n```\n",
         "Package.swift": "// swift-tools-version:6.0\nimport PackageDescription\n\nlet package = Package(name: \"Meadow\", targets: [\n    .target(name: \"Meadow\"),\n    .testTarget(name: \"MeadowTests\", dependencies: [\"Meadow\"]),\n])\n",
         "docs/compaction.md": "# Compaction\n\nSegments are merged when more than four share a level.\n",
         "docs/design.md": "# Design\n\nWrites go to a log; a background task folds the log into segments.\n",

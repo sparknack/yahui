@@ -30,14 +30,14 @@ final class ZeroKitTouchTextRange: UITextRange {
 
 final class ZeroKitTouchSelectionRect: UITextSelectionRect {
     private let r: ZeroKitTextRangeRect
-    private let shift: CGFloat
+    private let shift: CGVector
 
-    init(_ r: ZeroKitTextRangeRect, shift: CGFloat) {
+    init(_ r: ZeroKitTextRangeRect, shift: CGVector) {
         self.r = r
         self.shift = shift
     }
 
-    override var rect: CGRect { r.rect.offsetBy(dx: 0, dy: shift) }
+    override var rect: CGRect { r.rect.offsetBy(dx: shift.dx, dy: shift.dy) }
     override var writingDirection: NSWritingDirection { .leftToRight }
     override var containsStart: Bool { r.containsStart }
     override var containsEnd: Bool { r.containsEnd }
@@ -67,25 +67,31 @@ final class ZeroKitTouchNoHighlightView: UIView, UITextSelectionHighlightView {
 /// The conversation's text for the system's text interaction, which selects it by touch (the long press, the double
 /// tap, the handles, the loupe and the edit menu): a view that draws nothing, in the conversation's scroll view and as
 /// large as its content, so its coordinates are the content's and what the system draws in it scrolls with the
-/// content. Its text, order and geometry are the controller's (`ZeroKitChatController+TextRanges`); its selection is
-/// the controller's touch selection, which the canvas highlights (the system's highlight is replaced by nothing, its
-/// handles, loupe and menu stay) and copy reads. It is read-only: it takes no text, and as first responder (which the
+/// content. Its text, order and geometry are its source's (`ZeroKitTouchTextSource`: the chat's or the file viewer's);
+/// its selection is the source's touch selection, which the canvas highlights (the system's highlight is replaced by
+/// nothing, its handles, loupe and menu stay) and copy reads. It is read-only: it takes no text, and as first responder (which the
 /// edit menu needs) it shows no keyboard. Losing first responder (the message box taking it, a tap that puts the
 /// keyboard away) selects nothing.
 final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate {
-    weak var chat: ZeroKitChatController? {
+    /// The text: the chat's or the file viewer's.
+    weak var source: (any ZeroKitTouchTextSource)? {
         didSet {
-            guard oldValue !== chat else { return }
+            guard oldValue !== source else { return }
             oldValue?.clearTouchSelection()
-            seenGeneration = chat?.touchSelectionGeneration ?? 0
+            seenGeneration = source?.touchSelectionGeneration ?? 0
             lastRects = []
             showsOwnRange = false
         }
     }
+    /// The chat whose text this is (nil: none, or the file viewer's text).
+    var chat: ZeroKitChatController? {
+        get { source as? ZeroKitChatController }
+        set { source = newValue }
+    }
     /// The canvas, whose last scene's hit regions are the controls.
     weak var canvas: ZeroKitIOSCanvasView?
-    /// The chat's touch handling, which knows the finger that came down last.
-    weak var touches: ZeroKitTouchChatAdapter?
+    /// The host's touch handling, which knows the finger that came down last.
+    weak var touches: (any ZeroKitTouchFingers)?
     weak var inputDelegate: UITextInputDelegate?
     lazy var tokenizer: UITextInputTokenizer = UITextInputStringTokenizer(textInput: self)
     var markedTextStyle: [NSAttributedString.Key: Any]?
@@ -98,7 +104,7 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
     /// The controller's selection change last seen, and the selection's rects as the system last had them.
     private var seenGeneration = 0
     private var lastRects: [ZeroKitTextRangeRect] = []
-    private var lastShift: CGFloat = 0
+    private var lastShift: CGVector = .zero
     #if DEBUG
     /// The text the last copy put on the pasteboard, and the lifts of the last finger seen (the UI tests' reading).
     var lastCopied: String?
@@ -135,39 +141,39 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// The rows are drawn at `lastDrawnScrollOffset`: a point of this view (the content's) is that much lower than the
-    /// canvas's point.
-    var shift: CGFloat { CGFloat(chat?.lastDrawnScrollOffset ?? 0) }
+    /// The content is drawn at `drawnContentOffset`: a point of this view (the content's) is that much right of and
+    /// lower than the canvas's point.
+    var shift: CGVector { source?.drawnContentOffset ?? .zero }
 
-    func canvasPoint(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x, y: p.y - shift) }
+    func canvasPoint(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x - shift.dx, y: p.y - shift.dy) }
 
     private func pos(_ l: ZeroKitTextLocation?) -> ZeroKitTouchTextPosition? { l.map(ZeroKitTouchTextPosition.init) }
 
     private func loc(_ p: UITextPosition) -> ZeroKitTextLocation? { (p as? ZeroKitTouchTextPosition)?.location }
 
-    var hasSelection: Bool { chat?.touchSelection != nil }
+    var hasSelection: Bool { source?.touchSelection != nil }
 
     /// After each frame: a selection the controller changed (cleared, or its text changed) and geometry that moved
     /// (content shifted above it, its rows drawn or no longer drawn) are given to the system, which asks again.
     func controllerDidDraw() {
-        guard let chat else { return }
-        if chat.touchSelectionGeneration != seenGeneration {
-            seenGeneration = chat.touchSelectionGeneration
+        guard let source else { return }
+        if source.touchSelectionGeneration != seenGeneration {
+            seenGeneration = source.touchSelectionGeneration
             showsOwnRange = false
             inputDelegate?.selectionWillChange(self)
             inputDelegate?.selectionDidChange(self)
-            if chat.touchSelection == nil && isFirstResponder { _ = resignFirstResponder() }
+            if source.touchSelection == nil && isFirstResponder { _ = resignFirstResponder() }
             invalidateSelectionGeometry()
             return
         }
-        guard let sel = chat.touchSelection else { return }
-        let rects = chat.textRects(from: sel.start, to: sel.end)
+        guard let sel = source.touchSelection else { return }
+        let rects = source.textRects(from: sel.start, to: sel.end)
         if rects != lastRects || shift != lastShift { invalidateSelectionGeometry() }
     }
 
     private func invalidateSelectionGeometry() {
-        if let sel = chat?.touchSelection, let chat {
-            lastRects = chat.textRects(from: sel.start, to: sel.end)
+        if let sel = source?.touchSelection, let source {
+            lastRects = source.textRects(from: sel.start, to: sel.end)
         } else {
             lastRects = []
         }
@@ -199,8 +205,8 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
         let resigned = super.resignFirstResponder()
         if resigned, hasSelection {
             inputDelegate?.selectionWillChange(self)
-            chat?.clearTouchSelection()
-            seenGeneration = chat?.touchSelectionGeneration ?? 0
+            source?.clearTouchSelection()
+            seenGeneration = source?.touchSelectionGeneration ?? 0
             showsOwnRange = false
             inputDelegate?.selectionDidChange(self)
             invalidateSelectionGeometry()
@@ -223,17 +229,11 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
         addCopyItems(to: builder)
     }
 
-    /// Copies as the Mac copies the same range. ⌘C on a hardware keyboard arrives with its key command as the
-    /// sender and is the copy shortcut, which alternates the format on the same selection (`copyReadOnlySelection`);
-    /// the edit menu's Copy copies in the setting's format.
+    /// Copies the selection (`ZeroKitTouchTextSource.copyTouchSelection`). ⌘C on a hardware keyboard arrives with its
+    /// key command as the sender and is the copy shortcut.
     override func copy(_ sender: Any?) {
-        guard let chat else { return }
-        chat.resolveTouchSelection()
-        if sender is UIKeyCommand {
-            _ = chat.copyReadOnlySelection()
-        } else {
-            _ = chat.copySelection(markdown: chat.copiesMarkdown)
-        }
+        guard let source else { return }
+        source.copyTouchSelection(asShortcut: sender is UIKeyCommand)
         #if DEBUG
         lastCopied = UIPasteboard.general.string
         #endif
@@ -267,11 +267,11 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
     }
 
     private func settleShownRange() {
-        guard showsOwnRange, let chat else { return }
+        guard showsOwnRange, let source else { return }
         showsOwnRange = false
         inputDelegate?.selectionWillChange(self)
-        if let r = systemRange { chat.setTouchSelection(from: r.from, to: r.to) } else { chat.clearTouchSelection() }
-        seenGeneration = chat.touchSelectionGeneration
+        if let r = systemRange { source.setTouchSelection(from: r.from, to: r.to) } else { source.clearTouchSelection() }
+        seenGeneration = source.touchSelectionGeneration
         inputDelegate?.selectionDidChange(self)
         invalidateSelectionGeometry()
     }
@@ -280,25 +280,25 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
 
     var selectedTextRange: UITextRange? {
         get {
-            guard let sel = chat?.touchSelection else { return nil }
+            guard let sel = source?.touchSelection else { return nil }
             return ZeroKitTouchTextRange(ZeroKitTouchTextPosition(sel.start), ZeroKitTouchTextPosition(sel.end))
         }
         set {
             takeOverDisplay()
-            guard let chat else { return }
+            guard let source else { return }
             if let r = newValue as? ZeroKitTouchTextRange, !r.isEmpty {
-                chat.setTouchSelection(from: r.from.location, to: r.to.location)
+                source.setTouchSelection(from: r.from.location, to: r.to.location)
             } else {
-                chat.clearTouchSelection()
+                source.clearTouchSelection()
             }
-            seenGeneration = chat.touchSelectionGeneration
+            seenGeneration = source.touchSelectionGeneration
             showsOwnRange = false
-            if let sel = chat.touchSelection { lastRects = chat.textRects(from: sel.start, to: sel.end) } else { lastRects = [] }
+            if let sel = source.touchSelection { lastRects = source.textRects(from: sel.start, to: sel.end) } else { lastRects = [] }
             lastShift = shift
             // Nothing selected (the system's tap ended the selection): first responder goes, once the gesture is over.
-            if chat.touchSelection == nil, isFirstResponder {
+            if source.touchSelection == nil, isFirstResponder {
                 DispatchQueue.main.async { [weak self] in
-                    guard let self, self.chat?.touchSelection == nil, self.isFirstResponder else { return }
+                    guard let self, self.source?.touchSelection == nil, self.isFirstResponder else { return }
                     _ = self.resignFirstResponder()
                 }
             }
@@ -320,18 +320,18 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
         func near(_ a: CGRect, _ b: CGRect) -> Bool {
             abs(a.minX - b.minX) < 0.5 && abs(a.minY - b.minY) < 0.5 && abs(a.maxX - b.maxX) < 0.5 && abs(a.maxY - b.maxY) < 0.5
         }
-        guard let chat, let first = shown.first, let last = shown.last,
+        guard let source, let first = shown.first, let last = shown.last,
               let r = asked.last(where: { near($0.rects[0], first) && near($0.rects[$0.rects.count - 1], last) }) else { return }
-        let lo = chat.compareText(r.from, r.to) == .orderedDescending ? r.to : r.from
+        let lo = source.compareText(r.from, r.to) == .orderedDescending ? r.to : r.from
         let hi = lo == r.from ? r.to : r.from
-        guard lo != hi, chat.touchSelection.map({ $0.start != lo || $0.end != hi }) ?? true else { return }
+        guard lo != hi, source.touchSelection.map({ $0.start != lo || $0.end != hi }) ?? true else { return }
         if !showsOwnRange {
-            systemRange = chat.touchSelection.map { ($0.start, $0.end) }
+            systemRange = source.touchSelection.map { ($0.start, $0.end) }
             showsOwnRange = true
         }
-        chat.setTouchSelection(from: lo, to: hi)
-        seenGeneration = chat.touchSelectionGeneration
-        if let sel = chat.touchSelection { lastRects = chat.textRects(from: sel.start, to: sel.end) } else { lastRects = [] }
+        source.setTouchSelection(from: lo, to: hi)
+        seenGeneration = source.touchSelectionGeneration
+        if let sel = source.touchSelection { lastRects = source.textRects(from: sel.start, to: sel.end) } else { lastRects = [] }
         lastShift = shift
     }
 
@@ -342,33 +342,33 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
     // MARK: UITextInput: the text
 
     var isEditable: Bool { false }
-    var hasText: Bool { chat?.textStart != nil }
+    var hasText: Bool { source?.textStart != nil }
     func insertText(_ text: String) {}
     func deleteBackward() {}
     func replace(_ range: UITextRange, withText text: String) {}
 
     func text(in range: UITextRange) -> String? {
-        guard let chat, let a = loc(range.start), let b = loc(range.end) else { return nil }
-        return chat.documentText(from: a, to: b)
+        guard let source, let a = loc(range.start), let b = loc(range.end) else { return nil }
+        return source.documentText(from: a, to: b)
     }
 
     /// With no text, both ends are a place in no row.
     var beginningOfDocument: UITextPosition {
-        ZeroKitTouchTextPosition(chat?.textStart ?? ZeroKitTextLocation(row: "", offset: 0))
+        ZeroKitTouchTextPosition(source?.textStart ?? ZeroKitTextLocation(row: "", offset: 0))
     }
 
     var endOfDocument: UITextPosition {
-        ZeroKitTouchTextPosition(chat?.textEnd ?? ZeroKitTextLocation(row: "", offset: 0))
+        ZeroKitTouchTextPosition(source?.textEnd ?? ZeroKitTextLocation(row: "", offset: 0))
     }
 
     func textRange(from fromPosition: UITextPosition, to toPosition: UITextPosition) -> UITextRange? {
         guard let a = fromPosition as? ZeroKitTouchTextPosition, let b = toPosition as? ZeroKitTouchTextPosition else { return nil }
-        return chat?.compareText(a.location, b.location) == .orderedDescending ? ZeroKitTouchTextRange(b, a) : ZeroKitTouchTextRange(a, b)
+        return source?.compareText(a.location, b.location) == .orderedDescending ? ZeroKitTouchTextRange(b, a) : ZeroKitTouchTextRange(a, b)
     }
 
     func position(from position: UITextPosition, offset: Int) -> UITextPosition? {
-        guard let chat, let l = loc(position) else { return nil }
-        return pos(chat.textLocation(l, movedBy: offset))
+        guard let source, let l = loc(position) else { return nil }
+        return pos(source.textLocation(l, movedBy: offset))
     }
 
     /// Left and right by characters; up and down by drawn lines (nil where no line is drawn).
@@ -386,13 +386,13 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
     }
 
     func compare(_ position: UITextPosition, to other: UITextPosition) -> ComparisonResult {
-        guard let chat, let a = loc(position), let b = loc(other) else { return .orderedSame }
-        return chat.compareText(a, b)
+        guard let source, let a = loc(position), let b = loc(other) else { return .orderedSame }
+        return source.compareText(a, b)
     }
 
     func offset(from: UITextPosition, to toPosition: UITextPosition) -> Int {
-        guard let chat, let a = loc(from), let b = loc(toPosition) else { return 0 }
-        return chat.textDistance(from: a, to: b)
+        guard let source, let a = loc(from), let b = loc(toPosition) else { return 0 }
+        return source.textDistance(from: a, to: b)
     }
 
     func position(within range: UITextRange, farthestIn direction: UITextLayoutDirection) -> UITextPosition? {
@@ -416,19 +416,19 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
     var textInputView: UIView { self }
 
     func firstRect(for range: UITextRange) -> CGRect {
-        guard let chat, let a = loc(range.start), let b = loc(range.end), let first = chat.textRects(from: a, to: b).first else { return .null }
-        return first.rect.offsetBy(dx: 0, dy: shift)
+        guard let source, let a = loc(range.start), let b = loc(range.end), let first = source.textRects(from: a, to: b).first else { return .null }
+        return first.rect.offsetBy(dx: shift.dx, dy: shift.dy)
     }
 
     func caretRect(for position: UITextPosition) -> CGRect {
-        guard let chat, let l = loc(position), let r = chat.caretRect(at: l) else { return .null }
-        return r.offsetBy(dx: 0, dy: shift)
+        guard let source, let l = loc(position), let r = source.caretRect(at: l) else { return .null }
+        return r.offsetBy(dx: shift.dx, dy: shift.dy)
     }
 
     func selectionRects(for range: UITextRange) -> [UITextSelectionRect] {
-        guard let chat, let a = loc(range.start), let b = loc(range.end) else { return [] }
+        guard let source, let a = loc(range.start), let b = loc(range.end) else { return [] }
         let s = shift
-        let rects = chat.textRects(from: a, to: b).map { ZeroKitTouchSelectionRect($0, shift: s) }
+        let rects = source.textRects(from: a, to: b).map { ZeroKitTouchSelectionRect($0, shift: s) }
         if !rects.isEmpty {
             asked.append((a, b, rects.map(\.rect)))
             if asked.count > 8 { asked.removeFirst(asked.count - 8) }
@@ -437,7 +437,7 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
     }
 
     func closestPosition(to point: CGPoint) -> UITextPosition? {
-        pos(chat?.textLocation(atViewPoint: canvasPoint(point)))
+        pos(source?.textLocation(atViewPoint: canvasPoint(point)))
     }
 
     func closestPosition(to point: CGPoint, within range: UITextRange) -> UITextPosition? {
@@ -457,8 +457,8 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
     /// The end of the highlight as the canvas draws it now (the selection's last rect: its right edge, its middle),
     /// window points; nil: none drawn.
     var highlightEnd: CGPoint? {
-        guard let chat, let sel = chat.touchSelection, let last = chat.textRects(from: sel.start, to: sel.end).last else { return nil }
-        let w = convert(last.rect.offsetBy(dx: 0, dy: shift), to: nil)
+        guard let source, let sel = source.touchSelection, let last = source.textRects(from: sel.start, to: sel.end).last else { return nil }
+        let w = convert(last.rect.offsetBy(dx: shift.dx, dy: shift.dy), to: nil)
         return CGPoint(x: w.maxX, y: w.midY)
     }
 
@@ -473,18 +473,18 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
     /// first drawn line of each row (window points).
     var debugState: String {
         func f(_ r: CGRect) -> String {
-            let w = convert(r.offsetBy(dx: 0, dy: shift), to: nil)
+            let w = convert(r.offsetBy(dx: shift.dx, dy: shift.dy), to: nil)
             return String(format: "%.1f,%.1f,%.1f,%.1f", w.minX, w.minY, w.width, w.height)
         }
-        guard let chat else { return "sel=none" }
+        guard let source else { return "sel=none" }
         var firstLines: [String] = []
         var seen = Set<String>()
-        for line in chat.textSelection.lines where !seen.contains(line.blockID) {
+        for line in source.textSelection.lines where !seen.contains(line.blockID) {
             seen.insert(line.blockID)
             firstLines.append("\(line.blockID)@\(f(line.rectPt))")
         }
-        let sel = chat.touchSelection
-        let rects = sel.map { chat.textRects(from: $0.start, to: $0.end).map { f($0.rect) } } ?? []
+        let sel = source.touchSelection
+        let rects = sel.map { source.textRects(from: $0.start, to: $0.end).map { f($0.rect) } } ?? []
         let copied = Data((lastCopied ?? "").utf8).base64EncodedString()
         let handles = handleFrames.map { String(format: "%.1f,%.1f,%.1f,%.1f", $0.frame.minX, $0.frame.minY, $0.frame.width, $0.frame.height) }
         return "sel=\(sel.map { "\($0.start)-\($0.end)" } ?? "none") fr=\(isFirstResponder ? 1 : 0) hl=\(display == nil ? 0 : 1) "
@@ -493,4 +493,12 @@ final class ZeroKitTouchTextView: UIView, UITextInput, UITextInteractionDelegate
     }
     #endif
 }
+
+/// The host's touch handling as the text view needs it: whether the finger that came down last has lifted (its lift
+/// is being recognised as a tap, not a held press).
+@MainActor protocol ZeroKitTouchFingers: AnyObject {
+    var fingerLifted: Bool { get }
+}
+
+extension ZeroKitTouchChatAdapter: ZeroKitTouchFingers {}
 #endif

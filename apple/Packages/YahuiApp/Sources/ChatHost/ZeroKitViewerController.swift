@@ -191,6 +191,13 @@ public final class ZeroKitViewerController {
     public var findQuery: String = ""
     public var findMatches: [ZeroKitSearchMatch] = []
     public var findMatchIndex: Int = -1
+    #if os(iOS)
+    /// Find on touch: open or not, the text searched for and the count (the sheet's menu opens it, the find bar
+    /// draws it).
+    public let touchFind = ZeroKitTouchFind()
+    #endif
+    /// Told the current match (from 1) and the count after each search and step (the touch find bar).
+    @ObservationIgnored public var onSearchStateChanged: ((Int, Int) -> Void)?
     /// Counts the requests to put the keyboard in the find field (each ⌘F, also with the bar shown).
     public var findFocusSerial = 0
     public var gotoBarVisible: Bool = false
@@ -245,6 +252,15 @@ public final class ZeroKitViewerController {
         guard diffWide != wide else { return }
         diffWide = wide
         if activeTab?.isDiff == true { syncFindMatches(jumpToFirst: false) }
+    }
+
+    /// The viewer's text follows the chat's text size (`AppPreferences.chatZoomPercent`: View › Increase, Decrease and
+    /// Reset Text Size), within the chat's 70 to 200 percent: its text, rows and number columns.
+    public func setTextZoom(percent: Int) {
+        let scale = Float(max(70, min(200, percent))) / 100
+        guard canvasController.textScale != scale else { return }
+        canvasController.textScale = scale
+        canvasController.invalidateLayout()
     }
 
     public func setTheme(_ id: String) {
@@ -585,6 +601,7 @@ public final class ZeroKitViewerController {
             findMatches.firstIndex { $0.rowIndex >= s.row && (!split || ($0.isRightSide ? 1 : 0) == s.block) }
         } ?? 0
         canvasController.requestRender()
+        reportFindState()
     }
 
     /// Esc in the find field: the bar closes and the viewer has the keyboard again.
@@ -607,6 +624,13 @@ public final class ZeroKitViewerController {
             findMatchIndex = (findMatchIndex + delta + findMatches.count) % findMatches.count
         }
         canvasController.revealSearchMatch(findMatches[findMatchIndex])
+        reportFindState()
+    }
+
+    /// Tells the touch find bar the current match and the count (`onSearchStateChanged`) after each search and step:
+    /// as the query is typed, as a fold opens or closes, as the shown view changes.
+    private func reportFindState() {
+        onSearchStateChanged?(findMatchIndex + 1, findMatches.count)
     }
 
     public func jumpToLine(_ raw: String) {
@@ -1106,6 +1130,7 @@ public final class ZeroKitViewerController {
     }
 
     private func syncFindMatches(jumpToFirst: Bool) {
+        defer { reportFindState() }
         guard !findQuery.isEmpty, activeTab != nil else {
             findMatches = []
             findMatchIndex = -1
@@ -1296,9 +1321,9 @@ struct ZeroKitViewerSelectionText {
     public private(set) var scrollbarAlpha: Float = 0
 
     private var texturePool: TexturePool?
-    private var lastViewportPt: CGSize = CGSize(width: 600, height: 500)
+    private(set) var lastViewportPt: CGSize = CGSize(width: 600, height: 500)
     private var lastPointerPt: CGPoint?
-    private var lastAtlas: GlyphAtlas?
+    private(set) var lastAtlas: GlyphAtlas?
     private var lastPaletteEntry: (themeId: String, isLight: Bool, colors: ZeroKitViewerPalette)?
 
     // Scrollbar & selection
@@ -1314,6 +1339,11 @@ struct ZeroKitViewerSelectionText {
     let pacing = ZeroKitPacingRecorder(kind: .viewer)
 
     public let textSelection = NativeTextSelection()
+    /// The touch host's selection (`ZeroKitTouchTextSource`), selected in `textSelection` too, and its change count.
+    var touchSelection: ZeroKitTouchSelection?
+    var touchSelectionGeneration = 0
+    /// The offsets the last frame drew the content at.
+    private(set) var drawnContentOffset: CGVector = .zero
     private var isSelectingText: Bool = false
     private var selectableTextZones: [CGRect] = []
     /// The line-number gutters drawn this frame.
@@ -1321,6 +1351,17 @@ struct ZeroKitViewerSelectionText {
 
     /// A line-number column is as wide as its largest number needs (at least two digits) plus its padding: the source
     /// view's gutter and each of the unified diff's two columns.
+    /// A diff's fold row: drawn as a row; by touch it takes taps over a finger's height around it
+    /// (`ZeroKitTouchTargets`; the lines beside it take no tap).
+    private func registerFoldRow(_ ctx: RenderContext, _ hit: HitRegion, ink: SIMD4<Float>) {
+        guard inputIdiom == .touch, let sized = ZeroKitTouchTargets.sized([hit]).first else {
+            ctx.registerButton(hit, radiusPt: 0, ink: ink)
+            return
+        }
+        ctx.registerHit(sized)
+        ctx.drawPressedLook(hit, radiusPt: 0, ink: ink)
+    }
+
     static func lineNumberColumnWidth(largest: Int, digitWidth: Float, padding: Float) -> Float {
         Float(max(2, String(max(1, largest)).count)) * digitWidth + padding
     }
@@ -1328,7 +1369,7 @@ struct ZeroKitViewerSelectionText {
     static let horizontalScrollZoneID = "viewer-hscroll"
     /// The selectable texts of the view drawn last, by the selection's block index: one for a file or a unified
     /// diff, one per column for a split diff.
-    private var selectionTexts: [ZeroKitViewerSelectionText] = []
+    private(set) var selectionTexts: [ZeroKitViewerSelectionText] = []
     private var selectionTextsKey: String = ""
     /// The selectable text a drag started in; its moving end stays in it (a split diff's column).
     private var dragBlock: Int?
@@ -1354,6 +1395,9 @@ struct ZeroKitViewerSelectionText {
     private var lastSourceTop: (tabId: String, top: ZeroKitViewerSourceTop)?
     /// The height of a row of the view drawn last: what ↑ and ↓ scroll.
     private var rowStep: Float = 20
+    /// The size of the view's text, its rows and its number columns against their own sizes: the chat's text size
+    /// (`ZeroKitViewerController.setTextZoom`).
+    public internal(set) var textScale: Float = 1
     /// Whether the last frame had room for a side-by-side diff.
     private var lastHadSideBySideRoom: Bool?
 
@@ -1414,14 +1458,14 @@ struct ZeroKitViewerSelectionText {
     public func jumpToSourceLine(_ line: Int) {
         highlightedLine = line
         highlightFlashAlpha = 1.0
-        let lineH: Float = 20.0
+        let lineH: Float = 20.0 * textScale
         let targetY = max(0, Float(line - 1) * lineH - Float(lastViewportPt.height) * 0.32)
         scroll.animateTo(min(scroll.maxOffset > 0 ? scroll.maxOffset : targetY, targetY))
         requestRender(immediateWake: true)
     }
 
     public func stepDiffHunk(rowIndices: [Int], delta: Int) {
-        let rowH: Float = 21.0
+        let rowH: Float = 21.0 * textScale
         let curRow = Int((scroll.offset + 24.0) / rowH)
         let targetRow: Int
         if delta >= 0 {
@@ -1435,7 +1479,7 @@ struct ZeroKitViewerSelectionText {
     }
 
     public func revealSearchMatch(_ match: ZeroKitSearchMatch) {
-        let rowH: Float = 20.5
+        let rowH = rowStep
         let targetY = max(0, min(scroll.maxOffset, Float(match.rowIndex) * rowH - Float(lastViewportPt.height) * 0.35))
         scroll.animateTo(targetY)
         requestRender(immediateWake: true)
@@ -1557,6 +1601,11 @@ struct ZeroKitViewerSelectionText {
         actionLinks.removeAll(keepingCapacity: true)
         actionCommands.removeAll(keepingCapacity: true)
         foldToggleIds.removeAll(keepingCapacity: true)
+        defer {
+            drawnContentOffset = CGVector(dx: CGFloat(horizontalOffset), dy: CGFloat(scroll.offset))
+            // A selection the view dropped (its text changed, another tab) is no longer the touch host's.
+            if touchSelection != nil, !textSelection.hasSelection { dropTouchSelection() }
+        }
         // Content that moved under a resting pointer changes what is under it.
         #if os(macOS)
         defer { updatePointer(at: lastPointerPt, hoveredID: lastPointerPt.flatMap { ctx.currentHitID(at: $0) }) }
@@ -1762,21 +1811,22 @@ struct ZeroKitViewerSelectionText {
     ) {
         // A reload gets a new revision, so a changed middle line is measured and highlighted again.
         let contentKey = "\(tabId)|\(revision ?? "-")|\(languageId)|\(lines.count)|\(lines.first ?? "")|\(lines.last ?? "")"
-        let monoSz: CGFloat = 12.5
+        let monoSz = CGFloat(12.5 * textScale)
         if cachedHighlightsTabKey != contentKey {
             cachedHighlightsTabKey = contentKey
             cachedHighlightedLines = ZeroKitCodeHighlighter.highlight(lines: lines, language: languageId)
             cachedWrappedSource = nil
-            // Measured once per content: per frame it would cost every resize and scroll frame its budget.
-            cachedSourceMaxLineW = Float(lines.prefix(2000).map { ctx.atlas.measureWidth(text: $0, role: .mono, sizePt: monoSz) }.max() ?? 0)
+            // Measured once per content, at the text's own size: per frame it would cost every resize and scroll frame
+            // its budget.
+            cachedSourceMaxLineW = Float(lines.prefix(2000).map { ctx.atlas.measureWidth(text: $0, role: .mono, sizePt: 12.5) }.max() ?? 0)
         }
         useSelectionTexts(key: "source|\(contentKey)") { [ZeroKitViewerSelectionText(rows: lines)] }
         let lineRanges = selectionTexts[0].rowRanges
         func lineStart(_ i: Int) -> Int { lineRanges[i]?.location ?? 0 }
 
-        let lineH: Float = 20.0
-        let gutterW = Self.lineNumberColumnWidth(largest: lines.count, digitWidth: Float(ctx.atlas.measureWidth(text: "0", role: .mono, sizePt: 11)),
-                                                 padding: 22)
+        let lineH: Float = 20.0 * textScale
+        let gutterW = Self.lineNumberColumnWidth(largest: lines.count, digitWidth: Float(ctx.atlas.measureWidth(text: "0", role: .mono, sizePt: CGFloat(11 * textScale))),
+                                                 padding: 22 * textScale)
         let textX = Float(vpRect.minX) + gutterW + 10.0
         let availTextW = max(140.0, Float(vpRect.width) - gutterW - 22.0)
 
@@ -1812,7 +1862,7 @@ struct ZeroKitViewerSelectionText {
             visualRows = (0..<lines.count).map { i in
                 (i + 1, lines[i], lineStart(i), i < cachedHighlightedLines.count ? cachedHighlightedLines[i] : [ZeroKitCodeHighlighter.Span(role: .plain, text: lines[i])])
             }
-            maxHorizontalOffset = max(0, cachedSourceMaxLineW - availTextW + 32)
+            maxHorizontalOffset = max(0, cachedSourceMaxLineW * textScale - availTextW + 32)
             clampHorizontalOffset()
         }
 
@@ -1857,7 +1907,7 @@ struct ZeroKitViewerSelectionText {
                 // Line number in gutter
                 if vr.lineNumber > 0 {
                     let isTarget = (highlightedLine == vr.lineNumber)
-                    ctx.drawLineNumber(vr.lineNumber, rightXPt: Float(vpRect.minX) + gutterW - 8.0, lineTopPt: y + 3.0, sizePt: 11.0,
+                    ctx.drawLineNumber(vr.lineNumber, rightXPt: Float(vpRect.minX) + gutterW - 8.0, lineTopPt: y + 3.0 * textScale, sizePt: CGFloat(11.0 * textScale),
                                        color: isTarget ? palette.link : palette.textSecondary.withAlpha(0.75),
                                        clipPt: gutterRect, layer: .baseChrome)
                 }
@@ -1880,7 +1930,7 @@ struct ZeroKitViewerSelectionText {
 
                 // Syntax tokens
                 let drawX = textX - scrollX
-                ctx.drawCodeLine(vr.spans, xPt: drawX, yPt: y + 2.5, role: .mono, sizePt: monoSz, clipPt: codeClip, layer: .cards) {
+                ctx.drawCodeLine(vr.spans, xPt: drawX, yPt: y + 2.5 * textScale, role: .mono, sizePt: monoSz, clipPt: codeClip, layer: .cards) {
                     palette.syntaxColor(for: $0)
                 }
 
@@ -1946,14 +1996,14 @@ struct ZeroKitViewerSelectionText {
     ) {
         _ = wrapLines
         let rows = projection.unifiedRows
-        let rowH: Float = 21.0
+        let rowH: Float = 21.0 * textScale
         rowStep = rowH
-        let monoSz: CGFloat = 12.2
+        let monoSz = CGFloat(12.2 * textScale)
         // Sized by each side's whole file, not the rows shown: opening a fold does not move the text sideways.
-        let digitW = Float(ctx.atlas.measureWidth(text: "0", role: .mono, sizePt: 10.5))
-        let oldGutterW = Self.lineNumberColumnWidth(largest: document.oldLines.count, digitWidth: digitW, padding: 14)
-        let newGutterW = Self.lineNumberColumnWidth(largest: document.newLines.count, digitWidth: digitW, padding: 14)
-        let markerW: Float = 18.0
+        let digitW = Float(ctx.atlas.measureWidth(text: "0", role: .mono, sizePt: CGFloat(10.5 * textScale)))
+        let oldGutterW = Self.lineNumberColumnWidth(largest: document.oldLines.count, digitWidth: digitW, padding: 14 * textScale)
+        let newGutterW = Self.lineNumberColumnWidth(largest: document.newLines.count, digitWidth: digitW, padding: 14 * textScale)
+        let markerW: Float = 18.0 * textScale
         let leftChromeW = oldGutterW + newGutterW + markerW
         let contentH = Float(max(1, rows.count)) * rowH + 28.0
         updateScrollExtents(content: contentH, viewport: max(40, Float(vpRect.height)))
@@ -2003,12 +2053,12 @@ struct ZeroKitViewerSelectionText {
                 ctx.addRect(fullRow, fill: fill, clipPt: vpRect, layer: .cards)
                 ctx.addRect(CGRect(x: fullRow.minX, y: fullRow.maxY - 0.5, width: fullRow.width, height: 0.5), fill: palette.line.withAlpha(0.45), clipPt: vpRect, layer: .cards)
                 let label = "⋯  Show \(hiddenCount) unchanged lines"
-                let lw = Float(ctx.atlas.measureWidth(text: label, role: .medium, sizePt: 11.5))
-                ctx.drawText(label, xPt: Float(vpRect.midX) - lw * 0.5, yPt: y + 3.5, role: .medium, sizePt: 11.5, color: palette.link, clipPt: vpRect, layer: .cards)
+                let lw = Float(ctx.atlas.measureWidth(text: label, role: .medium, sizePt: CGFloat(11.5 * textScale)))
+                ctx.drawText(label, xPt: Float(vpRect.midX) - lw * 0.5, yPt: y + 3.5 * textScale, role: .medium, sizePt: CGFloat(11.5 * textScale), color: palette.link, clipPt: vpRect, layer: .cards)
                 foldToggleIds[hitId] = fid
                 interactiveHitIds.insert(hitId)
-                ctx.registerButton(HitRegion(id: hitId, rectPt: fullRow, clipRectPt: vpRect, zOrder: 5, role: .button, label: label),
-                                   radiusPt: 0, ink: palette.textPrimary)
+                registerFoldRow(ctx, HitRegion(id: hitId, rectPt: fullRow, clipRectPt: vpRect, zOrder: 5, role: .button, label: label),
+                                ink: palette.textPrimary)
 
             case let .line(_, kind, oldNum, newNum, text, changedRanges):
                 let codeArea = CGRect(x: vpRect.minX + CGFloat(oldGutterW + newGutterW) + 1, y: CGFloat(y), width: codeClip.width, height: CGFloat(rowH))
@@ -2043,18 +2093,18 @@ struct ZeroKitViewerSelectionText {
                 }
                 if let oldNum {
                     let s = String(oldNum)
-                    let w = Float(ctx.atlas.measureWidth(text: s, role: .mono, sizePt: 10.5))
-                    ctx.drawText(s, xPt: Float(vpRect.minX) + oldGutterW - w - 6, yPt: y + 4, role: .mono, sizePt: 10.5,
+                    let w = Float(ctx.atlas.measureWidth(text: s, role: .mono, sizePt: CGFloat(10.5 * textScale)))
+                    ctx.drawText(s, xPt: Float(vpRect.minX) + oldGutterW - w - 6, yPt: y + 4 * textScale, role: .mono, sizePt: CGFloat(10.5 * textScale),
                                  color: palette.textSecondary.withAlpha(0.75), clipPt: gutterArea, layer: .baseChrome)
                 }
                 if let newNum {
                     let s = String(newNum)
-                    let w = Float(ctx.atlas.measureWidth(text: s, role: .mono, sizePt: 10.5))
-                    ctx.drawText(s, xPt: Float(vpRect.minX) + oldGutterW + newGutterW - w - 6, yPt: y + 4, role: .mono, sizePt: 10.5,
+                    let w = Float(ctx.atlas.measureWidth(text: s, role: .mono, sizePt: CGFloat(10.5 * textScale)))
+                    ctx.drawText(s, xPt: Float(vpRect.minX) + oldGutterW + newGutterW - w - 6, yPt: y + 4 * textScale, role: .mono, sizePt: CGFloat(10.5 * textScale),
                                  color: palette.textSecondary.withAlpha(0.75), clipPt: gutterArea, layer: .baseChrome)
                 }
                 if marker != " " {
-                    ctx.drawText(marker, xPt: Float(vpRect.minX) + oldGutterW + newGutterW + 5, yPt: y + 2.5,
+                    ctx.drawText(marker, xPt: Float(vpRect.minX) + oldGutterW + newGutterW + 5, yPt: y + 2.5 * textScale,
                                  role: .mono, sizePt: monoSz, color: markerColor, clipPt: codeClip, layer: .cards)
                 }
 
@@ -2084,7 +2134,7 @@ struct ZeroKitViewerSelectionText {
                 }
 
                 let spans = ZeroKitCodeHighlighter.highlight(lines: [text], language: document.languageId).first ?? [ZeroKitCodeHighlighter.Span(role: .plain, text: text)]
-                ctx.drawCodeLine(spans, xPt: textX, yPt: y + 2.5, role: .mono, sizePt: monoSz, clipPt: codeClip, layer: .cards) {
+                ctx.drawCodeLine(spans, xPt: textX, yPt: y + 2.5 * textScale, role: .mono, sizePt: monoSz, clipPt: codeClip, layer: .cards) {
                     palette.syntaxColor(for: $0)
                 }
 
@@ -2112,9 +2162,9 @@ struct ZeroKitViewerSelectionText {
     ) {
         _ = wrapLines
         let rows = projection.splitRows
-        let rowH: Float = 21.0
+        let rowH: Float = 21.0 * textScale
         rowStep = rowH
-        let monoSz: CGFloat = 12.0
+        let monoSz = CGFloat(12.0 * textScale)
         let gutterW: Float = 42.0
         let halfW = Float(vpRect.width) * 0.5
         let leftPane = CGRect(x: vpRect.minX, y: vpRect.minY, width: CGFloat(halfW), height: vpRect.height)
@@ -2176,12 +2226,12 @@ struct ZeroKitViewerSelectionText {
                 let hovered = (hoveredID == hitId)
                 ctx.addRect(fullRow, fill: hovered ? palette.codeHover : palette.codeBg.withAlpha(0.55), clipPt: vpRect, layer: .cards)
                 let label = "⋯  Show \(hiddenCount) unchanged lines"
-                let lw = Float(ctx.atlas.measureWidth(text: label, role: .medium, sizePt: 11.5))
-                ctx.drawText(label, xPt: Float(vpRect.midX) - lw * 0.5, yPt: y + 3.5, role: .medium, sizePt: 11.5, color: palette.link, clipPt: vpRect, layer: .cards)
+                let lw = Float(ctx.atlas.measureWidth(text: label, role: .medium, sizePt: CGFloat(11.5 * textScale)))
+                ctx.drawText(label, xPt: Float(vpRect.midX) - lw * 0.5, yPt: y + 3.5 * textScale, role: .medium, sizePt: CGFloat(11.5 * textScale), color: palette.link, clipPt: vpRect, layer: .cards)
                 foldToggleIds[hitId] = fid
                 interactiveHitIds.insert(hitId)
-                ctx.registerButton(HitRegion(id: hitId, rectPt: fullRow, clipRectPt: vpRect, zOrder: 5, role: .button, label: label),
-                                   radiusPt: 0, ink: palette.textPrimary)
+                registerFoldRow(ctx, HitRegion(id: hitId, rectPt: fullRow, clipRectPt: vpRect, zOrder: 5, role: .button, label: label),
+                                ink: palette.textPrimary)
 
             case let .line(_, left, right, leftKind, rightKind):
                 drawSplitSide(
@@ -2264,8 +2314,8 @@ struct ZeroKitViewerSelectionText {
         }
         if let ln = cell.lineNumber {
             let s = String(ln)
-            let w = Float(ctx.atlas.measureWidth(text: s, role: .mono, sizePt: 10.5))
-            ctx.drawText(s, xPt: Float(paneRect.minX) + gutterW - w - 6, yPt: y + 4, role: .mono, sizePt: 10.5,
+            let w = Float(ctx.atlas.measureWidth(text: s, role: .mono, sizePt: CGFloat(10.5 * textScale)))
+            ctx.drawText(s, xPt: Float(paneRect.minX) + gutterW - w - 6, yPt: y + 4 * textScale, role: .mono, sizePt: CGFloat(10.5 * textScale),
                          color: palette.textSecondary.withAlpha(0.75), clipPt: paneRect, layer: .baseChrome)
         }
         let textX = Float(paneRect.minX) + gutterW + 8 - horizontalOffset
@@ -2294,7 +2344,7 @@ struct ZeroKitViewerSelectionText {
         }
 
         let spans = ZeroKitCodeHighlighter.highlight(lines: [cell.text], language: languageId).first ?? [ZeroKitCodeHighlighter.Span(role: .plain, text: cell.text)]
-        ctx.drawCodeLine(spans, xPt: textX, yPt: y + 2.5, role: .mono, sizePt: monoSz, clipPt: codeClip, layer: .cards) {
+        ctx.drawCodeLine(spans, xPt: textX, yPt: y + 2.5 * textScale, role: .mono, sizePt: monoSz, clipPt: codeClip, layer: .cards) {
             palette.syntaxColor(for: $0)
         }
         // The line ends at its column's edge, so a press in the other column never lands on it.
@@ -2322,7 +2372,7 @@ struct ZeroKitViewerSelectionText {
         tab: ZeroKitViewerTab,
         blocks: [ZeroKitMarkdown.Block]
     ) {
-        rowStep = 20
+        rowStep = 20 * textScale
         let maxColW = min(Float(vpRect.width) - 48, 860)
         let colX = Float(vpRect.minX) + max(24, (Float(vpRect.width) - maxColW) * 0.5)
         let widthInt = Int(maxColW.rounded())
@@ -2397,18 +2447,18 @@ struct ZeroKitViewerSelectionText {
         switch block {
         case .heading(let level, let inlines):
             let text = inlinesPlainText(inlines)
-            let sz: CGFloat = level == 1 ? 21 : (level == 2 ? 17.5 : 15)
+            let sz = CGFloat(textScale) * (level == 1 ? 21 : (level == 2 ? 17.5 : 15))
             let lines = wrapProseLine(text, role: .semibold, sizePt: sz, maxWidthPt: maxWidth, atlas: atlas)
             let lh = Float(sz) * 1.35
             return (lines, Float(lines.count) * lh + 4)
 
         case .paragraph(let inlines):
             let text = inlinesPlainText(inlines)
-            let lines = wrapProseLine(text, role: .regular, sizePt: 13.5, maxWidthPt: maxWidth, atlas: atlas)
-            return (lines, Float(lines.count) * 20.5)
+            let lines = wrapProseLine(text, role: .regular, sizePt: 13.5 * CGFloat(textScale), maxWidthPt: maxWidth, atlas: atlas)
+            return (lines, Float(lines.count) * 20.5 * textScale)
 
         case .codeBlock(_, let rawLines, _):
-            return (rawLines, Float(max(1, rawLines.count)) * 18.5 + 22)
+            return (rawLines, Float(max(1, rawLines.count)) * 18.5 * textScale + 22)
 
         case .referenced:
             // Only a chat message holds a body by reference; a file's Markdown never does.
@@ -2416,21 +2466,21 @@ struct ZeroKitViewerSelectionText {
 
         case .quote(_, let inner):
             let text = inlinesPlainText(inner)
-            let lines = wrapProseLine(text, role: .regular, sizePt: 13.0, maxWidthPt: maxWidth - 20, atlas: atlas)
-            return (lines, Float(max(1, lines.count)) * 19.5 + 10)
+            let lines = wrapProseLine(text, role: .regular, sizePt: CGFloat(13.0 * textScale), maxWidthPt: maxWidth - 20, atlas: atlas)
+            return (lines, Float(max(1, lines.count)) * 19.5 * textScale + 10)
 
         case .listItem(let indent, let marker, _, let inlines, let column):
             let text = inlinesPlainText(inlines)
             let textX = listItemLayout(indent: indent, marker: marker, column: column, atlas: atlas).text
-            let lines = wrapProseLine(text, role: .regular, sizePt: 13.5, maxWidthPt: max(80, maxWidth - textX), atlas: atlas)
-            return (lines, Float(max(1, lines.count)) * 20.0)
+            let lines = wrapProseLine(text, role: .regular, sizePt: 13.5 * CGFloat(textScale), maxWidthPt: max(80, maxWidth - textX), atlas: atlas)
+            return (lines, Float(max(1, lines.count)) * 20.0 * textScale)
 
         case .thematicBreak:
             return ([], 10)
 
         case .table(let headers, _, let rows):
             let rowCount = 1 + rows.count
-            return ([headers.map { inlinesPlainText($0) }.joined(separator: " | ")], Float(rowCount) * 26.0 + 8)
+            return ([headers.map { inlinesPlainText($0) }.joined(separator: " | ")], Float(rowCount) * 26.0 * textScale + 8)
 
         case .mathBlock(let tex):
             let st = ZeroKitRichBlockRasterizer.shared.mathState(tex: tex, display: true, colorHex: colorHex, fontSizePt: 14) { [weak self] in
@@ -2479,7 +2529,7 @@ struct ZeroKitViewerSelectionText {
     ) {
         switch item.block {
         case .heading(let level, _):
-            let sz: CGFloat = level == 1 ? 21 : (level == 2 ? 17.5 : 15)
+            let sz = CGFloat(textScale) * (level == 1 ? 21 : (level == 2 ? 17.5 : 15))
             let lh = Float(sz) * 1.35
             var cy = y
             var cursor = 0
@@ -2496,12 +2546,12 @@ struct ZeroKitViewerSelectionText {
             var cy = y
             var cursor = 0
             for (li, line) in item.lines.enumerated() {
-                ctx.drawText(line, xPt: x, yPt: cy, role: .regular, sizePt: 13.5, color: palette.textPrimary, maxWidthPt: CGFloat(width), clipPt: vpRect, layer: .cards)
-                let mw = Float(ctx.atlas.measureWidth(text: line, role: .regular, sizePt: 13.5))
+                ctx.drawText(line, xPt: x, yPt: cy, role: .regular, sizePt: 13.5 * CGFloat(textScale), color: palette.textPrimary, maxWidthPt: CGFloat(width), clipPt: vpRect, layer: .cards)
+                let mw = Float(ctx.atlas.measureWidth(text: line, role: .regular, sizePt: 13.5 * CGFloat(textScale)))
                 registerMarkdownLine(line, blockIdx: blockIdx, lineOrdinal: li, cursor: &cursor,
-                                     rectPt: CGRect(x: CGFloat(x), y: CGFloat(cy), width: CGFloat(min(width, mw)), height: 20.5),
-                                     role: .regular, sizePt: 13.5)
-                cy += 20.5
+                                     rectPt: CGRect(x: CGFloat(x), y: CGFloat(cy), width: CGFloat(min(width, mw)), height: CGFloat(20.5 * textScale)),
+                                     role: .regular, sizePt: 13.5 * CGFloat(textScale))
+                cy += 20.5 * textScale
             }
             // Register first link hit region if paragraph carries an inline link
             if let href = firstLinkHref(in: inlines) {
@@ -2519,10 +2569,10 @@ struct ZeroKitViewerSelectionText {
             var cy = y + 10
             for (li, line) in item.lines.enumerated() {
                 let spans = li < hl.count ? hl[li] : [ZeroKitCodeHighlighter.Span(role: .plain, text: line)]
-                ctx.drawCodeLine(spans, xPt: x + 12, yPt: cy, role: .mono, sizePt: 12.0, clipPt: box.intersection(vpRect), layer: .cards) {
+                ctx.drawCodeLine(spans, xPt: x + 12, yPt: cy, role: .mono, sizePt: CGFloat(12.0 * textScale), clipPt: box.intersection(vpRect), layer: .cards) {
                     palette.syntaxColor(for: $0)
                 }
-                cy += 18.5
+                cy += 18.5 * textScale
             }
             let copyId = "md-copy-code:\(blockIdx)"
             let copyBtn = CGRect(x: box.maxX - 30, y: box.minY + 6, width: 22, height: 20)
@@ -2539,8 +2589,8 @@ struct ZeroKitViewerSelectionText {
             ctx.addRect(bar, radiusPt: 1.5, fill: palette.link.withAlpha(0.7), clipPt: vpRect, layer: .cards)
             var cy = y + 4
             for line in item.lines {
-                ctx.drawText(line, xPt: x + indentPt + 14, yPt: cy, role: .regular, sizePt: 13.0, color: palette.textSecondary, maxWidthPt: CGFloat(width - 20), clipPt: vpRect, layer: .cards)
-                cy += 19.5
+                ctx.drawText(line, xPt: x + indentPt + 14, yPt: cy, role: .regular, sizePt: CGFloat(13.0 * textScale), color: palette.textSecondary, maxWidthPt: CGFloat(width - 20), clipPt: vpRect, layer: .cards)
+                cy += 19.5 * textScale
             }
 
         case .listItem(let indent, let marker, let task, _, let column):
@@ -2551,12 +2601,12 @@ struct ZeroKitViewerSelectionText {
                 bullet = marker.isEmpty ? "•" : marker
             }
             let layout = listItemLayout(indent: indent, marker: bullet, column: column, atlas: ctx.atlas)
-            let bw = Float(ctx.atlas.measureWidth(text: bullet, role: .medium, sizePt: 13.5))
-            ctx.drawText(bullet, xPt: x + layout.markerRight - bw, yPt: y, role: .medium, sizePt: 13.5, color: palette.textSecondary, clipPt: vpRect, layer: .cards)
+            let bw = Float(ctx.atlas.measureWidth(text: bullet, role: .medium, sizePt: 13.5 * CGFloat(textScale)))
+            ctx.drawText(bullet, xPt: x + layout.markerRight - bw, yPt: y, role: .medium, sizePt: 13.5 * CGFloat(textScale), color: palette.textSecondary, clipPt: vpRect, layer: .cards)
             var cy = y
             for line in item.lines {
-                ctx.drawText(line, xPt: x + layout.text, yPt: cy, role: .regular, sizePt: 13.5, color: palette.textPrimary, maxWidthPt: CGFloat(max(80, width - layout.text)), clipPt: vpRect, layer: .cards)
-                cy += 20.0
+                ctx.drawText(line, xPt: x + layout.text, yPt: cy, role: .regular, sizePt: 13.5 * CGFloat(textScale), color: palette.textPrimary, maxWidthPt: CGFloat(max(80, width - layout.text)), clipPt: vpRect, layer: .cards)
+                cy += 20.0 * textScale
             }
 
         case .thematicBreak:
@@ -2568,14 +2618,14 @@ struct ZeroKitViewerSelectionText {
             let tRect = CGRect(x: CGFloat(x), y: CGFloat(y), width: CGFloat(width), height: CGFloat(item.height))
             ctx.addRect(tRect, radiusPt: Float(DesignTokens.Radius.codeBlock), fill: palette.codeBg.withAlpha(0.28), border: palette.line, borderWidthPt: 0.6, clipPt: vpRect, layer: .cards)
             for (ci, h) in headers.enumerated() {
-                ctx.drawText(inlinesPlainText(h), xPt: x + Float(ci) * colW + 8, yPt: y + 6, role: .semibold, sizePt: 12.0,
+                ctx.drawText(inlinesPlainText(h), xPt: x + Float(ci) * colW + 8, yPt: y + 6 * textScale, role: .semibold, sizePt: CGFloat(12.0 * textScale),
                              color: palette.textPrimary, maxWidthPt: CGFloat(colW - 14), clipPt: tRect.intersection(vpRect), layer: .cards)
             }
             for (ri, r) in rows.enumerated() {
-                let ry = y + Float(ri + 1) * 26.0
+                let ry = y + Float(ri + 1) * 26.0 * textScale
                 ctx.addRect(CGRect(x: CGFloat(x), y: CGFloat(ry), width: CGFloat(width), height: 0.5), fill: palette.line.withAlpha(0.5), clipPt: tRect.intersection(vpRect), layer: .cards)
                 for (ci, cell) in r.prefix(colCount).enumerated() {
-                    ctx.drawText(inlinesPlainText(cell), xPt: x + Float(ci) * colW + 8, yPt: ry + 5, role: .regular, sizePt: 12.0,
+                    ctx.drawText(inlinesPlainText(cell), xPt: x + Float(ci) * colW + 8, yPt: ry + 5 * textScale, role: .regular, sizePt: CGFloat(12.0 * textScale),
                                  color: palette.textPrimary, maxWidthPt: CGFloat(colW - 14), clipPt: tRect.intersection(vpRect), layer: .cards)
                 }
             }
@@ -3238,7 +3288,7 @@ struct ZeroKitViewerSelectionText {
     /// A list item's marker edge and text edge, in the markers' face.
     private func listItemLayout(indent: Int, marker: String, column: [String], atlas: GlyphAtlas) -> (markerRight: Float, text: Float) {
         ZeroKitMarkdown.listLayout(indent: indent, marker: marker, column: column) {
-            Float(atlas.measureWidth(text: $0, role: .medium, sizePt: 13.5))
+            Float(atlas.measureWidth(text: $0, role: .medium, sizePt: 13.5 * CGFloat(textScale)))
         }
     }
 

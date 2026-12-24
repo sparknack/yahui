@@ -161,6 +161,7 @@ public enum PL10n {
         "viewer.wrap": "Wrap Lines",
         "viewer.copyPatch": "Copy Patch",
         "viewer.copyPath": "Copy Path",
+        "viewer.find": "Find",
         "pane.showTerminal": "Show Terminal",
         "pane.showChat": "Show Chat",
         "pane.chat": "Chat",

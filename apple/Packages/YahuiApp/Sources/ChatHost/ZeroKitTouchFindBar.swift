@@ -3,8 +3,9 @@ import DesignSystem
 import SwiftUI
 import UIKit
 
-/// Find in a ZeroKit chat on touch: whether it is open, the text searched for, and the current match and the count
-/// as the controller's search reports them. The chat's controller holds it (`touchFind`); the pane menu opens it.
+/// Find in a ZeroKit chat or file viewer on touch: whether it is open, the text searched for, and the current match
+/// and the count as the controller's search reports them. The controller holds it (`touchFind`); the pane menu or the
+/// sheet's menu opens it.
 @MainActor @Observable public final class ZeroKitTouchFind {
     public private(set) var isOpen = false
     var query = ""
@@ -23,13 +24,42 @@ import UIKit
     }
 }
 
+/// What the find bar searches: the chat, or the file viewer.
+@MainActor protocol ZeroKitTouchFindTarget: AnyObject {
+    var touchFind: ZeroKitTouchFind { get }
+    func updateSearchQuery(_ query: String, jumpToFirst: Bool)
+    func stepSearchMatch(delta: Int)
+    /// Told the current match (from 1) and the count as they change.
+    var onSearchStateChanged: ((Int, Int) -> Void)? { get set }
+    /// The keyboard or the screen's turn has ended its motion.
+    func searchBandSettled(animated: Bool)
+}
+
+extension ZeroKitChatController: ZeroKitTouchFindTarget {}
+
+extension ZeroKitViewerController: ZeroKitTouchFindTarget {
+    public func updateSearchQuery(_ query: String, jumpToFirst: Bool) {
+        updateFindQuery(query, jumpToFirst: jumpToFirst)
+    }
+
+    /// The next or previous match (they wrap), scrolled into view.
+    public func stepSearchMatch(delta: Int) {
+        stepFindMatch(delta: delta)
+    }
+
+    /// The viewer's room under the bar does not move with the keyboard (its bottom inset is the bar's): nothing to
+    /// bring back.
+    public func searchBandSettled(animated: Bool) {}
+}
+
 /// The find bar in place of the message box, above the keyboard while it is up and at the bottom of the safe area
 /// while it is down (the pane lays it out as it lays out the box): the field, the match count, previous and next
 /// (they wrap), and Done. The search runs as the text is typed; the current match is kept between the bars as the
 /// keyboard comes and goes and the screen turns. Done, or the bar swiped down, closes it and clears the
 /// highlights; the conversation stays where it is.
 public struct ZeroKitTouchFindBar: View {
-    let controller: ZeroKitChatController
+    let controller: any ZeroKitTouchFindTarget
+    let prompt: String
     @Bindable var find: ZeroKitTouchFind
     @FocusState private var focused: Bool
     /// How far a finger has pulled the bar down.
@@ -38,7 +68,15 @@ public struct ZeroKitTouchFindBar: View {
 
     public init(controller: ZeroKitChatController) {
         self.controller = controller
+        prompt = "Find in Chat"
         _find = Bindable(controller.touchFind)
+    }
+
+    /// The bar over the file viewer's bottom (the sheet lays it out over the viewer's bottom inset).
+    public init(viewer: ZeroKitViewerController) {
+        controller = viewer
+        prompt = "Find"
+        _find = Bindable(viewer.touchFind)
     }
 
     public var body: some View {
@@ -49,8 +87,8 @@ public struct ZeroKitTouchFindBar: View {
                 .padding(.leading, 16)
                 .padding(.trailing, 8)
                 .accessibilityHidden(true)
-            TextField(text: $find.query, prompt: Text("Find in Chat").foregroundStyle(theme.color(.secondary))) {
-                Text("Find in Chat")
+            TextField(text: $find.query, prompt: Text(prompt).foregroundStyle(theme.color(.secondary))) {
+                Text(prompt)
             }
             .focused($focused)
             .submitLabel(.search)
@@ -126,13 +164,13 @@ public struct ZeroKitTouchFindBar: View {
         // The keyboard came or went, or the screen turned: once the motion has ended, the current match back
         // between the bars if it was between them before and went under one (`searchBandSettled`).
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-            controller.searchBandSettled()
+            controller.searchBandSettled(animated: true)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
-            controller.searchBandSettled()
+            controller.searchBandSettled(animated: true)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [controller] in controller.searchBandSettled() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [controller] in controller.searchBandSettled(animated: true) }
         }
     }
 

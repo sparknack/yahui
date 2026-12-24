@@ -181,6 +181,115 @@ struct ZeroKitViewerTouchTests {
         #expect(short > 0 && short < 60)
         #expect(long > short + 20)
     }
+
+    /// A unified diff of a 60-line file whose first line changed: lines 5 to 60 behind one fold row.
+    static func openFoldedDiff(idiom: ZeroKitInputIdiom) async throws -> (ZeroKitViewerController, ZeroKitCanvasView, AppModel, ZeroKitViewerContainerView) {
+        let old = Self.lines(60), new = Self.lines(60).replacingOccurrences(of: "let value1 =", with: "var value1 =")
+        let opened = try await Self.open("a.swift", files: ["a.swift": new], oldSide: old, newSide: new, idiom: idiom)
+        let cf = ChangedFile(path: "a.swift", section: "unstaged", status: "modified",
+                             old: GitSide(version: .head, path: "a.swift"), new: GitSide(version: .worktree, path: "a.swift"))
+        opened.2.openChange(machineId: "m1", workspaceId: "ws1", file: cf, pinned: true)
+        if let p = opened.2.filePanel.pendingOpen { opened.0.open(p) }
+        // Both sides are read before the diff is drawn: a loaded machine takes longer.
+        for _ in 0..<60 {
+            if case .diff? = opened.0.activeTab?.content { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        opened.0.setDiffLayout("unified")
+        try Self.frame(opened.1, opened.0.canvasController)
+        return opened
+    }
+
+    /// By touch a fold row takes taps over a finger's height around it (drawn as a 21-point row); with a pointer, its row.
+    @Test func foldRowsAreFingerSizedByTouch() async throws {
+        let (viewer, canvas, model, container) = try await Self.openFoldedDiff(idiom: .touch)
+        defer { withExtendedLifetime((model, container, viewer)) {} }
+        let fold = try #require(canvas.lastScene?.hitRegions.first { $0.id.hasPrefix("fold:") })
+        #expect(fold.rectPt.height >= 44)
+        let above = CGPoint(x: fold.rectPt.midX, y: fold.rectPt.minY + 2)
+        #expect(canvas.lastScene?.hitTest(pointPt: above)?.id == fold.id)
+
+        let (pv, pc, pm, pk) = try await Self.openFoldedDiff(idiom: .pointer)
+        defer { withExtendedLifetime((pm, pk, pv)) {} }
+        let row = try #require(pc.lastScene?.hitRegions.first { $0.id.hasPrefix("fold:") })
+        #expect(row.rectPt.height == 21)
+    }
+
+    /// The find count follows a fold that opens: matches in the lines it showed are counted at once.
+    @Test func findCountFollowsAFoldThatOpens() async throws {
+        let (viewer, canvas, model, container) = try await Self.openFoldedDiff(idiom: .touch)
+        defer { withExtendedLifetime((model, container)) {} }
+        var reported: (Int, Int)?
+        viewer.onSearchStateChanged = { reported = ($0, $1) }
+        viewer.updateFindQuery("value5")
+        #expect(reported?.1 == 0)
+        let fold = try #require(canvas.lastScene?.hitRegions.first { $0.id.hasPrefix("fold:") })
+        viewer.canvasController.handleAction(id: fold.id, pointPt: CGPoint(x: fold.rectPt.midX, y: fold.rectPt.midY), modifiers: [], clickCount: 1)
+        #expect(reported?.1 == 11)
+        #expect(reported?.0 == 1)
+    }
+
+    /// The viewer's text, rows and number column follow the chat's text size (70 to 200 percent).
+    @Test func textFollowsTheChatTextSize() async throws {
+        let (viewer, canvas, model, container) = try await Self.open("a.swift", files: ["a.swift": Self.lines(200, width: 120)])
+        defer { withExtendedLifetime((model, container)) {} }
+        let ctl = viewer.canvasController
+        func measure() throws -> (height: Float, gutter: CGFloat, wide: Float) {
+            try Self.frame(canvas, ctl)
+            return (ctl.scroll.maxOffset + Float(canvas.bounds.height), try #require(ctl.gutterRects.first).width, ctl.maxHorizontalOffset)
+        }
+        let plain = try measure()
+        viewer.setTextZoom(percent: 150)
+        let large = try measure()
+        #expect(abs((large.height - 28) - (plain.height - 28) * 1.5) < 1)
+        #expect(abs(large.gutter - plain.gutter * 1.5) < 2)
+        #expect(large.wide > plain.wide + 300)
+        viewer.setTextZoom(percent: 500)
+        #expect(ctl.textScale == 2)
+    }
+
+    /// The viewer's text as the touch text view reads it: places in the view's selectable text, the text between them,
+    /// a press's place, the drawn rects of a range in content points however the view is scrolled (both ways), the
+    /// touch selection highlighted and copied as the pointer's is, and dropped when the view's text changes.
+    @Test func touchTextRangesSelectTheFileAndFollowTheScroll() async throws {
+        let (viewer, canvas, model, container) = try await Self.open("a.swift", files: ["a.swift": Self.lines(200, width: 120),
+                                                                                        "b.swift": Self.lines(3)])
+        defer { withExtendedLifetime((model, container)) {} }
+        let ctl = viewer.canvasController
+        let src: any ZeroKitTouchTextSource = ctl
+        let text = Self.lines(200, width: 120) as NSString
+        #expect(src.textStart == ZeroKitTextLocation(row: "0", offset: 0))
+        #expect(src.textEnd == ZeroKitTextLocation(row: "0", offset: text.length))
+        let line5 = text.range(of: "let value5 =")
+        let a = ZeroKitTextLocation(row: "0", offset: line5.location), b = ZeroKitTextLocation(row: "0", offset: NSMaxRange(line5))
+        #expect(src.documentText(from: b, to: a) == "let value5 =")
+        #expect(src.textLocation(a, movedBy: line5.length) == b)
+        #expect(src.textDistance(from: b, to: a) == -line5.length)
+        #expect(src.textLocation(src.textEnd!, movedBy: 1) == nil)
+
+        let before = try #require(src.textRects(from: a, to: b).first).rect
+        let press = try #require(src.textLocation(atViewPoint: CGPoint(x: before.minX + 1, y: before.midY)))
+        #expect(press == a)
+        ctl.setExternalScrolling(true)
+        ctl.setExternalOffset(x: 30, y: 40)
+        try Self.frame(canvas, ctl)
+        #expect(src.drawnContentOffset == CGVector(dx: 30, dy: 40))
+        let after = try #require(src.textRects(from: a, to: b).first).rect
+        #expect(abs(after.minX + 30 - before.minX) < 0.5 && abs(after.minY + 40 - before.minY) < 0.5)
+        #expect(abs(after.width - before.width) < 0.5)
+
+        src.setTouchSelection(from: b, to: a)
+        #expect(src.touchSelection?.start == a && src.touchSelection?.text == "let value5 =")
+        #expect(ctl.textSelection.hasSelection)
+        #expect(ctl.selectedText() == "let value5 =")
+        let generation = src.touchSelectionGeneration
+        model.filePanel.open(FileRef(machineId: "m1", scope: .workspace("ws1"), path: "b.swift"), preview: false)
+        if let p = model.filePanel.pendingOpen { viewer.open(p) }
+        try await Task.sleep(for: .milliseconds(80))
+        try Self.frame(canvas, ctl)
+        #expect(src.touchSelection == nil)
+        #expect(src.touchSelectionGeneration != generation)
+    }
 }
 
 /// Files whose every read fails with an error a retry may get past.

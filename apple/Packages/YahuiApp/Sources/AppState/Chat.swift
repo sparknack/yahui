@@ -588,8 +588,23 @@ public enum ChatPush: Equatable, Sendable {
             #if DEBUG
             if let o = overlay { head = Self.headerJSON(h, live: o.live, capabilities: o.capabilities, turns: true) }
             #endif
-            let allIds = Array(handle.itemStamps().keys)
+            let allIds: [String]
+            if generation == nil {
+                // Before the first refresh (what the handle held from the start: a preload's state, or the one this
+                // device kept) the views hold what is replayed here: the first refresh pushes only what changed since,
+                // in place, and starts the views over only for another generation.
+                let changes = handle.itemChanges(since: nil)
+                generation = h.generation
+                header = h
+                known = changes.stamps
+                changesToken = changes.token
+                sentTurns = h.turnsJSON
+                allIds = Array(changes.stamps.keys)
+            } else {
+                allIds = Array(handle.itemStamps().keys)
+            }
             let items = handle.items(ids: allIds)
+            for j in items { if let a = Self.attachedPaths(itemJSON: j) { attached[a.id] = a.paths } }
             if items.count <= 1000 {
                 handler(.apply(headerJSON: head, upserts: items, removed: []))
             } else {

@@ -87,6 +87,10 @@ final class StartCacheTests: XCTestCase {
         return d
     }
 
+    /// A `top` reading's row and its offset (`row@offset`).
+    static func row(_ top: String?) -> String? { top?.split(separator: "@").first.map(String.init) }
+    static func offset(_ top: String?) -> Double { top?.split(separator: "@").last.flatMap { Double($0) } ?? .nan }
+
     /// The second start on a pane screen (the stack kept from the last run): the tab's title and the conversation's
     /// kept rows at once, where reading stopped, the message box as for a machine not connected; then this run's
     /// snapshot takes over in place (the answer that came meanwhile below, the reading place where it was).
@@ -122,7 +126,9 @@ final class StartCacheTests: XCTestCase {
         shot("start-4-pane-held-\(theme)")
         let held = chatState()
         XCTAssertLessThan(Date().timeIntervalSince(started), heldSeconds, "looked at before this run's snapshot")
-        XCTAssertEqual(held["top"], first["top"], "where reading stopped: \(held)")
+        // The place is kept in whole points (the reading position's format): the same row, within a point.
+        XCTAssertEqual(Self.row(held["top"]), Self.row(first["top"]), "where reading stopped: \(held)")
+        XCTAssertLessThanOrEqual(abs(Self.offset(held["top"]) - Self.offset(first["top"])), 1, "where reading stopped: \(held)")
         XCTAssertEqual(held["follow"], "0")
         XCTAssertTrue(el("composer.box").exists, "the message box")
 

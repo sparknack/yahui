@@ -849,6 +849,13 @@ public final class ZeroKitChatTimeline {
         public var requests: [PendingRequest] = []
         /// The notice above the transcript (`live.limit`, `live.retry`, a stale `live.activity`).
         public var banner: ZeroKitBanner?
+        /// The notice drawn: a stale activity is not one while no hub reaches the machine (sending is `unreachable`).
+        /// The rows are then drawn as last seen and the line that says the machine is being reached says it; no card
+        /// lies over them.
+        public var shownBanner: ZeroKitBanner? {
+            if case .stale = banner, capabilities.unavailable["prompt.submit"] == "unreachable" { return nil }
+            return banner
+        }
         /// The agent needs its own sign-in (`live.auth`).
         public var auth: ZeroKitAuth?
         /// The messages the agent holds (`live.queue`, `queued` and `steer` only).

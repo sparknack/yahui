@@ -654,7 +654,7 @@ extension ZeroKitChatController {
     static var bannerShownSpace: Float { bannerHeight + 2 }
 
     /// The space the banner takes above the first row (none while a launch is drawn or no banner is shown).
-    var bannerSpace: Float { launch == nil && timeline.header.banner != nil ? Self.bannerShownSpace : 0 }
+    var bannerSpace: Float { launch == nil && timeline.header.shownBanner != nil ? Self.bannerShownSpace : 0 }
 
     /// Where rows show while the banner is drawn: below it.
     func bannerRowClip(_ vpRect: CGRect) -> CGRect {
@@ -665,7 +665,7 @@ extension ZeroKitChatController {
     /// The banner at the top of the chat, in its own space: the title in its tone, then what follows it; the end is
     /// cut first on a narrow pane (the clock time before the countdown).
     func drawBanner(ctx: RenderContext, vpRect: CGRect, colRect: CGRect, palette: ResolvedColors, zoom: Float) {
-        guard let b = timeline.header.banner else { return }
+        guard let b = timeline.header.shownBanner else { return }
         let w = b.words(now: now(), windowNames: timeline.header.windowNames)
         let rect = CGRect(x: colRect.minX, y: vpRect.minY + CGFloat(contentInsetTop) + 8, width: colRect.width, height: CGFloat(Self.bannerHeight))
         let tone: SIMD4<Float> = switch w.tone {

@@ -22,22 +22,25 @@ public struct ZeroKitTouchChatView: UIViewRepresentable {
     let interactive: Bool
     /// The height of what lies over the chat's bottom edge above the keyboard (the message box).
     let bottomOverlay: CGFloat
+    /// Whether a status bar tap scrolls this chat: of the chats on screen only one (the iPhone's shown pane, the
+    /// iPad's focused plate), as UIKit scrolls only when one scroll view asks for it. Nil: while touchable.
+    let scrollsToTop: Bool?
     /// The chat's accessibility identifier while it is touchable (a neighbour's is it with `.neighbour`).
     let identifier: String
 
     public init(controller: ZeroKitChatController, session: ChatSession?, launchJSON: String?, theme: Theme,
                 settings: ZeroKitChatSettings, showFrameRate: Bool, interactive: Bool = true, bottomOverlay: CGFloat = 0,
-                identifier: String = "pane.chat.zerokit") {
+                scrollsToTop: Bool? = nil, identifier: String = "pane.chat.zerokit") {
         self.controller = controller; self.session = session; self.launchJSON = launchJSON
         self.theme = theme; self.settings = settings; self.showFrameRate = showFrameRate; self.interactive = interactive
-        self.bottomOverlay = bottomOverlay; self.identifier = identifier
+        self.bottomOverlay = bottomOverlay; self.scrollsToTop = scrollsToTop; self.identifier = identifier
     }
 
     public func makeUIView(context: Context) -> ZeroKitTouchChatHostView { ZeroKitTouchChatHostView() }
 
     public func updateUIView(_ view: ZeroKitTouchChatHostView, context: Context) {
         view.isUserInteractionEnabled = interactive
-        view.scrollsToTop = interactive
+        view.scrollsToTop = scrollsToTop ?? interactive
         view.setIdentifier(interactive ? identifier : identifier + ".neighbour")
         var changed = controller.theme.id != theme.id || controller.showFrameRate != showFrameRate
         controller.theme = theme
@@ -47,6 +50,7 @@ public struct ZeroKitTouchChatView: UIViewRepresentable {
         controller.hostComposer()
         view.host(controller, isLight: theme.appearance == .light)
         view.bottomOverlay = bottomOverlay
+        view.drawn = context.environment.canvasDrawn
         if changed { controller.requestRender(immediateWake: true) }
     }
 
@@ -66,9 +70,13 @@ public struct ZeroKitTouchChatView: UIViewRepresentable {
 /// The canvas keeps its size when the keyboard comes and goes: the message box and the keyboard lie over its bottom,
 /// and the conversation's bottom inset is their height as they are drawn in each frame, so the content at the end
 /// rides up and down with the keyboard and no frame is drawn for a size the canvas does not have yet.
+/// Only a keyboard docked at the screen's bottom edge lies over the chat, and only over the part of it below the
+/// keyboard's top (an iPad plate above the keyboard has none of it under it); a floating or split keyboard covers no
+/// layout, as for the iPad's plates (`KeyboardForm`).
 /// The canvas is suspended while the app is in the background, where no GPU work is allowed: from did-enter-background
 /// to will-enter-foreground. While the app is only inactive (Control Centre, a banner, the app switcher opening) it keeps
-/// drawing, so the last frame shown, which the system's snapshot takes, is current.
+/// drawing, so the last frame shown, which the system's snapshot takes, is current. It is suspended too while it is
+/// not drawn on screen (`canvasDrawn`: an iPad plate hidden over the keyboard), and draws its content once shown again.
 public final class ZeroKitTouchChatHostView: UIView {
     private let canvas: ZeroKitIOSCanvasView?
     private let scrollView = ZeroKitChatScrollView()
@@ -79,8 +87,9 @@ public final class ZeroKitTouchChatHostView: UIView {
     /// with the keyboard's own animation (the duration and curve its frame change comes with). Not the keyboard layout
     /// guide: this view is laid out past the keyboard's safe area, where its guide does not match the keyboard.
     private let keyboardEdge = UIView()
-    /// The keyboard's frame as it last changed to (screen coordinates; nil: none shown yet).
+    /// The keyboard's frame as it last changed to (screen coordinates; nil: none shown, or one that is not docked).
     private var keyboardFrame: CGRect?
+    private var inBackground = false
     private let fingerWatch = ZeroKitTouchFingerWatch()
     #if DEBUG
     private let probe = ZeroKitTouchStateProbe()
@@ -117,13 +126,20 @@ public final class ZeroKitTouchChatHostView: UIView {
         addSubview(keyboardEdge)
         adapter.bottomInset = { [weak self] in self?.bottomInset ?? 0 }
         adapter.bottomMoving = { [weak self] in self?.keyboardMoving ?? false }
-        setSuspended(UIApplication.shared.applicationState == .background)
+        inBackground = UIApplication.shared.applicationState == .background
+        updateSuspended()
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.setSuspended(true) }
+            MainActor.assumeIsolated {
+                self?.inBackground = true
+                self?.updateSuspended()
+            }
         })
         observers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.setSuspended(false) }
+            MainActor.assumeIsolated {
+                self?.inBackground = false
+                self?.updateSuspended()
+            }
         })
         // The keyboard is about to move: its edge moves with it, and frames are drawn from now while it moves
         // (`keyboardMoving`).
@@ -134,7 +150,9 @@ public final class ZeroKitTouchChatHostView: UIView {
             let curve = info[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt ?? 0
             MainActor.assumeIsolated {
                 guard let self, let frame else { return }
-                self.keyboardFrame = frame
+                let screen = self.window?.windowScene?.screen.bounds
+                let rect = PaneGeometry.Rect(x: frame.minX, y: frame.minY, width: frame.width, height: frame.height)
+                self.keyboardFrame = screen.map { KeyboardForm.covering(rect, screenWidth: $0.width, screenHeight: $0.height) == nil } == true ? nil : frame
                 UIView.animate(withDuration: duration, delay: 0, options: UIView.AnimationOptions(rawValue: curve << 16)) {
                     self.placeKeyboardEdge()
                 }
@@ -211,10 +229,16 @@ public final class ZeroKitTouchChatHostView: UIView {
         if canvas.isLightMode != isLight { canvas.isLightMode = isLight }
     }
 
-    /// Suspends the canvas (no frame, no GPU work; requests are dropped) or resumes it (one frame of the content now).
-    /// A motion of the scroll view ends where it is on suspend (within the ends), so it does not run on in the
-    /// background and jump on return.
-    private func setSuspended(_ suspended: Bool) {
+    /// Whether the chat is drawn on screen (`canvasDrawn`).
+    var drawn = true {
+        didSet { if drawn != oldValue { updateSuspended() } }
+    }
+
+    /// Suspends the canvas (no frame, no GPU work; requests are dropped) in the background or while it is not drawn,
+    /// or resumes it (one frame of the content now). A motion of the scroll view ends where it is on suspend (within
+    /// the ends), so it does not run on unseen and jump on return.
+    private func updateSuspended() {
+        let suspended = inBackground || !drawn
         guard let canvas, canvas.isSuspended != suspended else { return }
         if suspended { adapter.stopMotion() }
         #if DEBUG
@@ -850,6 +874,7 @@ final class ZeroKitChatScrollView: UIScrollView {
             + "pill=\(chat.showsLatestPill ? 1 : 0) copyPill=\(chat.copyPill.map { $0.markdown ? "md" : "plain" } ?? "-") send=\(sendLog.isEmpty ? "-" : sendLog.joined(separator: ";")) "
             + "regions=\(menuRegions) zz=\(zoneReading) "
             + "find=\(chat.searchMatches.isEmpty ? 0 : chat.currentSearchMatchIndex + 1)/\(chat.searchMatches.count) findRect=\(findRect) "
+            + "mem=\(Self.footprintMB) drawable=\(canvas.map { "\(Int($0.metalLayer.drawableSize.width))x\(Int($0.metalLayer.drawableSize.height))" } ?? "-") "
             + (textView?.debugState ?? "sel=none")
     }
 
@@ -906,6 +931,16 @@ final class ZeroKitChatScrollView: UIScrollView {
         }
         walk(window)
         return found.isEmpty ? "none" : found.joined(separator: ",")
+    }
+
+    /// The app's memory footprint in MB, as the system counts it against the app's limit.
+    static var footprintMB: String {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let kr = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        return kr == KERN_SUCCESS ? String(format: "%.0f", Double(info.phys_footprint) / 1_048_576) : "-"
     }
 
     /// `s` as one word of the reading: whitespace as `_`.

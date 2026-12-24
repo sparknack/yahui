@@ -2,6 +2,7 @@
 import UIKit
 #endif
 import AppState
+import ChatHost
 import SwiftUI
 
 extension AppModel {
@@ -86,6 +87,7 @@ public struct PaneMenu: View {
             model.run($0, machineId: machineId, tab: tab, paneId: paneId)
         }
         if model.paneMode(machineId, paneId) == .chat {
+            #if os(macOS)
             Divider()
             let cur = model.chatRenderer(machineId, paneId)
             Button {
@@ -94,12 +96,25 @@ public struct PaneMenu: View {
                 Label(cur == .zerokit ? "Switch to Web Chat" : "Switch to ZeroKit Metal Chat",
                       systemImage: cur == .zerokit ? "globe" : "bolt.fill")
             }
-            #if os(macOS)
             Button {
                 model.toggleChatSplitRenderer(machineId, paneId)
             } label: {
                 Label(cur == .split ? "Exit Side-by-Side Compare" : "Compare Web & ZeroKit Side by Side",
                       systemImage: "square.and.line.vertical.and.square")
+            }
+            #else
+            // A chat drawn by ZeroKit (Settings › Appearance › Renderer): find in it, its bar in the box's place. The
+            // plate takes the focus, so the bar's field holds the keyboard of the plate it is in.
+            if model.chatRenderer(machineId, paneId) == .zerokit {
+                Divider()
+                Button {
+                    model.window.focusPane(paneId, in: tab.id)
+                    model.focusArea = .panes
+                    ZeroKitChatRegistry.shared.controller(machineId: machineId, paneId: paneId, model: model).touchFind.open()
+                } label: {
+                    Label("Find in Chat", systemImage: "magnifyingglass")
+                }
+                .accessibilityIdentifier("pane.menu.find")
             }
             #endif
         }

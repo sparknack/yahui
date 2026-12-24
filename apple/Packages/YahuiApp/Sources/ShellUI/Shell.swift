@@ -330,7 +330,12 @@ import TerminalSession
     func keyboardFollowsFocus(explicit: Bool, chatOnly: Bool = false) {
         guard shown, model.focusArea == .panes, let tab = model.displayedTab, let paneId = model.window.focusedPane(in: tab),
               let m = model.window.selectedWorkspace?.machineId else { return }
-        if model.paneMode(m, paneId) == .chat {
+        if model.paneMode(m, paneId) == .chat, model.chatRenderer(m, paneId) == .zerokit {
+            // Its native box holds the keyboard as a chat page's does (`KeyboardHandoff.chatFocus`).
+            guard let zk = ZeroKitChatRegistry.shared.existing(machineId: m, paneId: paneId, model: model),
+                  PaneKeyboard.takes(own: nil, paneKey: "\(m)/\(paneId)", explicit: explicit) else { return }
+            zk.focusComposer()
+        } else if model.paneMode(m, paneId) == .chat {
             guard let c = ChatViewRegistry.shared.existing(machineId: m, paneId: paneId, model: model),
                   PaneKeyboard.takes(own: c.webView, paneKey: "\(m)/\(paneId)", explicit: explicit) else { return }
             c.focusComposer()

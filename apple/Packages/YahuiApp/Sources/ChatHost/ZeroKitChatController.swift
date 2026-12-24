@@ -2589,13 +2589,16 @@ import simd
 
     // MARK: - Layout & Scroll Anchor
 
+    /// The column's text width at most: the Message width's measure at the chat zoom, less the gutters (nil: Full).
+    /// The touch message box is as wide at most, centred under it.
+    public var columnTextMaxWidth: CGFloat? {
+        let zoom = CGFloat(max(70, min(200, zoomPercent))) / 100.0
+        return ChatColumn.maxWidth(messageWidth).map { $0 * zoom - 2 * DesignTokens.Spacing.chatContentGutter }
+    }
+
     private func columnRect(in vpRect: CGRect) -> CGRect {
         let gutter = DesignTokens.Spacing.chatContentGutter
-        // The Message width's measure at the chat zoom, as the composer's box and the web column take it.
-        let zoom = CGFloat(max(70, min(200, zoomPercent))) / 100.0
-        let maxW = ChatColumn.maxWidth(messageWidth).map { $0 * zoom } ?? vpRect.width
-        let targetW = min(vpRect.width, maxW)
-        let innerW = max(180, targetW - 2 * gutter)
+        let innerW = max(180, min(vpRect.width - 2 * gutter, columnTextMaxWidth ?? .infinity))
         let x = vpRect.minX + (vpRect.width - innerW) * 0.5
         return CGRect(x: x, y: vpRect.minY, width: innerW, height: vpRect.height)
     }

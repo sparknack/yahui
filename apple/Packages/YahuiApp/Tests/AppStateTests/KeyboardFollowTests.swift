@@ -25,6 +25,19 @@ import Testing
         #expect(!KeyboardHandoff.focusedPaneTakes(from: .elsewhere))
     }
 
+    @Test func aBoxThatLetsTheKeyboardGoLeavesTheChatThatTookIt() {
+        KeyboardHandoff.reset()
+        // Two chat plates' boxes: the second takes the keyboard, and the first one's letting go is seen after it.
+        KeyboardHandoff.chatFocus("m/a", true, now: t0)
+        KeyboardHandoff.chatFocus("m/b", true, now: t0)
+        KeyboardHandoff.chatFocus("m/a", false, now: t0)
+        #expect(KeyboardHandoff.chat?.id == "m/b" && KeyboardHandoff.chat?.held == true)
+        // Its own letting go clears it.
+        KeyboardHandoff.chatFocus("m/b", false, now: t0)
+        #expect(KeyboardHandoff.chat?.held == false)
+        KeyboardHandoff.reset()
+    }
+
     @Test func aPaneViewThatLeftHoldingTheKeyboardCountsForAMoment() {
         KeyboardHandoff.reset()
         #expect(KeyboardHandoff.holderOfNothing(left: KeyboardHandoff.paneViewLeft, now: t0) == .nothing)

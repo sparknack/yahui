@@ -481,20 +481,19 @@ struct AppearanceView: View {
                 ForEach(Theme.all) { t in Text(t.name).tag(t.id) }
             }
             .pickerStyle(.inline)
-            if UIDevice.current.userInterfaceIdiom == .phone {
-                // What draws the chat pane; Show frame rate only while ZeroKit draws it. The iPad's plates keep the web page.
-                Section(L10n.t("settings.renderer")) {
-                    Picker(L10n.t("settings.renderer"), selection: Binding(get: { preferences.renderingEngine },
-                                                                           set: { preferences.renderingEngine = $0 })) {
-                        ForEach(RenderingEngine.allCases) { Text($0.name).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("settings.renderer")
-                    if preferences.renderingEngine == .zerokit {
-                        Toggle(L10n.t("settings.showFrameRate"), isOn: Binding(get: { preferences.showFrameRate },
-                                                                             set: { preferences.showFrameRate = $0 }))
-                            .accessibilityIdentifier("settings.showFrameRate")
-                    }
+            // What draws the chat: the iPhone's pane and every chat plate of the iPad; Show frame rate only while ZeroKit
+            // draws it.
+            Section(L10n.t("settings.renderer")) {
+                Picker(L10n.t("settings.renderer"), selection: Binding(get: { preferences.renderingEngine },
+                                                                       set: { preferences.renderingEngine = $0 })) {
+                    ForEach(RenderingEngine.allCases) { Text($0.name).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("settings.renderer")
+                if preferences.renderingEngine == .zerokit {
+                    Toggle(L10n.t("settings.showFrameRate"), isOn: Binding(get: { preferences.showFrameRate },
+                                                                         set: { preferences.showFrameRate = $0 }))
+                        .accessibilityIdentifier("settings.showFrameRate")
                 }
             }
             Section(L10n.t("settings.sectionSidebar")) {

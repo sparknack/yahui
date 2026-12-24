@@ -192,7 +192,6 @@ struct PlateHeader: View {
     /// over it), which every plate has. The title truncates first.
     @ViewBuilder private var touchControls: some View {
         HStack(spacing: Layout.macPaneControlSpacing) {
-            if focused, model.paneMode(machineId, paneId) == .chat { chatRendererControl }
             if focused, !model.canToggleChat(machineId, paneId).isHidden { modeControl }
             Color.clear
                 .frame(width: metrics.controlHit, height: metrics.controlHit)
@@ -230,12 +229,13 @@ struct PlateHeader: View {
         let visible = focused || hovered
         HStack(spacing: Layout.macPaneControlSpacing) {
             // Experimental ZeroKit Metal vs Web Chat renderer toggle & side-by-side compare (shown only while this pane is in Chat mode).
+            // On the iPad Settings › Appearance › Renderer draws every chat plate, as it draws the iPhone's pane.
+            #if os(macOS)
             if model.paneMode(machineId, paneId) == .chat, shown.contains(.mode) || width >= 180 {
-                #if os(macOS)
                 chatCompareControl
-                #endif
                 chatRendererControl
             }
+            #endif
             // The chat/terminal mode toggle: the first control of an agent pane (Pane plates).
             if shown.contains(.mode) { modeControl }
             // Copy Herdr Address: the icon turns into a check for `copyFeedback`.
@@ -308,6 +308,7 @@ struct PlateHeader: View {
         }
     }
 
+    #if os(macOS)
     /// Experimental per-pane toggle between existing Web Chat and ZeroKit Metal Chat.
     private var chatRendererControl: some View {
         ChatRendererControl(
@@ -319,7 +320,6 @@ struct PlateHeader: View {
         }
     }
 
-    #if os(macOS)
     /// Per-pane side-by-side Web Chat + ZeroKit Metal Chat comparison toggle.
     private var chatCompareControl: some View {
         ChatCompareControl(

@@ -791,12 +791,6 @@ struct PaneBody: View {
     /// Its slot in the tab pager (`TabPagerPages`; 0: the shown tab's).
     var slot = 0
     @Environment(\.theme) private var theme
-    /// The ZeroKit chat's message box's height.
-    @State private var composerHeight: CGFloat = 0
-    /// The ZeroKit chat's find bar's height, while it is open.
-    @State private var findBarHeight: CGFloat = 0
-    /// A text entry of the request dock holds the keyboard: the message box steps aside.
-    @State private var requestEditing = false
 
     var body: some View {
         let model = env.model
@@ -814,41 +808,9 @@ struct PaneBody: View {
                                        description: Text(L10n.t("plate.unreachableMessage")))
                     .accessibilityIdentifier(active ? "pane.unreachable" : "pane.unreachable.neighbour")
             } else if model.paneMode(machineId, paneId) == .chat, model.chatRenderer(machineId, paneId) == .zerokit {
-                // ZeroKit draws the conversation above the native message box; the box draws the chat's composer
-                // model (`ZeroKitChatController.composer`) and hands it every action.
-                let zk = ZeroKitChatRegistry.shared.controller(machineId: machineId, paneId: paneId, model: model)
-                // Below the top bar, as the chat page is: nothing of it is drawn under the status bar or the bar. The
-                // keyboard does not resize it: the message box and the keyboard lie over its bottom, which the chat
-                // insets by their height as they move.
-                // Find (the pane menu's Find in Chat) puts its bar where the box is; the box stays laid out under
-                // it, hidden, so its draft and its state are as they were when find closes.
-                let finding = active && zk.touchFind.isOpen
-                ZStack(alignment: .bottom) {
-                    ZeroKitTouchChatView(controller: zk, session: model.chatSession(machineId, paneId),
-                                         launchJSON: model.paneLaunch(machineId, paneId)?.json, theme: theme,
-                                         settings: ZeroKitChatSettings(model.preferences),
-                                         showFrameRate: model.preferences.showFrameRate, interactive: active,
-                                         bottomOverlay: finding ? findBarHeight : composerHeight)
-                        .ignoresSafeArea(.keyboard, edges: .bottom)
-                    // The pending request's dock right over the message box; both move with the keyboard.
-                    VStack(spacing: 6) {
-                        ZeroKitTouchRequestDock(requests: zk.requests, theme: theme, editing: $requestEditing)
-                        if !requestEditing || zk.requests.pending.isEmpty {
-                            // While find is open the box is drawn as a neighbour page's (never focused, hidden
-                            // from accessibility); its draft is its own state, kept.
-                            ComposerBoxView(app: model, link: zk.composerLink, interactive: active && !finding)
-                        }
-                    }
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
-                    .opacity(finding ? 0 : 1)
-                    .allowsHitTesting(!finding)
-                    .accessibilityHidden(finding)
-                    if finding {
-                        ZeroKitTouchFindBar(controller: zk)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { findBarHeight = $0 }
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-                }
+                // ZeroKit draws the conversation above the native message box, below the top bar as the chat page is:
+                // nothing of it is drawn under the status bar or the bar.
+                ZeroKitTouchChatPane(model: model, machineId: machineId, paneId: paneId, interactive: active)
             } else if model.paneMode(machineId, paneId) == .chat {
                 // A bound conversation, or an agent being started (the page draws its launch):
                 // the page above, the native message box under it.

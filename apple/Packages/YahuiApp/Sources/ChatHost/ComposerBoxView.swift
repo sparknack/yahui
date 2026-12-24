@@ -37,6 +37,9 @@ public struct ComposerBoxView: View {
     /// The glass box's top in the window: the `/` list's room above it.
     @State private var glassTop: CGFloat = 0
     @FocusState private var focused: Bool
+    /// When a focus request came while the pane was not the focused one: the focus moving to it in the same moment
+    /// (`Shell.keyboardFollowsFocus`) may reach this view after the request, which is then taken.
+    @State private var focusWaiting: Date?
     @Environment(\.theme) private var theme
 
     /// The box that draws its geometry and asks Send anyway: the shown pane's.
@@ -151,10 +154,18 @@ public struct ComposerBoxView: View {
         .onAppear { model.attach(link) }
         .onChange(of: ObjectIdentifier(link)) { model.attach(link) }
         .onChange(of: model.text) { model.edited() }
-        .onChange(of: model.focusTick) { if active { focused = true } }
-        // Another plate took the focus: the keyboard leaves this box unless that pane took it already.
+        .onChange(of: model.focusTick) {
+            if active { focused = true } else if interactive { focusWaiting = Date() }
+        }
+        // Another plate took the focus: the keyboard leaves this box unless that pane took it already. This plate
+        // took it: a request that came just before is taken now.
         .onChange(of: focusedPane) { _, f in
-            guard !f else { return }
+            let waiting = focusWaiting.map { -$0.timeIntervalSinceNow < 0.5 } ?? false
+            focusWaiting = nil
+            if f {
+                if waiting, interactive { focused = true }
+                return
+            }
             DispatchQueue.main.async { if !focusedPane, focused { focused = false } }
         }
         .onChange(of: model.contextOpen) { _, open in link.context(open) }

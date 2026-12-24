@@ -30,6 +30,8 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
         var split: Set<String> = []
         /// The second pane of a split tab (chat: the iPad's pane drags carry a chat plate and a terminal plate).
         var second = Pane(title: "Scratch")
+        /// A third pane under the second (the split tab's right side split in two).
+        var third: Pane? = nil
         /// The workspace's id when it is not the fleet's place (`current`).
         var id: String? = nil
         /// Its runtime as the catalog has it (`current`).
@@ -53,7 +55,8 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
             Work(label: "carousel", repo: "carousel", tabs: [("index", Pane(title: "Index build", agent: "codex", status: "blocked"))]),
             Work(label: "kingfish", repo: "kingfish", tabs: [("1", Pane(agent: "claude", status: done ? "done" : "idle", chat: true))],
                  split: chats ? ["1"] : [], second: Pane(title: "Review", agent: "claude", status: "idle", chat: true,
-                                                        conversation: DemoConversation.id + "-review")),
+                                                        conversation: DemoConversation.id + "-review"),
+                 third: threeChats ? Pane(title: "Notes", agent: "claude", status: "idle", chat: true, conversation: DemoConversation.id + "-notes") : nil),
         ]),
         Machine(id: "m-pi", label: "pi-lab", reachable: false, route: nil, work: [
             Work(label: "sensors", tabs: [("1", Pane())]),
@@ -85,6 +88,8 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
     /// With `YAHUI_UITEST_DEMO_CHATS` (PadChatPlateTests): kingfish's tab split in two chat panes, each on its own
     /// demo conversation, so the iPad shows two chat plates.
     private static let chats = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_CHATS"] != nil
+    /// With `YAHUI_UITEST_DEMO_CHATS=3` (PadZeroKitChatTests): a third chat pane, Notes, under Review.
+    private static let threeChats = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_CHATS"] == "3"
 
     /// With `YAHUI_UITEST_DEMO_MUTED` (PhoneTabsTests): meadow's bench tab muted, so its waiting agent (Compaction)
     /// is in no Needs you row, badge or dot, and its capsule, tab row and tile draw the muted glyph.
@@ -187,8 +192,11 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
                     if w.split.contains(label) {
                         let pid2 = "\(tid)-p2", xid2 = "\(tid)-x2"
                         herdrPanes += 1
-                        c.tabs.append(TabInfo(id: tid, workspaceId: wid, runtimeId: rt, label: label, order: ti, paneIds: [pid, pid2],
-                                              layout: .split(.horizontal, ratio: 0.5, first: .pane(pid), second: .pane(pid2))))
+                        let pid3 = "\(tid)-p3", xid3 = "\(tid)-x3"
+                        let right: LayoutTree = w.third == nil ? .pane(pid2) : .split(.vertical, ratio: 0.5, first: .pane(pid2), second: .pane(pid3))
+                        c.tabs.append(TabInfo(id: tid, workspaceId: wid, runtimeId: rt, label: label, order: ti,
+                                              paneIds: w.third == nil ? [pid, pid2] : [pid, pid2, pid3],
+                                              layout: .split(.horizontal, ratio: 0.5, first: .pane(pid), second: right)))
                         var pane2 = PaneInfo(id: pid2, runtimeId: rt, workspaceId: wid, tabId: tid, title: w.second.title, content: .terminal(xid2))
                         pane2.herdrAddress = "\(herdrTab):p\(herdrPanes)"
                         c.panes.append(pane2)
@@ -198,6 +206,18 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
                             t2.chatBinding = .bound(conversationId: w.second.conversation, token: "demo", agentKind: kind, agentName: nil)
                         }
                         c.terminals.append(t2)
+                        if let p3 = w.third {
+                            herdrPanes += 1
+                            var pane3 = PaneInfo(id: pid3, runtimeId: rt, workspaceId: wid, tabId: tid, title: p3.title, content: .terminal(xid3))
+                            pane3.herdrAddress = "\(herdrTab):p\(herdrPanes)"
+                            c.panes.append(pane3)
+                            var t3 = TerminalInfo(id: xid3, runtimeId: rt, label: p3.agent ?? "zsh", cwd: "/Users/example/src/\(w.label)",
+                                                  agentKind: p3.agent, status: p3.status, paneIds: [pid3], workspaceId: wid)
+                            if p3.chat, let kind = p3.agent {
+                                t3.chatBinding = .bound(conversationId: p3.conversation, token: "demo", agentKind: kind, agentName: nil)
+                            }
+                            c.terminals.append(t3)
+                        }
                     } else {
                         c.tabs.append(TabInfo(id: tid, workspaceId: wid, runtimeId: rt, label: label, order: ti, paneIds: [pid], layout: .pane(pid)))
                     }
@@ -238,7 +258,7 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
             let id = workspaceId(m, i)
             guard let info = c.workspace(id) else { continue }
             work.append(Work(label: info.label, repo: w.repo, linked: w.linked, home: w.home, tabs: w.tabs, split: w.split,
-                             second: w.second, id: id, runtime: info.runtimeId))
+                             second: w.second, third: w.third, id: id, runtime: info.runtimeId))
         }
         let fleet = Set(m.work.indices.map { workspaceId(m, $0) })
         for info in c.workspaces where !fleet.contains(info.id) {

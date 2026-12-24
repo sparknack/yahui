@@ -264,6 +264,8 @@ public struct PaneGrid: View {
                             .offset(x: plate.rect.x, y: d.y)
                             .opacity(d.hidden || landing.contains(plate.id) ? 0 : 1)
                             .allowsHitTesting(!d.hidden && !landing.contains(plate.id))
+                            // A canvas under it draws nothing while the plate is not drawn.
+                            .environment(\.canvasDrawn, !d.hidden && !landing.contains(plate.id))
                     }
                     // A gap on the crease is Yahui's own: drawn, never dragged; none while the keyboard or a pinch moves the plates.
                     ForEach(moved || pinching ? [] : plates.gaps.filter { !$0.fixed }, id: \.path) { g in
@@ -1121,16 +1123,15 @@ struct PanePlate: View {
                 .accessibilityLabel(L10n.t("plate.chat"))
             }
             #else
-            let chat = ChatPaneContent(controller: ChatViewRegistry.shared.controller(machineId: machineId, paneId: paneId, model: model),
-                                       session: model.chatSession(machineId, paneId),
-                                       launchJSON: model.paneLaunch(machineId, paneId)?.json,
-                                       metaJSON: ChatMeta.json(model: model, machineId: machineId, paneId: paneId),
-                                       themeId: theme.id, focused: focused && model.focusArea == .panes,
-                                       automaticallyHideComposer: automaticallyHideChatInput,
-                                       terminalId: pane?.terminalId, contextMenu: paneMenuItems, stillWants: stillWants)
-            chat.chatZoom(model.preferences.chatZoomPercent)
-                .debugFrame("chat:\(paneId)")
-                .accessibilityLabel(L10n.t("plate.chat"))
+            if model.chatRenderer(machineId, paneId) == .zerokit {
+                // The iPhone's chat drawn by ZeroKit, its box under it; of several plates only the focused one's box
+                // holds the keyboard.
+                ZeroKitTouchChatPane(model: model, machineId: machineId, paneId: paneId, focused: focused && model.focusArea == .panes)
+                    .debugFrame("chat:\(paneId)")
+                    .accessibilityLabel(L10n.t("plate.chat"))
+            } else {
+                webChatView
+            }
             #endif
         case .terminal(let tid):
             // The focused pane's terminal takes the keyboard only while the panes
@@ -1215,6 +1216,20 @@ struct PanePlate: View {
             paneMuted: model.isPaneMuted(machineId, paneId), tabMuted: tab.muted,
             multiPaneOnTouch: tab.paneIds.count > 1, focused: focused)
     }
+
+    /// The chat page by touch, the native box under it.
+    private var webChatView: some View {
+        ChatPaneContent(controller: ChatViewRegistry.shared.controller(machineId: machineId, paneId: paneId, model: model),
+                        session: model.chatSession(machineId, paneId),
+                        launchJSON: model.paneLaunch(machineId, paneId)?.json,
+                        metaJSON: ChatMeta.json(model: model, machineId: machineId, paneId: paneId),
+                        themeId: theme.id, focused: focused && model.focusArea == .panes,
+                        automaticallyHideComposer: automaticallyHideChatInput,
+                        terminalId: pane?.terminalId, contextMenu: paneMenuItems, stillWants: stillWants)
+            .chatZoom(model.preferences.chatZoomPercent)
+            .debugFrame("chat:\(paneId)")
+            .accessibilityLabel(L10n.t("plate.chat"))
+    }
     #endif
 }
 
@@ -1226,6 +1241,7 @@ private struct PlateRoom: ViewModifier {
     let room: Double?
     let focused: Bool
     @State private var fit = TouchLayout.ContentRoom()
+    @Environment(\.canvasDrawn) private var drawn
 
     func body(content: Content) -> some View {
         if let room {
@@ -1242,6 +1258,7 @@ private struct PlateRoom: ViewModifier {
                 .opacity(shown ? 1 : 0)
                 .allowsHitTesting(shown)
                 .accessibilityHidden(!shown)
+                .environment(\.canvasDrawn, drawn && shown)
         } else {
             content.clipped()
         }

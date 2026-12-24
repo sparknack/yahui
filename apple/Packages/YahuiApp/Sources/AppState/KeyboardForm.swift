@@ -22,6 +22,13 @@ public enum KeyboardForm: Equatable, Sendable {
         return visibleHeight < accessory + hardwareSlack ? .hardware : .docked
     }
 
+    /// What of the layout the keyboard's end frame `frame` covers: the frame while it lies at the bottom edge across
+    /// the screen (docked, or the key bar alone), nil while it floats, is split or undocked, or goes away: those cover
+    /// nothing that is laid out around them.
+    public static func covering(_ frame: PaneGeometry.Rect?, screenWidth: Double, screenHeight: Double) -> PaneGeometry.Rect? {
+        of(frame: frame, screenWidth: screenWidth, screenHeight: screenHeight, accessory: 0).atBottom ? frame : nil
+    }
+
     /// Something of the keyboard is on screen.
     public var up: Bool { self != .hidden }
 

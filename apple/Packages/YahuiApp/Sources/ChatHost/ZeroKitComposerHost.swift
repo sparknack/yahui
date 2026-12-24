@@ -61,4 +61,10 @@ extension ZeroKitChatController: SubagentSheetOpener {
     }
 
     func subagentSheetClosed(_ conversationId: String) { composer.taskSheetClosed() }
+
+    #if os(iOS)
+    /// The message box takes the keyboard once its pane is the focused one (`ComposerBoxView.focusedPane`): the focus
+    /// moved to this chat's plate while the keyboard was in use.
+    public func focusComposer() { composerLink.requestFocus() }
+    #endif
 }

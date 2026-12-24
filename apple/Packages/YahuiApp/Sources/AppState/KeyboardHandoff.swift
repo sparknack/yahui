@@ -35,6 +35,9 @@ import Foundation
     }
 
     public static func chatFocus(_ paneKey: String, _ focused: Bool, now: Date = Date()) {
+        // A box that lets the keyboard go after another chat's took it (their updates come in either order) leaves
+        // that chat's mark.
+        if !focused, let c = chat, c.id != paneKey, c.held { return }
         chat = Mark(id: paneKey, held: focused, at: now)
         if focused, terminal?.held == true { terminal?.held = false }
     }

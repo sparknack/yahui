@@ -842,7 +842,7 @@ public struct ComposerPrimaryButton: Equatable, Sendable {
         let text = draft, files = attachments, mid = machineId ?? ""
         // The box clears before its bubble begins (both in one frame), and stays editable; only Send waits for the
         // receipt.
-        guard let sent = ZeroKitPromptSend.begin(text, files: files, bubbles: bubbles, clearBox: {
+        guard let sent = ZeroKitPromptSend.begin(text, machineId: mid, files: files, bubbles: bubbles, clearBox: {
             own = ComposerPrimaryButton.OwnSend(stop: canInterrupt)
             draft = ""
             receipt = nil

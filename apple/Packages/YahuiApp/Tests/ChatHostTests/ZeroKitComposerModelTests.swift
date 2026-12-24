@@ -62,7 +62,7 @@ import Testing
     let read: () -> String
     var box: [String] = []
     init(read: @escaping () -> String) { self.read = read }
-    func beginSend(_ text: String, attachments: [String], attachmentIds: [String]) -> String {
+    func beginSend(_ text: String, attachments: [SentAttachment]) -> String {
         box.append(read())
         return "sent:local-\(box.count)"
     }
@@ -231,7 +231,7 @@ struct ZeroKitComposerModelTests {
     @MainActor final class RecordingBubbles: ZeroKitSentBubbles {
         var begun: [String] = []
         var ended: [(id: String, receipt: String, withdraw: Bool)] = []
-        func beginSend(_ text: String, attachments: [String], attachmentIds: [String]) -> String {
+        func beginSend(_ text: String, attachments: [SentAttachment]) -> String {
             begun.append(text)
             return "sent:local-\(begun.count)"
         }

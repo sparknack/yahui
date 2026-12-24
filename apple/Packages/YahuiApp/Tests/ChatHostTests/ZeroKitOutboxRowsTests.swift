@@ -92,7 +92,8 @@ struct ZeroKitOutboxRowsTests {
         let old = entry("old", receipt: "unknown", text: "Earlier")
         var sends = ZeroKitSends()
         sends.outbox([old], working: false, last: nil, now: Date(), at: Self.at)
-        let id = sends.begin("Rebuild the index", attachments: ["notes.txt"], attachmentIds: [], at: Self.at, working: false,
+        let id = sends.begin("Rebuild the index", attachments: [SentAttachment(attachmentId: "att-1", name: "notes.txt", size: 8, mime: "text/plain",
+                                                                         path: "/tmp/notes.txt")], at: Self.at, working: false,
                              outbox: [old], last: ZeroKitChatTimeline.PositionKey("100"))
         // Before its entry is seen: pending, at the end.
         #expect(drawn(&sends).bubbles.map(\.id) == ["sent:old", id])
@@ -100,7 +101,7 @@ struct ZeroKitOutboxRowsTests {
         sends.outbox([old, entry("c1", receipt: "delivered")], working: false, last: ZeroKitChatTimeline.PositionKey("100"), now: Date(), at: Self.at)
         let b = drawn(&sends).bubbles
         #expect(b.map(\.id) == ["sent:old", id])
-        #expect(b[1].mark == .delivered && b[1].attachments == ["notes.txt"] && b[1].sentAt == Self.at)
+        #expect(b[1].mark == .delivered && b[1].attachments.map(\.name) == ["notes.txt"] && b[1].sentAt == Self.at)
         // A message of its text recorded before the click is not it; one recorded after it takes its place.
         #expect(drawn(&sends, record: record([("u0", 100, "Rebuild the index", nil)])).bubbles.map(\.id) == ["sent:old", id])
         let shown = drawn(&sends, record: record([("u0", 100, "Rebuild the index", nil), ("u1", 200, "Rebuild the index", nil)]))
@@ -425,7 +426,7 @@ struct ZeroKitOutboxRowsTests {
     @Test func theSendsWakeForTheWaitingLine() {
         var sends = ZeroKitSends()
         let t = Date()
-        let id = sends.begin("Rebuild the index", attachments: [], attachmentIds: [], at: Self.at, working: false, outbox: [], last: nil)
+        let id = sends.begin("Rebuild the index", attachments: [], at: Self.at, working: false, outbox: [], last: nil)
         sends.outbox([entry("c1", receipt: "pending")], working: false, last: nil, now: t, at: Self.at)
         #expect(sends.drawn(entries: [], turn: { _ in nil }, now: t).wake == nil, "pending: nothing by time")
         sends.receipt(id, SendReceipt(receipt: "delivered", commandId: "c1"), withdraw: true, outbox: [entry("c1", receipt: "delivered")], last: nil, now: t)
@@ -899,11 +900,11 @@ struct ZeroKitOutboxRowsTests {
             try #require(s.uploads["notes.txt"]).ready("att-1")
             for _ in 0..<400 where files.chips.first?.state != "ready" { try? await Task.sleep(for: .milliseconds(5)) }
             s.sendReceipt = SendReceipt(receipt: "refused", reason: "agent_busy", commandId: "c1", overridable: true)
-            let sent = try #require(ZeroKitPromptSend.begin("Rebuild the index", files: files, bubbles: h.c, clearBox: {}))
+            let sent = try #require(ZeroKitPromptSend.begin("Rebuild the index", machineId: "machine-a", files: files, bubbles: h.c, clearBox: {}))
             // The click: the bubble with its attachment at the end, the chips out of the box.
             try h.draw(settle: false)
             let bubble = h.c.cachedRows.last { $0.sent != nil }?.sent
-            #expect(bubble?.mark == .pending && bubble?.attachments == ["notes.txt"])
+            #expect(bubble?.mark == .pending && bubble?.attachments.map(\.name) == ["notes.txt"])
             #expect(h.c.cachedRows.last?.sent != nil, "no line before the delivery")
             #expect(files.chips.isEmpty)
             h.c.applyPush(.outbox([entry("c1", receipt: "refused", overridable: true)]))

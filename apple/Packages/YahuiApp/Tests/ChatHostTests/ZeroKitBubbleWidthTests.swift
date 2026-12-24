@@ -132,5 +132,32 @@ struct ZeroKitBubbleWidthTests {
             #expect(abs((widths[i] - w0) / (to - w0) - (heights[i] - h0) / (h1 - h0)) < 0.05, "step \(i)")
         }
     }
+
+    /// A message sent from the box with a picture and a short line, before the record shows it: its bubble draws the
+    /// picture as the record's message will (from the copy this device holds), as wide as the picture, and the
+    /// record's message taking its place changes neither its width nor its height.
+    /// Before: the sent bubble drew the picture as a chip, as wide as its line, and widened when the record came.
+    @Test func aSentPictureIsDrawnAsItsRecordWillDrawIt() async throws {
+        let h = try Harness()
+        let picture = Self.picture(600, 400)
+        let path = try #require(picture["path"] as? String)
+        let sid = h.c.beginSend("Here it is.", attachments: [SentAttachment(attachmentId: "att-1", name: "picture.png", size: 2048,
+                                                                            mime: "image/png", path: path)])
+        try h.draw()
+        try await Self.read(h)
+        try h.draw(shot: "7a-sent-picture")
+        let sent = try h.bubble(sid)
+        #expect(sent.width == 300 + Self.room, "the sent bubble: \(sent.width)")
+        let obj: [String: Any] = ["id": "u1", "position": "500", "revision": "1", "kind": "user_message",
+                                  "blocks": [Self.text("Here it is."), picture]]
+        let item = String(data: try JSONSerialization.data(withJSONObject: obj), encoding: .utf8)!
+        h.c.applyPush(.apply(headerJSON: ZeroKitOutboxRowsTests.header(working: false), upserts: [item], removed: []))
+        try h.draw(shot: "7b-sent-picture-recorded")
+        let bubbles = h.hits.filter { $0.id.hasPrefix("msg:") }
+        #expect(bubbles.map(\.id) == ["msg:u1"], "the record's message in the bubble's place")
+        let recorded = try #require(bubbles.first).rectPt
+        #expect(recorded.width == sent.width && recorded.height == sent.height,
+                "sent \(sent.size), recorded \(recorded.size)")
+    }
 }
 #endif

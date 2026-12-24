@@ -1028,20 +1028,15 @@ public final class ZeroKitChatTimeline {
         revisionCounter &+= 1
     }
 
-    /// A bubble's row: the user message the record will show, at the end of the content.
+    /// A bubble's row: the user message the record will show (its text, then its attachments' blocks: pictures drawn,
+    /// files as chips), at the end of the content.
     private func sentRow(_ b: ZeroKitSentBubble) -> DisplayRow? {
+        let blocks: [[String: Any]] = (b.text.isEmpty ? [] : [["type": "text", "body": ["text": b.text]]]) + b.attachments.map(\.block)
         var obj: [String: Any] = ["id": b.id, "position": "zzzzzy", "revision": "sent-\(b.mark.rawValue)", "kind": "user_message",
-                                  "blocks": [["type": "text", "body": ["text": b.text]]]]
+                                  "blocks": blocks]
         if let at = b.sentAt { obj["created_at"] = at }
         guard let data = try? JSONSerialization.data(withJSONObject: obj), let raw = String(data: data, encoding: .utf8),
-              let parsed = Self.parseItem(raw) else { return nil }
-        var entry = parsed
-        if !b.attachments.isEmpty, case .userMessage(let blocks, let preview, let lines, _, _) = parsed.kind {
-            entry = Entry(id: parsed.id, position: parsed.position, revision: parsed.revision, turnId: nil, createdAt: parsed.createdAt,
-                          kind: .userMessage(blocks: blocks, previewBlocks: preview, totalLines: lines,
-                                             attachments: b.attachments.map { UserAttachment(name: $0) }, delivery: nil),
-                          rawMarkdown: parsed.rawMarkdown, prompt: parsed.prompt)
-        }
+              let entry = Self.parseItem(raw) else { return nil }
         var row = DisplayRow(entry: entry, indented: false, isExpanded: expandedItemIds.contains(b.id), isLoading: false)
         row.sent = b
         return row

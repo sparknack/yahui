@@ -65,11 +65,16 @@ struct ZeroKitChatMotionTests {
         return items
     }
 
-    /// A canvas showing the fixture with every work group and tool row opened and every row settled.
+    /// A canvas showing the fixture with every work group and tool row opened and every row settled. The client's
+    /// catalog has a pane at the fixture's terminal address, so the address is drawn as a link (a pane address is a
+    /// link only while a pane has it); the model is returned to be kept for as long as the canvas is used.
     @MainActor
-    static func preparedCanvas(copies: Int = 4) throws -> (ZeroKitChatController, ZeroKitCanvasView) {
+    static func preparedCanvas(copies: Int = 4) async throws -> (ZeroKitChatController, ZeroKitCanvasView, AppModel) {
         _ = NSApplication.shared  // the scroll handler reads `NSApp.currentEvent`
-        let controller = ZeroKitChatController(machineId: "m1", paneId: "p1", model: nil)
+        let model = AppModel(storage: MemoryStorage())
+        model.attach(AddressClient())
+        for _ in 0..<300 where model.catalog.catalog("m1") == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let controller = ZeroKitChatController(machineId: "m1", paneId: "p1", model: model)
         controller.applyPush(.apply(headerJSON: #"{"info":{"title":"Motion"}}"#, upserts: fixture(copies: copies), removed: []))
         let canvas = try ZeroKitCanvasView(frame: NSRect(origin: .zero, size: viewport))
         canvas.controller = controller
@@ -95,7 +100,7 @@ struct ZeroKitChatMotionTests {
             _ = try canvas.captureHeadlessSnapshot(scaleOverride: scale)
             offset += Float(viewport.height) * 0.5
         }
-        return (controller, canvas)
+        return (controller, canvas, model)
     }
 
     /// The top edge of every glyph, symbol, fill and sprite in the layers that scroll (all but `.overlay`, where the
@@ -128,8 +133,9 @@ struct ZeroKitChatMotionTests {
     }
 
     @MainActor
-    @Test func everyRowGlidesByTheScrollFractionDuringAGesture() throws {
-        let (controller, canvas) = try Self.preparedCanvas()
+    @Test func everyRowGlidesByTheScrollFractionDuringAGesture() async throws {
+        let (controller, canvas, model) = try await Self.preparedCanvas()
+        defer { withExtendedLifetime(model) {} }
         let stepPt: Float = 0.125
         let expectedPx = stepPt * Self.scale
         let pt = Self.gesturePoint

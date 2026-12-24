@@ -1609,7 +1609,7 @@ public struct ZeroKitChatPaneContent: View {
         queuedSendAfterUpload = false
         let original = draftText
         // The box clears, then the bubble appears in its final place: one frame (`ZeroKitPromptSend`).
-        guard let sent = ZeroKitPromptSend.begin(text, files: attachmentManager, bubbles: ctrl, clearBox: {
+        guard let sent = ZeroKitPromptSend.begin(text, machineId: machineId, files: attachmentManager, bubbles: ctrl, clearBox: {
             ownSend = ComposerPrimaryButton.OwnSend(stop: ComposerPrimaryButton.canInterrupt(sendBox, caps: headerState.capabilities, own: ownSend))
             sending = true
             sendError = nil

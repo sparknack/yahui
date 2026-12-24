@@ -874,7 +874,21 @@ final class ZeroKitAttachmentManager {
         show(list)
     }
 
-    /// A send's receipt. Delivered or on its way, its images are kept for the transcript; refused and given back
+    /// A send's images at its click, kept for the transcript by the path its record's image blocks carry: its bubble
+    /// and then the record's message draw them from here instead of reading them back from the machine.
+    func keepSentImages(_ sentPairs: [(SentAttachment, AttachmentChip)], machineId: String) {
+        let store = SentAttachments.shared
+        for (att, chip) in sentPairs where att.isImage {
+            if let t = chip.thumb {
+                store.putImage(machineId: machineId, path: att.path, SentImage(dataUrl: t, full: true))
+            } else if let d = chip.data ?? chip.path.flatMap({ try? Data(contentsOf: URL(fileURLWithPath: $0)) }),
+                      let made = SentImage.make(d, mime: att.mime ?? "image/png") {
+                store.putImage(machineId: machineId, path: att.path, made)
+            }
+        }
+    }
+
+    /// A send's receipt. Delivered or on its way, its attachments are kept by its command; refused and given back
     /// (`giveBack`), its chips are in its draft again, those refused for an attachment failed with the reason.
     func completeSend(
         sentPairs: [(SentAttachment, AttachmentChip)],
@@ -886,16 +900,7 @@ final class ZeroKitAttachmentManager {
         draftKey sendDraftKey: String
     ) {
         if receipt != "refused", let commandId, !sentPairs.isEmpty {
-            let store = SentAttachments.shared
-            store.putSend(machineId: machineId, commandId: commandId, sentPairs.map(\.0))
-            for (att, chip) in sentPairs where att.isImage {
-                if let t = chip.thumb {
-                    store.putImage(machineId: machineId, path: att.path, SentImage(dataUrl: t, full: true))
-                } else if let d = chip.data ?? chip.path.flatMap({ try? Data(contentsOf: URL(fileURLWithPath: $0)) }),
-                          let made = SentImage.make(d, mime: att.mime ?? "image/png") {
-                    store.putImage(machineId: machineId, path: att.path, made)
-                }
-            }
+            SentAttachments.shared.putSend(machineId: machineId, commandId: commandId, sentPairs.map(\.0))
         }
         guard giveBack else { return }
         let attachmentReasons = ["attachment_expired", "attachment_unknown", "attachment_incomplete", "too_large", "binding_changed", "not_supported"]

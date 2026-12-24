@@ -186,6 +186,18 @@ struct ZeroKitComposerFilesAndCommandsTests {
         #expect(s.sentAttachments.last == ["att-b"])
     }
 
+    /// A picture sent is kept for the transcript at the click, before the receipt: its bubble draws it at once.
+    /// Before: it was kept only once the receipt came.
+    @Test func aSentPictureIsKeptForTheTranscriptAtTheClick() async throws {
+        let (m, s) = make(draft: "see the sketch")
+        m.addFile(name: "sketch.png", mime: "image/png", data: bytes(20))
+        try #require(s.uploads["sketch.png"]).ready("att-sketch")
+        await settle { m.attachments.chips.first?.state == "ready" }
+        let t = m.sendOrStop()
+        #expect(SentAttachments.shared.image(machineId: "machine-a", path: "/tmp/sketch.png") != nil, "kept at the click")
+        await t?.value
+    }
+
     @Test func aSendDuringAnUploadWaitsForItThenGoes() async throws {
         let (m, s) = make(draft: "when it is up")
         m.addFile(name: "a.png", mime: "image/png", data: bytes(20))

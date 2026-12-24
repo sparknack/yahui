@@ -1054,8 +1054,8 @@ import simd
     /// A message box sent a prompt (`ZeroKitPromptSend`): its bubble is drawn from this frame on, in its final place,
     /// with the conversation at its end. The send's id.
     @discardableResult
-    public func beginSend(_ text: String, attachments: [String], attachmentIds: [String] = []) -> String {
-        let id = sends.begin(text, attachments: attachments, attachmentIds: attachmentIds, at: Self.isoNow(),
+    public func beginSend(_ text: String, attachments: [SentAttachment]) -> String {
+        let id = sends.begin(text, attachments: attachments, at: Self.isoNow(),
                              working: timeline.header.isWorking, outbox: timeline.outbox, last: timeline.orderedEntries.last?.positionKey)
         #if DEBUG
         sendBegunAt = CACurrentMediaTime()

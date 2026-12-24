@@ -27,7 +27,9 @@ public struct ZeroKitSentBubble: Equatable, Sendable {
     /// Its row's id, the same from the click until the record's item takes its place.
     public var id: String
     public var text: String
-    public var attachments: [String]
+    /// Its attachments as the record's message will carry them (its image and file blocks): it draws its pictures
+    /// as that message will, so the record taking its place changes nothing drawn.
+    public var attachments: [SentAttachment]
     /// When it was sent (or first seen): its time line.
     public var sentAt: String?
     public var mark: Mark
@@ -181,9 +183,9 @@ public struct ZeroKitSends: Equatable, Sendable {
         /// Its row's id, from the click until the record's message takes its place (and then that message's).
         public let id: String
         public var text: String
-        public var attachments: [String]
+        public var attachments: [SentAttachment]
         /// Its attachments' ids: a refused one's Edit puts their chips back in the box.
-        public var attachmentIds: [String]
+        public var attachmentIds: [String] { attachments.map(\.attachmentId) }
         /// When it was sent (or first seen): its time line, and its working line's timer.
         public let sentAt: String
         /// The agent worked when it was sent: drawn after the working line, which is the live state's.
@@ -264,11 +266,11 @@ public struct ZeroKitSends: Equatable, Sendable {
     public init() {}
 
     /// A message box's click: the send's row id.
-    public mutating func begin(_ text: String, attachments: [String], attachmentIds: [String], at: String, working: Bool,
+    public mutating func begin(_ text: String, attachments: [SentAttachment], at: String, working: Bool,
                                outbox: [OutboxEntryValue], last: ZeroKitChatTimeline.PositionKey?) -> String {
         seq += 1
         let id = "sent:local-\(seq)"
-        sends.append(Send(id: id, text: text, attachments: attachments, attachmentIds: attachmentIds, sentAt: at, whileWorking: working,
+        sends.append(Send(id: id, text: text, attachments: attachments, sentAt: at, whileWorking: working,
                           earlier: Set(outbox.map(\.commandId)), after: last))
         return id
     }
@@ -306,7 +308,7 @@ public struct ZeroKitSends: Equatable, Sendable {
         }
         let ours = Set(sends.compactMap(\.commandId)).union(forgotten)
         for e in outbox where e.kind == "prompt.submit" && !ours.contains(e.commandId) {
-            var s = Send(id: "sent:\(e.commandId)", text: e.text ?? "", attachments: [], attachmentIds: [], sentAt: at,
+            var s = Send(id: "sent:\(e.commandId)", text: e.text ?? "", attachments: [], sentAt: at,
                          whileWorking: working, earlier: [], after: last, commandId: e.commandId)
             s.seen(e, now: now)
             sends.append(s)
@@ -432,7 +434,7 @@ public struct ZeroKitSends: Equatable, Sendable {
 /// What a message box's send asks of the conversation drawn: the bubble from the click on, ended by the receipt
 /// (`ZeroKitChatController`).
 @MainActor public protocol ZeroKitSentBubbles: AnyObject {
-    func beginSend(_ text: String, attachments: [String], attachmentIds: [String]) -> String
+    func beginSend(_ text: String, attachments: [SentAttachment]) -> String
     func endSend(_ id: String, receipt: SendReceipt, withdraw: Bool)
 }
 
@@ -450,17 +452,18 @@ public struct ZeroKitSends: Equatable, Sendable {
     private let draftKey: String
     private weak var bubbles: (any ZeroKitSentBubbles)?
 
-    /// At the click, with the box's chips all ready (nil: one is not).
     /// The click (nil while an attachment is not ready: nothing changes): the box empties first (`clearBox`, then its
     /// chips), and only then does the bubble begin, so the box's state is the empty one when the conversation builds
-    /// the bubble's first frame, in the same turn: both change in one frame.
-    static func begin(_ text: String, files: ZeroKitAttachmentManager, bubbles: (any ZeroKitSentBubbles)?,
+    /// the bubble's first frame, in the same turn: both change in one frame. Its pictures are kept for the transcript
+    /// from here (`machineId`), so the bubble draws them at once, from the copy this device holds.
+    static func begin(_ text: String, machineId: String, files: ZeroKitAttachmentManager, bubbles: (any ZeroKitSentBubbles)?,
                       clearBox: () -> Void) -> ZeroKitPromptSend? {
         guard let p = files.prepareSentPayload() else { return nil }
         let key = files.draftKey
         clearBox()
         files.takeForSend(p.chipIds)
-        let id = bubbles?.beginSend(text, attachments: p.sentPairs.map(\.1.name), attachmentIds: p.attachmentIds)
+        files.keepSentImages(p.sentPairs, machineId: machineId)
+        let id = bubbles?.beginSend(text, attachments: p.sentPairs.map(\.0))
         return ZeroKitPromptSend(text: text, bubble: id, attachmentIds: p.attachmentIds, sentPairs: p.sentPairs, draftKey: key,
                                  bubbles: bubbles)
     }

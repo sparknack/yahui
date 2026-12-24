@@ -1302,7 +1302,7 @@ struct ZeroKitChatTests {
     }
 
     @MainActor
-    @Test func headToWholeUpgradeUpdatesExpandedHeightAndExpandStaysPinnedUnderCursorAtBottom() throws {
+    @Test func headToWholeUpgradeUpdatesExpandedHeightAndTheEndStaysInViewAtTheBottom() throws {
         let controller = ZeroKitChatController(machineId: "m1", paneId: "p1", model: nil)
         var upserts: [String] = []
         for idx in 0..<16 {
@@ -1325,8 +1325,10 @@ struct ZeroKitChatTests {
         let headerBefore = snapBefore.scene.hitRegions.first { $0.id == "tool:rf1" }
         #expect(headerBefore != nil)
         let beforeMinY = headerBefore?.rectPt.minY ?? 0
+        let endBefore = try #require(controller.rowGroupReadingForTesting("rf1")).bottom
 
-        // Expand while at bottom (head: true) -> must pin header under cursor & expand downward
+        // Opened at the end (head: true): the view moves with the growth, so the row's bottom stays at the end, over
+        // the message box, the header rises by the growth, and the conversation follows its end at rest.
         controller.handleAction(id: "tool:rf1", pointPt: .zero, modifiers: [], clickCount: 1)
         _ = try canvas.captureHeadlessSnapshot(scaleOverride: 2.0)
         for i in 0..<60 {
@@ -1334,7 +1336,10 @@ struct ZeroKitChatTests {
         }
         let snapHeadOpen = try canvas.captureHeadlessSnapshot(scaleOverride: 2.0)
         let headerHeadOpen = snapHeadOpen.scene.hitRegions.first { $0.id == "tool:rf1" }
-        #expect(abs((headerHeadOpen?.rectPt.minY ?? 0) - beforeMinY) < 1.0)
+        let headOpenEnd = try #require(controller.rowGroupReadingForTesting("rf1"))
+        #expect(abs(headOpenEnd.bottom - endBefore) < 1.0, "the end at \(headOpenEnd.bottom), before \(endBefore)")
+        #expect((headerHeadOpen?.rectPt.minY ?? 0) < beforeMinY - 1, "the header rose: \(beforeMinY) → \(headerHeadOpen?.rectPt.minY ?? 0)")
+        #expect(controller.isAutoFollow)
         let headOpenHeight = try #require(controller.rowsOnScreenForTesting().first { $0.id == "rf1" }).height
 
         // Upgrade rf1 from head:true -> head:false with the SAME revision "1" and full 25-line output (no resize!)
@@ -1346,9 +1351,13 @@ struct ZeroKitChatTests {
             _ = controller.step(dt: 1.0 / 120.0, viewportPt: viewport, now: 30.0 + Double(i) * (1.0 / 120.0))
         }
 
+        // The whole item grows the open row while the conversation follows its end: the end stays in view.
         let snapWholeOpen = try canvas.captureHeadlessSnapshot(scaleOverride: 2.0)
         let headerWholeOpen = snapWholeOpen.scene.hitRegions.first { $0.id == "tool:rf1" }
-        #expect(abs((headerWholeOpen?.rectPt.minY ?? 0) - beforeMinY) < 1.0)
+        let wholeOpenEnd = try #require(controller.rowGroupReadingForTesting("rf1"))
+        #expect(abs(wholeOpenEnd.bottom - endBefore) < 1.0, "the end at \(wholeOpenEnd.bottom), before \(endBefore)")
+        #expect((headerWholeOpen?.rectPt.minY ?? 0) < (headerHeadOpen?.rectPt.minY ?? 0) - 1)
+        #expect(controller.isAutoFollow)
         let rf1RowIdx = controller.timeline.visibleRows().firstIndex { $0.id == "rf1" }
         #expect(rf1RowIdx != nil)
         // The opened row takes the whole item's height; the read's lines scroll inside its box.

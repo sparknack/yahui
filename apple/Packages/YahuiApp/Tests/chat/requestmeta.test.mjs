@@ -67,7 +67,7 @@ for (const engine of ['chromium', 'webkit']) {
       const due = card.locator('.yx-choice[data-opt="small"] .rq-due');
       assert.equal(await due.count(), 1, 'on the default choice');
       assert.equal(await card.locator('.rq-due').count(), 1, 'only there');
-      assert.match(await due.getAttribute('title'), /^Chosen at \d{1,2}:\d{2} unless you answer$/);
+      assert.match(await due.getAttribute('title'), /^64 MB at \d{1,2}:\d{2} unless you answer$/, 'the choice\'s label');
       const first = secs(await due.locator('[data-until]').textContent());
       assert.ok(first > 85 && first <= 95, 'the time left: ' + first);
       await t.page.waitForTimeout(2200);

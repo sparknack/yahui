@@ -1932,7 +1932,7 @@ struct ZeroKitComposerTextView: NSViewRepresentable {
                 parent.measuredHeight = target
             }
             if let sv = tv.enclosingScrollView {
-                let needsScroll = raw > 168
+                let needsScroll = raw > ComposerClipView.scrollsAbove
                 if sv.hasVerticalScroller != needsScroll {
                     sv.hasVerticalScroller = needsScroll
                 }
@@ -1944,6 +1944,16 @@ struct ZeroKitComposerTextView: NSViewRepresentable {
         weak var textView: ZeroKitInputTextView?
         private var lastW: CGFloat = 0
 
+        override init(frame frameRect: NSRect) {
+            super.init(frame: frameRect)
+            contentView = ComposerClipView()
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) is not supported")
+        }
+
         override func layout() {
             super.layout()
             let w = contentSize.width
@@ -1952,6 +1962,20 @@ struct ZeroKitComposerTextView: NSViewRepresentable {
                 // The text container follows the view's width less its insets (`widthTracksTextView`).
                 textView?.frame.size.width = w
             }
+        }
+    }
+
+    /// The box's lines never scroll while its text fits the box's tallest height: the box grows to them instead.
+    /// The text is laid out a frame before the box takes its new height, and keeping the caret's new line in view
+    /// in that frame scrolled every line up by one and back down when the box grew, a flicker at each new line.
+    final class ComposerClipView: NSClipView {
+        /// The tallest the text gets without scrolling (`Coordinator.recomputeHeight`).
+        static let scrollsAbove: CGFloat = 168
+
+        override func constrainBoundsRect(_ proposedBounds: NSRect) -> NSRect {
+            var r = super.constrainBoundsRect(proposedBounds)
+            if let doc = documentView, doc.frame.height <= Self.scrollsAbove { r.origin.y = 0 }
+            return r
         }
     }
 

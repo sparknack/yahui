@@ -139,7 +139,19 @@ extension PadDropTests {
     /// The share of ＋'s round button, off the glyph's two strokes, drawn in ink (much darker than the button's own
     /// ground): none for the ＋ glyph on its glass; any other picture drawn there has ink all over.
     func inkOffThePlus(_ plus: XCUIElement) -> Double {
-        guard let cg = plus.screenshot().image.cgImage else { return .nan }
+        plus.screenshot().image.cgImage.map(inkOffThePlus(in:)) ?? .nan
+    }
+
+    /// The same, read off the screen's picture at ＋'s rect `r` (window points) as it is drawn now, without waiting
+    /// for the app to be idle.
+    func inkOffThePlus(at r: CGRect) -> Double {
+        let shot = XCUIScreen.main.screenshot().image
+        guard let full = shot.cgImage else { return .nan }
+        let k = CGFloat(full.width) / shot.size.width
+        return full.cropping(to: CGRect(x: r.minX * k, y: r.minY * k, width: r.width * k, height: r.height * k)).map(inkOffThePlus(in:)) ?? .nan
+    }
+
+    func inkOffThePlus(in cg: CGImage) -> Double {
         let n = min(cg.width, cg.height)
         guard n > 8, let square = cg.cropping(to: CGRect(x: (cg.width - n) / 2, y: (cg.height - n) / 2, width: n, height: n))
         else { return .nan }
@@ -195,7 +207,7 @@ extension PadDropTests {
         // ＋ follows the shown workspace's tabs: where it is in tab-bar's tab row, seen by showing tab-bar once.
         row.tap()
         XCTAssertTrue(waitFor(8) { self.picked(row) } && plus.waitForExistence(timeout: 5), "tab-bar shown, ＋ in its tab row")
-        let plusAt = centre(plus)
+        let plusAt = centre(plus), plusRect = plus.frame
         el("home.row.meadow").tap()
         XCTAssertTrue(text("notes").waitForExistence(timeout: 10), "meadow's tabs")
         text("notes").tap()
@@ -213,12 +225,18 @@ extension PadDropTests {
         while Date() < held { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
         shot("plus-held")
         try running.wait()
-        sleep(1)
+        // A second after the drop, off the screen as drawn (no wait for the app to be idle): ＋ shows only its glyph,
+        // no picture of the carried plate is left in it.
+        let dropped = Date()
+        while Date() < dropped.addingTimeInterval(1) { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
+        let ink = inkOffThePlus(at: plusRect)
         shot("plus-dropped")
         XCTAssertTrue(waitFor(8) { picked(row) && !self.text("notes").exists && web.exists && web.frame.width > grid.width * 0.8
                 && web.frame.height > grid.height * 0.8 },
                       "the chat plate alone in a new tab of tab-bar: \(frame(web)) in \(grid)")
         nothingCarried("the drop")
+        print("PadDropTests plus: ink a second after the drop \(ink)")
+        XCTAssertLessThan(ink, 0.01, "only the ＋ glyph in ＋ a second after the drop: ink \(ink)")
     }
 
     /// Resting on tab-bar's row, then let go over nothing (the sidebar's Settings button): the drag took nothing, so

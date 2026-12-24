@@ -171,6 +171,9 @@ public final class ZeroKitTouchChatHostView: UIView {
                     self.placeKeyboardEdge()
                 }
                 self.adapter.chat?.requestRender(immediateWake: true)
+                #if DEBUG
+                self.adapter.noteKeyboardWillMove()
+                #endif
             }
         })
     }
@@ -202,8 +205,13 @@ public final class ZeroKitTouchChatHostView: UIView {
         didSet { if bottomOverlay != oldValue { adapter.chat?.requestRender(immediateWake: true) } }
     }
 
-    /// The keyboard's top edge as it is drawn now (mid-animation too), in this view's points.
-    private var keyboardTop: CGFloat { (keyboardEdge.layer.presentation() ?? keyboardEdge.layer).frame.maxY }
+    /// The keyboard's top edge in this view's points: while the keyboard's animation moves it, where it is drawn now;
+    /// otherwise where it was placed. A frame built in the update that gave this view a new size (`followSize`) needs
+    /// the edge placed for that size: the layer's presentation keeps the old place until the update is committed.
+    private var keyboardTop: CGFloat {
+        let layer = keyboardEdge.layer
+        return (keyboardMoving ? layer.presentation() ?? layer : layer).frame.maxY
+    }
 
     /// What lies over the canvas's bottom as drawn now: the keyboard (or the safe area's bottom) and the message box.
     private var bottomInset: CGFloat { max(0, bounds.height - keyboardTop) + bottomOverlay }
@@ -214,7 +222,7 @@ public final class ZeroKitTouchChatHostView: UIView {
     }
 
     /// The keyboard's edge is being animated.
-    private var keyboardMoving: Bool { keyboardEdge.layer.presentation().map { $0.frame != keyboardEdge.layer.frame } ?? false }
+    private var keyboardMoving: Bool { keyboardEdge.layer.animationKeys()?.isEmpty == false }
 
     /// Whether a status bar tap scrolls this chat: only the shown pane's (a neighbour in the tab pager does not), and
     /// not while a viewer in a sheet covers it, so one scroll view on screen does.
@@ -491,11 +499,14 @@ final class ZeroKitChatScrollView: UIScrollView {
         noteDrag("f", finger: nil)
     }
 
-    /// Over the frames built: the canvas's least and greatest height, how often the bottom inset changed and in how
-    /// many frames the keyboard moved, the furthest the offset was from the end, following, as the inset changed, and
-    /// the bottom inset the last frame was built with (`drawnBottom`).
+    /// Over the frames built: how often the bottom inset changed and in how many frames the keyboard moved, the
+    /// furthest the offset was from the end, following, as the inset changed, and the bottom inset the last frame was
+    /// built with (`drawnBottom`); from the keyboard's first move on (`noteKeyboardWillMove`), the canvas's least and
+    /// greatest height; before it, the largest bottom inset (`insetBeforeKeyboard`).
     var canvasMinHeight: CGFloat = .infinity
     var canvasMaxHeight: CGFloat = 0
+    var insetBeforeKeyboard: Float = 0
+    private var keyboardMoved = false
     var insetChanges = 0
     var keyboardFrames = 0
     var endGap: Float = 0
@@ -503,8 +514,12 @@ final class ZeroKitChatScrollView: UIScrollView {
 
     private func noteBottom(_ chat: ZeroKitChatController) {
         let h = canvas?.bounds.height ?? 0
-        canvasMinHeight = min(canvasMinHeight, h)
-        canvasMaxHeight = max(canvasMaxHeight, h)
+        if keyboardMoved {
+            canvasMinHeight = min(canvasMinHeight, h)
+            canvasMaxHeight = max(canvasMaxHeight, h)
+        } else {
+            insetBeforeKeyboard = max(insetBeforeKeyboard, chat.contentInsetBottom)
+        }
         if bottomMoving?() == true { keyboardFrames += 1 }
         guard chat.contentInsetBottom != lastInsetBottom else { return }
         if lastInsetBottom >= 0 {
@@ -513,6 +528,9 @@ final class ZeroKitChatScrollView: UIScrollView {
         }
         lastInsetBottom = chat.contentInsetBottom
     }
+
+    /// The keyboard is about to move.
+    func noteKeyboardWillMove() { keyboardMoved = true }
 
     /// From a message box's send on (`ZeroKitChatController.sendBegunAt`), each frame built that differs from the one
     /// before: ms since the send, then how far the scroll view's offset is from its end, the Latest pill, an animation
@@ -963,7 +981,7 @@ final class ZeroKitChatScrollView: UIScrollView {
             + "downs=\(downs) taps=\(taps) lastTap=\(lastTap.isEmpty ? "none" : lastTap) "
             + "insetTop=\(f(chat.contentInsetTop)) safeTop=\(f(lastSafeTop)) insetBottom=\(f(chat.contentInsetBottom)) drawnBottom=\(f(lastInsetBottom)) "
             + "ch=\(f(canvas?.bounds.height ?? 0)) cTop=\(f(canvas?.convert(CGPoint.zero, to: nil).y ?? 0)) indBottom=\(f(sv.verticalScrollIndicatorInsets.bottom)) "
-            + "chMin=\(f(canvasMinHeight)) chMax=\(f(canvasMaxHeight)) insetChanges=\(insetChanges) kbFrames=\(keyboardFrames) endGap=\(f(endGap)) "
+            + "chMin=\(f(canvasMinHeight)) chMax=\(f(canvasMaxHeight)) insetBefore=\(f(insetBeforeKeyboard)) insetChanges=\(insetChanges) kbFrames=\(keyboardFrames) endGap=\(f(endGap)) "
             + "indicator=\(sv.showsVerticalScrollIndicator ? 1 : 0) stt=\(scrollsToTopViews) "
             + "suspended=\(canvas?.isSuspended == true ? 1 : 0) frames=\(frames) suspends=\(suspends) "
             + "framesAtSuspend=\(framesAtSuspend) framesAtResume=\(framesAtResume) offsetAtSuspend=\(f(offsetAtSuspend)) "

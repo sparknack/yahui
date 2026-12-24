@@ -20,7 +20,9 @@ extension ZeroKitTouchChatTests {
     }
 
     /// The keyboard rising for the message box and falling again: the canvas keeps the pane's height in every frame
-    /// (so nothing it draws is scaled to a height in between), the conversation's bottom inset follows the keyboard
+    /// built from the keyboard's first move on (so nothing it draws is scaled to a height in between; the frames of
+    /// the pane's opening are laid out for the heights the pane has then, a tab bar still under it at first, and no
+    /// frame before the keyboard draws the end above the message box), the conversation's bottom inset follows the keyboard
     /// through heights in between, frame by frame (read from the chat's counts: a reading takes longer than the
     /// keyboard's motion), the reader at the end stays at the end, just above the message box, the scroll
     /// indicator's inset is the conversation's, and frames are drawn while the keyboard moves and stop after it.
@@ -46,12 +48,15 @@ extension ZeroKitTouchChatTests {
         record("stop")
         shot("kb-down")
         let samples = rising + [up] + falling + [down]
-        print("keyboard: chMin=\(down["chMin"] ?? "") chMax=\(down["chMax"] ?? "") insetChanges=\(rest["insetChanges"] ?? "")/\(up["insetChanges"] ?? "")/\(down["insetChanges"] ?? "") kbFrames=\(down["kbFrames"] ?? "") endGap=\(down["endGap"] ?? "")")
+        print("keyboard: chMin=\(down["chMin"] ?? "") chMax=\(down["chMax"] ?? "") insetBefore=\(rest["insetBefore"] ?? "") insetChanges=\(rest["insetChanges"] ?? "")/\(up["insetChanges"] ?? "")/\(down["insetChanges"] ?? "") kbFrames=\(down["kbFrames"] ?? "") endGap=\(down["endGap"] ?? "")")
         print("keyboard: rest ch=\(rest["ch"] ?? "") inset=\(rest["insetBottom"] ?? "") up ch=\(up["ch"] ?? "") inset=\(up["insetBottom"] ?? "") box \(boxAtRest) -> \(boxUp)")
 
         // The canvas never changed its height (no frame was drawn for a height in between and scaled), at any frame
-        // built while the keyboard moved, nor its place.
+        // built from the keyboard's first move on, nor its place: it kept the pane's height.
         XCTAssertEqual(num(down, "chMin"), num(down, "chMax"), accuracy: 0.5, "the canvas kept its height in every frame")
+        XCTAssertEqual(num(down, "chMin"), num(rest, "ch"), accuracy: 0.5, "the canvas kept the pane's height")
+        // Before the keyboard came, no frame left room under the end beyond the message box.
+        XCTAssertEqual(num(rest, "insetBefore"), num(rest, "insetBottom"), accuracy: 0.5, "no frame before the keyboard drew the end above the box")
         for s in samples { XCTAssertEqual(num(s, "cTop"), num(rest, "cTop"), accuracy: 0.5, "the canvas kept its place") }
         // The inset is the message box's top over the canvas, at rest without and with the keyboard.
         let canvasBottom = num(rest, "cTop") + num(rest, "ch")

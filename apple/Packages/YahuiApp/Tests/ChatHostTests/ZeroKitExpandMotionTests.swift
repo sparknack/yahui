@@ -83,6 +83,26 @@ struct ZeroKitExpandMotionTests {
         }
     }
 
+    /// Updates that come while the card opens at the end (the reads its opening asks for, the agent's state) leave the
+    /// view where the click put it. Before: the first of them, with the view still within 24 pt of the end, made the
+    /// view follow the end again, and the header rose with the end as the card grew under it.
+    @Test func updatesWhileTheCardOpensAtTheEndLeaveItsHeaderInPlace() async throws {
+        let f = try await Self.fixture("end")
+        let before = try #require(f.frame().first { $0.id == "chg:t1" }, "the header drawn").rectPt
+        f.click("chg:t1")
+        var rects: [CGRect] = []
+        for i in 0...45 {
+            f.controller.applyPush(.apply(headerJSON: "", upserts: [], removed: []))
+            let hits = i == 0 ? try f.frame() : try f.run(1, shot: [3, 8, 45].contains(i) ? "pushes-end-open-\(i)" : nil)
+            rects.append(hits.first { $0.id == "chg:t1" }?.rectPt ?? .null)
+        }
+        print("pushes end: header \(before.minY) -> \(rects.map(\.minY))")
+        for (i, r) in rects.enumerated() {
+            #expect(abs(r.minY - before.minY) < 0.5, "frame \(i): the header at \(r.minY), before \(before.minY)")
+        }
+        #expect(!f.controller.isAutoFollow, "the card opened past the end: the view does not follow it")
+    }
+
     /// A file's diff read after the file was opened grows the card by the rows' curve, under a header that stays.
     @Test(arguments: ["end", "middle"])
     func aLateReadGrowsTheCardUnderItsHeader(place: String) async throws {

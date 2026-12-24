@@ -814,7 +814,9 @@ import simd
     }
 
     public func applyPush(_ push: ChatPush) {
-        let wasNearBottom = isAutoFollow || (scroll.maxOffset - scroll.offset <= 24)
+        // Near the end counts only with the rows at rest: a row opened or closed at the end holds its place
+        // (`pinRowForToggle`) from the click until it rests, while the end moves away from the view or toward it.
+        let wasNearBottom = isAutoFollow || (rowsAtRest && scroll.maxOffset - scroll.offset <= 24)
         captureScrollAnchor()
         timeline.apply(push)
         noteSends(push)
@@ -2669,6 +2671,14 @@ import simd
             anchoredRowScreenY = rowTopY[idx] - scroll.offset
         } else {
             captureScrollAnchor()
+        }
+    }
+
+    /// The rows are where the last layout put them: no change waits for a layout (a row just opened or closed), and no
+    /// row's height is on its way to its measure.
+    private var rowsAtRest: Bool {
+        timeline.revisionCounter == lastTimelineRev && !animatingRowIds.contains { id in
+            rowAnimById[id].map { $0.animatedHeight >= 0 && abs($0.animatedHeight - $0.measuredHeight) > 0.3 } ?? false
         }
     }
 

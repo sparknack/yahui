@@ -8605,7 +8605,16 @@ struct ResolvedColors {
     let synAttribute: SIMD4<Float>
     let synFunction: SIMD4<Float>
 
-    init(theme: Theme, isLight: Bool) {
+    /// A touch pane lies on an opaque ground, where the glass ground's bubble fill is nearly invisible.
+    static var opaqueGround: Bool {
+        #if os(iOS)
+        true
+        #else
+        false
+        #endif
+    }
+
+    init(theme: Theme, isLight: Bool, opaqueGround: Bool = ResolvedColors.opaqueGround) {
         self.isLight = isLight
         textPrimary = Self.rgba(theme.color(.text))
         textPrimaryHex = Self.hex(textPrimary)
@@ -8614,7 +8623,7 @@ struct ResolvedColors {
         let baseCode = Self.rgba(theme.color(.code))
         codeBg = baseCode
         codeHover = ZeroKitPalette.shiftOKLabLightness(baseCode, deltaL: isLight ? -0.04 : 0.05)
-        userBubble = Self.rgba(theme.color(.userBubble))
+        userBubble = Self.rgba(theme.color(opaqueGround ? .userBubbleOpaque : .userBubble))
         link = Self.rgba(theme.color(.link))
         selection = Self.rgba(theme.color(.selection))
         success = Self.rgba(theme.color(.success))

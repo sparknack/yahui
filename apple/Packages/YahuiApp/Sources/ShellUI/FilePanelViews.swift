@@ -33,8 +33,7 @@ extension Shell {
         return v
     }
 
-    #if os(macOS)
-    /// The window's ZeroKit Metal file viewer (made when first shown).
+    /// The window's ZeroKit file viewer (made when first shown).
     public var zeroKitViewer: ZeroKitViewerController {
         if let v = zeroKitViewerStorage { return v }
         let v = ZeroKitViewerController(model: model)
@@ -50,15 +49,12 @@ extension Shell {
         }
         return v
     }
-    #endif
 
     private func openPendingInActiveViewer(_ p: FilePanelStore.PendingOpen) {
-        #if os(macOS)
         if model.filePanel.viewerRenderer == .zerokit {
             zeroKitViewer.open(p)
             return
         }
-        #endif
         viewer.open(p)
     }
 
@@ -69,9 +65,7 @@ extension Shell {
         let p = model.filePanel
         // The viewer's reads and watches: the client's (it reads its waiting tabs once one is attached).
         viewerStorage?.followClient()
-        #if os(macOS)
         zeroKitViewerStorage?.followClient()
-        #endif
         guard let ref = model.window.selectedWorkspace else {
             model.dropFileTree(); fileTree = nil
             changes = nil
@@ -84,15 +78,11 @@ extension Shell {
             if mode == .collapsed { model.window.inspectorVisible = false }
             else if mode == .narrow { model.window.inspectorVisible = true }
             viewerStorage?.setMaximized(p.showsOver)
-            #if os(macOS)
             zeroKitViewerStorage?.setMaximized(p.showsOver)
-            #endif
         }
         // The viewer shows the shown owner's row (also after the ownership setting changed).
         viewerStorage?.show(key: p.key)
-        #if os(macOS)
         zeroKitViewerStorage?.show(key: p.key)
-        #endif
         // The Changes of the selected workspace while the right sidebar shows (its tab's count), as the
         // tree below: the client's (none without a git API; another client's go).
         if let c = changes, c.api !== model.gitAPI { changes = nil }
@@ -119,9 +109,7 @@ extension Shell {
             model.commands.toasts.show(.info, L10n.t("viewer.noRoom"), key: "viewer.noRoom")
         }
         viewerStorage?.setMaximized(p.showsOver)
-        #if os(macOS)
         zeroKitViewerStorage?.setMaximized(p.showsOver)
-        #endif
     }
 
     /// The pane area's width changed: whether the viewer fits beside the panes.
@@ -131,9 +119,7 @@ extension Shell {
         guard p.cramped != c else { return }
         p.cramped = c
         viewerStorage?.setMaximized(p.showsOver)
-        #if os(macOS)
         zeroKitViewerStorage?.setMaximized(p.showsOver)
-        #endif
     }
 
     /// The right sidebar was shown or hidden (its button, the menu): the panel's width state follows.
@@ -402,18 +388,14 @@ struct FileViewerPanel: View {
             .onAppear { syncActiveViewerOnAppear() }
             .onChange(of: theme.id) { _, id in
                 shell.viewerStorage?.setTheme(id)
-                #if os(macOS)
                 shell.zeroKitViewerStorage?.setTheme(id)
-                #endif
             }
             .onChange(of: shell.model.filePanel.pendingOpen) { _, p in
                 guard let p else { return }
-                #if os(macOS)
                 if shell.model.filePanel.viewerRenderer == .zerokit {
                     shell.zeroKitViewer.open(p)
                     return
                 }
-                #endif
                 shell.viewer.open(p)
             }
             .onChange(of: shell.model.filePanel.viewerRenderer) { _, _ in
@@ -448,12 +430,16 @@ struct FileViewerPanel: View {
             }
         }
         #else
-        ViewerView(controller: shell.viewer)
+        // By touch the ZeroKit viewer has no switch of its own: Settings › Appearance › Renderer chooses.
+        if shell.model.filePanel.viewerRenderer == .zerokit {
+            ZeroKitTouchViewerPanel(controller: shell.zeroKitViewer)
+        } else {
+            ViewerView(controller: shell.viewer)
+        }
         #endif
     }
 
     private func syncActiveViewerOnAppear() {
-        #if os(macOS)
         if shell.model.filePanel.viewerRenderer == .zerokit {
             let v = shell.zeroKitViewer
             v.setTheme(theme.id)
@@ -461,7 +447,6 @@ struct FileViewerPanel: View {
             v.setMaximized(shell.model.filePanel.showsOver)
             return
         }
-        #endif
         let v = shell.viewer
         v.setTheme(theme.id)
         if let p = shell.model.filePanel.pendingOpen { v.open(p) }

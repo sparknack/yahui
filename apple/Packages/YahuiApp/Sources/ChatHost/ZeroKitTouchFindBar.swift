@@ -47,9 +47,11 @@ extension ZeroKitViewerController: ZeroKitTouchFindTarget {
         stepFindMatch(delta: delta)
     }
 
-    /// The viewer's room under the bar does not move with the keyboard (its bottom inset is the bar's): nothing to
-    /// bring back.
-    public func searchBandSettled(animated: Bool) {}
+    /// The keyboard came or went: the current match back above the bar and the keyboard if it went under them.
+    public func searchBandSettled(animated: Bool) {
+        guard findMatches.indices.contains(findMatchIndex) else { return }
+        canvasController.keepSearchMatchInView(findMatches[findMatchIndex])
+    }
 }
 
 /// The find bar in place of the message box, above the keyboard while it is up and at the bottom of the safe area

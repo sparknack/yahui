@@ -1478,11 +1478,24 @@ struct ZeroKitViewerSelectionText {
         requestRender(immediateWake: true)
     }
 
+    /// A match a third of the way down the room above what lies over the view's bottom (`contentInsetBottom`: by
+    /// touch the find bar and the keyboard).
     public func revealSearchMatch(_ match: ZeroKitSearchMatch) {
         let rowH = rowStep
-        let targetY = max(0, min(scroll.maxOffset, Float(match.rowIndex) * rowH - Float(lastViewportPt.height) * 0.35))
+        let room = max(rowH, Float(lastViewportPt.height) - contentInsetBottom)
+        let targetY = max(0, min(scroll.maxOffset, Float(match.rowIndex) * rowH - room * 0.35))
         scroll.animateTo(targetY)
         requestRender(immediateWake: true)
+    }
+
+    /// The top of `match`'s row from the view's top, as `revealSearchMatch` places it.
+    func searchMatchViewY(_ match: ZeroKitSearchMatch) -> Float { Float(match.rowIndex) * rowStep - scroll.offset }
+
+    /// `match` brought back into the room above what lies over the bottom if it is not in it (the keyboard came).
+    func keepSearchMatchInView(_ match: ZeroKitSearchMatch) {
+        let y = searchMatchViewY(match)
+        guard y < 0 || y + rowStep > Float(lastViewportPt.height) - contentInsetBottom else { return }
+        revealSearchMatch(match)
     }
 
     // MARK: - ZeroKitPageController

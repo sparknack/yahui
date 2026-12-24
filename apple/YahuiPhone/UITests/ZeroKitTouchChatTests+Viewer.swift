@@ -20,8 +20,8 @@ extension ZeroKitTouchChatTests {
 
     /// The files turn open in the ZeroKit chat, its last link drawn.
     @discardableResult
-    func openFiles(theme: String = "light") -> XCUIElement {
-        let chat = openChat(["YAHUI_UITEST_DEMO_FILES": "1"], theme: theme)
+    func openFiles(theme: String = "light", arguments: [String] = []) -> XCUIElement {
+        let chat = openChat(["YAHUI_UITEST_DEMO_FILES": "1"], theme: theme, arguments: arguments)
         XCTAssertTrue(waitFor(10) { self.region("link:Sources/Meadow/Gone.swift", in: self.state()) != nil }, "the files turn's links")
         atRest(chat)
         return chat

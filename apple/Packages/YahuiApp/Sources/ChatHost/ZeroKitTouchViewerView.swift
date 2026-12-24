@@ -16,8 +16,8 @@ public struct ZeroKitTouchViewerView: UIViewRepresentable {
     /// Held by a sheet over the rest of the app: a drag down with the content at its top is the sheet's, and a status
     /// bar tap scrolls this viewer and none of what the sheet covers.
     let inSheet: Bool
-    /// How far what lies over the viewer's bottom reaches up from its bottom edge (the find bar, and the keyboard under
-    /// it): room past the end of the content, in place of the safe area's bottom where it reaches higher.
+    /// The height of what lies over the viewer's bottom above the keyboard (or above the safe area's bottom while no
+    /// keyboard is shown): the find bar. With the keyboard under it, room past the end of the content.
     let bottomOverlay: CGFloat
     /// The chat's text size in percent, which the viewer's text follows.
     let textZoom: Int
@@ -48,6 +48,36 @@ public struct ZeroKitTouchViewerView: UIViewRepresentable {
     public static func dismantleUIView(_ view: ZeroKitTouchViewerHostView, coordinator: ()) { view.host(nil, isLight: false) }
 }
 
+/// The touch viewer as a sheet or a pane holds it: the viewer, and while find is open the find bar over its bottom,
+/// above the keyboard while it is up and above the safe area's bottom while it is down. The viewer reaches under both
+/// (its canvas keeps its size as the keyboard comes and goes); what they cover is room past the end of the content.
+/// The text follows the chat's text size.
+public struct ZeroKitTouchViewerBody: View {
+    let controller: ZeroKitViewerController
+    let inSheet: Bool
+    @State private var findBarHeight: CGFloat = 0
+    @Environment(\.theme) private var theme
+
+    public init(controller: ZeroKitViewerController, inSheet: Bool) {
+        self.controller = controller
+        self.inSheet = inSheet
+    }
+
+    public var body: some View {
+        let finding = controller.touchFind.isOpen
+        ZStack(alignment: .bottom) {
+            ZeroKitTouchViewerView(controller: controller, theme: theme, inSheet: inSheet, bottomOverlay: finding ? findBarHeight : 0,
+                                   textZoom: controller.model?.preferences.chatZoomPercent ?? 100)
+                .ignoresSafeArea(.all, edges: .bottom)
+            if finding {
+                ZeroKitTouchFindBar(viewer: controller)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { findBarHeight = $0 }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+    }
+}
+
 /// The viewer on touch: the canvas fills this view and never moves or changes size while what holds it moves (a
 /// sheet being dragged); over it a transparent scroll view owns the scrolling. The scroll view draws nothing: its
 /// content is the view's extents as the controller lays them out (as tall as the content, as wide as the widest
@@ -66,6 +96,11 @@ public final class ZeroKitTouchViewerHostView: UIView {
     private let textView = ZeroKitTouchTextView(frame: .zero)
     private let fingerWatch = ZeroKitTouchFingerWatch()
     private var observers: [NSObjectProtocol] = []
+    /// A view of no size on the keyboard's top edge (the bottom of the safe area while no keyboard is shown), moved
+    /// with the keyboard's own animation, as the chat's.
+    private let keyboardEdge = UIView()
+    /// The keyboard's frame as it last changed to (screen coordinates; nil: none shown, or one that is not docked).
+    private var keyboardFrame: CGRect?
     #if DEBUG
     private let probe = ZeroKitTouchViewerProbe()
     #endif
@@ -78,8 +113,12 @@ public final class ZeroKitTouchViewerHostView: UIView {
         addGestureRecognizer(fingerWatch)
         #if DEBUG
         probe.adapter = adapter
+        probe.host = self
         addSubview(probe)
         #endif
+        keyboardEdge.isUserInteractionEnabled = false
+        addSubview(keyboardEdge)
+        adapter.bottomInset = { [weak self] in self?.bottomInset ?? 0 }
         guard let canvas else { return }
         adapter.canvas = canvas
         adapter.scrollView = scrollView
@@ -111,7 +150,62 @@ public final class ZeroKitTouchViewerHostView: UIView {
         observers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.setSuspended(false) }
         })
+        // The keyboard is about to move: its edge moves with it; the room past the end is drawn again once it is there.
+        observers.append(center.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) { [weak self] note in
+            let info = note.userInfo ?? [:]
+            let frame = info[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+            let duration = info[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0
+            let curve = info[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt ?? 0
+            MainActor.assumeIsolated {
+                guard let self, let frame else { return }
+                let screen = self.window?.windowScene?.screen.bounds
+                let rect = PaneGeometry.Rect(x: frame.minX, y: frame.minY, width: frame.width, height: frame.height)
+                self.keyboardFrame = screen.map { KeyboardForm.covering(rect, screenWidth: $0.width, screenHeight: $0.height) == nil } == true ? nil : frame
+                UIView.animate(withDuration: duration, delay: 0, options: UIView.AnimationOptions(rawValue: curve << 16)) {
+                    self.placeKeyboardEdge()
+                } completion: { [weak self] _ in
+                    MainActor.assumeIsolated { self?.keyboardSettled() }
+                }
+                self.adapter.viewer?.canvasController.requestRender(immediateWake: true)
+            }
+        })
     }
+
+    /// The keyboard has come or gone: the room past the end is where it now is, and the current find match back above
+    /// the bar and the keyboard if it went under them.
+    private func keyboardSettled() {
+        guard let viewer = adapter.viewer else { return }
+        viewer.canvasController.contentInsetBottom = Float(bottomInset)
+        viewer.searchBandSettled(animated: true)
+        viewer.canvasController.requestRender(immediateWake: true)
+    }
+
+    public override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        placeKeyboardEdge()
+        adapter.viewer?.canvasController.requestRender(immediateWake: true)
+    }
+
+    /// The keyboard's edge where the keyboard's top is (no higher than the bottom of the safe area), in this view.
+    private func placeKeyboardEdge() {
+        var top = bounds.height - safeAreaInsets.bottom
+        if let keyboardFrame, let screen = window?.screen {
+            top = min(top, convert(keyboardFrame, from: screen.coordinateSpace).minY)
+        }
+        let frame = CGRect(x: 0, y: top, width: 0, height: 0)
+        if keyboardEdge.frame != frame { keyboardEdge.frame = frame }
+    }
+
+    /// The keyboard's top edge as it is drawn now (mid-animation too), in this view's points.
+    private var keyboardTop: CGFloat { (keyboardEdge.layer.presentation() ?? keyboardEdge.layer).frame.maxY }
+
+    /// What lies over the viewer's bottom: the keyboard (or the safe area's bottom) and the find bar above it.
+    private var bottomInset: CGFloat { max(0, bounds.height - keyboardTop) + bottomOverlay }
+
+    #if DEBUG
+    /// Whether a docked keyboard is shown (the UI tests' reading).
+    var keyboardShown: Bool { keyboardFrame != nil }
+    #endif
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -148,13 +242,9 @@ public final class ZeroKitTouchViewerHostView: UIView {
         Self.sheetViewersShown += shown ? 1 : -1
     }
 
-    /// How far what lies over the bottom edge reaches up from it (`ZeroKitTouchViewerView.bottomOverlay`).
-    var bottomOverlay: CGFloat {
-        get { adapter.bottomOverlay }
-        set {
-            adapter.bottomOverlay = newValue
-            adapter.viewer?.canvasController.requestRender(immediateWake: true)
-        }
+    /// The height of what lies over the bottom above the keyboard (`ZeroKitTouchViewerView.bottomOverlay`).
+    var bottomOverlay: CGFloat = 0 {
+        didSet { if bottomOverlay != oldValue { adapter.viewer?.canvasController.requestRender(immediateWake: true) } }
     }
 
     func setIdentifier(_ id: String) {
@@ -188,6 +278,7 @@ public final class ZeroKitTouchViewerHostView: UIView {
     public override func layoutSubviews() {
         super.layoutSubviews()
         if scrollView.frame != bounds { scrollView.frame = bounds }
+        placeKeyboardEdge()
         guard let canvas else { return }
         if canvas.frame != bounds { canvas.frame = bounds }
         makeTransparent(canvas)
@@ -232,7 +323,9 @@ final class ZeroKitTouchViewerScrollView: UIScrollView {
     weak var canvas: ZeroKitIOSCanvasView?
     weak var scrollView: UIScrollView?
     weak var textView: ZeroKitTouchTextView?
-    var bottomOverlay: CGFloat = 0
+    /// What lies over the viewer's bottom as drawn now (the host's: the keyboard or the safe area's bottom, and the
+    /// find bar): room past the end of the content.
+    var bottomInset: () -> CGFloat = { 0 }
     /// The finger that came down last on the view.
     private weak var pressing: UITouch?
     /// Whether that finger has lifted: its lift is being recognised (a tap), not a held press.
@@ -257,7 +350,7 @@ final class ZeroKitTouchViewerScrollView: UIScrollView {
 
     func step(dt: Float, viewportPt: CGSize, safeArea: UIEdgeInsets, now: CFTimeInterval) -> Bool {
         guard let content else { return false }
-        content.contentInsetBottom = Float(max(safeArea.bottom, bottomOverlay))
+        content.contentInsetBottom = Float(bottomInset())
         let moving = content.step(dt: dt, viewportPt: viewportPt, now: now)
         apply()
         return moving
@@ -266,7 +359,7 @@ final class ZeroKitTouchViewerScrollView: UIScrollView {
     func buildScene(ctx: RenderContext, viewportPt: CGSize, safeArea: UIEdgeInsets, scale: Float, isLightMode: Bool,
                     activeTouchPt: CGPoint?, pressedID: String?) {
         guard let content else { return }
-        let bottom = max(safeArea.bottom, bottomOverlay)
+        let bottom = bottomInset()
         content.contentInsetBottom = Float(bottom)
         if let sv = scrollView, sv.verticalScrollIndicatorInsets.bottom != bottom {
             sv.verticalScrollIndicatorInsets.bottom = bottom
@@ -380,6 +473,8 @@ final class ZeroKitTouchViewerScrollView: UIScrollView {
         case nil: kind = "none"
         }
         let top = viewer.activeTabId.flatMap { content.shownSourceTop(tabId: $0) }.map { "\($0.line)" } ?? "-"
+        let findY = viewer.findMatches.indices.contains(viewer.findMatchIndex)
+            ? f(content.searchMatchViewY(viewer.findMatches[viewer.findMatchIndex])) : "-"
         let regions = canvas?.lastScene?.hitRegions.filter { $0.id.hasPrefix("viewer-msg-") }.map { r -> String in
             let w = canvas!.convert(r.rectPt, to: nil)
             return String(format: "%@@%.0f,%.0f,%.0f,%.0f", r.id, w.minX, w.minY, w.width, w.height)
@@ -392,6 +487,7 @@ final class ZeroKitTouchViewerScrollView: UIScrollView {
             + "track=\(sv.isTracking ? 1 : 0) dec=\(sv.isDecelerating ? 1 : 0) moving=\(content.isExternalScrollMoving ? 1 : 0) "
             + "pastStart=\(f(pastStart)) pastEnd=\(f(pastEnd)) stt=\(scrollsToTopViews) drags=\(drags) "
             + "top=\(top) frames=\(frames) taps=\(taps) lastTap=\(lastTap.isEmpty ? "none" : lastTap) "
+            + "findY=\(findY) scale=\(String(format: "%.2f", content.textScale)) "
             + "regions=\(regions.isEmpty ? "-" : regions.joined(separator: ";")) "
             + (textView?.debugState ?? "sel=none")
     }
@@ -417,6 +513,7 @@ final class ZeroKitTouchViewerScrollView: UIScrollView {
 /// element of two points, not drawn and not touchable.
 final class ZeroKitTouchViewerProbe: UIView {
     weak var adapter: ZeroKitTouchViewerAdapter?
+    weak var host: ZeroKitTouchViewerHostView?
 
     init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 2, height: 2))
@@ -430,7 +527,7 @@ final class ZeroKitTouchViewerProbe: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     override var accessibilityValue: String? {
-        get { adapter?.debugState }
+        get { adapter.map { $0.debugState + " kb=\(host?.keyboardShown == true ? 1 : 0)" } }
         set {}
     }
 }

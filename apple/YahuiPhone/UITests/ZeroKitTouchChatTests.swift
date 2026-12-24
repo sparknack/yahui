@@ -66,11 +66,11 @@ final class ZeroKitTouchChatTests: XCTestCase {
 
     func atEnd(_ s: [String: String]) -> Bool { s["follow"] == "1" && abs(num(s, "y") - num(s, "max")) < 1 }
 
-    /// The long demo (with `extra` in the environment), ZeroKit chosen in Settings › Appearance › Renderer, and
-    /// kingfish's chat open.
+    /// The long demo (with `extra` in the environment and `arguments` among the launch arguments), ZeroKit chosen in
+    /// Settings › Appearance › Renderer, and kingfish's chat open.
     @discardableResult
-    func openChat(_ extra: [String: String] = [:], theme: String = "light") -> XCUIElement {
-        app.launchArguments = ["-YahuiReset", "-appearanceTheme", theme]
+    func openChat(_ extra: [String: String] = [:], theme: String = "light", arguments: [String] = []) -> XCUIElement {
+        app.launchArguments = ["-YahuiReset", "-appearanceTheme", theme] + arguments
         app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
         app.launchEnvironment["YAHUI_UITEST_DEMO_LONG"] = "1"
         for (k, v) in extra { app.launchEnvironment[k] = v }

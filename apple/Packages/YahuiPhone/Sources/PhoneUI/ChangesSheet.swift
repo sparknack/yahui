@@ -121,7 +121,6 @@ struct PhoneDiffPage: View {
 
     var body: some View {
         PhoneViewerBody(env: env)
-            .ignoresSafeArea(.container, edges: .bottom)
             .navigationTitle(file.name)
             .navigationBarTitleDisplayMode(.inline)
             // A container: the viewer inside keeps its own name.

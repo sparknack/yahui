@@ -27,9 +27,31 @@ struct ZeroKitViewerTouchTests {
         container.layoutSubtreeIfNeeded()
         model.filePanel.open(FileRef(machineId: "m1", scope: .workspace("ws1"), path: path), preview: false)
         if let p = model.filePanel.pendingOpen { viewer.open(p) }
-        try await Task.sleep(for: .milliseconds(80))
+        try await until("the read of \(path)") { read(viewer) }
         _ = try container.canvasView.captureHeadlessSnapshot(scaleOverride: 2.0)
         return (viewer, container.canvasView, model, container)
+    }
+
+    /// Waits until `ok` holds (the mock's reads run as tasks, later on a loaded machine), at most 5 s.
+    static func until(_ what: String, _ ok: () -> Bool) async throws {
+        for _ in 0..<500 {
+            if ok() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        Issue.record("waited 5 s for \(what)")
+    }
+
+    /// The active tab's read has ended: it shows what it read (or why it could not), not Loading.
+    static func read(_ viewer: ZeroKitViewerController) -> Bool {
+        switch viewer.activeTab?.content {
+        case nil, .loading?: return false
+        default: return true
+        }
+    }
+
+    static func showsDiff(_ viewer: ZeroKitViewerController) -> Bool {
+        if case .diff? = viewer.activeTab?.content { return true }
+        return false
     }
 
     static func lines(_ n: Int, width: Int = 1) -> String {
@@ -84,7 +106,7 @@ struct ZeroKitViewerTouchTests {
         if let p = model.filePanel.pendingOpen { viewer.open(p) }
         _ = try canvas.captureHeadlessSnapshot(scaleOverride: 2.0)
         #expect(ctl.scroll.maxOffset == 0)
-        try await Task.sleep(for: .milliseconds(80))
+        try await Self.until("the file") { Self.read(viewer) }
         try Self.frame(canvas, ctl, steps: 120)
         #expect(ctl.scroll.offset > 149 * 20 - 600)
         #expect(ctl.scroll.offset <= ctl.scroll.maxOffset)
@@ -136,7 +158,7 @@ struct ZeroKitViewerTouchTests {
         #expect(retry.rectPt.width >= 44)
         let reads = failing.reads
         viewer.canvasController.handleAction(id: retry.id, pointPt: CGPoint(x: retry.rectPt.midX, y: retry.rectPt.midY), modifiers: [], clickCount: 1)
-        try await Task.sleep(for: .milliseconds(80))
+        try await Self.until("the read again") { failing.reads > reads }
         #expect(failing.reads > reads)
 
         let (pv, pc, pm, pk) = try await Self.open("gone.swift", failing: FailingFilesAPI(), idiom: .pointer)
@@ -168,7 +190,7 @@ struct ZeroKitViewerTouchTests {
                                  old: GitSide(version: .head, path: "a.swift"), new: GitSide(version: .worktree, path: "a.swift"))
             model.openChange(machineId: "m1", workspaceId: "ws1", file: cf, pinned: true)
             if let p = model.filePanel.pendingOpen { viewer.open(p) }
-            try await Task.sleep(for: .milliseconds(80))
+            try await Self.until("the diff") { Self.showsDiff(viewer) }
             viewer.setDiffLayout("unified")
             try Self.frame(canvas, viewer.canvasController)
             guard case .diff? = viewer.activeTab?.content else {
@@ -190,11 +212,7 @@ struct ZeroKitViewerTouchTests {
                              old: GitSide(version: .head, path: "a.swift"), new: GitSide(version: .worktree, path: "a.swift"))
         opened.2.openChange(machineId: "m1", workspaceId: "ws1", file: cf, pinned: true)
         if let p = opened.2.filePanel.pendingOpen { opened.0.open(p) }
-        // Both sides are read before the diff is drawn: a loaded machine takes longer.
-        for _ in 0..<60 {
-            if case .diff? = opened.0.activeTab?.content { break }
-            try await Task.sleep(for: .milliseconds(50))
-        }
+        try await Self.until("the diff") { Self.showsDiff(opened.0) }
         opened.0.setDiffLayout("unified")
         try Self.frame(opened.1, opened.0.canvasController)
         return opened
@@ -227,6 +245,61 @@ struct ZeroKitViewerTouchTests {
         viewer.canvasController.handleAction(id: fold.id, pointPt: CGPoint(x: fold.rectPt.midX, y: fold.rectPt.midY), modifiers: [], clickCount: 1)
         #expect(reported?.1 == 11)
         #expect(reported?.0 == 1)
+    }
+
+    /// A match found is scrolled into the room above what lies over the bottom (by touch the find bar and the keyboard),
+    /// and brought back into it when what lies there grows over it.
+    @Test func aFoundMatchIsShownAboveWhatCoversTheBottom() async throws {
+        let (viewer, canvas, model, container) = try await Self.open("a.swift", files: ["a.swift": Self.lines(400)])
+        defer { withExtendedLifetime((model, container)) {} }
+        let ctl = viewer.canvasController
+        func shown(_ m: ZeroKitSearchMatch) -> Bool {
+            let y = ctl.searchMatchViewY(m)
+            return y >= 0 && y + 20 <= Float(canvas.bounds.height) - ctl.contentInsetBottom
+        }
+        ctl.contentInsetBottom = 450
+        try Self.frame(canvas, ctl)
+        viewer.updateFindQuery("value300 ")
+        try Self.frame(canvas, ctl, steps: 90)
+        let match = try #require(viewer.findMatches.first)
+        #expect(shown(match))
+        ctl.contentInsetBottom = 34
+        try Self.frame(canvas, ctl, steps: 2)
+        viewer.stepFindMatch(delta: 1)
+        try Self.frame(canvas, ctl, steps: 90)
+        #expect(shown(match))
+        ctl.contentInsetBottom = 520
+        try Self.frame(canvas, ctl)
+        #expect(!shown(match))
+        ctl.keepSearchMatchInView(match)
+        try Self.frame(canvas, ctl, steps: 90)
+        #expect(shown(match))
+    }
+
+    /// The touch menu's actions follow what the tab shows: a file's text, Markdown's source and its preview, a diff.
+    @Test func touchActionsFollowWhatTheTabShows() async throws {
+        let (viewer, _, model, container) = try await Self.open("a.swift", files: ["a.swift": Self.lines(3), "r.md": "# R\n\nText.\n"])
+        defer { withExtendedLifetime((model, container)) {} }
+        let text: [ZeroKitViewerTouchAction] = [.find, .wrapLines, .copyPath]
+        let source: [ZeroKitViewerTouchAction] = [.previewSource, .find, .wrapLines, .copyPath]
+        let preview: [ZeroKitViewerTouchAction] = [.previewSource, .copyPath]
+        let diff: [ZeroKitViewerTouchAction] = [.find, .copyPatch, .copyPath]
+        let file = try #require(viewer.activeTab)
+        #expect(ZeroKitViewerTouchAction.offered(for: file) == text)
+        model.filePanel.open(FileRef(machineId: "m1", scope: .workspace("ws1"), path: "r.md"), preview: false)
+        if let p = model.filePanel.pendingOpen { viewer.open(p) }
+        try await Self.until("r.md") { if case .markdown? = viewer.activeTab?.content { return true } else { return false } }
+        let md = try #require(viewer.activeTab)
+        #expect(ZeroKitViewerTouchAction.offered(for: md) == (md.showMarkdownSource ? source : preview))
+        viewer.command("togglePreview", tabId: md.id)
+        let flipped = try #require(viewer.activeTab)
+        #expect(flipped.showMarkdownSource != md.showMarkdownSource)
+        #expect(ZeroKitViewerTouchAction.offered(for: flipped) == (flipped.showMarkdownSource ? source : preview))
+
+        let (dv, _, dm, dk) = try await Self.openFoldedDiff(idiom: .touch)
+        defer { withExtendedLifetime((dm, dk, dv)) {} }
+        let changed = try #require(dv.activeTab)
+        #expect(ZeroKitViewerTouchAction.offered(for: changed) == diff)
     }
 
     /// The viewer's text, rows and number column follow the chat's text size (70 to 200 percent).
@@ -285,7 +358,10 @@ struct ZeroKitViewerTouchTests {
         let generation = src.touchSelectionGeneration
         model.filePanel.open(FileRef(machineId: "m1", scope: .workspace("ws1"), path: "b.swift"), preview: false)
         if let p = model.filePanel.pendingOpen { viewer.open(p) }
-        try await Task.sleep(for: .milliseconds(80))
+        try await Self.until("b.swift") {
+            if case .text(let lines, _, _, _, _)? = viewer.activeTab?.content { return lines.count == 3 }
+            return false
+        }
         try Self.frame(canvas, ctl)
         #expect(src.touchSelection == nil)
         #expect(src.touchSelectionGeneration != generation)

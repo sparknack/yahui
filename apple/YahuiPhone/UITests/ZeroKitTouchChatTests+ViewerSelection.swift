@@ -106,10 +106,11 @@ extension ZeroKitTouchChatTests {
     func testViewerSelectsInADiffLight() { diffSelectionPass("light") }
     func testViewerSelectsInADiffDark() { diffSelectionPass("dark") }
 
-    /// Find from the sheet's menu: the chat's find bar over the sheet's bottom, the viewer's room past its end raised
-    /// by the bar; the count, next and previous (they wrap) with the match scrolled into view above the bar; Done.
-    func testViewerFinds() throws {
-        openFiles()
+    /// Find from the sheet's menu: the chat's find bar over the sheet's bottom, above the keyboard while it is up and
+    /// above the safe area's bottom while it is down; what the bar and the keyboard cover is the viewer's room past its
+    /// end. The count, next and previous (they wrap), each match scrolled into the room above the bar; Done.
+    private func viewerFindPass(_ theme: String) {
+        openFiles(theme: theme)
         let viewer = openLink("/Users/example/src/meadow/Sources/Meadow/Table.swift#L60")
         XCTAssertTrue(waitFor(8) { self.viewerState()["kind"] == "text" })
         let rest = viewerAtRest()
@@ -120,13 +121,24 @@ extension ZeroKitTouchChatTests {
         XCTAssertTrue(waitFor(3) { self.findCount.hasPrefix("1 of ") }, "the first match: \(findCount)")
         let total = Int(findCount.split(separator: " ").last ?? "") ?? 0
         XCTAssertGreaterThan(total, 1, "more than one match: \(findCount)")
-        var s = viewerAtRest()
-        // The room past the end reaches from the viewer's bottom up to the bar's top (above the keyboard when it is up).
-        let covered = Double(viewer.frame.maxY - bar.frame.minY)
-        XCTAssertGreaterThan(covered, 40, "the bar lies over the viewer's bottom")
-        XCTAssertEqual(num(s, "insetBottom"), covered, accuracy: 1.5, "the bar is room past the end: \(s)")
-        XCTAssertLessThan(bar.frame.maxY, viewer.frame.maxY + 1, "the bar is over the viewer's bottom")
-        shot("vfind-01-first")
+        // The room past the end reaches from the viewer's bottom up to the bar's top, once the keyboard (if one is
+        // shown) has stopped.
+        var s: [String: String] = [:]
+        var covered = 0.0
+        let matched = waitFor(4) {
+            s = self.viewerAtRest()
+            covered = Double(viewer.frame.maxY - bar.frame.minY)
+            return abs(self.num(s, "insetBottom") - covered) < 1.5
+        }
+        XCTAssertTrue(matched, "the bar and what is under it are room past the end: covered \(covered), \(s)")
+        XCTAssertGreaterThan(Double(viewer.frame.maxY - bar.frame.maxY), 20, "the bar is above the safe area's bottom (kb=\(s["kb"] ?? "-"))")
+        /// The current match's row lies between the viewer's top and the bar.
+        func shown(_ s: [String: String]) -> Bool {
+            let y = num(s, "findY")
+            return y >= 0 && y + 20 <= num(s, "vh") - num(s, "insetBottom")
+        }
+        XCTAssertTrue(shown(s), "the first match above the bar: \(s)")
+        shot("vfind-01-first-" + theme)
         let y1 = num(s, "y")
         el("find.next").tap()
         XCTAssertTrue(waitFor(2) { self.findCount.hasPrefix("2 of ") }, "the second match: \(findCount)")
@@ -134,12 +146,37 @@ extension ZeroKitTouchChatTests {
         el("find.previous").tap()
         XCTAssertTrue(waitFor(2) { self.findCount.hasPrefix("\(total) of ") }, "previous wraps to the last: \(findCount)")
         s = viewerAtRest()
-        XCTAssertGreaterThan(num(s, "y"), y1 + 200, "the last match scrolled into view: \(s)")
-        shot("vfind-02-last")
+        XCTAssertGreaterThan(num(s, "y"), y1 + 200, "the last match scrolled to: \(s)")
+        XCTAssertTrue(shown(s), "the last match above the bar: \(s)")
+        shot("vfind-02-last-" + theme)
         el("find.done").tap()
         XCTAssertTrue(el("find.bar").waitForNonExistence(timeout: 3), "Done closes the bar")
-        s = viewerAtRest()
-        XCTAssertEqual(num(s, "insetBottom"), num(rest, "insetBottom"), accuracy: 0.5, "the room past the end is back")
+        XCTAssertTrue(waitFor(3) { abs(self.num(self.viewerAtRest(), "insetBottom") - self.num(rest, "insetBottom")) < 0.5 },
+                      "the room past the end is back: \(viewerState())")
+        closeSheet()
+    }
+
+    func testViewerFindsLight() { viewerFindPass("light") }
+    func testViewerFindsDark() { viewerFindPass("dark") }
+
+    /// At a larger chat text size the viewer's text is larger too: a file and a Markdown preview at 150 %.
+    func testViewerFollowsTheChatTextSize() {
+        // The text size as the app keeps it: a JSON number, given as data in the launch arguments ("150").
+        openFiles(arguments: ["-yahui.chatZoom", "<313530>"])
+        openLink("/Users/example/src/meadow/Sources/Meadow/Table.swift#L60")
+        XCTAssertTrue(waitFor(8) { self.viewerState()["kind"] == "text" })
+        XCTAssertEqual(viewerAtRest()["scale"], "1.50", "the viewer's text at the chat's size: \(viewerState())")
+        Thread.sleep(forTimeInterval: 0.5)
+        shot("vzoom-file")
+        closeSheet()
+        openLink("README.md")
+        XCTAssertTrue(waitFor(8) { self.viewerState()["kind"] == "markdownSource" }, "Markdown opens as its source")
+        wait(el("fileSheet.menu"), 5, "the sheet's menu").tap()
+        wait(app.buttons["Preview"], 5, "Preview").tap()
+        XCTAssertTrue(waitFor(5) { self.viewerState()["kind"] == "markdownPreview" }, "the preview: \(viewerState())")
+        viewerAtRest()
+        Thread.sleep(forTimeInterval: 0.5)
+        shot("vzoom-preview")
         closeSheet()
     }
 }

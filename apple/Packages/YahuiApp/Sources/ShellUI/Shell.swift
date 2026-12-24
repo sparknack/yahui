@@ -93,10 +93,8 @@ import TerminalSession
     @ObservationIgnored public var setupEnded: (() -> Void)?
     /// The file viewer of this window (made when first shown).
     @ObservationIgnored public internal(set) var viewerStorage: ViewerController?
-    #if os(macOS)
-    /// The native ZeroKit Metal file & diff viewer of this window (made when first shown).
+    /// The ZeroKit file & diff viewer of this window (made when first shown).
     @ObservationIgnored public internal(set) var zeroKitViewerStorage: ZeroKitViewerController?
-    #endif
     /// The file tree of the selected workspace (made when the Files tab shows).
     public internal(set) var fileTree: FileTreeModel?
     /// The selected workspace's Changes (while the right sidebar shows: its tab's count, its list).

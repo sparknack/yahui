@@ -48,7 +48,7 @@ struct SidebarRollupTests {
     static func shown(collapsed: Set<String> = []) -> [String: String] {
         let items = SidebarItems.flatten(tree, collapsed: collapsed, expandedUnplaced: [], runtimes: { _ in [] }, unplaced: { _ in [:] })
         var out: [String: String] = [:]
-        for item in items where item.kind == .row {
+        for item in items where item.kind == .row || item.kind == .machine {
             // The line's row has no children (each child is its own line), as the sidebar draws it.
             guard let row = item.row?.shown(expanded: item.expanded == true) else { continue }
             if let s = row.status { out[item.id] = "\(s.state) \(row.attentionCount)" }

@@ -46,16 +46,16 @@ struct SidebarItemsTests {
             "0 section:projects",
             "0 project:alpha",
             "1 project:alpha/machine:A",
-            "2 workspace:a1", "2 workspace:a1-wt",
+            "1 workspace:a1", "1 workspace:a1-wt",
             "1 project:alpha/machine:B",
-            "2 workspace:b1",
+            "1 workspace:b1",
             "0 section:machines",
             "0 machine:A",
-            "1 machine:A/home/rt-a",
-            "2 workspace:h1",
-            "1 workspace:r1",
-            "2 workspace:r1-wt1", "2 workspace:r1-wt2",
-            "1 workspace:l1",
+            "0 machine:A/home/rt-a",
+            "1 workspace:h1",
+            "0 workspace:r1",
+            "1 workspace:r1-wt1", "1 workspace:r1-wt2",
+            "0 workspace:l1",
             "0 machine:B",
             "0 machine:C",
             "0 section:agents",
@@ -69,7 +69,62 @@ struct SidebarItemsTests {
         #expect(expanded["agent:t1"] == .some(nil))
         // A line carries its row without children (cheap to compare), ids the tree's own.
         #expect(items.compactMap(\.row).allSatisfy { $0.children.isEmpty })
-        #expect(items.filter { $0.kind == .row }.allSatisfy { $0.row?.id == $0.id })
+        #expect(items.filter { $0.kind == .row || $0.kind == .machine }.allSatisfy { $0.row?.id == $0.id })
+        // Every machine is a header line, no row of the tree.
+        #expect(items.filter { $0.kind == .machine }.map(\.id)
+                    == ["project:alpha/machine:A", "project:alpha/machine:B", "machine:A", "machine:B", "machine:C"])
+        #expect(!items.contains { $0.kind == .row && $0.row?.kind == .machine })
+    }
+
+    /// A machine adds no level: in a project on two machines each machine's header is one level below the project
+    /// and its workspaces at the header's own level; in the Machines section the headers and their workspaces are
+    /// at the first level, a repository's worktrees one below it.
+    @Test func aMachinesHeaderIsAtTheLevelOfItsRows() {
+        let items = Self.flat()
+        let depth = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0.depth) })
+        #expect(depth["project:alpha"] == 0)
+        for (header, rows) in [("project:alpha/machine:A", ["workspace:a1", "workspace:a1-wt"]), ("project:alpha/machine:B", ["workspace:b1"])] {
+            #expect(depth[header] == 1, "\(header): one below the project")
+            for r in rows { #expect(depth[r] == depth[header], "\(r) at its header's level") }
+        }
+        #expect(depth["machine:A"] == 0)
+        for r in ["machine:A/home/rt-a", "workspace:r1", "workspace:l1"] { #expect(depth[r] == 0, "\(r): the first level") }
+        #expect(depth["workspace:r1-wt1"] == 1 && depth["workspace:h1"] == 1)
+    }
+
+    /// Closing a header hides exactly its machine's lines; the header stays, closed, and every other line keeps
+    /// its place.
+    @Test func aClosedHeaderHidesExactlyItsMachinesLines() {
+        let all = Self.flat().map(\.id)
+        for (header, own) in [("project:alpha/machine:A", ["workspace:a1", "workspace:a1-wt"]),
+                              ("machine:A", ["machine:A/home/rt-a", "workspace:h1", "workspace:r1", "workspace:r1-wt1",
+                                             "workspace:r1-wt2", "workspace:l1"])] {
+            let items = Self.flat(collapsed: [header])
+            #expect(items.map(\.id) == all.filter { !own.contains($0) }, "\(header) closed")
+            let line = items.first { $0.id == header }
+            #expect(line?.kind == .machine && line?.expanded == false)
+        }
+    }
+
+    /// A header is never selected: the arrow keys step past it and no line it draws is selectable.
+    @Test func aHeaderIsNeverSelectable() {
+        let items = Self.flat()
+        #expect(!SidebarItems.selectable(items).contains { $0.kind == .machine })
+        #expect(SidebarItems.step(items, from: "project:alpha", by: 1)?.id == "workspace:a1", "past machine A's header")
+        #expect(SidebarItems.step(items, from: "workspace:a1-wt", by: 1)?.id == "workspace:b1", "past machine B's header")
+        #expect(SidebarItems.step(items, from: "workspace:b1", by: 1)?.id == "machine:A/home/rt-a", "past the section and machine A's header")
+    }
+
+    /// The header of one of a machine's two runtimes names the runtime without its session; one runtime, no name.
+    /// The touch lists keep the runtime with its session (`SidebarGroup.header`), as before.
+    @Test func aRuntimesHeaderNamesTheRuntimeWithoutItsSession() {
+        let a = Self.machineA(Self.flat(Self.twoRuntimeTree, runtimes: ["A": Self.twoRuntimes]))
+        #expect(a.filter { $0.kind == .machine }.map(\.runtime) == ["herdr", "herdr-core"])
+        let one = Self.machineA(Self.flat(runtimes: ["A": [Self.twoRuntimes[0]]]))
+        #expect(one.filter { $0.kind == .machine }.map(\.runtime) == [nil])
+        let groups = SidebarGrouping.groups(of: Self.twoRuntimeTree.machines[0], runtimes: Self.twoRuntimes)
+        #expect(groups.map(\.header) == ["herdr · default", "herdr-core · default"], "the touch lists' section titles")
+        #expect(groups.map(\.name) == ["herdr", "herdr-core"])
     }
 
     @Test func aCollapsedRowsLinesAreAbsent() {
@@ -126,18 +181,18 @@ struct SidebarItemsTests {
         let a = Self.machineA(items)
         #expect(Self.lines(a) == [
             "0 machine:A#rt-a",
-            "1 machine:A/home/rt-a", "2 workspace:h1",
-            "1 workspace:r1", "2 workspace:r1-wt1", "2 workspace:r1-wt2",
-            "1 workspace:l1",
+            "0 machine:A/home/rt-a", "1 workspace:h1",
+            "0 workspace:r1", "1 workspace:r1-wt1", "1 workspace:r1-wt2",
+            "0 workspace:l1",
             "0 machine:A#rt-b",
-            "1 machine:A/home/rt-b", "2 workspace:hc",
-            "1 workspace:core1",
-            "1 machine:A#rt-b#unplaced", "2 terminal:A:x1", "2 terminal:A:x2",
+            "0 machine:A/home/rt-b", "1 workspace:hc",
+            "0 workspace:core1",
+            "0 machine:A#rt-b#unplaced", "1 terminal:A:x1", "1 terminal:A:x2",
         ])
-        #expect(a.filter { $0.row?.kind == .machine }.map(\.runtime) == ["herdr · default", "herdr-core · default"])
+        #expect(a.filter { $0.row?.kind == .machine }.map(\.runtime) == ["herdr", "herdr-core"])
         // Each is the machine's row (title, machine, menu) of its runtime, opened and closed on its own.
         let rt = a.first { $0.id == "machine:A#rt-b" }
-        #expect(rt?.kind == .row && rt?.row?.kind == .machine && rt?.row?.title == "A" && rt?.row?.machineId == "A")
+        #expect(rt?.kind == .machine && rt?.row?.kind == .machine && rt?.row?.title == "A" && rt?.row?.machineId == "A")
         #expect(rt?.row?.runtimeId == "rt-b" && rt?.row?.id == "machine:A#rt-b" && rt?.expanded == true)
         #expect(Set(items.map(\.id)).count == items.count)
         // The Home row's status and attention are the library's, not summed again here.
@@ -205,7 +260,7 @@ struct SidebarItemsTests {
     /// too, above its Unplaced group.
     @Test func aRuntimeWithoutWorkspacesHasItsRowAndTheEmptyLine() {
         let empty = Self.machineA(Self.flat(runtimes: ["A": Self.twoRuntimes]))
-        #expect(Array(Self.lines(empty).suffix(2)) == ["0 machine:A#rt-b", "1 empty:machine:A#rt-b"])
+        #expect(Array(Self.lines(empty).suffix(2)) == ["0 machine:A#rt-b", "0 empty:machine:A#rt-b"])
         let line = empty.last
         #expect(line?.kind == .noWorkspaces && line?.machineId == "A" && line?.runtimeId == "rt-b")
         #expect(empty.first?.id == "machine:A#rt-a" && !empty.contains { $0.id == "empty:machine:A#rt-a" })
@@ -246,8 +301,8 @@ struct SidebarItemsTests {
         off.machines[1].children = [Self.ws("b1", "B")]
         let flat = Self.lines(Self.flat(off, runtimes: ["A": Self.twoRuntimes]))
         let rtb = flat.firstIndex(of: "0 machine:A#rt-b")!
-        #expect(flat[rtb + 1] == "1 workspace:p2")
-        #expect(flat[flat.firstIndex(of: "0 machine:B")! + 1] == "1 workspace:b1")
+        #expect(flat[rtb + 1] == "0 workspace:p2")
+        #expect(flat[flat.firstIndex(of: "0 machine:B")! + 1] == "0 workspace:b1")
         #expect(!flat.contains { $0.contains("empty:machine") })
 
         // No workspace at all: the line stays, for a runtime and for a machine.
@@ -275,12 +330,12 @@ struct SidebarItemsTests {
         let a = Self.machineA(items)
         #expect(Self.lines(a) == [
             "0 machine:A",
-            "1 machine:A/home/rt-a", "2 workspace:h1",
-            "1 workspace:r1", "2 workspace:r1-wt1", "2 workspace:r1-wt2",
-            "1 workspace:l1",
-            "1 machine:A/home/rt-b", "2 workspace:hc",
-            "1 workspace:core1",
-            "1 machine:A#unplaced", "2 terminal:A:x1", "2 terminal:A:y1",
+            "0 machine:A/home/rt-a", "1 workspace:h1",
+            "0 workspace:r1", "1 workspace:r1-wt1", "1 workspace:r1-wt2",
+            "0 workspace:l1",
+            "0 machine:A/home/rt-b", "1 workspace:hc",
+            "0 workspace:core1",
+            "0 machine:A#unplaced", "1 terminal:A:x1", "1 terminal:A:y1",
         ])
         #expect(a.allSatisfy { $0.runtime == nil })
     }
@@ -312,13 +367,13 @@ struct SidebarItemsTests {
             "0 section:projects",
             "0 project:alpha",
             "1 project:alpha/machine:A#rt-a",
-            "2 workspace:a1", "2 workspace:a1-wt",
+            "1 workspace:a1", "1 workspace:a1-wt",
             "1 project:alpha/machine:A#rt-b",
-            "2 workspace:a2",
+            "1 workspace:a2",
             "1 project:alpha/machine:B",
-            "2 workspace:b1",
+            "1 workspace:b1",
         ])
-        #expect(p.first { $0.id == "project:alpha/machine:A#rt-b" }?.runtime == "herdr-core · default")
+        #expect(p.first { $0.id == "project:alpha/machine:A#rt-b" }?.runtime == "herdr-core")
         #expect(t.row("project:alpha/machine:A#rt-a")?.runtimeId == "rt-a")
         // Only one runtime with this project's workspaces: its row still names it.
         let one = Self.flat(runtimes: ["A": Self.twoRuntimes]).map(\.id)
@@ -357,9 +412,9 @@ struct SidebarItemsTests {
 
         let open = Self.flat(open: ["machine:A#unplaced", "workspace:l1#unplaced"], unplaced: loose)
         let lines = Self.lines(open)
-        let i = lines.firstIndex(of: "1 machine:A#unplaced")!
-        #expect(Array(lines[i...].prefix(3)) == ["1 machine:A#unplaced", "2 terminal:A:x1", "3 terminal:A:x2"])
-        #expect(lines.contains("2 workspace:l1#unplaced") && lines.contains("3 terminal:A:y1"))
+        let i = lines.firstIndex(of: "0 machine:A#unplaced")!
+        #expect(Array(lines[i...].prefix(3)) == ["0 machine:A#unplaced", "1 terminal:A:x1", "2 terminal:A:x2"])
+        #expect(lines.contains("1 workspace:l1#unplaced") && lines.contains("2 terminal:A:y1"))
         #expect(Set(open.map(\.id)).count == open.count)
     }
 
@@ -381,8 +436,7 @@ struct SidebarItemsTests {
         let items = Self.flat(collapsed: ["machine:A"])
         #expect(SidebarItems.step(items, from: nil, by: 1)?.id == "project:alpha")
         #expect(SidebarItems.step(items, from: nil, by: -1)?.id == "agent:t2")
-        #expect(SidebarItems.step(items, from: "workspace:b1", by: 1)?.id == "machine:A", "past the section header")
-        #expect(SidebarItems.step(items, from: "machine:A", by: 1)?.id == "machine:B", "past the collapsed rows")
+        #expect(SidebarItems.step(items, from: "workspace:b1", by: 1)?.id == "agent:t1", "past the headers and the collapsed rows")
         #expect(SidebarItems.step(items, from: "agent:t2", by: 1)?.id == "agent:t2", "stays at the end")
         #expect(SidebarItems.step(items, from: "workspace:h1", by: 1)?.id == "project:alpha", "a hidden selection starts over")
     }

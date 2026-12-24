@@ -8,9 +8,12 @@ public struct SidebarItem: Identifiable, Equatable, Sendable {
     public enum Kind: String, Equatable, Sendable {
         /// "Projects", "Machines", "Agents".
         case section
-        /// A row of the tree (`row`): project, machine (or one runtime of a machine, `runtime`), Home,
-        /// workspace, agent.
+        /// A row of the tree (`row`): project, Home, workspace, agent.
         case row
+        /// A machine's header (`row`: the machine's row, or one runtime's with `runtime`): a quiet line at the
+        /// level of the machine's lines below it, which opens and closes them. It adds no level and is never
+        /// selected.
+        case machine
         /// A reachable machine, or one runtime of it, without workspaces (New Workspace button).
         case noWorkspaces
         /// The Machines section without machines (the view words it by the connection's phase).
@@ -50,7 +53,7 @@ public struct SidebarItem: Identifiable, Equatable, Sendable {
     public var row: SidebarRow?
     /// `.needsYouHeader`: the header text. A row in a group's list: its machine.
     public var text: String?
-    /// A machine's row of one of its runtimes: the runtime (backend and session), after the name.
+    /// A machine's header of one of its runtimes: the runtime's name, after the machine's.
     public var runtime: String?
     /// The machine of an empty row, Unplaced group or terminal line.
     public var machineId: String?
@@ -86,8 +89,8 @@ public enum SidebarItems {
     /// - expandedUnplaced: Unplaced groups opened in this session (they start closed).
     /// - runtimes, unplaced: a machine's runtimes and its unplaced terminals by workspace (nil key: the machine's own).
     /// - backends: "Show backends" (`AppPreferences.showBackends`): a machine with more than one
-    ///   runtime is one row per runtime, the runtime after its name, each with its own rows below it;
-    ///   off, one row holding every runtime's rows in the runtimes' order.
+    ///   runtime has one header per runtime, the runtime after its name, each with its own lines below it;
+    ///   off, one header over every runtime's lines in the runtimes' order.
     public static func flatten(_ tree: SidebarTree, collapsed: Set<String>, expandedUnplaced: Set<String>,
                                runtimes: (String) -> [RuntimeInfo], unplaced: (String) -> [String?: [TerminalInfo]],
                                backends: Bool = true) -> [SidebarItem] {
@@ -244,13 +247,13 @@ public enum SidebarItems {
             if tree.machines.isEmpty { add(SidebarItem(id: "empty:machines", kind: .noMachines, section: .machines, depth: 0)) }
         }
 
-        /// A machine's row; with more than one runtime and "Show backends" on, one row per runtime
-        /// (`SidebarGrouping`), the runtime after the machine's name. Each opens and closes on its own
-        /// and holds its rows. `own` (the Machines section): every runtime has its row (not under
-        /// Recent), reachable and without any workspace (none here and none in Projects) it has the
-        /// "No workspaces" line, and the machine's own terminals are its Unplaced group; else (a
-        /// project's machine) only the runtimes with rows.
-        /// One row for several runtimes holds their rows in the runtimes' order.
+        /// A machine's header; with more than one runtime and "Show backends" on, one header per runtime
+        /// (`SidebarGrouping`), the runtime's name after the machine's. Its lines follow it at its own
+        /// depth (a machine adds no level); each header opens and closes its own. `own` (the Machines
+        /// section): every runtime has its header (not under Recent), reachable and without any
+        /// workspace (none here and none in Projects) it has the "No workspaces" line, and the
+        /// machine's own terminals are its Unplaced group; else (a project's machine) only the
+        /// runtimes with rows. One header for several runtimes holds their lines in the runtimes' order.
         mutating func machine(_ machine: SidebarRow, _ section: SidebarItem.Section, _ depth: Int, own: Bool) {
             let m = machine.machineId
             let loose = own ? m.map { unplaced($0)[String?.none] ?? [] } ?? [] : []
@@ -260,20 +263,22 @@ public enum SidebarItems {
                 groups = [SidebarGroup(id: machine.id, header: nil, runtimeId: nil, rows: groups.flatMap(\.rows), unplaced: loose)]
             }
             for g in groups {
-                // A row always opens and closes, with or without workspaces.
+                // A header always opens and closes, with or without workspaces.
                 let open = isOpen(g.id)
-                let row = g.header == nil ? machine : SidebarGrouping.row(of: machine, g)
-                line(row, section, depth, expanded: open, runtime: g.header)
+                var row = g.header == nil ? machine : SidebarGrouping.row(of: machine, g)
+                row.children = []
+                add(SidebarItem(id: row.id, kind: .machine, section: section, depth: depth, expanded: open, row: row,
+                                runtime: g.header == nil ? nil : g.name))
                 guard open else { continue }
                 // A runtime's row: its runtime offline, no "No workspaces" line under it. Its
                 // workspaces all in Projects: none either (it is not empty).
                 let owner = [m, g.runtimeId].compactMap { $0 }.joined(separator: "#")
                 if own, g.rows.isEmpty, row.reachable, !row.stale, !inProjects.contains(owner) {
-                    add(SidebarItem(id: "empty:\(g.id)", kind: .noWorkspaces, section: section, depth: depth + 1, machineId: m,
+                    add(SidebarItem(id: "empty:\(g.id)", kind: .noWorkspaces, section: section, depth: depth, machineId: m,
                                     runtimeId: g.runtimeId))
                 }
-                for r in g.rows { node(r, section, depth + 1) }
-                if let m { unplacedGroup(g.id, machineId: m, g.unplaced, section, depth + 1) }
+                for r in g.rows { node(r, section, depth) }
+                if let m { unplacedGroup(g.id, machineId: m, g.unplaced, section, depth) }
             }
         }
 
@@ -317,6 +322,8 @@ public enum SidebarItems {
         func level(_ i: SidebarItem) -> Double? {
             switch i.kind {
             case .section, .needsYouHeader: return -1
+            // Above the lines at its depth, its machine's Unplaced group included.
+            case .machine: return Double(i.depth) - 0.75
             // Above the rows at its depth: a machine's or a workspace's Unplaced group.
             case .unplaced: return Double(i.depth) - 0.5
             case .row, .terminal, .needsYou: return Double(i.depth)
@@ -326,7 +333,7 @@ public enum SidebarItems {
         func matches(_ i: SidebarItem) -> Bool {
             let texts: [String?]
             switch i.kind {
-            case .row: texts = [i.row?.title, i.row?.subtitle, i.text, i.runtime]
+            case .row, .machine: texts = [i.row?.title, i.row?.subtitle, i.text, i.runtime]
             case .terminal: texts = [i.terminal?.label, i.terminal?.title]
             case .needsYou: texts = [i.needs?.title, i.needs?.subtitle]
             default: texts = []
@@ -348,7 +355,7 @@ public enum SidebarItems {
     }
 
     /// The lines a keyboard move steps through: tree rows, Needs You's agents and unplaced terminals
-    /// (headers and empty lines select nothing). A terminal's line is the keyboard's place only
+    /// (headers, a machine's included, and empty lines select nothing). A terminal's line is the keyboard's place only
     /// (`SidebarStore.terminalCursor`), never the selection.
     public static func selectable(_ items: [SidebarItem]) -> [SidebarItem] {
         items.filter { $0.kind == .row || $0.kind == .needsYou || $0.kind == .terminal }

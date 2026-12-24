@@ -9,7 +9,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// The floating Liquid Glass sidebar: shared projects, machines with their workspaces and
-/// worktrees (a machine running more than one runtime: a row per runtime), unplaced terminals,
+/// worktrees (a machine is a quiet header at its rows' level; one running more than one runtime: a
+/// header per runtime), unplaced terminals,
 /// and the agents list; status, pending and attention marks; inline rename (Return or ⇧F2),
 /// context menus per object, drag to reorder, empty states and the footer.
 ///
@@ -287,6 +288,8 @@ enum SidebarMetrics {
     /// The chevron's column (Projects and Machines; the Agents section has none).
     static let chevron: CGFloat = 16
     static let rowHeight: CGFloat = 28
+    /// A machine's header line (`SidebarLine.machineHeader`), below its room above.
+    static let headerHeight: CGFloat = 22
 }
 
 extension Shell {
@@ -376,6 +379,8 @@ private struct SidebarLine: View {
     @State private var dropBefore: Bool?
     /// The iPad's: the workspace dragged over this row, read from the drag's payload (`WorkspaceDropDelegate`).
     @State private var dragged: WorkspaceRef?
+    /// The pointer is over a machine's header: its chevron shows.
+    @State private var headerHovered = false
     @Environment(\.theme) private var theme
     @Environment(\.openSettings) private var openSettings
 
@@ -388,6 +393,8 @@ private struct SidebarLine: View {
             header(item.text ?? "", id: "needs-header:\(item.id)")
         case .row:
             if let row = item.row { rowLine(row) }
+        case .machine:
+            if let row = item.row { machineHeader(row) }
         case .needsYou:
             if let entry = item.needs { needsLine(entry, row: item.row) }
         case .noWorkspaces:
@@ -457,7 +464,8 @@ private struct SidebarLine: View {
 
     /// The line's leading part: its indent and, in Projects and Machines, the chevron's column
     /// (the flat lists, Agents, Needs You and a group's, have none).
-    private func indented<C: View>(chevron: Bool? = nil, toggle: (() -> Void)? = nil, @ViewBuilder _ content: () -> C) -> some View {
+    private func indented<C: View>(chevron: Bool? = nil, toggle: (() -> Void)? = nil, height: CGFloat = SidebarMetrics.rowHeight,
+                                   @ViewBuilder _ content: () -> C) -> some View {
         HStack(spacing: 0) {
             Color.clear.frame(width: CGFloat(item.depth) * SidebarMetrics.indent, height: 1)
             if item.section == .projects || item.section == .machines {
@@ -472,7 +480,7 @@ private struct SidebarLine: View {
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(theme.color(.nativeTertiary))
                                 .rotationEffect(.degrees(open ? 90 : 0))
-                                .frame(width: SidebarMetrics.chevron, height: SidebarMetrics.rowHeight)
+                                .frame(width: SidebarMetrics.chevron, height: height)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -487,7 +495,7 @@ private struct SidebarLine: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, SidebarMetrics.listInset)
-        .frame(minHeight: SidebarMetrics.rowHeight)
+        .frame(minHeight: height)
     }
 
     private func rowLine(_ row: SidebarRow) -> some View {
@@ -525,12 +533,32 @@ private struct SidebarLine: View {
         .modifier(SidebarRowHover(lineId: item.id, selected: selected) { model.hoverPreload(row: row) })
     }
 
+    /// A machine's header: the machine's name (and a runtime's) in the section labels' style, then a hairline,
+    /// at the level of the lines below it. A click opens and closes them; it is never selected (no capsule, no
+    /// hover capsule). The chevron shows while the pointer is over it or its lines are closed.
+    private func machineHeader(_ row: SidebarRow) -> some View {
+        let open = item.expanded ?? true
+        let toggle = { model.sidebar.setCollapsed(row.id, !model.sidebar.isCollapsed(row.id)) }
+        return indented(chevron: open && !headerHovered ? nil : open, toggle: toggle, height: SidebarMetrics.headerHeight) {
+            SidebarLabel(model: model, row: row, expanded: open, runtime: item.runtime)
+        }
+        // A row's height in all, the room above the text: it sits nearer its own lines than the ones above.
+        .padding(.top, SidebarMetrics.rowHeight - SidebarMetrics.headerHeight)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: toggle)
+        .onHover { headerHovered = $0 }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits([.isHeader, .isButton])
+        .accessibilityValue(L10n.t(open ? "sidebar.collapse" : "sidebar.expand"))
+        .accessibilityAction { toggle() }
+        .contextMenu { RowMenu(model: model, row: row) }
+    }
+
     /// A tree row's line as drawn: its indent, its chevron, its label (also what follows the pointer
     /// while it is dragged).
     private func rowContent(_ row: SidebarRow) -> some View {
         indented(chevron: item.expanded, toggle: { model.sidebar.setCollapsed(row.id, !model.sidebar.isCollapsed(row.id)) }) {
-            // In a group's list, line 2 starts with the member's machine (`item.text`); a runtime's
-            // machine row has the runtime after the name.
+            // In a group's list, line 2 starts with the member's machine (`item.text`).
             SidebarLabel(model: model, row: row, expanded: item.expanded == true, machine: item.text, runtime: item.runtime)
                 .padding(.vertical, 4)
         }
@@ -978,7 +1006,8 @@ private struct AgentMenu: View {
 
 /// A row's label: symbol or provider mark, the title (an inline field while
 /// renaming), caption, status, pending and attention marks. An Agents row of a
-/// muted agent draws the muted glyph and no state words.
+/// muted agent draws the muted glyph and no state words. A machine's row is its header
+/// (`header`): no symbol, one line ending in a hairline.
 struct SidebarLabel: View {
     let model: AppModel
     let row: SidebarRow
@@ -986,7 +1015,7 @@ struct SidebarLabel: View {
     let expanded: Bool
     /// In a group's list, the member's machine (first on line 2, `SidebarCaption.of`).
     var machine: String? = nil
-    /// A machine's row of one of its runtimes: the runtime, after the name on line 1, always whole.
+    /// A machine's header of one of its runtimes: the runtime, after the name, always whole.
     var runtime: String? = nil
 
     /// Written out: the private states below would make the memberwise one private to this file.
@@ -1101,6 +1130,69 @@ struct SidebarLabel: View {
 
     var body: some View {
         let _ = PerfProbe.count("SidebarLabel")
+        if row.kind == .machine { header } else { label }
+    }
+
+    /// The marks at a line's end: upgrade needed, offline, pending, status.
+    @ViewBuilder private func marks(busy: Bool, stateText: String?) -> some View {
+        if row.upgradeRequired {
+            Image(systemName: "arrow.up.circle").foregroundStyle(theme.color(.attention)).help(stateText ?? "")
+        } else if !row.reachable && row.kind == .machine {
+            Circle().fill(theme.color(.nativeTertiary))
+                .frame(width: DesignTokens.Layout.macStatusDot, height: DesignTokens.Layout.macStatusDot)
+                .help(stateText ?? "")
+        }
+        PendingMark(busy: busy, unconfirmed: target.map { model.commands.isUnconfirmed($0) } ?? false)
+        StatusMarkView(mark)
+            .debugFrame("row-mark:\(row.id)")
+    }
+
+    /// A machine's header, one line: its name in the section labels' style, a runtime's name, its line 2
+    /// words (offline, last seen, updating), its resources, then a hairline filling the rest up to its
+    /// marks. Too narrow, the hairline gives way first, then the name is cut at its end.
+    private var header: some View {
+        let busy = target.map { model.commands.busy($0) } ?? false
+        let caption = self.caption
+        let stateText = self.stateText
+        return HStack(spacing: DesignTokens.Layout.macSidebarAttentionSpacing) {
+            Text(title).font(.yahui(.macCaption)).fontWeight(.semibold)
+                .foregroundStyle(theme.color(.nativeSecondary))
+                .lineLimit(1)
+                .modifier(TruncationProbe(cut: $titleCut))
+                .layoutPriority(1)
+            if let runtime {
+                Text(runtime).font(.yahui(.macCaption))
+                    .foregroundStyle(theme.color(.nativeTertiary))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .debugFrame("row-runtime:\(row.id)")
+            }
+            if let caption {
+                Text(caption).font(.yahui(.macCaption)).foregroundStyle(theme.color(.nativeTertiary)).lineLimit(1)
+                    .modifier(TruncationProbe(cut: $captionCut))
+            } else if row.machineId.flatMap({ connection.machine($0) })?.isUpdating == true {
+                // A quiet note while Yahui's own gateway there is replaced.
+                Text(L10n.t("machines.updating")).font(.yahui(.macCaption)).foregroundStyle(theme.color(.nativeTertiary))
+                    .lineLimit(1)
+                    .debugFrame("updating:\(row.id)")
+            }
+            if model.preferences.showMachineResources, let machineId = row.machineId, connection.machine(machineId)?.reachable == true {
+                MachineResourceLine(model: model, machineId: machineId).fixedSize()
+            }
+            Rectangle().fill(theme.color(.nativeSeparator))
+                .frame(height: DesignTokens.Layout.macSeparator)
+                .frame(minWidth: 0, maxWidth: .infinity)
+                .accessibilityHidden(true)
+                .debugFrame("machine-rule:\(row.id)")
+            marks(busy: busy, stateText: stateText)
+        }
+        .opacity(unavailable ? 0.55 : 1)
+        .help(SidebarRowHelp.text(state: stateText, title: title, caption: caption, titleCut: titleCut, captionCut: captionCut) ?? "")
+        .accessibilityValue(stateText ?? "")
+        .debugFrame("row:\(row.id)")
+    }
+
+    @ViewBuilder private var label: some View {
         let busy = target.map { model.commands.busy($0) } ?? false
         let caption = self.caption
         let stateText = self.stateText
@@ -1111,47 +1203,18 @@ struct SidebarLabel: View {
                     if renaming {
                         InlineRenameField(model: model, placeholder: L10n.t("rename.placeholder.workspace"), font: .yahui(.macBody))
                     } else {
-                        let line1 = Text(title).font(.yahui(.macBody))
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            // Too narrow: the name is cut at its end, the runtime stays whole.
-                            line1.lineLimit(1)
-                                .foregroundStyle(theme.color(unavailable ? .nativeSecondary : .nativeText))
-                                .modifier(TruncationProbe(cut: $titleCut))
-                            if let runtime {
-                                Text(runtime).font(.yahui(.macCaption))
-                                    .foregroundStyle(theme.color(.nativeTertiary))
-                                    .lineLimit(1)
-                                    .fixedSize()
-                                    .debugFrame("row-runtime:\(row.id)")
-                            }
-                        }
-                    }
-                    if row.kind == .machine, model.preferences.showMachineResources,
-                       let machineId = row.machineId, connection.machine(machineId)?.reachable == true {
-                        MachineResourceLine(model: model, machineId: machineId)
+                        Text(title).font(.yahui(.macBody)).lineLimit(1)
+                            .foregroundStyle(theme.color(unavailable ? .nativeSecondary : .nativeText))
+                            .modifier(TruncationProbe(cut: $titleCut))
                     }
                     if let caption {
                         let line2 = Text(caption).font(.yahui(.macCaption))
                         line2.foregroundStyle(theme.color(.nativeSecondary)).lineLimit(1)
                             .modifier(TruncationProbe(cut: $captionCut))
-                    } else if row.kind == .machine, row.machineId.flatMap({ connection.machine($0) })?.isUpdating == true {
-                        // A quiet note while Yahui's own gateway there is replaced.
-                        Text(L10n.t("machines.updating")).font(.yahui(.macCaption)).foregroundStyle(theme.color(.nativeSecondary))
-                            .lineLimit(1)
-                            .debugFrame("updating:\(row.id)")
                     }
                 }
                 Spacer(minLength: 0)
-                if row.upgradeRequired {
-                    Image(systemName: "arrow.up.circle").foregroundStyle(theme.color(.attention)).help(stateText ?? "")
-                } else if !row.reachable && row.kind == .machine {
-                    Circle().fill(theme.color(.nativeTertiary))
-                        .frame(width: DesignTokens.Layout.macStatusDot, height: DesignTokens.Layout.macStatusDot)
-                        .help(stateText ?? "")
-                }
-                PendingMark(busy: busy, unconfirmed: target.map { model.commands.isUnconfirmed($0) } ?? false)
-                StatusMarkView(mark)
-                    .debugFrame("row-mark:\(row.id)")
+                marks(busy: busy, stateText: stateText)
             }
         } icon: {
             icon

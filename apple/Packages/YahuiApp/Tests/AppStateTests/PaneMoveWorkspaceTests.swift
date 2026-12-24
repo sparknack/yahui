@@ -141,6 +141,18 @@ struct PaneMoveWorkspaceTests {
         #expect(without.dimsWhileCarrying("m1", "p1", row: row("b", .workspace, "m1", "w5")), "no capability")
     }
 
+    /// A machine's header, the line the sidebar draws for the machine, is dimmed while a pane of another machine
+    /// is carried, and not for the pane's own machine.
+    @Test func whileThePaneIsCarriedTheHeaderOfAnotherMachineIsDimmed() async {
+        let m = await startedModel(Self.client())
+        let tree = SidebarTree(machines: [SidebarRow(id: "machine:m1", kind: .machine, title: "machine-a", machineId: "m1"),
+                                          SidebarRow(id: "machine:m2", kind: .machine, title: "machine-b", machineId: "m2")])
+        let headers = SidebarItems.flatten(tree, collapsed: [], expandedUnplaced: [], runtimes: { _ in [] }, unplaced: { _ in [:] })
+            .filter { $0.kind == .machine }
+        #expect(headers.map(\.id) == ["machine:m1", "machine:m2"])
+        #expect(headers.compactMap { $0.row.map { m.dimsWhileCarrying("m1", "p1", row: $0) } } == [false, true])
+    }
+
     @Test func aTabOfAnotherWorkspaceTakesThePaneOnlyWhereThatWorkspaceDoes() async {
         let m = await startedModel(Self.client())
         #expect(m.canMovePane("m1", "p1", toTab: "t5") == .enabled)

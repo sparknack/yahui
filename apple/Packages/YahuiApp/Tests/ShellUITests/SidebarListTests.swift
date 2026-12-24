@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import AppState
+import DesignSystem
 import PaneLayout
 import SwiftUI
 import TerminalKit
@@ -25,6 +26,8 @@ struct SidebarListTests {
         /// The machines' catalogs (none by default).
         var catalogs: [String: CatalogSnapshot] = [:]
         var offline: Set<String> = []
+        /// The machines listed (their ids are their labels).
+        var machineIds = ["A", "B"]
         func setOffline(_ id: String, _ value: Bool) {
             lock.withLock { if value { offline.insert(id) } else { offline.remove(id) } }
             continuation?.yield(.machines)
@@ -40,7 +43,7 @@ struct SidebarListTests {
         func hubs() -> [HubInfo] { [HubInfo(index: 0, gatewayId: "g", connected: true)] }
         func machines() -> [MachineInfo] {
             lock.withLock {
-                ["A", "B"].map { MachineInfo(id: $0, label: $0, reachable: !offline.contains($0), link: offline.contains($0) ? "reconnecting" : "online") }
+                machineIds.map { MachineInfo(id: $0, label: $0, reachable: !offline.contains($0), link: offline.contains($0) ? "reconnecting" : "online") }
             }
         }
         func discoverySettled() -> Bool { true }
@@ -54,6 +57,7 @@ struct SidebarListTests {
                 for i in r.children.indices { mark(&r.children[i]) }
             }
             for i in t.machines.indices { mark(&t.machines[i]) }
+            for i in t.sharedProjects.indices { mark(&t.sharedProjects[i]) }
             return t
         }
         func submit(machineId: String, kind: String, inputJSON: String, runtimeId: String?, timeoutMs: UInt32) async throws -> SubmitOutcome {
@@ -148,6 +152,87 @@ struct SidebarListTests {
             out.append("\(a.0) \(a.1) overlaps or follows \(b.0) \(b.1)")
         }
         return out
+    }
+
+    /// The pictures of the machines' headers, light and dark, when `YAHUI_SIDEBAR_SHOTS_DIR` is set: a project on two
+    /// machines, machine A with two runtimes, machine C offline; then machine B's header closed; then a pane of A
+    /// carried (the other machines' headers dimmed).
+    @Test func shots() async throws {
+        guard let dir = ProcessInfo.processInfo.environment["YAHUI_SIDEBAR_SHOTS_DIR"], !dir.isEmpty else { return }
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let runtime = try #require(Self.runtime, "a Ghostty runtime for the shell")
+        func w(_ id: String, _ m: String, rt: String, _ title: String, linked: Bool = false, branch: String? = nil) -> SidebarRow {
+            SidebarRow(id: "workspace:\(id)", kind: .workspace, title: title, subtitle: branch, machineId: m, runtimeId: rt, workspaceId: id,
+                       linkedWorktree: linked)
+        }
+        var blocked = w("a2", "A", rt: "rt-A", "meadow", linked: true, branch: "fix-tests")
+        blocked.status = SidebarRowStatus(state: "blocked", attention: true, terminalId: "t9")
+        blocked.ownStatus = blocked.status
+        blocked.attentionCount = 1
+        blocked.ownAttentionCount = 1
+        var projectA = SidebarRow(id: "project:meadow/machine:A", kind: .machine, title: "machine-a", machineId: "A",
+                                  children: [w("a1", "A", rt: "rt-A", "meadow"), blocked])
+        projectA.status = blocked.status
+        projectA.attentionCount = 1
+        let projectB = SidebarRow(id: "project:meadow/machine:B", kind: .machine, title: "machine-b", machineId: "B",
+                                  children: [w("b1", "B", rt: "rt-B", "meadow")])
+        var project = SidebarRow(id: "project:meadow", kind: .project, title: "meadow", children: [projectA, projectB])
+        project.status = blocked.status
+        project.attentionCount = 1
+        let a = SidebarRow(id: "machine:A", kind: .machine, title: "machine-a", machineId: "A", children: [
+            SidebarRow(id: "machine:A/home/rt-A", kind: .home, title: "Home", machineId: "A", runtimeId: "rt-A", children: [w("h1", "A", rt: "rt-A", "~")]),
+            w("a3", "A", rt: "rt-A", "support"), w("a4", "A", rt: "rt-core", "notes"),
+        ], runtimes: [SidebarRow(id: "machine:A#rt-A", kind: .machine, title: "machine-a", machineId: "A", runtimeId: "rt-A"),
+                      SidebarRow(id: "machine:A#rt-core", kind: .machine, title: "machine-a", machineId: "A", runtimeId: "rt-core")])
+        let b = SidebarRow(id: "machine:B", kind: .machine, title: "machine-b", machineId: "B",
+                           children: [w("b2", "B", rt: "rt-B", "docs"), w("b3", "B", rt: "rt-B", "release")])
+        let c = SidebarRow(id: "machine:C", kind: .machine, title: "machine-c", machineId: "C", reachable: false, stale: true,
+                           children: [w("c1", "C", rt: "rt-C", "archive")])
+        let stub = Stub(SidebarTree(sharedProjects: [project], machines: [a, b, c], agents: [Self.agent("t1")]))
+        stub.machineIds = ["A", "B", "C"]
+        stub.offline = ["C"]
+        stub.catalogs = ["A": CatalogSnapshot(machineId: "A", runtimes: [RuntimeInfo(id: "rt-A", backend: "herdr", sessionName: "default"),
+                                                                       RuntimeInfo(id: "rt-core", backend: "herdr-core", sessionName: "default")])]
+        for dark in [false, true] {
+            let mode = dark ? "dark" : "light"
+            DebugFrames.recordsAll = true
+            let model = AppModel(storage: MemoryStorage())
+            model.preferences.groupProjects = true
+            model.attach(stub)
+            for _ in 0..<50 where model.sidebar.shape.machines.isEmpty { await pump(0.05) }
+            let theme = Theme.system(for: dark ? .dark : .light)
+            let shell = Shell(model: model, runtime: runtime)
+            let root = SidebarView(shell: shell, visibility: .constant(.all)).frame(width: 280, height: 860)
+                .background(theme.color(.nativeCanvas))
+                .environment(\.theme, theme)
+                .environment(\.colorScheme, theme.appearance.colorScheme)
+            let hosting = NSHostingView(rootView: root)
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 280, height: 860), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            window.contentView = hosting
+            window.orderFront(nil)
+            defer { window.close() }
+            await pump(0.8)
+            try save(hosting, to: "\(dir)/open-\(mode).png")
+            model.sidebar.setCollapsed("project:meadow/machine:B", true)
+            model.sidebar.setCollapsed("machine:B", true)
+            await pump(0.6)
+            try save(hosting, to: "\(dir)/folded-\(mode).png")
+            model.sidebar.setCollapsed("project:meadow/machine:B", false)
+            model.sidebar.setCollapsed("machine:B", false)
+            model.window.carriedPane = WindowState.CarriedPane(machineId: "A", paneId: "p1")
+            await pump(1.2)
+            try save(hosting, to: "\(dir)/carried-\(mode).png")
+            model.window.carriedPane = nil
+        }
+    }
+
+    private func save(_ view: NSView, to path: String) throws {
+        let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let png = try #require(rep.representation(using: .png, properties: [:]))
+        try png.write(to: URL(fileURLWithPath: path))
     }
 
     private func outlineViews(_ v: NSView) -> [String] {
@@ -396,6 +481,18 @@ struct SidebarListTests {
         #expect(SidebarPick.row(live) == nil, "it selects no row")
         #expect(SidebarPick.cursorLine([live], cursor: SidebarPick.cursor(live)) == live.id)
         #expect(SidebarPick.cursorLine([], cursor: SidebarPick.cursor(live)) == nil, "a line the list no longer shows")
+    }
+
+    /// A machine's header selects nothing, and a selected machine row shows on no line: the capsule never goes
+    /// under a header.
+    @Test func aMachinesHeaderSelectsNothing() {
+        let tree = Self.tree()
+        let items = SidebarItems.flatten(tree, collapsed: [], expandedUnplaced: [], runtimes: { _ in [] }, unplaced: { _ in [:] })
+        let header = items.first { $0.id == "machine:A" }
+        #expect(header?.kind == .machine)
+        #expect(header.flatMap(SidebarPick.row) == nil)
+        #expect(SidebarPick.line(items, selectedRowId: "machine:A") == nil)
+        #expect(SidebarPick.line(items, selectedRowId: "workspace:b1") == "workspace:b1")
     }
 
     /// The keyboard's place on a terminal's line is drawn as the selection, and the selected workspace's row is

@@ -56,6 +56,40 @@ import Testing
         #expect(sections.map { $0.rows[0].children.map(\.id) } == [["h1"], ["h2"]])
     }
 
+    /// The touch lists keep their own levels and words while the Mac's sidebar draws a machine as a header at its
+    /// rows' level: under Projects a machine is still a row (a group with the machine's icon) holding the project's
+    /// workspaces one level below it, and a machine's section still names its runtime with the session.
+    @Test func theTouchListsKeepTheMachineAsALevelAndTheSessionInTheRuntime() {
+        let r1 = RuntimeInfo(id: "r1", backend: "herdr", sessionName: "default")
+        let r2 = RuntimeInfo(id: "r2", backend: "herdr-core", sessionName: "default")
+        let c = CatalogSnapshot(machineId: "m1", runtimes: [r1, r2],
+                                workspaces: [WorkspaceInfo(id: "w1", runtimeId: "r1", label: "meadow"),
+                                             WorkspaceInfo(id: "w2", runtimeId: "r2", label: "notes")])
+        func ws(_ id: String, _ m: String, _ rt: String, _ title: String) -> SidebarRow {
+            SidebarRow(id: id, kind: .workspace, title: title, machineId: m, runtimeId: rt, workspaceId: id)
+        }
+        let project = SidebarRow(id: "project:meadow", kind: .project, title: "meadow", children: [
+            SidebarRow(id: "project:meadow/machine:m1", kind: .machine, title: "machine-a", machineId: "m1", children: [ws("w1", "m1", "r1", "meadow")]),
+            SidebarRow(id: "project:meadow/machine:m2", kind: .machine, title: "machine-b", machineId: "m2", children: [ws("v1", "m2", "q1", "meadow")]),
+        ])
+        let tree = SidebarTree(sharedProjects: [project], machines: [
+            SidebarRow(id: "machine:m1", kind: .machine, title: "machine-a", machineId: "m1", children: [ws("w2", "m1", "r2", "notes")]),
+        ])
+        let m = AppModel(storage: MemoryStorage())
+        m.attach(StaticClient(catalogs: ["m1": c], tree: tree, machines: [MachineInfo(id: "m1", label: "machine-a", reachable: true),
+                                                                          MachineInfo(id: "m2", label: "machine-b", reachable: true)]))
+        m.flushNow()
+        let projects = HomeModel.sections(.projects, model: m)
+        let p = projects.first?.rows.first
+        #expect(p?.id == "project:meadow" && p?.kind == .group)
+        #expect(p?.children.map(\.id) == ["project:meadow/machine:m1", "project:meadow/machine:m2"])
+        #expect(p?.children.allSatisfy { $0.kind == .group && $0.icon == "machine" } == true)
+        #expect(p?.children.map { $0.children.map(\.id) } == [["w1"], ["v1"]])
+        let machines = HomeModel.sections(.machines, model: m)
+        #expect(machines.map(\.title) == ["machine-a"])
+        #expect(machines.map(\.detail) == ["herdr-core · default"])
+    }
+
     @Test func oneRuntimeHasNoSecondLine() {
         let c = CatalogSnapshot(machineId: "m1", runtimes: [RuntimeInfo(id: "r1", backend: "herdr", sessionName: "default")],
                                 workspaces: [WorkspaceInfo(id: "w1", runtimeId: "r1", label: "meadow")])

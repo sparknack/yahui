@@ -219,13 +219,15 @@ public struct StatusMark: Equatable, Sendable {
 
 /// The rows under a machine and its unplaced terminals that are in no workspace, grouped by
 /// runtime when the machine runs more than one (Herdr and herdr-core may both have `tb-alpha`):
-/// `header` names the backend and session (the Mac sidebar: after the machine's name on that
-/// runtime's own machine row; iPhone and iPad: the runtime's section). With one runtime, no header.
+/// `header` names the backend and session (iPhone and iPad: the runtime's section); `name` the backend
+/// alone (the Mac sidebar: after the machine's name on that runtime's header). With one runtime, neither.
 public struct SidebarGroup: Equatable, Identifiable, Sendable {
     /// `<machine row id>#<runtime id>`: on the Mac also the id of the runtime's machine row.
     public var id: String
     /// nil: the machine runs one runtime.
     public var header: String?
+    /// The runtime's name without its session (the Mac sidebar's header); nil with `header`.
+    public var name: String?
     public var runtimeId: String?
     public var rows: [SidebarRow]
     /// The group's "Unplaced" terminals (the machine's own, in no workspace).
@@ -251,14 +253,16 @@ public enum SidebarGrouping {
         }
         guard order.count > 1, runtimes.isEmpty || offline.count < runtimes.count else {
             return rows.isEmpty && unplaced.isEmpty ? []
-                : [SidebarGroup(id: "\(machine.id)#all", header: nil, runtimeId: nil, rows: rows, unplaced: unplaced)]
+                : [SidebarGroup(id: "\(machine.id)#all", header: nil, name: nil, runtimeId: nil, rows: rows, unplaced: unplaced)]
         }
         return order.compactMap { rid in
             let mine = rows.filter { $0.runtimeId == rid }
             let loose = unplaced.filter { $0.runtimeId == rid }
             guard everyRuntime || !mine.isEmpty || !loose.isEmpty else { return nil }
-            let header = runtimes.first { $0.id == rid }?.displayName ?? mine.compactMap(\.backend).first ?? rid
-            return SidebarGroup(id: "\(machine.id)#\(rid)", header: header, runtimeId: rid, rows: mine, unplaced: loose)
+            let runtime = runtimes.first { $0.id == rid }
+            let name = runtime?.backend ?? mine.compactMap(\.backend).first ?? rid
+            return SidebarGroup(id: "\(machine.id)#\(rid)", header: runtime?.displayName ?? name, name: name, runtimeId: rid,
+                                rows: mine, unplaced: loose)
         }
     }
 

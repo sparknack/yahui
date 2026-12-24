@@ -177,12 +177,9 @@ final class PadChatPlateTests: XCTestCase {
         let plates = names.map { n in "\(n): title \(title(n)?.frame ?? .zero) plate \(plate(n).map { "\($0.web.frame) box \($0.box.frame)" } ?? "-") has \(boxHasKeyboard(n))" }
         return plates.joined(separator: "; ") + "; holder \(holder.exists ? "\(holder.elementType.rawValue) '\(holder.identifier)' \(holder.frame)" : "-"); pages \(pages().map { $0.frame }); boxes \(app.descendants(matching: .any).matching(identifier: "composer.box").allElementsBoundByIndex.map { $0.frame })"
     }
-    /// The keyboard's own hide key.
+    /// The keyboard's own dismiss key (`putKeyboardAway`).
     func hideKeyboard() {
-        guard keyboardUp else { return }
-        let key = app.keyboards.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'hide keyboard' OR label CONTAINS[c] 'dismiss'")).firstMatch
-        if key.exists { key.tap() }
-        XCTAssertTrue(waitFor(5) { !self.keyboardUp }, "the keyboard down")
+        XCTAssertTrue(app.putKeyboardAway(), "the keyboard down: \(app.keyboards.firstMatch.frame)")
         sleep(1)
     }
     /// A tap on the title in the plate's header (it focuses the plate).

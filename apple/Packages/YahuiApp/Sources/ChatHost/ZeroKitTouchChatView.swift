@@ -77,6 +77,12 @@ public struct ZeroKitTouchChatView: UIViewRepresentable {
 /// to will-enter-foreground. While the app is only inactive (Control Centre, a banner, the app switcher opening) it keeps
 /// drawing, so the last frame shown, which the system's snapshot takes, is current. It is suspended too while it is
 /// not drawn on screen (`canvasDrawn`: an iPad plate hidden over the keyboard), and draws its content once shown again.
+/// The canvas's size follows this view's in each frame of a motion that resizes it (an iPad plate maximized, restored,
+/// folded or set to half by the plates' spring, which lays the plate out anew in every frame): while the canvas draws
+/// frame after frame its size is set in its own frame, just before that frame is built (`followSize`), so a size and
+/// the picture drawn for it reach the screen together, never the last frame's picture stretched to the new size. At
+/// rest it takes a new size at once and draws it at once. A drawable that is still a frame late is drawn at its own
+/// size from the top left, not stretched.
 public final class ZeroKitTouchChatHostView: UIView {
     private let canvas: ZeroKitIOSCanvasView?
     private let scrollView = ZeroKitChatScrollView()
@@ -116,6 +122,7 @@ public final class ZeroKitTouchChatHostView: UIView {
         canvas.followSystemAppearance = false
         canvas.controller = adapter
         canvas.isUserInteractionEnabled = false
+        canvas.metalLayer.contentsGravity = .topLeft
         makeTransparent(canvas)
         insertSubview(canvas, at: 0)
         scrollView.delegate = adapter
@@ -129,6 +136,7 @@ public final class ZeroKitTouchChatHostView: UIView {
         addSubview(keyboardEdge)
         adapter.bottomInset = { [weak self] in self?.bottomInset ?? 0 }
         adapter.bottomMoving = { [weak self] in self?.keyboardMoving ?? false }
+        adapter.followSize = { [weak self] in self?.followSize() }
         inBackground = UIApplication.shared.applicationState == .background
         updateSuspended()
         let center = NotificationCenter.default
@@ -260,15 +268,37 @@ public final class ZeroKitTouchChatHostView: UIView {
         canvas.isSuspended = suspended
     }
 
+    #if DEBUG
+    private var laidOutSize: CGSize = .zero
+    #endif
+
     public override func layoutSubviews() {
         super.layoutSubviews()
+        #if DEBUG
+        if bounds.size != laidOutSize {
+            laidOutSize = bounds.size
+            adapter.noteResized()
+        }
+        #endif
         placeKeyboardEdge()
         if scrollView.frame != bounds { scrollView.frame = bounds }
         adapter.fitTextView()
         guard let canvas else { return }
-        if canvas.frame != bounds { canvas.frame = bounds }
+        // Drawing frame after frame, the canvas takes the size in its next frame; at rest, now (and draws it now).
+        if adapter.drawsFrames {
+            if canvas.frame != bounds { canvas.requestRender() }
+        } else {
+            followSize()
+        }
         makeTransparent(canvas)
         adapter.apply()
+    }
+
+    /// Sets the canvas to this view's bounds; its frame is never animated.
+    private func followSize() {
+        guard let canvas, canvas.frame != bounds else { return }
+        UIView.performWithoutAnimation { canvas.frame = bounds }
+        canvas.layer.removeAllAnimations()
     }
 
     /// The chat draws no background of its own (as on the Mac's glass plate): the pane's background shows through.
@@ -515,6 +545,36 @@ final class ZeroKitChatScrollView: UIScrollView {
         sendLog.append("\(Int((CACurrentMediaTime() - since) * 1000)):" + entry)
     }
 
+    /// From a change of the chat's size on, for a second and a half: each display tick (`t`) and each frame built
+    /// (`f`): ms since the change, then the chat's width on screen (its layer as presented, in the window, with any
+    /// scale it is drawn at), its width as laid out, the canvas's width as laid out and as presented, and the
+    /// drawable's width in points (`size=`). At a tick, a canvas presented at another width than its drawable shows
+    /// that drawable stretched or cut.
+    private var sizeLog: [String] = []
+    private var sizeLogSince: CFTimeInterval?
+
+    func noteResized() {
+        let now = CACurrentMediaTime()
+        if let since = sizeLogSince, now - since < 1.5 { return }
+        sizeLogSince = now
+        sizeLog = []
+    }
+
+    private func noteSizeFrame(_ kind: String) {
+        guard let since = sizeLogSince, let canvas, let host = canvas.superview, let window = host.window else { return }
+        let ms = Int((CACurrentMediaTime() - since) * 1000)
+        guard ms < 1500, sizeLog.count < 240 else { return }
+        let root = window.layer.presentation() ?? window.layer
+        func onScreen(_ v: UIView) -> CGFloat {
+            guard let p = v.layer.presentation() else { return v.convert(v.bounds, to: nil).width }
+            return p.convert(p.bounds, to: root).width
+        }
+        func presented(_ v: UIView) -> CGFloat { (v.layer.presentation() ?? v.layer).bounds.width }
+        let d = canvas.metalLayer.drawableSize.width / max(1, canvas.metalLayer.contentsScale)
+        sizeLog.append(String(format: "%@%d:%.0f/%.0f/%.0f/%.0f/%.0f", kind, ms, onScreen(host), host.bounds.width,
+                              canvas.bounds.width, presented(canvas), d))
+    }
+
     func noteSuspended(_ on: Bool) {
         if on {
             suspends += 1
@@ -529,6 +589,12 @@ final class ZeroKitChatScrollView: UIScrollView {
     /// What lies over the canvas's bottom as drawn now (nil: the safe area's bottom), and whether it is moving.
     var bottomInset: (() -> CGFloat)?
     var bottomMoving: (() -> Bool)?
+    /// Sets the canvas to the chat's size.
+    var followSize: (() -> Void)?
+    /// When the canvas's display link last stepped.
+    private var steppedAt: CFTimeInterval = 0
+    /// The canvas draws frame after frame: its display link stepped within the last frames.
+    var drawsFrames: Bool { CACurrentMediaTime() - steppedAt < 0.05 }
 
     /// Sets the chat's insets; true if they changed.
     @discardableResult
@@ -546,11 +612,17 @@ final class ZeroKitChatScrollView: UIScrollView {
 
     func step(dt: Float, viewportPt: CGSize, safeArea: UIEdgeInsets, now: CFTimeInterval) -> Bool {
         guard let chat else { return false }
+        // The chat's size, set on the canvas before this frame is built at it.
+        steppedAt = CACurrentMediaTime()
+        followSize?()
         // The content's layout holds the insets, and they change without a frame of their own (the safe area's
         // bottom shrinking as a tab bar goes): a frame lays the content out with the new ones, or it stays drawn
         // with the old ones until something else draws.
         let insetsChanged = setInsets(chat, safeArea)
-        let moving = chat.step(dt: dt, viewportPt: viewportPt, now: now)
+        #if DEBUG
+        noteSizeFrame("t")
+        #endif
+        let moving = chat.step(dt: dt, viewportPt: canvas?.bounds.size ?? viewportPt, now: now)
         apply()
         // The content moved under a pointer at rest: the region it is over now is drawn hovered.
         var hoverMoved = false
@@ -584,6 +656,7 @@ final class ZeroKitChatScrollView: UIScrollView {
         noteDragFrame()
         noteBottom(chat)
         noteSendFrame(chat)
+        noteSizeFrame("f")
         #endif
     }
 
@@ -900,6 +973,7 @@ final class ZeroKitChatScrollView: UIScrollView {
             + "regions=\(menuRegions) zz=\(zoneReading) "
             + "find=\(chat.searchMatches.isEmpty ? 0 : chat.currentSearchMatchIndex + 1)/\(chat.searchMatches.count) findRect=\(findRect) "
             + "top=\(chat.rowOnScreen(atY: chat.contentInsetTop + 1).map { "\(Self.oneWord($0.id))@\(f($0.top))" } ?? "-") "
+            + "size=\(sizeLog.isEmpty ? "-" : sizeLog.joined(separator: ";")) "
             + "zoom=\(chat.zoomPercent) mem=\(Self.footprintMB) drawable=\(canvas.map { "\(Int($0.metalLayer.drawableSize.width))x\(Int($0.metalLayer.drawableSize.height))" } ?? "-") "
             + (textView?.debugState ?? "sel=none")
     }

@@ -337,8 +337,8 @@ final class PadDropTests: XCTestCase {
     }
 }
 
-/// One touch through several points: XCUITest's own drags go to a single point, and a plate carried to another
-/// tab's plate rests on the tab's capsule first. Made of XCTest's event paths (what its own drags are made of),
+/// One touch through several points, with taps of a second finger on the way: XCUITest's own drags go to a single
+/// point, and a plate carried to another tab's plate rests on the tab's capsule first. Made of XCTest's event paths (what its own drags are made of),
 /// reached by name; without them the test fails with what is missing. Started, it runs while the test looks at
 /// the screen (`start`); `perform` waits for its end.
 struct TouchPath {
@@ -347,6 +347,8 @@ struct TouchPath {
 
     /// Screen points and their times, in seconds from the touch down.
     private var moves: [(point: CGPoint, at: TimeInterval)]
+    /// Taps of a second finger while this one is down: screen points and times, in seconds from the touch down.
+    private var taps: [(point: CGPoint, at: TimeInterval)] = []
     /// When the finger lifts, in seconds from the touch down (so far: where the path ends now).
     private(set) var duration: TimeInterval
 
@@ -374,6 +376,11 @@ struct TouchPath {
         guard seconds > 0 else { return }
         duration += seconds
         moves.append((moves[moves.count - 1].point, duration))
+    }
+
+    /// A second finger taps `point` where the path is now (it goes on from there).
+    mutating func tap(_ point: CGPoint) {
+        taps.append((point, duration))
     }
 
     private typealias Alloc = @convention(c) (AnyObject, Selector) -> AnyObject?
@@ -431,6 +438,12 @@ struct TouchPath {
         }
         let (add, s5) = try Self.method(record, "addPointerEventPath:", as: AddPath.self)
         add(record, s5, path)
+        for t in taps {
+            let blankTap = try Self.allocate("XCPointerEventPath")
+            guard let tap = initPath(blankTap, s1, t.point, t.at) else { throw Missing(what: "touch path") }
+            lift(tap, s3, t.at + 0.1)
+            add(record, s5, tap)
+        }
         let finish = TouchPathFinish()
         let started = Date()
         let device = XCUIDevice.shared

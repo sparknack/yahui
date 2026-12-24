@@ -59,14 +59,21 @@ final class PadZeroKitChatTests: XCTestCase {
         try? out.pngData()?.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".png"))
     }
 
-    /// Settings › Appearance › Renderer set to ZeroKit, then kingfish's tab with `n` chat plates (1, 2 or 3).
-    func open(dark: Bool, plates n: Int) {
+    /// Settings › Appearance › Renderer set to ZeroKit (left at Web, the default, without `zeroKit`), then kingfish's
+    /// tab with `n` chat plates (1, 2 or 3).
+    func open(dark: Bool, plates n: Int, zeroKit: Bool = true) {
         app.launchArguments = ["-YahuiReset", "-appearanceTheme", dark ? "dark" : "light"]
         app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
         app.launchEnvironment["YAHUI_UITEST_DEMO_CHATS"] = n == 1 ? nil : String(n)
         app.launch()
         let settings = el("sidebar.settings")
         if !settings.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
+        if !zeroKit {
+            wait(el("sidebar.tab.machines"), 10, "the sidebar").tap()
+            wait(el("home.row.kingfish"), 20, "kingfish in the sidebar").tap()
+            XCTAssertTrue(waitFor(20) { self.pages().count == n }, "\(n) chat page(s): \(pages().map { $0.frame })")
+            return
+        }
         wait(settings, 10, "the sidebar's Settings").tap()
         wait(el("settings.appearance"), 10, "Settings › Appearance").tap()
         wait(app.buttons["ZeroKit"], 5, "the Renderer setting on the iPad").tap()
@@ -127,11 +134,9 @@ final class PadZeroKitChatTests: XCTestCase {
     }
     func isFocused(_ name: String) -> Bool { title(name)?.isSelected ?? false }
 
+    /// The keyboard's own dismiss key (`putKeyboardAway`).
     func hideKeyboard() {
-        guard keyboardUp else { return }
-        let key = app.keyboards.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'hide keyboard' OR label CONTAINS[c] 'dismiss'")).firstMatch
-        if key.exists { key.tap() }
-        XCTAssertTrue(waitFor(5) { !self.keyboardUp }, "the keyboard down")
+        XCTAssertTrue(app.putKeyboardAway(), "the keyboard down: \(app.keyboards.firstMatch.frame)")
         sleep(1)
     }
 
@@ -266,6 +271,8 @@ final class PadZeroKitChatTests: XCTestCase {
             return XCTFail("\(tag): the software keyboard docked: \(app.keyboards.firstMatch.frame)")
         }
         sawSoftwareKeyboard = true
+        // A run before may have left it floating (the device keeps the keyboard's form).
+        app.dockKeyboard()
         sleep(2)
         guard let kb = softwareKeyboard?.frame else { return }
         let now = chats()
@@ -313,8 +320,8 @@ final class PadZeroKitChatTests: XCTestCase {
                     XCTAssertLessThan(number(c, "insetBottom") ?? 999, b.frame.height + 30, "floating: no keyboard in the conversation's inset")
                     shot("zk-keyboard-floating")
                     // Docked again for the next runs (the device keeps the keyboard's form).
-                    floated.pinch(withScale: 3, velocity: 2)
-                    sleep(2)
+                    app.dockKeyboard()
+                    XCTAssertFalse(app.keyboardFloats, "docked again: \(app.keyboards.firstMatch.frame)")
                 } else {
                     print("PadZeroKitChatTests keyboard floating: not produced (\(floated.exists ? "\(floated.frame)" : "none"))")
                 }
@@ -411,5 +418,86 @@ final class PadZeroKitChatTests: XCTestCase {
         shot("zk-keys-find")
         el("find.done").tap()
         XCTAssertTrue(waitFor(5) { !bar.exists && self.box(ca) != nil }, "Done: the box back")
+    }
+
+    // MARK: - The plates' motion
+
+    /// The chat pages on screen (Renderer Web), left to right: a page is in the tree as several nested web views with
+    /// the same frame.
+    func pages() -> [XCUIElement] {
+        var seen: [CGRect] = []
+        return app.webViews.allElementsBoundByIndex.filter { w in
+            let f = w.frame
+            guard f.width > 100, f.height > 30, !seen.contains(f) else { return false }
+            seen.append(f)
+            return true
+        }.sorted { $0.frame.minX < $1.frame.minX }
+    }
+
+    /// The title in the header right above a plate's content at `f`.
+    func header(over f: CGRect) -> XCUIElement? {
+        app.staticTexts.matching(NSPredicate(format: "label IN %@", names)).allElementsBoundByIndex.first { t in
+            t.frame.maxY <= f.minY + 2 && f.minY - t.frame.maxY < 40 && t.frame.midX > f.minX && t.frame.midX < f.maxX
+        }
+    }
+
+    /// The reading's ticks and frames since the chat's size last changed (`size=`, `ZeroKitTouchChatAdapter.noteSizeFrame`):
+    /// every frame built laid the canvas out at the chat's width with a drawable of that width; at every tick the
+    /// canvas on screen held a drawable drawn for its size (none shown stretched or cut); and with `follows`, frames
+    /// were built at more than two widths on the way.
+    func checkFramesFollow(_ chat: XCUIElement, _ step: String, follows: Bool) {
+        let log = reading(chat, "size") ?? "-"
+        print("PadZeroKitChatTests motion zerokit \(step) size=\(log)")
+        // Each: the width on screen, the chat's laid out, the canvas's laid out and presented, the drawable's.
+        func entries(_ kind: String) -> [[Double]] {
+            log.split(separator: ";").filter { $0.hasPrefix(kind) }.compactMap { e -> [Double]? in
+                let v = e.split(separator: ":").last?.split(separator: "/").compactMap { Double($0) } ?? []
+                return v.count == 5 ? v : nil
+            }
+        }
+        let frames = entries("f"), ticks = entries("t")
+        XCTAssertFalse(frames.isEmpty, "\(step): frames built since the size changed: \(log)")
+        let off = frames.filter { abs($0[1] - $0[2]) > 1.5 || abs($0[4] - $0[2]) > 1.5 }
+        XCTAssertTrue(off.isEmpty, "\(step): \(off.count) of \(frames.count) frames not built at the chat's width: \(log)")
+        let shown = ticks.filter { abs($0[3] - $0[4]) > 1.5 }
+        XCTAssertTrue(shown.isEmpty, "\(step): \(shown.count) of \(ticks.count) ticks with a drawable of another width on screen: \(log)")
+        if follows {
+            let widths = Set(frames.map { Int($0[2].rounded()) })
+            XCTAssertGreaterThan(widths.count, 2, "\(step): the canvas laid out on the way, not only at the end: \(widths.sorted())")
+        }
+    }
+
+    /// The plates' motion for the chat page (Renderer Web) and ZeroKit: two plates side by side, the first maximized by
+    /// a double tap on its header and restored by another, then by a pinch out and a pinch in. Each step's time goes to
+    /// the log (to find it in a screen recording of the run). The ZeroKit plate's frames in each motion follow it at its
+    /// size as drawn (`checkFramesFollow`); in a pinch the plate is relaid out once, at the end. Pictures:
+    /// motion-<web|zerokit>-<step>.
+    func testPlatesFollowTheirMotionEveryFrame() throws {
+        continueAfterFailure = true
+        for zk in [false, true] {
+            let renderer = zk ? "zerokit" : "web"
+            open(dark: false, plates: 2, zeroKit: zk)
+            if app.buttons["Hide Sidebar"].exists { app.buttons["Hide Sidebar"].tap(); sleep(2) }
+            let first = { zk ? self.chats().first : self.pages().first }
+            let steps: [(String, Bool, (XCUIElement) -> Void)] = [
+                ("maximize", true, { c in self.header(over: c.frame)?.doubleTap() }),
+                ("restore", true, { c in self.header(over: c.frame)?.doubleTap() }),
+                ("pinch-out", false, { c in c.pinch(withScale: 3, velocity: 2) }),
+                ("pinch-in", false, { c in c.pinch(withScale: 0.35, velocity: -2) }),
+            ]
+            for (step, follows, act) in steps {
+                guard let c = first() else { XCTFail("\(renderer) \(step): the first plate"); continue }
+                let from = c.frame
+                print(String(format: "PadZeroKitChatTests motion %@ %@ at %.3f from %@", renderer, step, Date().timeIntervalSince1970, "\(from)"))
+                act(c)
+                sleep(2)
+                let to = first()?.frame ?? .zero
+                print("PadZeroKitChatTests motion \(renderer) \(step) to \(to)")
+                XCTAssertGreaterThan(abs(to.width - from.width) + abs(to.height - from.height), 100, "\(renderer) \(step): \(from) -> \(to)")
+                if zk, let now = first() { checkFramesFollow(now, step, follows: follows) }
+                shot("motion-\(renderer)-\(step)")
+            }
+            app.terminate()
+        }
     }
 }

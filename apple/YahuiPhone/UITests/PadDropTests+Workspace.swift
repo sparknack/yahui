@@ -49,11 +49,15 @@ extension PadDropTests {
 
     /// The sidebar's list scrolled, slowly and without coasting, until `row` is near the card's middle: a plate carried
     /// to rest near the list's top or bottom edge scrolls the list (the system's autoscroll of a drag), so the row
-    /// would move away under the finger; and a row scrolled out of the card is not made at all.
+    /// would move away under the finger; and a row scrolled out of the card is not made at all. A row already away
+    /// from the edges is left where it is: a drag on a list at its top pulls its search field down, and a list made
+    /// again (a sidebar over the plates shown again) has the field hidden, its rows a row higher.
     func centreInList(_ row: XCUIElement) {
         let cards = app.descendants(matching: .any).matching(NSPredicate(format: "identifier IN %@", ["sidebar.beside", "sidebar.over"]))
         let card = cards.firstMatch.frame
+        let away = { row.exists && row.frame.minY > card.minY + 120 && row.frame.maxY < card.maxY - 160 }
         for _ in 0..<10 {
+            if away() { break }
             let y = row.exists ? row.frame.midY : card.maxY + 200
             if abs(y - card.midY) < 80 { break }
             let d = max(-200, min(200, y - card.midY))
@@ -63,8 +67,7 @@ extension PadDropTests {
             // The list is at its end (a short list in a tall card).
             if row.exists, abs(row.frame.midY - y) < 4 { break }
         }
-        XCTAssertTrue(row.exists && row.frame.minY > card.minY + 120 && row.frame.maxY < card.maxY - 160,
-                      "\(row.identifier) away from the list's edges: \(row.exists ? "\(row.frame)" : "-") in \(card)")
+        XCTAssertTrue(away(), "\(row.identifier) away from the list's edges: \(row.exists ? "\(row.frame)" : "-") in \(card)")
     }
 
     /// The row's picked mark, false while it is not on screen (reading `isSelected` then fails the test itself).
@@ -103,30 +106,85 @@ extension PadDropTests {
 
     /// Resting on tab-bar's row opens tab-bar under the finger; on its plate near the foot the glass says Move here
     /// over the lower half, and let go there the chat plate lands below tab-bar's plate. The window stays there.
-    /// Pictures: the row under the finger with the drop target's mark, before it opens; tab-bar's plate held.
+    /// Pictures: the carried plate resting on the row, the row with the drop target's mark and tab-bar shown beside;
+    /// tab-bar's plate held; the drop.
     func testARestOnARowOpensItAndTheDragGoesOnOntoItsPlate() throws {
         let (web, grid, shell) = notesBesideTheSidebar()
         let row = el("home.row.tab-bar"), meadow = el("home.row.meadow")
         var path = liftedOverTheShellPlate(web, shell)
-        path.move(to: screen(centre(row)))
-        let onRow = path.duration
-        path.rest(2.5)
+        path.move(to: screen(centre(row)), rest: 4.0)
         path.move(to: screen(point(grid, 0.5, 0.92)), rest: 4.0)
         let running = try start(path)
-        let marked = running.started.addingTimeInterval(onRow + 0.3)
-        while Date() < marked { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
-        shot("carried-over-workspace-row")
         XCTAssertTrue(waitFor(12) { picked(row) && !picked(meadow) }, "tab-bar opened under the finger")
+        XCTAssertFalse(running.done, "the finger is still down")
+        shot("carried-over-workspace-row")
         XCTAssertFalse(running.done, "the finger is still down")
         let (held, seen) = glassHolds("Move here", where: { $0.midY > grid.midY && $0.width > grid.width * 0.8 })
         XCTAssertTrue(held, "over tab-bar's plate near its foot: Move here below it (the glass showed \(seen))")
         shot("held-other-workspace-plate")
         XCTAssertFalse(running.done, "the finger is still down")
         try running.wait()
+        // As it lands: the plates' pictures at one scale, none squashed.
+        shot("landing-on-workspace-plate")
+        sleep(1)
+        shot("dropped-on-workspace-plate")
+        // Back on notes the chat plate is below its shell plate too (stacked on the 11-inch): notes' tab is not shown.
+        XCTAssertTrue(waitFor(8) { picked(row) && !self.text("notes").exists },
+                      "the window stays in tab-bar: tab-bar \(picked(row) ? "" : "not ")picked, notes \(text("notes").exists ? "" : "not ")shown")
         XCTAssertTrue(waitFor(8) { web.exists && web.frame.minY > grid.midY - 20 && web.frame.width > grid.width * 0.8 },
                       "the chat plate below tab-bar's plate, the whole width: \(frame(web)) in \(grid)")
-        XCTAssertTrue(picked(row), "the window stays in tab-bar")
         nothingCarried("the drop")
+    }
+
+    /// The share of ＋'s round button, off the glyph's two strokes, drawn in ink (much darker than the button's own
+    /// ground): none for the ＋ glyph on its glass; any other picture drawn there has ink all over.
+    func inkOffThePlus(_ plus: XCUIElement) -> Double {
+        guard let cg = plus.screenshot().image.cgImage else { return .nan }
+        let n = min(cg.width, cg.height)
+        guard n > 8, let square = cg.cropping(to: CGRect(x: (cg.width - n) / 2, y: (cg.height - n) / 2, width: n, height: n))
+        else { return .nan }
+        var px = [UInt8](repeating: 0, count: n * n)
+        let drawn = px.withUnsafeMutableBytes { buf -> Bool in
+            guard let g = CGContext(data: buf.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n,
+                                    space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+            else { return false }
+            g.draw(square, in: CGRect(x: 0, y: 0, width: n, height: n))
+            return true
+        }
+        guard drawn else { return .nan }
+        let c = Double(n - 1) / 2, r = Double(n) * 0.4, stroke = Double(n) * 0.1
+        var inside: [UInt8] = [], off: [UInt8] = []
+        for y in 0..<n {
+            for x in 0..<n {
+                let dx = Double(x) - c, dy = Double(y) - c
+                guard dx * dx + dy * dy <= r * r else { continue }
+                inside.append(px[y * n + x])
+                if abs(dx) > stroke && abs(dy) > stroke { off.append(px[y * n + x]) }
+            }
+        }
+        guard !off.isEmpty else { return .nan }
+        let ground = Int(inside.sorted()[inside.count / 2])
+        return Double(off.filter { Int($0) < ground - 40 }.count) / Double(off.count)
+    }
+
+    /// ＋ in the tab row shows its glyph on its glass and nothing else, as launched and in tab-bar's row, before any
+    /// drag.
+    func testTheNewTabButtonShowsOnlyItsPlus() throws {
+        _ = notesBesideTheSidebar()
+        let plus = app.buttons.matching(NSPredicate(format: "label == 'New Tab'")).firstMatch
+        XCTAssertTrue(plus.waitForExistence(timeout: 5), "＋ in meadow's tab row")
+        sleep(1)
+        let launched = inkOffThePlus(plus)
+        shot("plus-launched")
+        let row = el("home.row.tab-bar")
+        row.tap()
+        XCTAssertTrue(waitFor(8) { self.picked(row) } && plus.waitForExistence(timeout: 5), "tab-bar shown, ＋ in its tab row")
+        sleep(1)
+        let shown = inkOffThePlus(plus)
+        shot("plus-before-drag")
+        print("PadDropTests plus ink: launched \(launched), tab-bar \(shown), ＋ \(frame(plus))")
+        XCTAssertLessThan(launched, 0.01, "only the ＋ glyph in meadow's ＋: ink \(launched)")
+        XCTAssertLessThan(shown, 0.01, "only the ＋ glyph in tab-bar's ＋: ink \(shown)")
     }
 
     /// Resting on tab-bar's row, then let go on ＋: a new tab of tab-bar (not of meadow) holds the chat plate.
@@ -143,13 +201,22 @@ extension PadDropTests {
         text("notes").tap()
         XCTAssertTrue(waitFor(8) { web.exists && self.picked(self.el("home.row.meadow")) }, "back on notes")
         sleep(1)
+        let rowAt = frame(row)
         var path = liftedOverTheShellPlate(web, shell)
         path.move(to: screen(centre(row)), rest: 2.5)
         path.move(to: screen(plusAt), rest: 1.5)
         let running = try start(path)
         XCTAssertTrue(waitFor(12) { picked(row) }, "tab-bar opened under the finger")
+        print("PadDropTests plus: tab-bar picked \(Date().timeIntervalSince(running.started)) s in; row \(rowAt) then \(frame(row)); ＋ at \(plusAt)")
+        shot("plus-row-opened")
+        let held = running.started.addingTimeInterval(path.duration - 0.4)
+        while Date() < held { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+        shot("plus-held")
         try running.wait()
-        XCTAssertTrue(waitFor(8) { picked(row) && web.exists && web.frame.width > grid.width * 0.8 && web.frame.height > grid.height * 0.8 },
+        sleep(1)
+        shot("plus-dropped")
+        XCTAssertTrue(waitFor(8) { picked(row) && !self.text("notes").exists && web.exists && web.frame.width > grid.width * 0.8
+                && web.frame.height > grid.height * 0.8 },
                       "the chat plate alone in a new tab of tab-bar: \(frame(web)) in \(grid)")
         nothingCarried("the drop")
     }
@@ -215,10 +282,10 @@ extension PadDropTests {
 
     /// Portrait, the sidebar over the plates (`largestTerminalFont`): the chat plate lifted from its header, a
     /// second finger opens the sidebar by its button, and the carried plate rests on tab-bar's row: tab-bar opens
-    /// and the sidebar closes under the finger, the row with it; the drag goes on onto tab-bar's plate (Move here
-    /// near its foot), and let go there the chat plate lands below it. The sidebar stays closed; shown again, it has
-    /// tab-bar's row picked. Pictures: portrait-carried-over-row, portrait-held-other-workspace-plate,
-    /// portrait-dropped.
+    /// and the sidebar closes under the finger, the row with it; the drag goes on onto tab-bar's tab in the tab row
+    /// (its plate is too small there for a half below it), and let go there the chat plate goes into that tab. The
+    /// sidebar stays closed; shown again, it has tab-bar's row picked. Pictures: portrait-sidebar-closed,
+    /// portrait-held-on-tab, portrait-dropped.
     func testInPortraitARestOnARowClosesTheSidebarOverThePlatesAndTheDragGoesOn() throws {
         app.launchArguments = ["-YahuiReset", "-appearanceTheme", env["YAHUI_THEME"] ?? "light"]
         app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
@@ -256,7 +323,9 @@ extension PadDropTests {
         if !web.waitForExistence(timeout: 5) { text("Scratch").tap() }
         XCTAssertTrue(web.waitForExistence(timeout: 10), "notes' chat plate")
         sleep(1)
-        let foot = CGPoint(x: win.midX, y: win.minY + win.height * 0.88)
+        // tab-bar has one tab: once it shows, its capsule spans the tab row, where meadow's notes is now.
+        XCTAssertTrue(text("notes").exists, "meadow's tab row")
+        let tabRow = CGPoint(x: win.midX, y: text("notes").frame.midY)
         var path = TouchPath(down: screen(chatHeader(web)), hold: 1.2)
         path.move(to: screen(CGPoint(x: win.maxX - 120, y: win.midY)), rest: 1.0)
         path.tap(screen(button))
@@ -264,27 +333,102 @@ extension PadDropTests {
         path.move(to: screen(rowAt))
         let onRow = path.duration
         path.rest(2.5)
-        path.move(to: screen(foot), rest: 4.0)
+        path.move(to: screen(tabRow), rest: 2.5)
         let running = try start(path)
         XCTAssertTrue(waitFor(8) { over.exists }, "the second finger's tap opened the sidebar over the plates, the plate carried")
-        let marked = running.started.addingTimeInterval(onRow + 0.3)
-        while Date() < marked { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
-        shot("portrait-carried-over-row")
         XCTAssertTrue(waitFor(10) { !over.exists }, "the rest on tab-bar's row closed the sidebar")
+        print("PadDropTests portrait: the sidebar closed \(Date().timeIntervalSince(running.started)) s in (on the row at \(onRow) s)")
+        shot("portrait-sidebar-closed")
         XCTAssertFalse(running.done, "the finger is still down")
-        let w = win
-        let (held, seen) = glassHolds("Move here", where: { $0.midY > w.midY && $0.width > w.width * 0.7 })
-        XCTAssertTrue(held, "over tab-bar's plate near its foot: Move here below it (the glass showed \(seen))")
-        shot("portrait-held-other-workspace-plate")
+        let onTab = running.started.addingTimeInterval(path.duration - 0.6)
+        while Date() < onTab { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+        shot("portrait-held-on-tab")
         XCTAssertFalse(running.done, "the finger is still down")
         try running.wait()
-        XCTAssertTrue(waitFor(8) { web.exists && web.frame.minY > w.midY - 40 && web.frame.width > w.width * 0.7 },
-                      "the chat plate below tab-bar's plate, the whole width: \(frame(web)) in \(w)")
+        sleep(1)
+        XCTAssertTrue(waitFor(8) { web.exists && !self.text("notes").exists },
+                      "the chat plate in tab-bar's tab, meadow's tabs not shown: chat \(frame(web)), notes \(text("notes").exists ? "" : "not ")shown")
         nothingCarried("the drop")
         XCTAssertFalse(over.exists, "the sidebar stays closed after the drop")
         shot("portrait-dropped")
         toggle.tap()
         XCTAssertTrue(over.waitForExistence(timeout: 5) && row.waitForExistence(timeout: 5), "the sidebar shown again")
         XCTAssertTrue(picked(row), "tab-bar is the workspace shown")
+    }
+
+    // MARK: - The list under a carried plate
+
+    /// `e`'s frame read at each of `times` (seconds from the touch down of `running`), nil where it is not on screen.
+    func frames(_ e: XCUIElement, _ running: TouchPath.Running, at times: [TimeInterval]) -> [(at: Date, frame: CGRect?)] {
+        times.map { t in
+            let when = running.started.addingTimeInterval(t)
+            while Date() < when { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+            let f = MainActor.assumeIsolated { try? e.snapshot().frame }
+            return (Date(), f)
+        }
+    }
+
+    /// While a plate is carried the sidebar's list moves only near its top and bottom edges. Resting over a row in
+    /// the list's middle, the rows stay where they are: kingfish (another machine's: it takes nothing and opens
+    /// nothing), and tab-bar (it opens). Resting just inside the list's top edge (the list is scrolled down to show
+    /// kingfish), the list scrolls back slowly, so the rows above come under the finger. Let go over nothing, the window is back on notes. Picture: the plate
+    /// resting on tab-bar's row, the list still.
+    func testTheListMovesOnlyNearItsEdgesUnderACarriedPlate() throws {
+        let (web, _, shell) = notesBesideTheSidebar(row: "kingfish")
+        let kingfish = el("home.row.kingfish"), row = el("home.row.tab-bar")
+        let settings = centre(el("sidebar.settings"))
+        func still(_ e: XCUIElement, _ before: CGRect, _ seen: [(at: Date, frame: CGRect?)], _ what: String) {
+            for (i, s) in seen.enumerated() {
+                XCTAssertTrue(s.frame.map { abs($0.minY - before.minY) < 2 } ?? false,
+                              "\(what): the row stays under the finger (read \(i)): \(s.frame.map { "\($0)" } ?? "not on screen") vs \(before)")
+            }
+        }
+
+        // kingfish: nothing opens, the list stays.
+        let kingfishAt = kingfish.frame
+        var path = liftedOverTheShellPlate(web, shell)
+        path.move(to: screen(centre(kingfish)))
+        let onKingfish = path.duration
+        path.rest(5.0)
+        path.move(to: screen(settings), speed: 900, rest: 1.0)
+        var running = try start(path)
+        let overKingfish = frames(kingfish, running, at: [onKingfish + 1.2, onKingfish + 2.4, onKingfish + 3.6])
+        print("PadDropTests list: kingfish \(kingfishAt) then \(overKingfish.map { ($0.at.timeIntervalSince(running.started), $0.frame) })")
+        still(kingfish, kingfishAt, overKingfish, "resting on kingfish")
+        try running.wait()
+        XCTAssertTrue(waitFor(8) { self.text("notes").exists && web.exists }, "back on notes")
+        nothingCarried("the release over nothing")
+
+        // tab-bar: it opens, the list stays; then near the list's top edge it scrolls back, slowly.
+        centreInList(row)
+        sleep(1)
+        let rowAt = row.frame
+        XCTAssertTrue(el("home.newWorkspace").exists, "the list's top bar")
+        let top = CGPoint(x: rowAt.midX, y: el("home.newWorkspace").frame.maxY + 24)
+        path = liftedOverTheShellPlate(web, shell)
+        path.move(to: screen(centre(row)))
+        let onRow = path.duration
+        path.rest(5.0)
+        path.move(to: screen(top), speed: 900)
+        let onEdge = path.duration
+        path.rest(4.0)
+        path.move(to: screen(settings), speed: 900, rest: 1.0)
+        running = try start(path)
+        let overRow = frames(row, running, at: [onRow + 1.2, onRow + 2.4, onRow + 3.6])
+        shot("list-still-under-carried-plate")
+        XCTAssertTrue(picked(row), "tab-bar opened under the finger")
+        let atEdge = frames(row, running, at: [onEdge + 1.0, onEdge + 2.6])
+        print("PadDropTests list: tab-bar \(rowAt) then \(overRow.map { ($0.at.timeIntervalSince(running.started), $0.frame) }); at the top \(top): \(atEdge.map { ($0.at.timeIntervalSince(running.started), $0.frame) })")
+        still(row, rowAt, overRow, "resting on tab-bar")
+        if let a = atEdge[0].frame, let b = atEdge[1].frame {
+            let speed = (b.minY - a.minY) / atEdge[1].at.timeIntervalSince(atEdge[0].at)
+            XCTAssertGreaterThan(b.minY - a.minY, 12, "near the list's top it scrolls back: \(a) then \(b)")
+            XCTAssertLessThan(speed, 500, "slowly: \(speed) pt/s")
+        } else {
+            XCTFail("tab-bar's row on screen while resting near the top: \(atEdge.map { $0.frame })")
+        }
+        try running.wait()
+        XCTAssertTrue(waitFor(8) { self.text("notes").exists && web.exists }, "back on notes")
+        nothingCarried("the release over nothing")
     }
 }

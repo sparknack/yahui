@@ -420,7 +420,7 @@ final class PadFlowTests: XCTestCase {
         }
         return found.map { String($0.dropFirst(tag.count + 1)).trimmingCharacters(in: .whitespaces) }
     }
-    var keyboardUp: Bool { app.keyboards.count > 0 }
+    var keyboardUp: Bool { app.keyboardShown }
     func hasFocus(_ e: XCUIElement) -> Bool { (e.value(forKey: "hasKeyboardFocus") as? Bool) ?? false }
     func frames(_ tag: String) {
         let web = app.webViews.firstMatch, term = el("terminal.surface")

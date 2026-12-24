@@ -307,6 +307,8 @@ struct HomeList: View {
         .modifier(HomeListStyle(metrics: model.preferences.rowDensity.metrics))
         // In the iPad's sidebar the system sidebar's material shows through.
         .scrollContentBackground(sidebarPick == nil ? .automatic : .hidden)
+        // Under a carried pane the sidebar's list moves only near its edges.
+        .background { if sidebarPick != nil { CarriedListHold(model: model) } }
         .toolbar {
             NewWorkspaceButton(model: model, shown: !editing && (sidebarPick != nil || HomeActions.offersNewWorkspace(on: tab)))
             ToolbarItem(placement: .topBarTrailing) {
@@ -577,6 +579,7 @@ struct GroupView: View {
         }
         .modifier(HomeListStyle(metrics: env.model.preferences.rowDensity.metrics))
         .scrollContentBackground(sidebarPick == nil ? .automatic : .hidden)
+        .background { if sidebarPick != nil { CarriedListHold(model: env.model) } }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         // On the way back from a pane screen the tab bar comes in with the list, not after it, and the list keeps

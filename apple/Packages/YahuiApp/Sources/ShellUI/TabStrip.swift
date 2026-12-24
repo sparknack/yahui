@@ -59,8 +59,8 @@ struct TabStrip: View {
                         .disabled(!a.isEnabled)
                         .hoverTip(a.reason)
                         .help(a.reason == nil ? [ShortcutCommand.newTab.title, model.shortcuts.chord(.newTab)?.display].compactMap { $0 }.joined(separator: " ") : "")
-                        // Touch: a pane dropped on ＋ moves to a new tab.
-                        .modifier(NewTabDrop(model: model))
+                        // Touch: a pane dropped on ＋ moves to a new tab (its target lies over the container, `NewTabSpot`).
+                        .anchorPreference(key: NewTabSpot.self, value: .bounds) { $0 }
                     }
                     // While the inspector shows, its toggle is in the inspector's own top strip.
                     if !inspectorPresented {
@@ -68,6 +68,19 @@ struct TabStrip: View {
                             inspectorPresented = true
                         }
                         .help([L10n.t("menu.showInspector"), model.shortcuts.chord(.toggleInspector)?.display].compactMap { $0 }.joined(separator: " "))
+                    }
+                }
+            }
+            // Touch: ＋'s drop target over its place, outside the button and the glass: the drag's hit-test does not
+            // reach a target laid inside the round glass button.
+            .overlayPreferenceValue(NewTabSpot.self) { spot in
+                if let spot {
+                    GeometryReader { g in
+                        let r = g[spot]
+                        Color.clear
+                            .frame(width: r.width, height: r.height)
+                            .modifier(NewTabDrop(model: model))
+                            .offset(x: r.minX, y: r.minY)
                     }
                 }
             }
@@ -84,6 +97,14 @@ struct TabStrip: View {
         .background { Color.clear.windowDragArea(shell) }
         // Touch: a tab or pane is renamed in the iPhone's alert (with a pointer, in place).
         .modifier(RenameAlert(model: model, enabled: PlateMetrics.current.touch))
+    }
+}
+
+/// Where ＋ is in the tab bar, for its drop target.
+private struct NewTabSpot: SwiftUI.PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
     }
 }
 

@@ -6,6 +6,13 @@ import XCTest
 // bottom edge), which also leaves the device's keyboard docked for the runs after. The key's label and type, or the
 // keyboard's tree when it has no such key, go to the log.
 extension XCUIApplication {
+    /// A keyboard is up: its element drawn with some height (one put away can leave a zero-height element at the
+    /// screen's foot).
+    var keyboardShown: Bool {
+        let kb = keyboards.firstMatch
+        return kb.exists && kb.frame.height >= 1
+    }
+
     /// The software keyboard is floating: drawn narrower than the window.
     var keyboardFloats: Bool {
         let kb = keyboards.firstMatch
@@ -50,7 +57,7 @@ extension XCUIApplication {
     /// it showed is in the log.
     @discardableResult
     func putKeyboardAway() -> Bool {
-        guard keyboards.count > 0 else { return true }
+        guard keyboardShown else { return true }
         dockKeyboard()
         guard let key = keyboardDismissKey else {
             print("KeyboardAway: no dismiss key in \(keyboards.firstMatch.frame): \(keyboards.firstMatch.debugDescription)")
@@ -60,7 +67,7 @@ extension XCUIApplication {
         key.tap()
         let end = Date().addingTimeInterval(5)
         while Date() < end {
-            if keyboards.count == 0 { return true }
+            if !keyboardShown { return true }
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
         print("KeyboardAway: still up after the key: \(keyboards.firstMatch.debugDescription)")

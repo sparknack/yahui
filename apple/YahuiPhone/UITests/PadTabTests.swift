@@ -489,6 +489,25 @@ final class PadTabTests: XCTestCase {
         }, "the wider minimum went with the selection: \(bench.frame)")
     }
 
+    /// A tile of notes (two panes) carried onto ＋ New Tab in the overview and let go there: its pane goes into a new
+    /// tab, one command. Picture: overview-tile-on-new-tab.
+    func testATileLetGoOnNewTabMovesItsPaneIntoANewTab() {
+        launch()
+        open()
+        let tiles = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "overview.tile.\(notes)")).allElementsBoundByIndex
+        XCTAssertEqual(tiles.count, 2, "notes' two tiles: \(tiles.map { $0.identifier })")
+        let plus = el("overview.newTab")
+        guard let tile = tiles.last, plus.waitForExistence(timeout: 3) else { return XCTFail("a tile of notes and ＋ in the overview") }
+        let sent = commandCount
+        tile.press(forDuration: 1.2, thenDragTo: plus, withVelocity: 300, thenHoldForDuration: 1.0)
+        XCTAssertTrue(waitFor(8) { self.commandCount == sent + 1 },
+                      "let go on ＋: one command (last \(debugState("last")), \(commandCount - sent) sent)")
+        sleep(1)
+        shot("overview-tile-on-new-tab")
+        print("PadTabTests overview ＋: last \(debugState("last"))")
+    }
+
     /// A chat pane shown for a moment has its thumbnail in the overview's tile (kingfish: a chat pane).
     func testTheOverviewShowsAPanesThumbnail() {
         launch()

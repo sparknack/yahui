@@ -142,7 +142,7 @@ final class PadPinchTests: XCTestCase {
         let field = el("composer.field")
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the chat plate's message box")
         field.tap()
-        XCTAssertTrue(waitFor(10) { self.app.keyboards.count > 0 }, "the keyboard")
+        XCTAssertTrue(waitFor(10) { self.app.keyboardShown }, "the keyboard")
         field.typeText((1...40).map { "row \($0)" }.joined(separator: "\n"))
         el("composer.send").tap()
         let hide = app.keyboards.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'hide keyboard' OR label CONTAINS[c] 'dismiss'")).firstMatch

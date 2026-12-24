@@ -27,7 +27,7 @@ final class PadZeroKitChatTests: XCTestCase {
 
     func el(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
     var win: CGRect { app.windows.firstMatch.frame }
-    var keyboardUp: Bool { app.keyboards.count > 0 }
+    var keyboardUp: Bool { app.keyboardShown }
     func hasFocus(_ e: XCUIElement) -> Bool { (e.value(forKey: "hasKeyboardFocus") as? Bool) ?? false }
 
     func waitFor(_ t: TimeInterval = 10, _ cond: () -> Bool) -> Bool {
@@ -380,6 +380,38 @@ final class PadZeroKitChatTests: XCTestCase {
         }
     }
 
+    /// A long press on a line of the conversation while the plate's box has the software keyboard: a word is selected,
+    /// and the keyboard stays up, the box keeping its focus and its text. Picture: zk-select-keyboard.
+    func testALongPressOnTheChatKeepsTheKeyboard() throws {
+        open(dark: false, plates: 1)
+        guard let c = chats().first, let f = field(c) else { return XCTFail("a plate with a box") }
+        f.tap()
+        guard waitFor(8, { self.softwareKeyboard != nil }) else {
+            throw XCTSkip("no software keyboard: the Simulator has a hardware keyboard connected (\(app.keyboards.firstMatch.frame))")
+        }
+        app.dockKeyboard()
+        f.typeText("draft")
+        sleep(2)
+        let top = softwareKeyboard?.frame.minY ?? c.frame.maxY
+        // A line of text drawn above the keyboard (the reading's first lines: `row@x,y,w,h`).
+        let lines: [CGRect] = (reading(c, "fl") ?? "").split(separator: ";").compactMap { part in
+            guard let at = part.firstIndex(of: "@") else { return nil }
+            let v = part[part.index(after: at)...].split(separator: ",").compactMap { Double($0) }
+            return v.count == 4 ? CGRect(x: v[0], y: v[1], width: v[2], height: v[3]) : nil
+        }
+        guard let line = lines.first(where: { $0.width > 80 && $0.minY > c.frame.minY + 20 && $0.maxY < top - 140 }) else {
+            return XCTFail("a line above the keyboard: \(lines) under \(top)")
+        }
+        let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+        origin.withOffset(CGVector(dx: line.minX + 14 - win.minX, dy: line.midY - win.minY)).press(forDuration: 1.0)
+        sleep(1)
+        XCTAssertNotEqual(reading(c, "sel") ?? "none", "none", "the long press selected a word")
+        XCTAssertNotNil(softwareKeyboard, "the keyboard stays up: \(app.keyboards.firstMatch.frame)")
+        XCTAssertTrue(hasFocus(f), "the box keeps the focus")
+        XCTAssertEqual(f.value as? String, "draft", "the box keeps its text")
+        shot("zk-select-keyboard")
+    }
+
     // MARK: - A hardware keyboard
 
     /// The window's shortcuts with two ZeroKit plates: ⌘= and ⌘− change the chat text size a step in both plates (the
@@ -442,12 +474,13 @@ final class PadZeroKitChatTests: XCTestCase {
     }
 
     /// The reading's ticks and frames since the chat's size last changed (`size=`, `ZeroKitTouchChatAdapter.noteSizeFrame`):
-    /// the chat lays out live, so every frame built laid the canvas out at the chat's width with a drawable of that width,
-    /// and at every tick the chat on screen (with any scale it is drawn at) was as wide as the drawable shown in it: no
-    /// frame showed the content at another size than its plate, none scaled, none stretched or cut. Frames were built at
-    /// more than two widths on the way; the last frame built is at the plate's width at rest (`width`), and no frame after
-    /// the motion's end was laid out at another width. A chat that follows its end kept the end at the box in every frame;
-    /// one that does not kept the same row at the top.
+    /// the chat lays out live, so every frame built laid the canvas out at the chat's width with a drawable of that width;
+    /// a frame reaches the screen with the next commit, so when the next frame is built the chat on screen is as wide as
+    /// this one was laid out (none shown at another width, none laid out again later); and at every tick the chat on
+    /// screen (with any scale it is drawn at) was as wide as the drawable shown in it: no frame showed the content at
+    /// another size than its plate, none scaled, none stretched or cut. Frames were built at more than two widths on the
+    /// way, and the last frame built is at the plate's width at rest (`width`). A chat that follows its end kept the end
+    /// at the box in every frame; one that does not kept the same row at the top.
     func checkFramesFollow(_ chat: XCUIElement, _ step: String, width: CGFloat) {
         let log = reading(chat, "size") ?? "-"
         print("PadZeroKitChatTests motion zerokit \(step) size=\(log)")
@@ -463,17 +496,15 @@ final class PadZeroKitChatTests: XCTestCase {
         }
         let frames = entries("f"), ticks = entries("t")
         XCTAssertFalse(frames.isEmpty, "\(step): frames built since the size changed: \(log)")
-        let off = frames.filter { abs($0.v[1] - $0.v[2]) > 1.5 || abs($0.v[4] - $0.v[2]) > 1.5 || abs($0.v[0] - $0.v[1]) > 1.5 }
-        XCTAssertTrue(off.isEmpty, "\(step): \(off.count) of \(frames.count) frames not built at the chat's width on screen: \(log)")
+        let off = frames.filter { abs($0.v[1] - $0.v[2]) > 1.5 || abs($0.v[4] - $0.v[2]) > 1.5 }
+        XCTAssertTrue(off.isEmpty, "\(step): \(off.count) of \(frames.count) frames not built at the chat's width: \(log)")
+        let late = zip(frames, frames.dropFirst()).filter { abs($1.v[0] - $0.v[2]) > 1.5 }
+        XCTAssertTrue(late.isEmpty, "\(step): \(late.count) of \(frames.count - 1) frames shown at another width than laid out: \(log)")
         let shown = ticks.filter { abs($0.v[3] - $0.v[4]) > 1.5 || abs($0.v[0] - $0.v[4]) > 1.5 }
         XCTAssertTrue(shown.isEmpty, "\(step): \(shown.count) of \(ticks.count) ticks with the content at another width than the chat on screen: \(log)")
         let widths = frames.map { Int($0.v[2].rounded()) }
         XCTAssertGreaterThan(Set(widths).count, 2, "\(step): the chat laid out on the way, not only at the end: \(Set(widths).sorted())")
         XCTAssertLessThanOrEqual(abs(Double(widths.last ?? 0) - Double(width)), 1.5, "\(step): the last frame at the plate's width \(width): \(widths)")
-        if let settled = widths.lastIndex(where: { abs(Double($0) - Double(widths.last ?? 0)) > 1.5 }) {
-            let tail = widths[(settled + 1)...]
-            XCTAssertTrue(tail.allSatisfy { $0 == widths.last }, "\(step): laid out again after the motion's end: \(widths)")
-        }
         let following = frames.filter { $0.v[5] >= 0 }
         if following.count == frames.count {
             XCTAssertTrue(following.allSatisfy { $0.v[5] <= 1.5 }, "\(step): the end left the box: \(following.map { $0.v[5] })")

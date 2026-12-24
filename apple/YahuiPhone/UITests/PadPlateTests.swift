@@ -54,9 +54,9 @@ final class PadPlateTests: XCTestCase {
         return cond()
     }
 
-    /// The screen as the user sees it, upright, into `$YAHUI_FRAMES/<name>.png`.
+    /// The screen as the user sees it, upright, into `$YAHUI_FRAMES/<name>.png` (or `$YAHUI_SHOTS`).
     func shot(_ name: String) {
-        guard let dir = env["YAHUI_FRAMES"] else { return }
+        guard let dir = env["YAHUI_FRAMES"] ?? env["YAHUI_SHOTS"] else { return }
         let image = XCUIScreen.main.screenshot().image
         let format = UIGraphicsImageRendererFormat()
         format.scale = image.scale
@@ -225,6 +225,66 @@ final class PadPlateTests: XCTestCase {
         right.press(forDuration: 1.2, thenDragTo: left, withVelocity: XCUIGestureVelocity(400), thenHoldForDuration: 1.0)
         XCTAssertTrue(waitFor(8) { web.exists && web.frame.midX < grid.midX }, "the next drag swaps: \(web.frame)")
         XCTAssertTrue(waitFor(5) { !self.el("drop.glass").exists && !self.el("drop.well").exists }, "nothing carried after the next drop")
+    }
+
+    /// The chat plate carried from its header over the shell plate (Swap there), back over its own place and let go
+    /// there: nothing changes, so nothing travels. The app records that the carried picture ends where it was let go
+    /// (no landing); in every reading after the release no plate's picture shows, no empty well, and the chat plate is
+    /// at its place; both plates' frames are as before. Then a swap, for contrast: its picture lands in the shell
+    /// plate's place. Pictures: own-place-held, own-place-released, swap-released.
+    func testLetGoOverItsOwnPlaceEndsWithNoSecondMotion() throws {
+        let (web, grid) = notes()
+        let before = web.frame
+        let plates = frames().filter { $0.key.hasPrefix("plate:") }
+        XCTAssertEqual(plates.count, 2, "notes' two plates: \(plates)")
+        func screen(_ x: CGFloat, _ y: CGFloat) -> CGPoint { at(x, y).screenPoint }
+        let header = screen(before.minX + 90, grid.minY - 22), shell = screen(grid.minX + grid.width / 4, grid.midY)
+        let seen = Set(events())
+        var path = TouchPath(down: header, hold: 1.2)
+        path.move(to: shell, rest: 1.5)
+        path.move(to: screen(before.midX, before.midY), rest: 1.5)
+        let running = try path.start(in: app)
+        XCTAssertTrue(waitFor(6) { self.el("drop.well").exists }, "the plate is carried: its empty place")
+        let held = running.started.addingTimeInterval(path.duration - 0.5)
+        while Date() < held { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+        shot("own-place-held")
+        try running.wait()
+        shot("own-place-released")
+        var readings: [String] = []
+        let end = Date().addingTimeInterval(1.5)
+        while Date() < end {
+            let f = MainActor.assumeIsolated { try? web.snapshot().frame }
+            let picture = el("plate.picture").exists, well = el("drop.well").exists
+            let placed = f.map { abs($0.minX - before.minX) < 1 && abs($0.minY - before.minY) < 1 && abs($0.width - before.width) < 1
+                && abs($0.height - before.height) < 1 } ?? false
+            readings.append("\(placed ? "placed" : "chat \(f.map { "\($0)" } ?? "-")")\(picture ? " picture" : "")\(well ? " well" : "")")
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        print("PadPlateTests own place: readings \(readings)")
+        XCTAssertTrue(readings.allSatisfy { $0 == "placed" }, "after the release the chat plate is at its place, no picture, no well: \(readings)")
+        let new = Set(events()).subtracting(seen)
+        XCTAssertTrue(new.contains("drop picture ends where let go") && !new.contains { $0.hasPrefix("drop picture lands") },
+                      "the carried picture ends where it was let go: \(new)")
+        let after = frames().filter { $0.key.hasPrefix("plate:") }
+        for (id, r) in plates {
+            XCTAssertTrue(after[id].map { abs($0.minX - r.minX) < 1 && abs($0.minY - r.minY) < 1 && abs($0.width - r.width) < 1
+                && abs($0.height - r.height) < 1 } ?? false, "\(id) as before: \(String(describing: after[id])) vs \(r)")
+        }
+        nothingCarried("the release over its own place")
+
+        // The swap: something changes, its picture lands.
+        let seenSwap = Set(events())
+        var swap = TouchPath(down: header, hold: 1.2)
+        swap.move(to: shell, rest: 1.5)
+        try swap.start(in: app).wait()
+        shot("swap-released")
+        var pictured = false
+        let until = Date().addingTimeInterval(1.0)
+        while Date() < until, !pictured { pictured = el("plate.picture").exists }
+        print("PadPlateTests own place: the swap's landing picture seen by the test: \(pictured)")
+        XCTAssertTrue(waitFor(8) { web.exists && web.frame.midX < grid.midX }, "swapped: \(web.frame)")
+        let landed = Set(events()).subtracting(seenSwap)
+        XCTAssertTrue(landed.contains { $0.hasPrefix("drop picture lands ") }, "the swap's picture lands: \(landed)")
     }
 
     /// A long press on a header lifts the whole plate and nothing else: after a 1.2 s rest the system lifted the

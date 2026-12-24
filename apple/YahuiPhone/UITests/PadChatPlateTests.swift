@@ -25,7 +25,7 @@ final class PadChatPlateTests: XCTestCase {
     func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
         app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
     }
-    var keyboardUp: Bool { app.keyboards.count > 0 }
+    var keyboardUp: Bool { app.keyboardShown }
     func hasFocus(_ e: XCUIElement) -> Bool { (e.value(forKey: "hasKeyboardFocus") as? Bool) ?? false }
     func value(_ e: XCUIElement) -> String { e.value as? String ?? "" }
 

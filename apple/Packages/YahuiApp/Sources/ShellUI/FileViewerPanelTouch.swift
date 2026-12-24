@@ -70,7 +70,7 @@ struct ZeroKitTouchViewerPanel: View {
                     Image(systemName: "xmark")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(theme.color(.nativeSecondary))
-                        .frame(width: 36, height: L.touchTarget)
+                        .frame(width: L.touchTarget, height: L.touchTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

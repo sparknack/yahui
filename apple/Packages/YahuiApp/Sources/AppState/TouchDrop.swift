@@ -233,6 +233,20 @@ public enum TouchDrop {
         return Dictionary(placed.map { ($0.id, $0.rect) }, uniquingKeysWith: { a, _ in a })
     }
 
+    /// Whether letting `carried` go with `outcome` (nil: over no target) changes anything: only then does its
+    /// picture travel to where it lands. A release that changes nothing (its own place, a refusal, no target) ends
+    /// the picture where it was let go, and the plate shows at its place at once: no second motion.
+    public static func changes(_ carried: Carried, _ outcome: Outcome?) -> Bool {
+        outcome.flatMap { command(carried, $0) } != nil
+    }
+
+    /// The one scale at which a plate's picture of `size` covers a place of `place` (its top leading corner on the
+    /// place's, the rest clipped): a picture is never squashed into a place of another shape.
+    public static func pictureScale(_ size: CGSize, covering place: CGSize) -> CGFloat {
+        guard size.width > 0, size.height > 0 else { return 1 }
+        return max(place.width / size.width, place.height / size.height)
+    }
+
     /// The id the split preview gives the pane a split would make.
     public static let newPaneId = "touch-drop-new-pane"
 
@@ -417,6 +431,26 @@ extension LayoutTree {
         case let .split(axis, r, first, second):
             return .split(axis, ratio: r, first: first.inserting(id, beside: target, d), second: second.inserting(id, beside: target, d))
         }
+    }
+}
+
+/// A list under a carried pane (the touch sidebar's) scrolls by itself only where the finger rests near its top or
+/// bottom edge, and slowly there, so rows off screen can be reached and a row the finger rests on elsewhere stays
+/// under it: no speed farther than `band` points inside both edges (or outside the list), then faster the nearer
+/// the edge, up to `fastest` points a second at it.
+public enum CarryEdgeScroll {
+    public static let band = 64.0
+    public static let fastest = 320.0
+
+    /// Points a second, negative toward the list's start, for a finger `fromTop` points below the list's shown top
+    /// and `fromBottom` points above its shown bottom.
+    public static func speed(fromTop: Double, fromBottom: Double) -> Double {
+        func pull(_ d: Double) -> Double {
+            guard d >= 0, d < band else { return 0 }
+            let f = (band - d) / band
+            return fastest * f * f
+        }
+        return fromTop <= fromBottom ? -pull(fromTop) : pull(fromBottom)
     }
 }
 

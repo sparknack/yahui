@@ -314,6 +314,10 @@ extension UTType {
     @ObservationIgnored weak var landingView: LandingView?
     @ObservationIgnored private var spring: Task<Void, Never>?
     @ObservationIgnored private var expiry: Task<Void, Never>?
+    /// Where the finger of the drag under way is, in `fingerWindow`'s space, as the targets under it last saw it: a
+    /// list under it scrolls by it near its edges (`CarryEdgeScroll`).
+    @ObservationIgnored public private(set) var finger: CGPoint?
+    @ObservationIgnored public private(set) weak var fingerWindow: UIWindow?
 
     private init() {}
 
@@ -431,6 +435,7 @@ extension UTType {
     /// Without a drop taken, a tab it sprang open closes again: the window shows the tab it began in.
     func ended() {
         spring?.cancel(); spring = nil
+        finger = nil
         lifted = nil
         landsAt = nil
         let taken = carry.taken
@@ -474,6 +479,13 @@ extension UTType {
         }
     }
 
+    /// The finger of `session` over `view` (a target, or the window).
+    func moved(_ session: UIDropSession, over view: UIView) {
+        guard let w = view as? UIWindow ?? view.window else { return }
+        finger = session.location(in: w)
+        fingerWindow = w
+    }
+
     func updated(_ d: LiftDrop, at p: CGPoint) -> TouchDrop.Outcome? {
         guard let c = carry.carried else { return nil }
         let outcome = d.outcome(c, p)
@@ -491,32 +503,36 @@ extension UTType {
     }
 
     /// Let go over `d` at `p` (in `view`'s space): the command, once, its haptic and the plates' landing.
-    /// Where nothing takes it (no target, or one not for it) it goes home; refused, it goes home with the
-    /// error haptic.
+    /// A release that changes nothing (its own place, no target or one not for it, a refusal with the error
+    /// haptic) has no landing: the carried picture ends where it was let go and the plate shows at its place
+    /// at once (`TouchDrop.changes`).
     func perform(_ d: LiftDrop, at p: CGPoint, in view: UIView) {
         guard let c = carry.carried else { return }
         let outcome = d.outcome(c, p) ?? .home
         landsAt = nil
-        if let pane = c.pane {
-            if outcome.accepted {
-                prepareLanding(pane, outcome: outcome, target: d.owner == PlateDropLayer.owner || outcome == .home ? nil : view)
-            } else {
-                landsAt = grid?.plateRect(pane.paneId)
-            }
+        if let pane = c.pane, TouchDrop.changes(c, outcome) {
+            prepareLanding(pane, outcome: outcome, target: d.owner == PlateDropLayer.owner ? nil : view)
         }
         let (command, feedback) = change { $0.drop(d.owner, outcome: outcome) }
         play(feedback)
         if let command { Self.run(command, model ?? d.model) }
     }
 
-    /// The drop preview: the carried plate grows into the place it takes, or shrinks into the tab that takes it.
+    /// The drop preview: the carried plate grows into the place it takes (its picture at one scale, clipped to the
+    /// place), or shrinks into the tab that takes it. Without a place (nothing changed, Reduce Motion) the system's
+    /// preview ends where it was let go. Each is recorded for the checks.
     func dropPreview(_ preview: UITargetedDragPreview, in window: UIWindow?) -> UITargetedDragPreview? {
-        guard let window, let r = landsAt, !UIAccessibility.isReduceMotionEnabled else { return nil }
+        guard let window, let r = landsAt, !UIAccessibility.isReduceMotionEnabled else {
+            DebugFrames.shared.event("drop picture ends where let go")
+            return nil
+        }
+        DebugFrames.shared.event(String(format: "drop picture lands %.0f,%.0f,%.0f,%.0f", r.minX, r.minY, r.width, r.height))
         let centre = CGPoint(x: r.midX, y: r.midY)
         if let plate = lifted {
-            return UITargetedDragPreview(view: plate.lift, parameters: Self.outline(plate.rect.size),
-                                         target: UIDragPreviewTarget(container: window, center: centre,
-                                                                     transform: Self.scale(plate.rect.size, to: r.size)))
+            let picture = PlatePicture(plate.lift)
+            picture.cover(CGRect(origin: .zero, size: r.size))
+            return UITargetedDragPreview(view: picture, parameters: Self.outline(r.size),
+                                         target: UIDragPreviewTarget(container: window, center: centre))
         }
         return preview.retargetedPreview(with: UIDragPreviewTarget(container: window, center: centre,
                                                                    transform: Self.scale(preview.size, to: r.size)))
@@ -580,17 +596,13 @@ extension UTType {
 
     // MARK: Landing
 
-    /// The shown tab's plates as the drop lands: each slides from where it is
+    /// The shown tab's plates as a drop that changes something lands: each slides from where it is
     /// to where the outcome puts it (Reduce Motion: they fade), the carried
     /// plate arriving where the drop preview ends. `target`: a tab or New Tab
     /// took the pane (it shrinks into it).
     private func prepareLanding(_ p: TouchDrop.Pane, outcome: TouchDrop.Outcome, target: UIView?) {
         landsAt = target.map { $0.convert($0.bounds, to: nil) }
         guard let grid, let layout = grid.tab?.layout, let tab = grid.tab else { return }
-        if outcome == .home {
-            landsAt = grid.plateRect(p.paneId)
-            return
-        }
         let size = grid.bounds.size
         guard let to = TouchDrop.landing(layout, tabId: tab.id, plates: grid.rects, carrying: p.paneId, sourceTab: p.tabId,
                                          outcome: outcome, width: size.width, height: size.height, gap: grid.gap)
@@ -598,7 +610,7 @@ extension UTType {
         var moves: [Landing.Move] = []
         for (id, from) in grid.rects where id != p.paneId {
             guard let dest = to[id], let snap = grid.snapshots[id] else { continue }
-            moves.append(Landing.Move(id: id, view: snap, from: CGRect(from), to: CGRect(dest)))
+            moves.append(Landing.Move(id: id, view: PlatePicture(snap), from: CGRect(from), to: CGRect(dest)))
         }
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
         // Reduce Motion: the preview fades where it was let go (`dropPreview`) and the carried plate shows at its new
@@ -606,7 +618,7 @@ extension UTType {
         var arrival: Landing.Move?
         if target == nil, !reduceMotion, let dest = to[p.paneId], let view = lifted?.arrival {
             landsAt = grid.convert(CGRect(dest), to: nil)
-            arrival = Landing.Move(id: p.paneId, view: view, from: CGRect(dest), to: CGRect(dest))
+            arrival = Landing.Move(id: p.paneId, view: PlatePicture(view), from: CGRect(dest), to: CGRect(dest))
         }
         landing = Landing(tabId: tab.id, before: layout, carried: p.paneId, well: grid.rects[p.paneId], moves: moves, arrival: arrival,
                           reduceMotion: reduceMotion,
@@ -635,7 +647,7 @@ extension UTType {
     public struct Landing: Identifiable {
         struct Move {
             let id: String
-            let view: UIView
+            let view: PlatePicture
             let from: CGRect
             let to: CGRect
         }
@@ -673,6 +685,41 @@ struct LiftedPlate {
     let lift: UIView
     let carried: UIView
     let arrival: UIView
+}
+
+/// A plate's snapshot over a place in a landing: at one scale (`TouchDrop.pictureScale`), as large as covers the
+/// place from its top leading corner, clipped to it with the plate's corners. A plate that becomes half as tall
+/// shows its upper half, never its whole picture squashed; set inside an animation, it moves and resizes with it.
+final class PlatePicture: UIView {
+    private let snapshot: UIView
+    private let size: CGSize
+
+    init(_ snapshot: UIView) {
+        self.snapshot = snapshot
+        size = snapshot.bounds.size
+        super.init(frame: CGRect(origin: .zero, size: snapshot.bounds.size))
+        isUserInteractionEnabled = false
+        clipsToBounds = true
+        layer.cornerRadius = DesignTokens.Radius.plate
+        layer.cornerCurve = .continuous
+        snapshot.transform = .identity
+        snapshot.frame = CGRect(origin: .zero, size: size)
+        addSubview(snapshot)
+        // Seen by the checks while it shows.
+        isAccessibilityElement = true
+        accessibilityIdentifier = "plate.picture"
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// Over `r` (in its superview's space).
+    func cover(_ r: CGRect) {
+        let k = TouchDrop.pictureScale(size, covering: r.size)
+        transform = .identity
+        frame = r
+        snapshot.transform = CGAffineTransform(scaleX: k, y: k)
+        snapshot.center = CGPoint(x: size.width * k / 2, y: size.height * k / 2)
+    }
 }
 
 /// The grid shown by touch, as UIKit sees it: a background of the plates
@@ -911,10 +958,12 @@ final class LiftDropView: UIView {
     }
 
     func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnter session: UIDropSession) {
+        if let view { TouchLift.shared.moved(session, over: view) }
         if let drop { TouchLift.shared.entered(drop, session) }
     }
 
     func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate session: UIDropSession) -> UIDropProposal {
+        if let view { TouchLift.shared.moved(session, over: view) }
         if let drop, let view { _ = TouchLift.shared.updated(drop, at: session.location(in: view)) }
         return UIDropProposal(operation: session.allowsMoveOperation ? .move : .copy)
     }
@@ -1024,12 +1073,7 @@ final class LandingView: UIView {
         }
     }
 
-    /// Shown at the snapshot's own size, moved and scaled to cover `r`.
-    private func place(_ view: UIView, _ r: CGRect) {
-        let size = view.bounds.size
-        view.center = CGPoint(x: r.midX, y: r.midY)
-        view.transform = TouchLift.scale(size, to: r.size)
-    }
+    private func place(_ view: PlatePicture, _ r: CGRect) { view.cover(r) }
 
     /// Moved, arrived and the grid shows the new layout: the snapshots fade out over the real plates.
     private func finishIfDone() {

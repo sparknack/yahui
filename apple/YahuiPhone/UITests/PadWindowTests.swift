@@ -371,7 +371,7 @@ final class PadWindowTests: XCTestCase {
             let field = app.searchFields.firstMatch
             XCTAssertTrue(field.waitForExistence(timeout: 5), "\(tag): the search field pulled down")
             field.tap()
-            let up = waitFor(5) { self.app.keyboards.count > 0 }
+            let up = waitFor(5) { self.app.keyboardShown }
             sleep(1)
             let after = frames()
             let kb = app.keyboards.firstMatch
@@ -387,7 +387,7 @@ final class PadWindowTests: XCTestCase {
             }
             let cancel = app.buttons.matching(NSPredicate(format: "label == 'Cancel' OR label == 'Close'")).firstMatch
             if cancel.exists { cancel.tap() } else if kb.exists { kb.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'hide keyboard' OR label CONTAINS[c] 'dismiss'")).firstMatch.tap() }
-            XCTAssertTrue(waitFor(5) { self.app.keyboards.count == 0 }, "\(tag): the keyboard down")
+            XCTAssertTrue(waitFor(5) { !self.app.keyboardShown }, "\(tag): the keyboard down")
         }
         resize(width: 2000)
     }

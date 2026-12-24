@@ -164,6 +164,21 @@ struct TouchDropTests {
         #expect(CapsuleSwipe.lock(dx: 2, dy: 1, after: 1.2) == .menu)
     }
 
+    // MARK: A list under a carried pane
+
+    /// Still away from its edges and outside it; near an edge slow, faster the nearer, toward that edge's side.
+    @Test func carriedListScrollsOnlyNearItsEdgesAndSlowly() {
+        #expect(CarryEdgeScroll.speed(fromTop: 300, fromBottom: 300) == 0, "the middle")
+        #expect(CarryEdgeScroll.speed(fromTop: 64, fromBottom: 500) == 0, "a band's width from the top")
+        #expect(CarryEdgeScroll.speed(fromTop: -10, fromBottom: 600) == 0, "above the list")
+        #expect(CarryEdgeScroll.speed(fromTop: 600, fromBottom: -10) == 0, "below the list")
+        let nearTop = CarryEdgeScroll.speed(fromTop: 16, fromBottom: 500), atTop = CarryEdgeScroll.speed(fromTop: 0, fromBottom: 500)
+        #expect(nearTop < 0 && atTop < nearTop, "toward the start, faster at the edge: \(nearTop), \(atTop)")
+        let nearFoot = CarryEdgeScroll.speed(fromTop: 500, fromBottom: 16)
+        #expect(nearFoot > 0 && nearFoot == -nearTop, "toward the end at the foot: \(nearFoot)")
+        #expect(-atTop <= CarryEdgeScroll.fastest && CarryEdgeScroll.fastest <= 400, "slow")
+    }
+
     // MARK: Pull down the overview
 
     /// The overview follows the pull from its first movement; let go before half its travel it goes
@@ -505,6 +520,28 @@ struct TouchDropTests {
                                       outcome: .beside(tabId: "t1", paneId: "b", direction: .down), width: 1000, height: 800, gap: 8)
         #expect(below?["b"]?.width == 984 && below?["a"]?.width == 984 && (below?["a"]?.y ?? 0) > (below?["b"]?.y ?? 0),
                 "\(String(describing: below))")
+    }
+
+    /// Only a release that runs a command has a landing (the carried picture travels to its place): over its own
+    /// place, over no target and over a refusal nothing changes, so nothing travels and nothing else moves.
+    @Test func onlyAReleaseThatChangesSomethingLands() {
+        let c = TouchDrop.Carried.pane(pane())
+        #expect(!TouchDrop.changes(c, .home), "its own place")
+        #expect(!TouchDrop.changes(c, nil), "no target")
+        #expect(!TouchDrop.changes(c, .refused("Too small to split")), "a refusal")
+        #expect(!TouchDrop.changes(c, .reorder(tabId: "t1", before: nil)), "a tab's reorder does not fit a pane")
+        #expect(TouchDrop.changes(c, .swap("b")))
+        #expect(TouchDrop.changes(c, .beside(tabId: "t2", paneId: "b", direction: .down)))
+        #expect(TouchDrop.changes(c, .tab("t2")) && TouchDrop.changes(c, .newTab) && TouchDrop.changes(c, .newTabIn("w2")))
+    }
+
+    /// A plate's picture covers its new place at one scale from its top leading corner: a plate halved in height keeps
+    /// its scale (its upper half shows), one that grows is enlarged evenly; never squashed.
+    @Test func aPlatesPictureIsNeverSquashedIntoItsPlace() {
+        #expect(TouchDrop.pictureScale(CGSize(width: 1000, height: 800), covering: CGSize(width: 1000, height: 396)) == 1)
+        #expect(TouchDrop.pictureScale(CGSize(width: 496, height: 800), covering: CGSize(width: 992, height: 800)) == 2)
+        #expect(TouchDrop.pictureScale(CGSize(width: 1000, height: 800), covering: CGSize(width: 500, height: 200)) == 0.5)
+        #expect(TouchDrop.pictureScale(.zero, covering: CGSize(width: 10, height: 10)) == 1)
     }
 }
 

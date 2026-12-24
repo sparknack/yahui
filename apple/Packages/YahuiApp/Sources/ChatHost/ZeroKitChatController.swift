@@ -300,8 +300,14 @@ import simd
     var suppressOutwardMomentum: Bool = false
     /// A row was opened or closed by a click and has not come to rest (`settleToggle`).
     var toggleMayRestoreAutoFollow: Bool = false
-    /// The row opened by the last click while it grows: the view moves with it (`openingReveal`).
+    /// The row opened by the last click while it grows: the view moves with it (`openingReveal`, `holdOpeningHead`).
     var openingRowID: String?
+    /// Opened while the view followed the end: the highest its head goes on screen while the end is held (the readable
+    /// band's top, or where the head was when it was already above it); nil: the opening began away from the end.
+    private var openingHeadLimit: Float?
+    /// Rows the timeline no longer has that stay drawn while they shrink to nothing (the steps of a fold just closed);
+    /// cut once they get there (`cutLeftRows`).
+    private var leavingRowIds: Set<String> = []
     private var scrollbarHoldRemaining: Float = 0
     public private(set) var scrollbarAlpha: Float = 0
 
@@ -341,8 +347,6 @@ import simd
     public private(set) var nestedVerticalZones: [NestedScrollZone] = []
     var activeNestedScrollZoneID: String?
     var lastPointerPt: CGPoint?
-    private var pendingFoldRevealWorkId: String?
-    private var pendingFoldRevealUntil: CFTimeInterval = 0
     private var lastShowMessageTimes: Bool = false
     private var lastShowCopyFinal: Bool = false
     private var toolLinesWrapCache: [String: [String]] = [:]
@@ -748,6 +752,7 @@ import simd
             composerSessionChanged()
             rowAnimById.removeAll()
             animatingRowIds.removeAll()
+            leavingRowIds.removeAll()
             leavingLine = nil
             invalidateMeasureCaches()
             horizontalOffsets.removeAll()
@@ -1313,7 +1318,9 @@ import simd
                     animatingRowIds.remove(id)
                     continue
                 }
-                let targetH = st.measuredHeight
+                // A leaving row shrinks to nothing and fades out as it came in.
+                let leaving = leavingRowIds.contains(id)
+                let targetH = leaving ? 0 : st.measuredHeight
                 if st.animatedHeight < 0 {
                     st.animatedHeight = targetH
                     st.alpha = 1.0
@@ -1332,7 +1339,10 @@ import simd
                     bubbleWidths[id] = bw
                     heightMoved = true
                 }
-                if st.alpha < 0.995 {
+                if leaving {
+                    st.alpha -= st.alpha * alphaK
+                    alphaMoved = true
+                } else if st.alpha < 0.995 {
                     st.alpha += (1.0 - st.alpha) * alphaK
                     alphaMoved = true
                 } else if st.alpha != 1.0 {
@@ -1340,10 +1350,11 @@ import simd
                     alphaMoved = true
                 }
                 rowAnimById[id] = st
-                if st.animatedHeight == targetH && st.alpha >= 1.0 {
+                if st.animatedHeight == targetH && (leaving || st.alpha >= 1.0) {
                     animatingRowIds.remove(id)
                 }
             }
+            cutLeftRows()
 
             if heightMoved && lastLayoutWidth > 60 {
                 updateAnimatedLayout(viewportPt: viewportPt)
@@ -1564,14 +1575,32 @@ import simd
         var settled = false
         for id in Array(animatingRowIds) where !drawnIds.contains(id) {
             if var st = rowAnimById[id] {
-                st.animatedHeight = st.measuredHeight
-                st.alpha = 1.0
+                let leaving = leavingRowIds.contains(id)
+                st.animatedHeight = leaving ? 0 : st.measuredHeight
+                st.alpha = leaving ? 0 : 1.0
                 rowAnimById[id] = st
             }
             animatingRowIds.remove(id)
             settled = true
         }
+        cutLeftRows()
         if settled { updateAnimatedLayout(viewportPt: viewportPt) }
+    }
+
+    /// Cuts the leaving rows that are no longer moving (shrunk to nothing). The layout loses them at the same places,
+    /// so every other row stays where it was laid out: a row of no height adds no gap either (`layoutRowOffsets`).
+    private func cutLeftRows() {
+        let gone = leavingRowIds.subtracting(animatingRowIds)
+        guard !gone.isEmpty else { return }
+        leavingRowIds.subtract(gone)
+        let kept = cachedRows.indices.filter { !gone.contains(cachedRows[$0].id) }
+        if rowTopY.count == cachedRows.count && rowHeights.count == cachedRows.count && rowAlphas.count == cachedRows.count {
+            rowTopY = kept.map { rowTopY[$0] }
+            rowHeights = kept.map { rowHeights[$0] }
+            rowAlphas = kept.map { rowAlphas[$0] }
+        }
+        cachedRows = kept.map { cachedRows[$0] }
+        for id in gone { rowAnimById[id] = nil }
     }
 
     /// An elapsed-time label on screen with nothing else moving: one frame at the next second.
@@ -1705,13 +1734,8 @@ import simd
             pinRowForToggle(workId, collapsing: wasExpanded)
             let matchingRuns = cachedRows.first(where: { $0.id == workId })?.workRunIds ?? []
             let runsToLoad = !matchingRuns.isEmpty ? matchingRuns : (workId.hasPrefix("w:") ? [workId] : [])
-            let nowExpanded = timeline.toggleWorkExpanded(workId)
-            if nowExpanded {
-                pendingFoldRevealWorkId = workId
-                pendingFoldRevealUntil = CACurrentMediaTime() + 0.5
+            if timeline.toggleWorkExpanded(workId) {
                 readOnOpen(runsToLoad, runs: true)
-            } else {
-                pendingFoldRevealWorkId = nil
             }
             requestRender(immediateWake: true)
             return
@@ -2667,19 +2691,43 @@ import simd
         return trimmed
     }
 
+    /// A row opened or closed by a click, whichever row it is. With the view at the end it keeps following: the end
+    /// stays over the message box, and the row's head and what is above it move by the growth or the shrink, an
+    /// opening one until its head reaches the readable band's top (`holdOpeningHead`). Away from the end the head
+    /// holds, and an opening row near the message box brings its bottom into view (`openingReveal`).
     private func pinRowForToggle(_ rowID: String, collapsing: Bool) {
-        // A row closed with the view at the end keeps the end over the message box: what is above comes down by the
-        // shrink, and rows that leave at once (a fold's steps) settle the view to the new end (`holdBottom`).
-        let following = collapsing && (isAutoFollow || (rowsAtRest && scroll.maxOffset - scroll.offset <= 1))
+        let following = isAutoFollow || (rowsAtRest && scroll.maxOffset - scroll.offset <= 1)
         isAutoFollow = following
         toggleMayRestoreAutoFollow = !following
         openingRowID = collapsing ? nil : rowID
+        openingHeadLimit = nil
         if let idx = cachedRows.firstIndex(where: { $0.id == rowID }), idx < rowTopY.count {
             anchoredRowID = rowID
             anchoredRowScreenY = rowTopY[idx] - scroll.offset
+            if following && !collapsing { openingHeadLimit = min(readableBand.top, anchoredRowScreenY) }
         } else {
             captureScrollAnchor()
         }
+    }
+
+    /// While a row opened at the end grows, the end is held only as far as the row's head stays at or below its limit
+    /// (`openingHeadLimit`): there the head stops, following goes off, and the rest of the row and the rows after it
+    /// go under the message box. The reader's place is now the opened row.
+    private func holdOpeningHead() {
+        guard let limit = openingHeadLimit, let id = openingRowID, endRise == nil, !readerMovesView,
+              rowTopY.count == cachedRows.count, let i = cachedRows.firstIndex(where: { $0.id == id }),
+              rowTopY[i] - scroll.offset < limit - 0.01 else { return }
+        isAutoFollow = false
+        toggleMayRestoreAutoFollow = true
+        scroll.snapTo(max(0, rowTopY[i] - limit))
+        anchoredRowID = id
+        anchoredRowScreenY = rowTopY[i] - scroll.offset
+    }
+
+    /// A row closing away from the end (its head held) that brings the content's end up to the view at `desired`: from
+    /// there the view follows the end, and the head comes down by the rest of the shrink.
+    private func closingReachesEnd(_ desired: Float) -> Bool {
+        toggleMayRestoreAutoFollow && openingRowID == nil && !readerMovesView && contentEnd > 0 && desired >= contentEnd - 0.5
     }
 
     /// The rows are where the last layout put them: no change waits for a layout (a row just opened or closed), and no
@@ -2690,12 +2738,17 @@ import simd
         }
     }
 
-    /// A row opened or closed by a click came to rest (laid out, nothing moving): with the view at the end then (a row
-    /// opened at the end, or closed there), the chat follows its end again.
+    /// A row opened or closed by a click came to rest (laid out, nothing moving, and the read its opening asked for
+    /// ended: what that read brings is part of the opening): with the view at the end then (a row opened near the end
+    /// and brought into view, or closed there), the chat follows its end again.
     private func settleToggle() {
-        guard toggleMayRestoreAutoFollow, animatingRowIds.isEmpty, timeline.revisionCounter == lastTimelineRev else { return }
-        toggleMayRestoreAutoFollow = false
+        guard toggleMayRestoreAutoFollow || openingRowID != nil, animatingRowIds.isEmpty,
+              timeline.revisionCounter == lastTimelineRev,
+              openingRowID.flatMap({ id in cachedRows.first { $0.id == id } })?.isLoading != true else { return }
         openingRowID = nil
+        openingHeadLimit = nil
+        guard toggleMayRestoreAutoFollow else { return }
+        toggleMayRestoreAutoFollow = false
         if scroll.maxOffset > 0 && scroll.offset >= scroll.maxOffset - 1.0 {
             isAutoFollow = true
         }
@@ -2846,6 +2899,7 @@ import simd
             scroll.snapTo(scroll.maxOffset)
         }
         endBeforeLayout = scroll.maxOffset
+        holdOpeningHead()
     }
 
     /// The end of the content (`scroll.maxOffset` takes in the room the end's motion holds under it too).
@@ -2919,6 +2973,39 @@ import simd
         }
     }
 
+    /// The timeline's rows with the steps of a fold that closed kept under it (`leavingRowIds`), as they were laid out:
+    /// they shrink to nothing by the rows' curve and are cut there, so a closing moves the rows around it as the
+    /// opening did. A step that was not drawn yet goes at once; so does every one when `cutAll` (the layout's width or
+    /// style changed, and every height is taken at once).
+    private func keepingLeavingRows(_ next: [ZeroKitChatTimeline.DisplayRow], cutAll: Bool) -> [ZeroKitChatTimeline.DisplayRow] {
+        guard !cutAll, !cachedRows.isEmpty else {
+            leavingRowIds.removeAll()
+            return next
+        }
+        let nextIds = Set(next.map(\.id))
+        var under: [String: [ZeroKitChatTimeline.DisplayRow]] = [:]
+        var fold: String?
+        for row in cachedRows {
+            guard row.indented else { fold = row.id; continue }
+            guard let fold, nextIds.contains(fold), !nextIds.contains(row.id), !pendingDeferredRowIds.contains(row.id),
+                  (rowAnimById[row.id]?.animatedHeight ?? 0) > 0.3 else { continue }
+            under[fold, default: []].append(row)
+        }
+        leavingRowIds.removeAll()
+        guard !under.isEmpty else { return next }
+        var out: [ZeroKitChatTimeline.DisplayRow] = []
+        out.reserveCapacity(next.count + under.values.reduce(0) { $0 + $1.count })
+        for (i, row) in next.enumerated() {
+            out.append(row)
+            // Only under a fold that closed: one still open shows the steps it has.
+            if let rows = under[row.id], !(i + 1 < next.count && next[i + 1].indented) {
+                out += rows
+                leavingRowIds.formUnion(rows.map(\.id))
+            }
+        }
+        return out
+    }
+
     private func recomputeLayoutIfNeeded(widthPt: Float, viewportPt: CGSize, palette: ResolvedColors, atlas: GlyphAtlas?) {
         let widthInt = max(180, Int(widthPt.rounded()))
         let quantizedW = Float(widthInt)
@@ -2961,18 +3048,23 @@ import simd
             let oldScreenY = oldAnchorIdx.flatMap { idx in idx < rowTopY.count ? (rowTopY[idx] - scroll.offset) : nil }
 
             let previousRowCount = cachedRows.count
-            let nextRows = timeline.visibleRows()
+            let snapExistingHeights = widthChanged || styleChanged
+            let nextRows = keepingLeavingRows(timeline.visibleRows(), cutAll: snapExistingHeights)
             let replaced = timeline.sentReplaced
             // A recorded message that takes a rising bubble's place rises in its place.
             if let from = riseRowsFrom, let taken = replaced.first(where: { $0.value == from })?.key { riseRowsFrom = taken }
-            let addedCount = max(0, nextRows.count - previousRowCount)
-            let isFoldReveal = pendingFoldRevealWorkId != nil && CACurrentMediaTime() < pendingFoldRevealUntil
-            if !isFoldReveal { pendingFoldRevealWorkId = nil }
-            let isBulkBatch = (previousRowCount == 0 && !ownSendToLayOut) || (!isFoldReveal && addedCount > 12)
+            // Steps that come under a fold already laid out (read when it opened, however long the read took) grow in
+            // as the steps known at the click do: they are not a bulk load.
+            var stepsRead = 0
+            var fold: String?
+            for row in nextRows {
+                if !row.indented { fold = row.id } else if rowAnimById[row.id] == nil, let fold, rowAnimById[fold] != nil { stepsRead += 1 }
+            }
+            let addedCount = max(0, nextRows.count - previousRowCount - stepsRead)
+            let isBulkBatch = (previousRowCount == 0 && !ownSendToLayOut) || addedCount > 12
             ownSendToLayOut = false
             let zoom = Float(max(70, min(200, zoomPercent))) / 100.0
             let isDark = !palette.isLight
-            let snapExistingHeights = widthChanged || styleChanged
             settleRef = isAutoFollow && !snapExistingHeights ? topRowOnScreen() : nil
             departingLine = nil
             if nextRows.contains(where: { $0.entry.id == "working" }) {
@@ -3037,7 +3129,7 @@ import simd
                     let animH = snapExistingHeights || pendingDeferredRowIds.contains(row.id) ? measured : prev.animatedHeight
                     let alphaVal: Float = (snapExistingHeights || isBulkBatch) ? 1.0 : prev.alpha
                     nextAnims[row.id] = RowAnim(measuredHeight: measured, animatedHeight: animH, alpha: alphaVal)
-                    if abs(animH - measured) > 0.3 || alphaVal < 0.995 {
+                    if abs(animH - measured) > 0.3 || alphaVal < 0.995 || leavingRowIds.contains(row.id) {
                         nextAnimatingIds.insert(row.id)
                     }
                 } else if row.indented && !snapExistingHeights && !isBulkBatch {
@@ -3083,12 +3175,8 @@ import simd
                 hold = .row(index: newIdx, screenY: prevY, keepsMotion: true)
             }
             layoutMeasuringDrawnRows(viewportPt: viewportPt, palette: palette, atlas: atlas, hold: hold)
-            if case .row(let idx, let prevY, true) = hold, toggleMayRestoreAutoFollow, openingRowID == nil,
-               idx < rowTopY.count, rowTopY[idx] - scroll.offset - prevY > 0.5 {
-                // A row closed near the end whose rows left at once (a fold's steps) brought the end above the view:
-                // from where the view was, it settles to the new end and follows it.
+            if case .row(let idx, let prevY, true) = hold, idx < rowTopY.count, closingReachesEnd(rowTopY[idx] - prevY) {
                 isAutoFollow = true
-                settleRef = (cachedRows[idx].id, prevY)
                 holdBottom()
             }
             settleRef = nil
@@ -3357,7 +3445,12 @@ import simd
             holdBottom()
         } else if let idx = oldAnchorIdx, let prevY = oldScreenY {
             let desired = rowTopY[idx] - prevY
-            shiftScrollPreservingMomentum(to: desired + openingReveal(grownFrom: opening, desired: desired))
+            if closingReachesEnd(desired) {
+                isAutoFollow = true
+                holdBottom()
+            } else {
+                shiftScrollPreservingMomentum(to: desired + openingReveal(grownFrom: opening, desired: desired))
+            }
             anchoredRowScreenY = rowTopY[idx] - scroll.offset
         }
     }
@@ -3393,10 +3486,11 @@ import simd
         rowHeights = Array(repeating: 40, count: cachedRows.count)
         rowAlphas = Array(repeating: 1, count: cachedRows.count)
         for (i, row) in cachedRows.enumerated() {
-            if i > 0 { curY += entryGap(after: cachedRows[i - 1], before: row) }
-            rowTopY[i] = curY
             let anim = rowAnimById[row.id]
             let h = max(0, anim?.animatedHeight ?? 40)
+            // A fold's step comes and goes with the gap over it: the gap is never more than the step's height.
+            if i > 0 { curY += row.indented ? min(h, entryGap(after: cachedRows[i - 1], before: row)) : entryGap(after: cachedRows[i - 1], before: row) }
+            rowTopY[i] = curY
             rowHeights[i] = h
             rowAlphas[i] = anim?.alpha ?? 1.0
             curY += h
@@ -4232,7 +4326,8 @@ import simd
                 rect: rowRect,
                 alpha: alpha,
                 ctx: ctx,
-                clip: rowClip,
+                // A leaving row shows only what its shrinking height still holds.
+                clip: leavingRowIds.contains(row.id) ? rowRect.intersection(rowClip) : rowClip,
                 palette: palette,
                 zoom: zoom,
                 hoveredID: hoveredID

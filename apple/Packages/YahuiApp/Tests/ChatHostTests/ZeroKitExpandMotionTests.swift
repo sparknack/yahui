@@ -8,10 +8,10 @@ import ZeroKitCore
 import ZeroKitMac
 
 /// A row opened by a click on its header (the turn's changes card, a fold of work) grows under its header by the rows'
-/// curve (`ZeroKitRowGrowth`). With room below, the header stays and the rows below move; without (the conversation's
-/// end, a row near the message box), the view moves with the growth in the same frames, as far as the row's bottom
-/// needs to stay above the message box and never so far that the header leaves the view's top. Closing: in the middle
-/// the header stays; at the end the chat keeps following its end, and the rows above come down by the shrink.
+/// curve (`ZeroKitRowGrowth`), and closing shrinks it by the same curve (a fold's steps shrink to nothing, then leave).
+/// With the view at the end the chat keeps following: the end stays over the message box, and the header and what is
+/// above it move by the growth or the shrink, until an opening header reaches the readable band's top. Away from the
+/// end the header stays; a row opening near the message box moves the view as far as its bottom needs to stay above it.
 @Suite("ZeroKit expansion motion", .serialized)
 @MainActor
 struct ZeroKitExpandMotionTests {
@@ -60,7 +60,45 @@ struct ZeroKitExpandMotionTests {
         var following: Bool
         /// The view at the content's end.
         var atEnd: Bool
+        var offset: Float
+        /// The bottom of the conversation's last row on screen (at "end": the reply's or the card's).
+        var end: Float
+        /// The top of the reply after the fold on screen.
+        var replyTop: Float
         var height: Float { bottom - top }
+    }
+
+    /// The fold's own steps (a reasoning item and three edits).
+    static let foldSteps = ["r1", "tc-a", "tc-b", "tc-c"]
+
+    /// `n` more steps of the fold (tool calls after its own, before the reply), as items.
+    static func moreSteps(_ n: Int) -> [String] {
+        (0..<n).map { i in
+            #"{"id":"x\#(i)","position":"\#(231 + i)","revision":"2","turn_id":"t1","kind":"tool_call","call_id":"call-x\#(i)","name":"Read","tool_kind":"read","state":"succeeded","summary":"notes-\#(i).md"}"#
+        }
+    }
+
+    /// The fixture with `n` more steps in the fold, the view at `place` again.
+    static func foldFixture(_ place: String, more n: Int, height: CGFloat) async throws -> Fixture {
+        let f = try await fixture(place, row: "w:e1", height: height)
+        f.controller.applyPush(.apply(headerJSON: "", upserts: moreSteps(n), removed: []))
+        try f.run(90)
+        if place == "end" {
+            f.controller.isAutoFollow = true
+            f.controller.scroll.snapTo(f.controller.scroll.maxOffset)
+            try f.run(10)
+        }
+        return f
+    }
+
+    /// Following the end: in every frame the conversation's end is over the message box, and the chat follows it.
+    static func expectEndHeld(_ m: [Frame], _ f: Fixture, _ stage: String, sourceLocation: SourceLocation = #_sourceLocation) {
+        let band = f.controller.readableBandForTesting()
+        for (i, fr) in m.enumerated() {
+            #expect(abs(fr.end - band.bottom) < 0.5 && fr.following,
+                    "\(stage) frame \(i): the end at \(fr.end), the box at \(band.bottom), following \(fr.following)",
+                    sourceLocation: sourceLocation)
+        }
     }
 
     /// Frames `first`...`last` after a click on `hit`: frame 0 is the click's (nothing stepped), each later one a step
@@ -73,9 +111,12 @@ struct ZeroKitExpandMotionTests {
             let shot = [0, 3, 8, last].contains(i) ? "\(name)-\(i)" : nil
             let hits = i == 0 ? try f.frame(shot: shot) : try f.run(1, shot: shot)
             let g = f.controller.rowGroupReadingForTesting(rowId(hit))
+            let end = ["a1", "a2", "changes:t1"].compactMap { f.controller.rowReadingForTesting($0)?.bottom }.max() ?? .nan
             out.append(Frame(header: hits.first { $0.id == hit }?.rectPt ?? .null, top: g?.top ?? .nan, bottom: g?.bottom ?? .nan,
                              following: f.controller.isAutoFollow,
-                             atEnd: f.controller.scroll.offset >= f.controller.scroll.maxOffset - 0.5))
+                             atEnd: f.controller.scroll.offset >= f.controller.scroll.maxOffset - 0.5,
+                             offset: f.controller.scroll.offset, end: end,
+                             replyTop: f.controller.rowReadingForTesting("a1")?.top ?? .nan))
         }
         return out
     }
@@ -86,7 +127,8 @@ struct ZeroKitExpandMotionTests {
 
     /// A row that grows: in every frame its header moves only up, by at most what the row grew since the frame before;
     /// its bottom stays in the readable band unless its top has reached the band's top (a row taller than the band); its
-    /// top never leaves the band's top. Over all frames the header rose exactly as far as the bottom needed.
+    /// top never leaves the band's top. Over all frames the header rose exactly as far as the bottom needed, or, with the
+    /// view following the end at the click, by the whole growth up to the band's top.
     static func expectMovesWithItsGrowth(_ m: [Frame], _ f: Fixture, _ stage: String, sourceLocation: SourceLocation = #_sourceLocation) {
         let band = f.controller.readableBandForTesting()
         for i in m.indices.dropFirst() {
@@ -100,19 +142,23 @@ struct ZeroKitExpandMotionTests {
                     sourceLocation: sourceLocation)
         }
         guard let a = m.first, let z = m.last else { return }
-        let needed = max(0, min(a.bottom + (z.height - a.height) - band.bottom, a.top - band.top))
+        let needed = a.following ? max(0, min(z.height - a.height, a.top - band.top))
+            : max(0, min(a.bottom + (z.height - a.height) - band.bottom, a.top - band.top))
         let rose = Float(a.header.minY - z.header.minY)
         #expect(abs(rose - needed) < 0.5, "\(stage): the header rose \(rose) in all, the bottom needed \(needed)", sourceLocation: sourceLocation)
     }
 
-    /// Opening and closing, by frames. Before: the header stayed in every frame wherever the row was, and a row opened
-    /// at the end or near the message box grew under it ("Latest" over the header); following stayed off.
+    /// Opening and closing, by frames. At the end the chat keeps following: the end stays over the message box, the
+    /// header rises by the growth and comes down by the shrink. Before the motion: the header stayed in every frame
+    /// wherever the row was, and a row opened at the end or near the message box grew under it ("Latest" over the
+    /// header); following stayed off. Before following at the end: a fold opened at the end brought only its own bottom
+    /// over the message box, and the reply after it stayed under the box.
     @Test(arguments: ["chg:t1", "work:w:e1"], ["end", "edge", "middle"])
     func anOpeningRowMovesTheViewAsFarAsItsBottomNeeds(hit: String, place: String) async throws {
         let f = try await Self.fixture(place, row: Self.rowId(hit))
         let band = f.controller.readableBandForTesting()
         let card = hit == "chg:t1"
-        let endsConversation = card && place == "end"
+        let following = place == "end"
         for opening in [true, false] {
             let stage = "\(card ? "card" : "fold")-\(place)-\(opening ? "open" : "close")"
             let before = try #require(f.frame().first { $0.id == hit }, "\(stage): the header drawn").rectPt
@@ -129,32 +175,23 @@ struct ZeroKitExpandMotionTests {
                 Self.expectMovesWithItsGrowth(m, f, stage)
                 if place == "middle" {
                     #expect(m.allSatisfy { abs($0.header.minY - before.minY) < 0.5 }, "\(stage): the header stays")
-                } else {
+                } else if place == "edge" {
                     #expect(abs(m[m.count - 1].bottom - band.bottom) < 0.5, "\(stage): the bottom ends over the message box")
                 }
             } else {
-                // The header stays, unless the content's end comes up to it: then it comes down by the shrink, or, as
-                // a fold's steps leave at once, with the view settling to the new end.
-                let total = Float(m[m.count - 1].header.minY - m[0].header.minY)
+                // The header stays, unless the content's end comes up to it: then it comes down by the shrink.
                 for i in m.indices.dropFirst() {
                     let fall = Float(m[i].header.minY - m[i - 1].header.minY)
                     #expect(fall > -0.5, "\(stage) frame \(i): the header rose \(-fall)")
-                    #expect(fall < max(0, m[i - 1].height - m[i].height) + 0.5 || fall < total * 0.5,
-                            "\(stage) frame \(i): the header came down \(fall) of \(total)")
+                    #expect(fall < max(0, m[i - 1].height - m[i].height) + 0.5, "\(stage) frame \(i): the header came down \(fall)")
                     #expect(fall < 0.5 || m[i].atEnd, "\(stage) frame \(i): the header came down \(fall) short of the end")
-                    if endsConversation {
-                        #expect(abs(m[i].bottom - band.bottom) < 0.5, "\(stage) frame \(i): the end stays over the message box: \(m[i].bottom)")
-                    }
                 }
                 if place == "middle" {
                     #expect(m.allSatisfy { abs($0.header.minY - before.minY) < 0.5 }, "\(stage): the header stays")
                 }
             }
-            if endsConversation {
-                // Opening, following comes on once the row rests; closing at the end keeps it.
-                for (i, fr) in m.enumerated() where abs(fr.height - h1) > 0.3 {
-                    #expect(fr.following != opening, "\(stage) frame \(i): following \(fr.following) while the row moves")
-                }
+            if following {
+                Self.expectEndHeld(m, f, stage)
                 #expect(f.controller.isAutoFollow && !f.controller.showsLatestPill, "\(stage): at rest the chat follows its end")
             }
             guard card else { continue }
@@ -200,24 +237,127 @@ struct ZeroKitExpandMotionTests {
     }
 
     /// Updates that come in every frame while the card opens at the end (the reads its opening asks for, the agent's
-    /// state) do not turn following on: the view moves only with the growth, and follows the end once the card rests.
-    /// Before the update rule: the first of them made the view follow the end at once. Before the motion: the card grew
-    /// under the message box.
+    /// state) leave the motion to the growth: the end stays over the message box in every frame, and the header rises
+    /// by the growth only. Before the update rule: the first of them made the view jump to the end at once. Before the
+    /// motion: the card grew under the message box.
     @Test func updatesInEveryFrameOfAnOpeningAtTheEndLeaveTheMotionToTheGrowth() async throws {
         let f = try await Self.fixture("end")
-        let band = f.controller.readableBandForTesting()
         f.click("chg:t1")
         let m = try Self.frames(f, "chg:t1", name: "pushes-end-open") { _ in
             f.controller.applyPush(.apply(headerJSON: "", upserts: [], removed: []))
         }
         Self.log("pushes", m)
         Self.expectMovesWithItsGrowth(m, f, "pushes")
-        let h1 = try #require(m.last).height
-        for (i, fr) in m.enumerated() where abs(fr.height - h1) > 0.3 {
-            #expect(!fr.following, "frame \(i): following while the card grows")
-        }
-        #expect(abs(m[m.count - 1].bottom - band.bottom) < 0.5, "the bottom ends over the message box")
+        Self.expectEndHeld(m, f, "pushes")
         #expect(f.controller.isAutoFollow, "at rest the chat follows its end")
+    }
+
+    /// A fold opened at the end of the conversation with rows after it (the reply, the card): the end stays over the
+    /// message box in every frame, the header rises by the growth in every frame, and the chat follows its end at rest.
+    /// Before: the view held until the fold's own bottom reached the message box and stopped there, short of the end,
+    /// with following off and the reply under the box.
+    @Test func aFoldOpenedAtTheEndKeepsTheEndOverTheMessageBox() async throws {
+        let f = try await Self.foldFixture("end", more: 6, height: 1000)
+        f.click("work:w:e1")
+        let m = try Self.frames(f, "work:w:e1", name: "fold-end-follow-open")
+        Self.log("fold end follow", m)
+        Self.expectEndHeld(m, f, "open")
+        for i in m.indices.dropFirst() {
+            let rise = Float(m[i - 1].header.minY - m[i].header.minY)
+            let grew = m[i].height - m[i - 1].height
+            #expect(rise > -0.5 && abs(rise - grew) < 0.5, "frame \(i): the header rose \(rise), the fold grew \(grew)")
+        }
+        #expect(m[m.count - 1].height > m[0].height + 150, "the fold opened: \(m[0].height) -> \(m[m.count - 1].height)")
+        #expect(f.controller.isAutoFollow && !f.controller.showsLatestPill, "at rest the chat follows its end")
+        f.conversation.release()
+        await f.readsSettled("the fold's runs")
+    }
+
+    /// The fold's steps arrive two frames after the click (a read that took longer than a moment, more steps than a
+    /// bulk load's threshold): they grow from nothing by the same curve as steps known at the click, the end stays over
+    /// the message box, and no frame moves the view by more than the largest step of the opening with every step known.
+    /// Away from the end the header stays in every frame. Before: the end went under the message box, and the steps
+    /// that came after the fold's first half second arrived at their full height in one frame.
+    @Test(arguments: ["end", "middle"])
+    func stepsReadAfterTheClickGrowAsStepsKnownAtTheClick(place: String) async throws {
+        let known = try await Self.foldFixture(place, more: 14, height: 1000)
+        known.click("work:w:e1")
+        let k = try Self.frames(known, "work:w:e1", name: "steps-known-\(place)")
+        let largest = zip(k, k.dropFirst()).map { abs($1.offset - $0.offset) }.max() ?? 0
+        await known.readsSettled("the fold's runs, steps known")
+
+        let f = try await Self.fixture(place, row: "w:e1", height: 1000)
+        f.conversation.answer("w:e1", with: .hold)
+        let before = try #require(f.frame().first { $0.id == "work:w:e1" }).rectPt
+        f.click("work:w:e1")
+        var m = try Self.frames(f, "work:w:e1", 0, 1, name: "steps-late-\(place)")
+        try await Task.sleep(for: .milliseconds(600))
+        f.controller.applyPush(.apply(headerJSON: "", upserts: Self.moreSteps(14), removed: []))
+        m += try Self.frames(f, "work:w:e1", 2, 45, name: "steps-late-\(place)")
+        Self.log("steps late \(place)", m)
+        #expect(m[m.count - 1].height > m[1].height + 300, "the steps came: \(m[1].height) -> \(m[m.count - 1].height)")
+        for i in m.indices.dropFirst() {
+            #expect(abs(m[i].offset - m[i - 1].offset) < largest + 1, "frame \(i): the view moved \(m[i].offset - m[i - 1].offset), at most \(largest) with the steps known")
+            #expect(m[i].height - m[i - 1].height < k[1].height - k[0].height + 1, "frame \(i): the fold grew \(m[i].height - m[i - 1].height)")
+        }
+        if place == "end" {
+            Self.expectEndHeld(m, f, "late")
+        } else {
+            #expect(m.allSatisfy { abs($0.header.minY - before.minY) < 0.5 }, "the header stays")
+        }
+        f.conversation.release()
+        await f.readsSettled("the fold's runs, steps late")
+    }
+
+    /// A fold whose growth at the end is larger than the room above its header: the end stays over the message box
+    /// until the header reaches the readable band's top; the header stops there, following goes off with Latest shown,
+    /// and the rest goes under the box. Before: the end went under the message box from the first frame.
+    @Test func aFoldTallerThanTheRoomStopsWithItsHeaderAtTheBandTop() async throws {
+        let f = try await Self.foldFixture("end", more: 14, height: 520)
+        let band = f.controller.readableBandForTesting()
+        f.click("work:w:e1")
+        let m = try Self.frames(f, "work:w:e1", name: "fold-end-tall-open")
+        Self.log("fold tall", m)
+        Self.expectMovesWithItsGrowth(m, f, "tall fold")
+        let stop = try #require(m.firstIndex { !$0.following }, "following goes off")
+        #expect(stop > 0, "following at the click")
+        Self.expectEndHeld(Array(m[..<stop]), f, "tall fold, the head below the band's top")
+        #expect(m[stop...].allSatisfy { abs($0.top - band.top) < 0.5 }, "the header stays at the band's top: \(m[stop...].map(\.top))")
+        #expect(!f.controller.isAutoFollow && f.controller.showsLatestPill, "at rest: not following, Latest shown")
+        f.conversation.release()
+        await f.readsSettled("the fold's runs")
+    }
+
+    /// Closing the fold opened at the end mirrors the opening: its steps shrink by the curve and leave once they have no
+    /// height, the end stays over the message box, and the reply moves by at most the fold's shrink in a frame. Before:
+    /// the steps left in the click's frame, the reply jumped up by their height, and the view then settled down to it.
+    @Test func aFoldClosedAtTheEndShrinksItsStepsAwayAsItOpened() async throws {
+        let f = try await Self.foldFixture("end", more: 6, height: 1000)
+        f.click("work:w:e1")
+        try f.run(90)
+        #expect(f.controller.isAutoFollow, "opened: following")
+        let open = try #require(f.controller.rowGroupReadingForTesting("w:e1"))
+        f.click("work:w:e1")
+        var stepsInFrame1: [String] = []
+        let m = try Self.frames(f, "work:w:e1", name: "fold-end-follow-close") { i in
+            guard i == 2 else { return }
+            stepsInFrame1 = Self.foldSteps.filter { id in f.controller.rowReadingForTesting(id).map { $0.bottom - $0.top > 0.5 } ?? false }
+        }
+        Self.log("fold end close", m)
+        Self.expectEndHeld(m, f, "close")
+        #expect(abs(m[0].height - (open.bottom - open.top)) < 0.5, "the click's frame shows the fold as it was: \(m[0].height)")
+        #expect(stepsInFrame1 == Self.foldSteps, "frame 1 still draws every step: \(stepsInFrame1)")
+        for i in m.indices.dropFirst() {
+            let shrink = max(0, m[i - 1].height - m[i].height)
+            #expect(abs(m[i].replyTop - m[i - 1].replyTop) < shrink + 0.5, "frame \(i): the reply moved \(m[i].replyTop - m[i - 1].replyTop), the fold shrank \(shrink)")
+        }
+        #expect(m[0].height - m[1].height > 10 && m[1].height - m[2].height > 0, "the steps shrink frame by frame: \(m.prefix(4).map(\.height))")
+        try f.run(1)
+        let afterClick = Self.foldSteps + ["x0"]
+        #expect(afterClick.allSatisfy { f.controller.rowReadingForTesting($0) == nil }, "at rest the steps have left")
+        #expect(f.controller.isAutoFollow && !f.controller.showsLatestPill, "at rest the chat follows its end")
+        f.conversation.release()
+        await f.readsSettled("the fold's runs")
     }
 
     /// A file's diff read after the file was opened grows the card by the rows' curve: in the middle under a header

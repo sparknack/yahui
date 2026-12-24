@@ -11283,9 +11283,13 @@ public struct Pane: Equatable, Hashable {
     public var content: PaneContent
     public var revision: String
     /**
-     * `workspace:tab:pane` in Herdr's own IDs, the part of a Herdr address
-     * after the machine (`w1:t2:p3`; see [`herdr_pane_address`]). `None`
-     * on a runtime that is not Herdr or an older source.
+     * The part of the pane's address after the machine. Herdr:
+     * `workspace:tab:pane` in Herdr's own IDs (`w1:t2:p3`, always three
+     * `:`-separated parts; see [`herdr_pane_address`]), put after the
+     * machine with `:`. herdr-core: the terminal's own ID (`t2w`, never a
+     * `:`; see [`herdr_core_pane_address`]), put after the machine with
+     * `/`. `None` for a pane that shows no terminal on herdr-core, or from
+     * an older source.
      */
     public var herdrAddress: String?
 
@@ -11293,9 +11297,13 @@ public struct Pane: Equatable, Hashable {
     // declare one manually.
     public init(id: String, runtimeId: String, workspaceId: String, tabId: String, title: String?, content: PaneContent, revision: String, 
         /**
-         * `workspace:tab:pane` in Herdr's own IDs, the part of a Herdr address
-         * after the machine (`w1:t2:p3`; see [`herdr_pane_address`]). `None`
-         * on a runtime that is not Herdr or an older source.
+         * The part of the pane's address after the machine. Herdr:
+         * `workspace:tab:pane` in Herdr's own IDs (`w1:t2:p3`, always three
+         * `:`-separated parts; see [`herdr_pane_address`]), put after the
+         * machine with `:`. herdr-core: the terminal's own ID (`t2w`, never a
+         * `:`; see [`herdr_core_pane_address`]), put after the machine with
+         * `/`. `None` for a pane that shows no terminal on herdr-core, or from
+         * an older source.
          */herdrAddress: String?) {
         self.id = id
         self.runtimeId = runtimeId

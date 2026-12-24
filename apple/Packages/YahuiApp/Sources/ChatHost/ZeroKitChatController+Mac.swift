@@ -385,7 +385,8 @@ extension ZeroKitChatController {
         hideHoverTip()
         pacing.scrollEvent(momentum: isPrecise && isMomentum)
         lastScrollWasPrecise = isPrecise
-        collapseMayRestoreAutoFollow = false
+        toggleMayRestoreAutoFollow = false
+        openingRowID = nil
 
         if began {
             activeNestedScrollZoneID = nil

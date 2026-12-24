@@ -139,8 +139,9 @@ struct ZeroKitTurnChangesTests {
         private var now = 10.0
 
         /// `before`, `after`: messages of other turns before the turn and after the next one (a conversation longer
-        /// than the view).
-        init(turnId: String, light: Bool = true, before: Int = 0, after: Int = 0, height: CGFloat = 1400) throws {
+        /// than the view). `next`: the next turn's question and answer follow the turn (else the card ends the
+        /// conversation).
+        init(turnId: String, light: Bool = true, before: Int = 0, after: Int = 0, next hasNext: Bool = true, height: CGFloat = 1400) throws {
             self.turnId = turnId
             viewport = CGSize(width: 900, height: height)
             let next = turnId + "-next"
@@ -163,6 +164,7 @@ struct ZeroKitTurnChangesTests {
             func pad(_ id: String, _ pos: Int, turn: String) -> (String, String) {
                 (id, #"{"id":"\#(id)","position":"\#(String(format: "%03d", pos))","revision":"2","turn_id":"\#(turn)","kind":"assistant_message","blocks":[{"type":"text","body":{"text":"Earlier or later notes \#(id): the build passes and the docs are up to date."}}]}"#)
             }
+            if !hasNext { items.removeAll { $0.0 == "u2" || $0.0 == "a2" } }
             items = (0..<before).map { pad("p\($0)", 10 + $0, turn: "\(turnId)-before") } + items + (0..<after).map { pad("q\($0)", 600 + $0, turn: next) }
             let thought = #"{"id":"r1","position":"205","revision":"2","turn_id":"\#(turnId)","kind":"reasoning","visibility":"summary","duration_ms":3000"#
             let edits: [String: (head: String, whole: String)] = [

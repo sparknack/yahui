@@ -298,7 +298,10 @@ import simd
     private var wasScrollingInMotion: Bool = false
     private var lastRenderScale: Float = 2.0
     var suppressOutwardMomentum: Bool = false
-    var collapseMayRestoreAutoFollow: Bool = false
+    /// A row was opened or closed by a click and has not come to rest (`settleToggle`).
+    var toggleMayRestoreAutoFollow: Bool = false
+    /// The row opened by the last click while it grows: the view moves with it (`openingReveal`).
+    var openingRowID: String?
     private var scrollbarHoldRemaining: Float = 0
     public private(set) var scrollbarAlpha: Float = 0
 
@@ -1348,6 +1351,7 @@ import simd
             } else if alphaMoved {
                 active = true
             }
+            settleToggle()
         }
         // The live rows open and close by the same curve; the rows above them and the end move in the same step.
         if liveOpening.step(dt: dt) {
@@ -2664,8 +2668,12 @@ import simd
     }
 
     private func pinRowForToggle(_ rowID: String, collapsing: Bool) {
-        isAutoFollow = false
-        collapseMayRestoreAutoFollow = collapsing
+        // A row closed with the view at the end keeps the end over the message box: what is above comes down by the
+        // shrink, and rows that leave at once (a fold's steps) settle the view to the new end (`holdBottom`).
+        let following = collapsing && (isAutoFollow || (rowsAtRest && scroll.maxOffset - scroll.offset <= 1))
+        isAutoFollow = following
+        toggleMayRestoreAutoFollow = !following
+        openingRowID = collapsing ? nil : rowID
         if let idx = cachedRows.firstIndex(where: { $0.id == rowID }), idx < rowTopY.count {
             anchoredRowID = rowID
             anchoredRowScreenY = rowTopY[idx] - scroll.offset
@@ -2680,6 +2688,63 @@ import simd
         timeline.revisionCounter == lastTimelineRev && !animatingRowIds.contains { id in
             rowAnimById[id].map { $0.animatedHeight >= 0 && abs($0.animatedHeight - $0.measuredHeight) > 0.3 } ?? false
         }
+    }
+
+    /// A row opened or closed by a click came to rest (laid out, nothing moving): with the view at the end then (a row
+    /// opened at the end, or closed there), the chat follows its end again.
+    private func settleToggle() {
+        guard toggleMayRestoreAutoFollow, animatingRowIds.isEmpty, timeline.revisionCounter == lastTimelineRev else { return }
+        toggleMayRestoreAutoFollow = false
+        openingRowID = nil
+        if scroll.maxOffset > 0 && scroll.offset >= scroll.maxOffset - 1.0 {
+            isAutoFollow = true
+        }
+    }
+
+    /// The part of the view the rows are read in, from the view's top: under what lies over its top, above the message
+    /// box and the live rows over its bottom, by the gaps the content keeps at its start and its end.
+    private var readableBand: (top: Float, bottom: Float) {
+        (contentInsetTop + 16, scroll.viewportExtent - contentInsetBottom - liveSpaceAtLayout - entryEndGap)
+    }
+
+    /// The bottom of row `i` with the indented rows under it (a fold's steps); an indented row alone.
+    private func rowGroupBottom(_ i: Int) -> Float {
+        var j = i
+        if !cachedRows[i].indented {
+            while j + 1 < cachedRows.count && cachedRows[j + 1].indented { j += 1 }
+        }
+        return rowTopY[j] + rowHeights[j]
+    }
+
+    /// The opening row (`openingRowID`): its index and the height from its top to its group's bottom (nil: none).
+    private func openingSpan() -> (index: Int, height: Float)? {
+        guard let id = openingRowID, rowTopY.count == cachedRows.count, rowHeights.count == cachedRows.count,
+              let i = cachedRows.firstIndex(where: { $0.id == id }) else { return nil }
+        return (i, rowGroupBottom(i) - rowTopY[i])
+    }
+
+    /// How much further down the view moves at `desired` (the rows held where they were) in a step of the opening row's
+    /// growth from `before`: as far as its bottom passed the readable band's bottom, at most what it grew in the step, and
+    /// never so far that its top leaves the band's top. With room below, nothing; at the end, the growth itself, so the
+    /// view moves in the same steps and by the same curve as the row. The reader's own scroll keeps the view.
+    private func openingReveal(grownFrom before: (index: Int, height: Float)?, desired: Float) -> Float {
+        guard let before, !readerMovesView, let now = openingSpan(), now.index == before.index else { return 0 }
+        let grew = now.height - before.height
+        guard grew > 0 else { return 0 }
+        let band = readableBand
+        let top = rowTopY[now.index] - desired
+        return max(0, min(top + now.height - band.bottom, grew, top - band.top))
+    }
+
+    /// The part of the view the rows are read in (`readableBand`), from the view's top.
+    func readableBandForTesting() -> (top: Float, bottom: Float) { readableBand }
+
+    /// Row `id` with the indented rows under it (a fold's steps) as the last layout placed them: its top and bottom on
+    /// screen (nil: not laid out).
+    func rowGroupReadingForTesting(_ id: String) -> (top: Float, bottom: Float)? {
+        guard rowTopY.count == cachedRows.count, rowHeights.count == cachedRows.count,
+              let i = cachedRows.firstIndex(where: { $0.id == id }) else { return nil }
+        return (rowTopY[i] - scroll.offset, rowGroupBottom(i) - scroll.offset)
     }
 
     private func rowCacheKey(for row: ZeroKitChatTimeline.DisplayRow, widthInt: Int, isDark: Bool) -> RowMeasureKey {
@@ -3018,14 +3083,19 @@ import simd
                 hold = .row(index: newIdx, screenY: prevY, keepsMotion: true)
             }
             layoutMeasuringDrawnRows(viewportPt: viewportPt, palette: palette, atlas: atlas, hold: hold)
+            if case .row(let idx, let prevY, true) = hold, toggleMayRestoreAutoFollow, openingRowID == nil,
+               idx < rowTopY.count, rowTopY[idx] - scroll.offset - prevY > 0.5 {
+                // A row closed near the end whose rows left at once (a fold's steps) brought the end above the view:
+                // from where the view was, it settles to the new end and follows it.
+                isAutoFollow = true
+                settleRef = (cachedRows[idx].id, prevY)
+                holdBottom()
+            }
             settleRef = nil
             departingLine = nil
 
+            settleToggle()
             if case .row(let newIdx, let prevY, true) = hold {
-                if collapseMayRestoreAutoFollow && scroll.maxOffset > 0 && scroll.offset >= scroll.maxOffset - 1.0 && animatingRowIds.isEmpty {
-                    collapseMayRestoreAutoFollow = false
-                    isAutoFollow = true
-                }
                 let drift = abs((rowTopY[newIdx] - scroll.offset) - prevY)
                 maxAnchorDriftPt = max(maxAnchorDriftPt, drift)
             }
@@ -3277,18 +3347,15 @@ import simd
         let oldAnchorID = anchoredRowID
         let oldAnchorIdx = oldAnchorID.flatMap { aid in cachedRows.firstIndex(where: { $0.id == aid }) }
         let oldScreenY = oldAnchorIdx.flatMap { idx in idx < rowTopY.count ? (rowTopY[idx] - scroll.offset) : nil }
+        let opening = openingSpan()
 
         layoutRowOffsets(viewportPt: viewportPt)
         if isAutoFollow {
             holdBottom()
         } else if let idx = oldAnchorIdx, let prevY = oldScreenY {
             let desired = rowTopY[idx] - prevY
-            shiftScrollPreservingMomentum(to: desired)
+            shiftScrollPreservingMomentum(to: desired + openingReveal(grownFrom: opening, desired: desired))
             anchoredRowScreenY = rowTopY[idx] - scroll.offset
-            if collapseMayRestoreAutoFollow && scroll.maxOffset > 0 && scroll.offset >= scroll.maxOffset - 1.0 && animatingRowIds.isEmpty {
-                collapseMayRestoreAutoFollow = false
-                isAutoFollow = true
-            }
         }
     }
 
@@ -6321,6 +6388,14 @@ import simd
         return chg.files.isEmpty ? .failed : nil
     }
 
+    /// The wait drawn under the file list: a read with no file listed yet, or one that failed. Files listed before
+    /// their runs are read are what the card opens to, and the read's end only adds to it: a line that came and went
+    /// would make the opening card grow past its height and shrink back.
+    private func turnChangesFilesWaitShown(_ chg: ZeroKitChatTimeline.TurnChangesData) -> ReadWait? {
+        let wait = turnChangesFilesWait(chg)
+        return wait == .loading && !chg.files.isEmpty ? nil : wait
+    }
+
     /// What a row's layout depends on beyond its entry and its own open state: for an open changes card, which files
     /// are open, what their edits hold, and where their reads stand; for an opened head or fold, where its read stands.
     private func rowStateTag(_ row: ZeroKitChatTimeline.DisplayRow) -> String {
@@ -6423,7 +6498,7 @@ import simd
             if turnChangeDiffWait(file) != nil { h += readWaitLineH }
             if model != nil { h += 24 }
         }
-        if turnChangesFilesWait(chg) != nil {
+        if turnChangesFilesWaitShown(chg) != nil {
             h += chg.files.isEmpty ? 26 : 24
         }
         return h + 6
@@ -6615,7 +6690,7 @@ import simd
             }
         }
 
-        if let wait = turnChangesFilesWait(chg) {
+        if let wait = turnChangesFilesWaitShown(chg) {
             drawReadWaitLine(wait, what: "the files", retryId: "chg-retry:\(chg.turnId)",
                              xPt: Float(cardRect.minX) + 14, yPt: curY, alpha: alpha, ctx: ctx, clip: rowClip, palette: palette, hoveredID: hoveredID)
         }

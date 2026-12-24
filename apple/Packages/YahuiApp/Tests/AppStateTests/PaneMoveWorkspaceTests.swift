@@ -190,6 +190,84 @@ struct PaneMoveWorkspaceTests {
         d.cancel()
     }
 
+    /// The rule a touch sidebar's rows and ＋ ask (the pointer asks the same): a row that takes the pane, its own row,
+    /// a row that refuses it or is no target; a rest that opens, and ＋ of the workspace a rest showed.
+    @Test func aCarriedPaneOverARowOrThePlusOfTheWorkspaceShown() async {
+        let c = Self.client()
+        let m = await startedModel(c)
+        m.select(rowId: "n-w1")
+        m.window.selectTab("t1", in: "w1")
+        func pane() -> TouchDrop.Pane {
+            TouchDrop.Pane(machineId: "m1", paneId: "p1", tabId: "t1", move: m.canMovePane("m1", "p1"), workspaceId: "w1")
+        }
+        let p = pane()
+        #expect(m.paneOverRow(p, Self.ref("w5")) == .newTabIn("w5"))
+        #expect(m.paneOverRow(p, w1) == .home)
+        #expect(m.paneOverRow(p, Self.ref("w7")) == nil && m.paneOverRow(p, Self.ref("w5", on: "m2")) == nil, "no target")
+        #expect(m.paneRestOpens(p, Self.ref("w5")))
+        #expect(!m.paneRestOpens(p, w1), "its own, shown: nothing to open")
+        #expect(!m.paneRestOpens(p, Self.ref("w7")))
+        #expect(m.paneOverNewTab(p) == .newTab)
+        m.springOpen(workspace: Self.ref("w5"), sidebarOver: false)
+        #expect(m.window.selectedWorkspace == Self.ref("w5") && m.window.selectedRowId == "n-w5", "the row selected with it")
+        #expect(m.paneOverNewTab(p) == .newTabIn("w5"), "＋ names the workspace shown")
+        #expect(m.paneRestOpens(p, w1), "a rest on its own row goes back there")
+        m.window.endSpringOpen(taken: false)
+        #expect(m.window.selectedWorkspace == w1 && m.window.selectedRowId == "n-w1" && m.window.selectedTabs["w1"] == "t1")
+        var none = p
+        none.move = .hidden
+        #expect(m.paneOverRow(none, Self.ref("w5")) == nil && m.paneOverNewTab(none) == nil, "no pane.move: nothing")
+        await change(c, m) { $0.tabs[0].zoomedPaneId = "p1" }
+        let zoomed = pane()
+        #expect(m.paneOverRow(zoomed, Self.ref("w5")) == .refused(L10n.t("availability.zoomedTab")))
+        #expect(!m.paneRestOpens(zoomed, Self.ref("w5")), "a refusing row opens nothing")
+    }
+
+    /// Touch: a rest on a row that opens its workspace closes a sidebar lying over the plates, so its tabs, its ＋
+    /// and its plates can be reached; it stays closed when the drag ends taking nothing or a drop. A sidebar beside
+    /// the plates stays, and a rest that opens nothing closes nothing.
+    @Test func aRestThatOpensAWorkspaceClosesASidebarOverThePlates() async {
+        let m = await startedModel(Self.client())
+        m.select(rowId: "n-w1")
+        m.window.sidebarVisible = true
+        m.springOpen(workspace: w1, sidebarOver: true)
+        #expect(m.window.sidebarVisible, "its own workspace, shown: nothing opens, nothing closes")
+        m.springOpen(workspace: Self.ref("w5"), sidebarOver: false)
+        #expect(m.window.selectedWorkspace == Self.ref("w5") && m.window.sidebarVisible, "beside the plates it stays")
+        m.window.endSpringOpen(taken: false)
+        m.springOpen(workspace: Self.ref("w5"), sidebarOver: true)
+        #expect(m.window.selectedWorkspace == Self.ref("w5") && !m.window.sidebarVisible)
+        m.window.endSpringOpen(taken: false)
+        #expect(m.window.selectedWorkspace == w1 && !m.window.sidebarVisible, "a cancel goes back with it closed")
+        m.window.sidebarVisible = true
+        m.springOpen(workspace: Self.ref("w5"), sidebarOver: true)
+        m.window.endSpringOpen(taken: true)
+        #expect(m.window.selectedWorkspace == Self.ref("w5") && !m.window.sidebarVisible, "a drop leaves it closed")
+    }
+
+    /// Touch: the window's carried pane comes from the carry once its drag is under way, not from a long press that
+    /// may still bring the menu, and never from a tab; the touch sidebar dims from it.
+    @Test func aTouchCarryDimsTheRowsOnlyWhileItsDragIsUnderWay() async {
+        let p = TouchDrop.Pane(machineId: "m1", paneId: "p1", tabId: "t1", move: .enabled, workspaceId: "w1")
+        var carry = TouchCarry()
+        carry.lift(.pane(p), confirmed: false)
+        #expect(carry.carriedPane == nil)
+        carry.confirm()
+        #expect(carry.carriedPane == .init(machineId: "m1", paneId: "p1"))
+        _ = carry.end(now: 0)
+        #expect(carry.carriedPane == nil)
+        carry.lift(.tab(machineId: "m1", tabId: "t1"), confirmed: true)
+        #expect(carry.carriedPane == nil, "a tab dims nothing")
+
+        let m = await startedModel(Self.client())
+        #expect(!m.carriedPaneDims(workspace: Self.ref("w7")) && !m.carriedPaneDims(machine: "m2"), "nothing carried")
+        m.window.carriedPane = .init(machineId: "m1", paneId: "p1")
+        #expect(m.carriedPaneDims(workspace: Self.ref("w7")), "another runtime")
+        #expect(m.carriedPaneDims(workspace: Self.ref("w5", on: "m2")), "another machine")
+        #expect(!m.carriedPaneDims(workspace: Self.ref("w5")) && !m.carriedPaneDims(workspace: w1))
+        #expect(m.carriedPaneDims(machine: "m2") && !m.carriedPaneDims(machine: "m1"))
+    }
+
     @Test func aDropOnARowSendsANewTabThere() async {
         let c = Self.client()
         let m = await startedModel(c)

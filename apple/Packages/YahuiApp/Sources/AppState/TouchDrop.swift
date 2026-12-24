@@ -291,6 +291,14 @@ public struct TouchCarry: Equatable, Sendable {
     /// The last target the finger left, and when.
     private var left: (hover: Hover, at: Double)?
 
+    /// The pane carried once its drag is under way (`confirmed`): while it is set the sidebar dims the rows
+    /// the pane cannot go to (`WindowState.carriedPane`), as for a pointer's drag. A lift that never became a
+    /// drag (the long press brought a menu) dims nothing.
+    public var carriedPane: WindowState.CarriedPane? {
+        guard confirmed, let p = carried?.pane else { return nil }
+        return WindowState.CarriedPane(machineId: p.machineId, paneId: p.paneId)
+    }
+
     public init() {}
 
     public static func == (a: TouchCarry, b: TouchCarry) -> Bool {

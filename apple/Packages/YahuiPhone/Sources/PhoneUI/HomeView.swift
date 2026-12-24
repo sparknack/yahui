@@ -3,8 +3,10 @@ import UIKit
 import AppState
 import ChatHost
 import DesignSystem
+import PaneLayout
 import PhoneState
 import SharedUI
+import ShellUI
 import SwiftUI
 
 /// Home (the HIG's tab bar): Needs you (or Recent, chosen in its column), Projects (while projects are grouped
@@ -447,7 +449,9 @@ struct HomeRowLink: View {
             }
         } label: { face }
         .buttonStyle(.plain)
-        .opacity(row.disabled ? 0.5 : 1)
+        // While a pane is carried, a workspace it cannot go to takes the unavailable look too.
+        .opacity(row.disabled || dropRef.map { env.model.carriedPaneDims(workspace: $0) } == true ? 0.5 : 1)
+        .modifier(OptionalRowDrop(model: env.model, ref: dropRef))
         .accessibilityIdentifier("home.row.\(row.title)")
         .modifier(PickedRow(picked: sidebarPick?.isPicked(row) == true))
         // The long-press menu and the left swipe (HomeActions.swipes).
@@ -455,6 +459,24 @@ struct HomeRowLink: View {
     }
 
     private var face: some View { HomeRowFace(env: env, row: row) }
+
+    /// The workspace a carried pane can be let go on through this row: a workspace's row in the window's
+    /// sidebar (a Needs you row goes to its agent, and the iPhone's Home carries no pane).
+    private var dropRef: WorkspaceRef? {
+        guard sidebarPick != nil, case .workspace(let ref) = row.kind, HomeModel.needsAgent(row.id) == nil else { return nil }
+        return ref
+    }
+}
+
+/// `WorkspaceRowDrop` on a row that has a workspace a carried pane can be let go on.
+private struct OptionalRowDrop: ViewModifier {
+    let model: AppModel
+    let ref: WorkspaceRef?
+    @Environment(\.sidebarOverlays) private var overlays
+
+    func body(content: Content) -> some View {
+        if let ref { content.modifier(WorkspaceRowDrop(model: model, ref: ref, sidebarOver: overlays)) } else { content }
+    }
 }
 
 /// What a Home row shows: its icon, title and secondary text, and the attention dot. Two lines

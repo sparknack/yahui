@@ -68,7 +68,7 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
     private static let capabilities = ["tab.create", "tab.rename", "tab.close", "tab.move", "pane.rename", "pane.close", "pane.split",
                                        "workspace.create", "workspace.rename", "workspace.close", "workspace.move", "worktree.list", "worktree.open",
                                        "worktree.create", "worktree.remove", "worktree.remove:path", "pane.swap", "pane.move",
-                                       "layout.set_ratio", "tab.mute", "terminal.mute", "terminal.seen"]
+                                       "pane.move:other_workspace", "layout.set_ratio", "tab.mute", "terminal.mute", "terminal.seen"]
 
     /// The pane drops' entries: Herdr's composed ones, or with `YAHUI_UITEST_DEMO_DIRECT_DROPS` the direct ones. The
     /// demo carries out both in one step, to the final layout.
@@ -700,10 +700,12 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
         return .done
     }
 
-    /// Into `tab_id`, right of its panes, or beside `beside_pane_id` on the side `direction` names (default right).
-    /// The pane's own tab only beside another of its panes (`pane.move:same_tab` or a composed entry), and left or
-    /// above only with an entry for it. The pane's tab keeps at least one pane.
+    /// Into `tab_id` (of any workspace of the runtime: `pane.move:other_workspace`), right of its panes, or beside
+    /// `beside_pane_id` on the side `direction` names (default right); or into a new tab of `new_tab_in`. The
+    /// pane's own tab only beside another of its panes (`pane.move:same_tab` or a composed entry), and left or
+    /// above only with an entry for it. The pane's tab keeps at least one pane; the pane keeps its id.
     private static func move(_ c: inout CatalogSnapshot, _ pane: String, to dest: [String: Any]) -> Done {
+        if let w = dest["new_tab_in"] as? String { return moveIntoNewTab(&c, pane, workspace: w) }
         guard let tab = dest["tab_id"] as? String, let from = c.tabs.firstIndex(where: { $0.paneIds.contains(pane) }),
               let to = c.tabs.firstIndex(where: { $0.id == tab }), let rest = c.tabs[from].layout?.removing(pane),
               let p = c.panes.firstIndex(where: { $0.id == pane }) else { return .failed }
@@ -759,6 +761,26 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
         c.panes[p].tabId = tab
         c.panes[p].workspaceId = c.tabs[to].workspaceId
         return done
+    }
+
+    /// Into a new tab at the end of workspace `w` (its own, or another of its runtime), named as New Tab names one.
+    private static func moveIntoNewTab(_ c: inout CatalogSnapshot, _ pane: String, workspace w: String) -> Done {
+        guard let from = c.tabs.firstIndex(where: { $0.paneIds.contains(pane) }), let rest = c.tabs[from].layout?.removing(pane),
+              let p = c.panes.firstIndex(where: { $0.id == pane }), let wi = c.workspaces.firstIndex(where: { $0.id == w })
+        else { return .failed }
+        guard c.workspaces[wi].runtimeId == c.tabs[from].runtimeId else { return .refused("command_not_supported") }
+        let count = c.tabs(of: w).count
+        var k = count
+        while c.tabs.contains(where: { $0.id == "\(w)-t\(k)" }) { k += 1 }
+        let tid = "\(w)-t\(k)"
+        c.tabs[from].layout = rest
+        c.tabs[from].paneIds.removeAll { $0 == pane }
+        c.tabs.append(TabInfo(id: tid, workspaceId: w, runtimeId: c.workspaces[wi].runtimeId, label: "\(count + 1)", order: count,
+                              paneIds: [pane], layout: .pane(pane)))
+        c.workspaces[wi].tabIds.append(tid)
+        c.panes[p].tabId = tid
+        c.panes[p].workspaceId = w
+        return .done
     }
     /// A repository's checkouts (Open Worktree): its workspaces, then one checkout no workspace shows.
     func worktrees(machineId: String, runtimeId: String, workspaceId: String) async throws -> [WorktreeEntry] {

@@ -624,10 +624,16 @@ extension AppModel {
         case .machine: return row.machineId != machineId
         case .workspace:
             guard let m = row.machineId, let w = row.workspaceId else { return true }
-            if m == machineId, catalog.catalog(m)?.pane(paneId)?.workspaceId == w { return false }
-            return canMovePane(machineId, paneId, toWorkspace: WorkspaceRef(machineId: m, workspaceId: w)).isHidden
+            return dimsWhileCarrying(machineId, paneId, workspace: WorkspaceRef(machineId: m, workspaceId: w))
         case .agent, .project, .home: return false
         }
+    }
+
+    /// The row of workspace `ref` while `paneId` is carried: dimmed unless it is the pane's own or one of
+    /// `paneMoveWorkspaces`.
+    public func dimsWhileCarrying(_ machineId: String, _ paneId: String, workspace ref: WorkspaceRef) -> Bool {
+        if ref.machineId == machineId, catalog.catalog(ref.machineId)?.pane(paneId)?.workspaceId == ref.workspaceId { return false }
+        return canMovePane(machineId, paneId, toWorkspace: ref).isHidden
     }
 
     /// `paneId` into a new tab of workspace `ref`: hidden where `ref` is not one of `paneMoveWorkspaces` (another

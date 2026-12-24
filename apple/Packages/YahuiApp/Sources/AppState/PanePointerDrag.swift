@@ -159,10 +159,7 @@ import Foundation
     private func rest(at point: CGPoint) -> Rest? {
         guard let model, let paneId else { return nil }
         if let row = rowFrames().first(where: { $0.frame.contains(point) }) {
-            guard row.workspace != model.window.selectedWorkspace, let p = carried(paneId),
-                  let o = TouchDrop.overWorkspace(p, workspace: row.workspace.workspaceId, machineId: row.workspace.machineId,
-                                                  toWorkspace: model.canMovePane(machineId, paneId, toWorkspace: row.workspace)),
-                  o == .home || o.accepted else { return nil }
+            guard let p = carried(paneId), model.paneRestOpens(p, row.workspace) else { return nil }
             return .workspace(row)
         }
         let over = tabFrames().first(where: { $0.value.contains(point) })?.key
@@ -200,20 +197,15 @@ import Foundation
     }
 
     private func target(_ p: TouchDrop.Pane, at point: CGPoint) -> Preview? {
-        guard let model, let shownRef = model.window.selectedWorkspace else { return nil }
-        let shown = shownRef.machineId
-        // A workspace's row: a new tab there.
+        guard let model, let shown = model.window.selectedWorkspace?.machineId else { return nil }
+        // A workspace's row: a new tab there (its own: nothing).
         if let row = rowFrames().first(where: { $0.frame.contains(point) }) {
-            guard !p.move.isHidden, let o = TouchDrop.overWorkspace(
-                p, workspace: row.workspace.workspaceId, machineId: row.workspace.machineId,
-                toWorkspace: model.canMovePane(p.machineId, p.paneId, toWorkspace: row.workspace)), o != .home else { return nil }
+            guard let o = model.paneOverRow(p, row.workspace), o != .home else { return nil }
             return Preview(outcome: o, rect: row.frame, row: row.workspace)
         }
         // ＋ and the tab capsules: `pane.move` (nothing where the runtime has none). ＋ is the shown workspace's.
         if let r = newTabFrame(), r.contains(point) {
-            return p.move.isHidden ? nil : Preview(outcome: TouchDrop.overNewTab(
-                p, machineId: shown, workspace: shownRef.workspaceId,
-                toWorkspace: model.canMovePane(p.machineId, p.paneId, toWorkspace: shownRef)), rect: r)
+            return model.paneOverNewTab(p).map { Preview(outcome: $0, rect: r) }
         }
         if let hit = tabFrames().first(where: { $0.value.contains(point) }) {
             guard !p.move.isHidden else { return nil }

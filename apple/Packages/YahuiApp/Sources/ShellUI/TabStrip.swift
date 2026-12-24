@@ -1072,17 +1072,17 @@ enum TabTarget {
 }
 #endif
 
-/// Touch: ＋ takes a carried pane into a new tab of the workspace.
+/// Touch: ＋ takes a carried pane into a new tab of the workspace shown (another than the pane's own after a
+/// rest on that workspace's row), on the pointer's rule (`AppModel.paneOverNewTab`).
 struct NewTabDrop: ViewModifier {
     let model: AppModel
 
     func body(content: Content) -> some View {
         #if os(iOS)
-        if PlateMetrics.current.touch, let machineId = model.window.selectedWorkspace?.machineId {
+        if PlateMetrics.current.touch, model.window.selectedWorkspace != nil {
             content
                 .liftDrop(LiftDrop(owner: "new-tab", model: model) { carried, _ in
-                    guard case .pane(let p) = carried else { return nil }
-                    return TouchDrop.overNewTab(p, machineId: machineId)
+                    carried.pane.flatMap { model.paneOverNewTab($0) }
                 })
                 .overlay(alignment: .trailing) { LiftRefusal(owner: "new-tab") }
         } else {

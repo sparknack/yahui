@@ -155,6 +155,53 @@ extension AppModel {
         guard a.isEnabled else { return a }
         return t.sharedZoom != nil || c.tab(tabId)?.sharedZoom != nil ? .disabled(L10n.t("availability.zoomedTab")) : .enabled
     }
+
+    // MARK: A carried pane over the sidebar (pointer and touch)
+
+    /// `p` over the sidebar's row of workspace `ref`: its own workspace is home; one that takes it
+    /// (`paneMoveWorkspaces`) takes it into a new tab, or refuses with the reason `pane.move` cannot run now;
+    /// nil where it is no target (another machine or runtime, no capability, no `pane.move`).
+    public func paneOverRow(_ p: TouchDrop.Pane, _ ref: WorkspaceRef) -> TouchDrop.Outcome? {
+        guard !p.move.isHidden else { return nil }
+        return TouchDrop.overWorkspace(p, workspace: ref.workspaceId, machineId: ref.machineId,
+                                       toWorkspace: canMovePane(p.machineId, p.paneId, toWorkspace: ref))
+    }
+
+    /// A rest of `p` on the row of `ref` shows that workspace: a row that takes it, or its own, while
+    /// another workspace is shown. A refusing row and a row that is no target open nothing.
+    public func paneRestOpens(_ p: TouchDrop.Pane, _ ref: WorkspaceRef) -> Bool {
+        guard ref != window.selectedWorkspace, let o = paneOverRow(p, ref) else { return false }
+        return o == .home || o.accepted
+    }
+
+    /// A carried pane rested on the row of `ref` (`paneRestOpens`; a touch sidebar's rows are not the tree's):
+    /// the window shows that workspace with its sidebar row selected, and goes back if the drag takes nothing.
+    /// `sidebarOver`: the sidebar lies over the plates (`WindowState.springOpen(workspace:row:sidebarOver:)`).
+    public func springOpen(workspace ref: WorkspaceRef, sidebarOver: Bool) {
+        let row = sidebar.tree.allRows.first { $0.kind == .workspace && $0.machineId == ref.machineId && $0.workspaceId == ref.workspaceId }
+        window.springOpen(workspace: ref, row: row?.id, sidebarOver: sidebarOver)
+    }
+
+    /// `p` over ＋ (New Tab) of the workspace shown: a new tab of that workspace, which after a rest on
+    /// another workspace's row is not the pane's own. Nil without `pane.move` or a workspace shown.
+    public func paneOverNewTab(_ p: TouchDrop.Pane) -> TouchDrop.Outcome? {
+        guard !p.move.isHidden, let shown = window.selectedWorkspace else { return nil }
+        return TouchDrop.overNewTab(p, machineId: shown.machineId, workspace: shown.workspaceId,
+                                    toWorkspace: canMovePane(p.machineId, p.paneId, toWorkspace: shown))
+    }
+
+    /// While a pane is carried (`WindowState.carriedPane`), the row of workspace `ref` is dimmed where the pane
+    /// cannot go to it (`dimsWhileCarrying`).
+    public func carriedPaneDims(workspace ref: WorkspaceRef) -> Bool {
+        guard let c = window.carriedPane else { return false }
+        return dimsWhileCarrying(c.machineId, c.paneId, workspace: ref)
+    }
+
+    /// While a pane is carried, a machine other than the pane's own is dimmed.
+    public func carriedPaneDims(machine machineId: String) -> Bool {
+        guard let c = window.carriedPane else { return false }
+        return c.machineId != machineId
+    }
 }
 
 extension WindowState {
@@ -167,10 +214,13 @@ extension WindowState {
 
     /// A pane carried over the sidebar's row of workspace `ref` (row `rowId`) rested there: the window shows
     /// that workspace, and the workspace, row and tab shown when the drag began are kept to go back to.
-    public func springOpen(workspace ref: WorkspaceRef, row rowId: String?) {
+    /// A sidebar lying over the plates (`sidebarOver`, touch in a narrow window) closes, so the drag can go on
+    /// over the workspace's tabs, its ＋ and its plates; it stays closed when the drag ends. One beside them stays.
+    public func springOpen(workspace ref: WorkspaceRef, row rowId: String?, sidebarOver: Bool = false) {
         guard selectedWorkspace != ref else { return }
         keepSpringReturn(ref.workspaceId)
         select(rowId: rowId, workspace: ref)
+        if sidebarOver { sidebarVisible = false }
     }
 
     /// The first spring of the drag keeps what the window showed (its tab of `workspaceId` when no

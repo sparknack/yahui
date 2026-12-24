@@ -565,12 +565,16 @@ extension UTType {
         }
     }
 
-    /// Changes `carry` (observers hear of it only when it changed: hit-tests and moves come every frame).
+    /// Changes `carry` (observers hear of it only when it changed: hit-tests and moves come every frame). The
+    /// window's carried pane follows it, so the sidebar's dimmed rows come and go with the carry itself.
     @discardableResult
     private func change<T>(_ f: (inout TouchCarry) -> T) -> T {
         var c = carry
         let r = f(&c)
-        if c != carry { carry = c }
+        if c != carry {
+            carry = c
+            if let window = model?.window, window.carriedPane != c.carriedPane { window.carriedPane = c.carriedPane }
+        }
         return r
     }
 
@@ -800,6 +804,36 @@ extension View {
     /// A `TouchLift` target (panes and tabs carried by touch) over this view.
     public func liftDrop(_ drop: LiftDrop) -> some View {
         overlay { LiftDropOverlay(drop: drop) }
+    }
+}
+
+/// A workspace's row in the touch sidebar as a target of a carried pane, on the pointer's rule
+/// (`AppModel.paneOverRow`): let go there, the pane goes into a new tab of that workspace and the window
+/// follows it; a rest there shows that workspace (`AppModel.paneRestOpens`) and the drag goes on over its
+/// tabs, its ＋ and its plates (a sidebar lying over the plates, `sidebarOver`, closes as it opens); a row the
+/// pane cannot go to takes nothing and opens nothing. The row under the finger draws the drop target's mark,
+/// or the reason it refuses.
+public struct WorkspaceRowDrop: ViewModifier {
+    let model: AppModel
+    let ref: WorkspaceRef
+    let sidebarOver: Bool
+
+    public init(model: AppModel, ref: WorkspaceRef, sidebarOver: Bool) {
+        self.model = model; self.ref = ref; self.sidebarOver = sidebarOver
+    }
+
+    public func body(content: Content) -> some View {
+        let (model, ref, over) = (model, ref, sidebarOver)
+        let owner = "row:\(ref.machineId)/\(ref.workspaceId)"
+        let under = TouchLift.shared.hover.flatMap { $0.owner == owner ? $0.outcome : nil }
+        content
+            .overlay { if let under, under.accepted, under != .home { DropTargetMark() } }
+            .overlay(alignment: .trailing) { if let reason = under?.reason { RefusalCapsule(text: reason).fixedSize() } }
+            .liftDrop(LiftDrop(owner: owner, model: model, springOpen: {
+                if let p = TouchLift.shared.pane, model.paneRestOpens(p, ref) { model.springOpen(workspace: ref, sidebarOver: over) }
+            }) { carried, _ in
+                carried.pane.flatMap { model.paneOverRow($0, ref) }
+            })
     }
 }
 

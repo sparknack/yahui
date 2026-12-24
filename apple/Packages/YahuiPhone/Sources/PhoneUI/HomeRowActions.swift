@@ -204,6 +204,8 @@ struct MachineHeader: View {
 
     private var label: some View {
         RuntimeLabelText(RuntimeLabel(machine: title, runtime: detail), stacked: stacked)
+            // While a pane is carried, a machine other than its own takes the unavailable look.
+            .opacity(machineId.map { model.carriedPaneDims(machine: $0) } == true ? 0.5 : 1)
             .accessibilityIdentifier("home.section.\(title)")
     }
 }

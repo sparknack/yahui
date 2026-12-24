@@ -492,9 +492,11 @@ private struct SidebarLine: View {
 
     private func rowLine(_ row: SidebarRow) -> some View {
         let selected = cursorLine.map { $0 == item.id } ?? model.window[selected: row.id]
-        // A group's list is not ordered by the catalog: nothing is dragged or dropped there.
-        let ref = item.section == .group ? nil : workspaceRef(row)
-        let drop = dropLine(ref)
+        // A group's list is not ordered by the catalog: no row is dragged or reordered there (`order`); a carried
+        // pane still goes into a new tab of a row's workspace (`ref`).
+        let ref = workspaceRef(row)
+        let order = item.section == .group ? nil : ref
+        let drop = dropLine(order)
         return rowContent(row)
         // The selected row draws no background of its own: the list's selection capsule goes under it.
         .anchorPreference(key: SidebarSelectionAnchorKey.self, value: .bounds) {
@@ -510,14 +512,15 @@ private struct SidebarLine: View {
             if let ref, model.window.paneDropRow == ref { DropTargetMark() }
         }
         .contentShape(Rectangle())
-        .modifier(RowPress(model: model, row: row, ref: ref, rowDrag: rowDrag,
+        .modifier(RowPress(model: model, row: row, ref: order, rowDrag: rowDrag,
                            ghost: { AnyView(rowContent(row).debugFramesHidden(true)) }) { pick(row) })
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { pick(row) }
         // In a group's list the menu also offers Remove from that group.
         .contextMenu { RowMenu(model: model, row: row, inGroupList: item.section == .group) }
-        .modifier(WorkspaceDragDrop(model: model, ref: ref, rowId: row.id, rowDrag: rowDrag, dropBefore: $dropBefore, dragged: $dragged))
+        .modifier(WorkspaceDragDrop(model: model, ref: order, framed: ref, rowId: row.id, rowDrag: rowDrag,
+                                    dropBefore: $dropBefore, dragged: $dragged))
         // A row the pointer rests on is about to be clicked: its pane is preloaded first.
         .modifier(SidebarRowHover(lineId: item.id, selected: selected) { model.hoverPreload(row: row) })
     }
@@ -737,21 +740,28 @@ private struct RowPress: ViewModifier {
 /// never kept from the drag's start (SwiftUI ran the `onDrag` closure for a row's first drag only).
 private struct WorkspaceDragDrop: ViewModifier {
     let model: AppModel
+    /// The row's workspace where the row is reordered (nil in a group's list).
     let ref: WorkspaceRef?
+    /// The row's workspace: on the Mac its frame is kept for drops (a pane's, and a reorder's where `ref` is set).
+    var framed: WorkspaceRef?
     let rowId: String
     let rowDrag: SidebarRowDrag
     @Binding var dropBefore: Bool?
     @Binding var dragged: WorkspaceRef?
 
     func body(content: Content) -> some View {
-        if let ref {
-            #if os(macOS)
+        #if os(macOS)
+        if let framed {
             let (rowDrag, rowId) = (rowDrag, rowId)
             content
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("workspace-list")) } action: { rowDrag.frame(ref, $0, row: rowId) }
-                .onAppear { rowDrag.shown(ref, true) }
-                .onDisappear { rowDrag.shown(ref, false) }
-            #else
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("workspace-list")) } action: { rowDrag.frame(framed, $0, row: rowId) }
+                .onAppear { rowDrag.shown(framed, true) }
+                .onDisappear { rowDrag.shown(framed, false) }
+        } else {
+            content
+        }
+        #else
+        if let ref {
             let drop = WorkspaceDropDelegate(model: model, target: ref, dropBefore: $dropBefore, dragged: $dragged)
             // `canMoveWorkspace(ref, up:) != .hidden`, read from a value a status change leaves alone.
             if model.catalog.isMovable(ref) {
@@ -761,10 +771,10 @@ private struct WorkspaceDragDrop: ViewModifier {
             } else {
                 content.onDrop(of: [.plainText], delegate: drop)
             }
-            #endif
         } else {
             content
         }
+        #endif
     }
 }
 

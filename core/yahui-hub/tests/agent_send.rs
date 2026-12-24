@@ -206,16 +206,18 @@ async fn prompts_and_stops_reach_the_terminal_with_receipts_and_an_outbox() {
     assert_eq!(input_log(&a).len(), 2);
 
     // A slash command is typed as written (as in the terminal). The agent
-    // records no user message for it: the entry stays until the agent's own
-    // record of the command (its command row), then leaves with that row
-    // named, the trace it keeps.
+    // records no user message for it, and many commands record nothing at
+    // all: the entry leaves the outbox once delivered (03.03 §9). The
+    // agent's own record of the command comes later as its command row,
+    // with no entry left to settle into it.
     let r = cw.send_prompt("/clear", TIMEOUT).await.unwrap();
     assert_eq!(r.receipt, Receipt::Delivered, "{r:?}");
     assert_eq!(input_log(&a)[2]["text"], "/clear");
-    assert_eq!(cw.outbox().len(), 1, "delivered, not yet recorded");
+    assert!(cw.outbox().is_empty(), "delivered: it left at once: {:?}", cw.outbox());
     record(&file, user("c1", "<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>"));
-    until_outbox(&cw, "command settled", |w| w.outbox().is_empty()).await;
-    assert_eq!(cw.shown(&r.command_id).as_ref().map(|i| i.as_str()), Some("c:c1"));
+    until(&cw, "command row", |s| s.item("c:c1").is_some()).await;
+    assert!(cw.outbox().is_empty());
+    assert_eq!(cw.shown(&r.command_id), None);
     assert_eq!(input_log(&a).len(), 3);
 
     // An unknown outcome: the terminal takes the input but the answer never

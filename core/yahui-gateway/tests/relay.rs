@@ -1259,11 +1259,13 @@ fn a_machine_hubs_folder_takes_no_relay_and_show_says_whether_one_is_in_use() {
     let done = w.last(&["machines", "add", "--target", "me@box"]);
     assert_eq!(done["event"], "done", "{done}");
     let md = w.remote_dir();
+    // A replica is written as a hidden temporary file and then renamed: the
+    // folder is a machine hub's once a finished `*.json` copy is there.
     wait("the Mac's registry on the machine", || {
         std::fs::read_dir(md.join("hub/replicas"))
             .ok()?
             .flatten()
-            .next()
+            .find(|e| e.path().extension().is_some_and(|x| x == "json"))
             .map(|_| ())
     });
     let in_machine = |args: &[&str]| -> (bool, Value) {

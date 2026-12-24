@@ -1190,14 +1190,17 @@ mod tests {
     /// platform. With the file `cut` present, an upload gets only the first
     /// 40 bytes and the link then drops (every later ssh fails), as when the
     /// Mac side is stopped mid-upload. The payload is a script that says it
-    /// is this build.
+    /// is this build. Its ssh and payload are children of the test process:
+    /// it holds `SPAWN_LOCK` while it lives.
     struct Machine {
         t: tempfile::TempDir,
+        _spawns: std::sync::MutexGuard<'static, ()>,
     }
 
     impl Machine {
         fn new() -> Machine {
             use std::os::unix::fs::PermissionsExt;
+            let _spawns = crate::SPAWN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
             let t = tempfile::tempdir().unwrap();
             let r = t.path().display().to_string();
             let exe = |rel: &str, body: String| {
@@ -1235,7 +1238,7 @@ mod tests {
                 ),
             );
             std::fs::create_dir_all(t.path().join("home/.yahui")).unwrap();
-            Machine { t }
+            Machine { t, _spawns }
         }
 
         fn ssh(&self) -> Ssh {

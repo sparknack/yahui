@@ -14,7 +14,7 @@ use common::*;
 use serde_json::{json, Value};
 use std::time::Duration;
 use yahui_client::{AgentWatch, AgentWatchEvent, SendError, SubmitError};
-use yahui_protocol::agent::{ChatBinding, ConversationState, Receipt, RequestKind, UnavailableReason, AGENT_INTERRUPT, PROMPT_SUBMIT, REQUEST_ANSWER};
+use yahui_protocol::agent::{AnswerBy, AnswerItem, ChatBinding, ConversationState, Receipt, RequestKind, UnavailableReason, AGENT_INTERRUPT, PROMPT_SUBMIT, REQUEST_ANSWER};
 use yahui_protocol::MachineId;
 
 const SID: &str = "0199a0a0-0000-7000-8000-0000000c0dex";
@@ -286,8 +286,11 @@ async fn requests_from_the_screen_are_answered_by_verified_keys() {
 /// box's placeholder cannot be told from a draft). Before, such a read made
 /// every collapsed question `answer_in_terminal` / `input_unreadable` ("can
 /// select but cannot submit"): Codex takes the key that opens
-/// the question before its input box either way. Now it is answered: the
-/// key, the opened editor checked against the request, the arrows, Enter.
+/// the question before its input box either way. Now it is answered as the
+/// queue card's question form (03.03 §9): the record's question with its
+/// options and a typed answer, sent with the submit option; the keys are
+/// the panel's key, the opened editor checked against the question, the
+/// arrows, Enter.
 #[tokio::test(flavor = "multi_thread")]
 #[cfg(target_os = "linux")]
 async fn a_collapsed_codex_question_read_as_text_is_answered() {
@@ -345,24 +348,34 @@ async fn a_collapsed_codex_question_read_as_text_is_answered() {
     let s = until(&cw, "question", |s| s.live().is_some_and(|l| l.requests.first().is_some_and(|r| !r.questions.is_empty() && !r.questions[0].text.is_empty()))).await;
     let req = s.live().unwrap().requests[0].clone();
     assert_eq!(req.kind, RequestKind::Question);
-    assert_eq!(req.questions[0].text, "Which color?");
-    assert_eq!(req.options.iter().map(|o| o.label.as_str()).collect::<Vec<_>>(), ["Red", "Green", "Other"]);
-    assert_eq!(req.options[2].takes_text, Some(true));
     assert_eq!((req.unavailable, req.unavailable_detail.as_deref()), (None, None));
+    // One question form: the submit option, the record's question with its
+    // options, a typed answer offered ("Other" in the editor).
+    assert_eq!(req.answer_by, Some(AnswerBy::Questions));
+    assert_eq!(req.options.iter().map(|o| (o.id.as_str(), o.label.as_str())).collect::<Vec<_>>(), [("submit", "Submit")]);
+    let [q] = req.questions.as_slice() else { panic!("one question: {req:?}") };
+    assert_eq!(q.text, "Which color?");
+    assert_eq!(q.options.iter().map(|o| o.label.as_str()).collect::<Vec<_>>(), ["Red", "Green"]);
+    assert_eq!(q.allows_text, Some(true));
     until(&cw, "answerable", |s| s.capabilities().allows(REQUEST_ANSWER)).await;
     // Asynchronous: the agent keeps working (Herdr says `blocked`), so a message and Stop stay possible.
     assert_eq!(req.blocking, Some(false));
     let s = until(&cw, "prompt allowed", |s| s.capabilities().allows(PROMPT_SUBMIT)).await;
     assert!(s.capabilities().allows(AGENT_INTERRUPT), "{:?}", s.capabilities());
-    // "Other" takes a typed answer of one line: without text (no choice
-    // made), or with a line break, it is refused before any key.
+    // Refused before any key: an option of the editor instead of the submit
+    // option, no answer for the question, a typed answer of two lines (the
+    // editor's "Other" takes one).
     assert_eq!(req.types_text, Some(true));
-    let (r, _) = settle(&cw, cw.answer(req.id.as_str(), "o3", None, Vec::new(), TIMEOUT).await.unwrap()).await;
+    let choice = |i: usize| vec![AnswerItem { question_id: q.id.clone(), option_ids: vec![q.options[i].id.clone()], text: None }];
+    let (r, _) = settle(&cw, cw.answer(req.id.as_str(), "o2", None, Vec::new(), TIMEOUT).await.unwrap()).await;
     assert_eq!(reason(&r), "option_gone");
-    let (r, _) = settle(&cw, cw.answer(req.id.as_str(), "o3", Some("blue\nsky".into()), Vec::new(), TIMEOUT).await.unwrap()).await;
+    let (r, _) = settle(&cw, cw.answer(req.id.as_str(), "submit", None, Vec::new(), TIMEOUT).await.unwrap()).await;
+    assert_eq!(reason(&r), "option_gone");
+    let typed = vec![AnswerItem { question_id: q.id.clone(), option_ids: Vec::new(), text: Some("blue\nsky".into()) }];
+    let (r, _) = settle(&cw, cw.answer(req.id.as_str(), "submit", None, typed, TIMEOUT).await.unwrap()).await;
     assert_eq!(reason(&r), "text_unsupported");
     assert!(keys(&a).is_empty(), "{:?}", keys(&a));
-    let sent = cw.answer(req.id.as_str(), "o2", None, Vec::new(), TIMEOUT).await.unwrap();
+    let sent = cw.answer(req.id.as_str(), "submit", None, choice(1), TIMEOUT).await.unwrap();
     let (r, rec) = settle(&cw, sent).await;
     assert_eq!(r, Receipt::Delivered, "{rec:?}");
     assert_eq!(rec.result.as_ref().unwrap()["confirmed"], true);

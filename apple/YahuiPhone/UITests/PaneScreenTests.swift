@@ -10,7 +10,7 @@ import XCTest
 // goes with the finger) and its selection ticks, a tab row carried to another place in the list at rest
 // (drawn opaque), the new-tab capsule pulled out past the last tab, a long tab list scrolled by a swipe that
 // starts on a row, a long tab list opened with the shown tab's row in view, and the pane switcher's pull from the
-// pane button, which a finger up above the button does not count.
+// pane button, which a finger on the button or up above it in the status bar does not count.
 // meadow on studio has five tabs: bench (an agent waiting: a Needs-you row), logs, notes (two panes: a
 // shell, zsh, and Scratch), deploy, docs. kingfish is on build-box.
 
@@ -664,6 +664,53 @@ final class PaneScreenTests: XCTestCase {
         XCTAssertTrue(waitFor(3) { self.debugState("pull") == "none" && !self.el("switcher.done").exists }, "let go there: the switcher closed")
         XCTAssertFalse(el("pane.menu").exists, "and the pane menu not opened")
         XCTAssertEqual(dim(), 0, accuracy: 0.001, "no dim")
+        XCTAssertEqual(tabTitle(), "bench", "the same tab")
+        XCTAssertEqual(debugState("last"), last, "nothing asked for")
+    }
+
+    /// One press on the pane button slid up into the status bar at about a point a step: up-left to where the
+    /// signal is, along to the screen's top right corner, back down onto the button and straight up to the top,
+    /// resting on the way: the switcher never comes (the pull never begins, so nothing is put up and nothing is
+    /// dimmed), and letting go up there opens no menu and asks for nothing.
+    func test16PaneButtonSlideUpToTheSignalNeverShowsTheSwitcher() throws {
+        launch()
+        openMeadow()
+        let button = wait(el("pane.map"), 5, "the pane button").frame
+        let start = CGPoint(x: button.midX, y: button.midY)
+        // The status bar is the safe area over the bar; the button's top is 4 pt under it.
+        let statusBar = button.minY - 4
+        XCTAssertGreaterThan(statusBar, 30, "a status bar above the button: \(button)")
+        let signal = CGPoint(x: window.width - 98, y: statusBar * 0.45)
+        let corner = CGPoint(x: window.width - 2, y: 2)
+        let up = CGPoint(x: start.x, y: 2)
+        let last = debugState("last")
+
+        var path = TouchPath(down: screen(start), hold: 0.1)
+        path.move(to: screen(signal), speed: 50, rest: 0.6)
+        path.move(to: screen(corner), speed: 50, rest: 0.6)
+        path.move(to: screen(start), speed: 50, rest: 0.3)
+        path.move(to: screen(up), speed: 50, rest: 0.6)
+        let touch = try path.start(in: app)
+        var pulls: Set<String> = [], dims = 0.0, switcher = false, samples = 0
+        while !touch.done {
+            let v = el("pane.pagerState").value as? String ?? ""
+            for word in v.split(separator: " ") {
+                if word.hasPrefix("pull=") { pulls.insert(String(word.dropFirst(5))) }
+                if word.hasPrefix("dim="), let d = Double(word.dropFirst(4)) { dims = max(dims, d) }
+            }
+            if samples % 5 == 0, el("switcher.done").exists { switcher = true }
+            samples += 1
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+        }
+        try touch.wait()
+        XCTAssertGreaterThan(samples, 10, "sampled on the way")
+        XCTAssertEqual(pulls, ["none"], "the pull never began on the way up: \(pulls)")
+        XCTAssertEqual(dims, 0, accuracy: 0.001, "nothing dimmed")
+        XCTAssertFalse(switcher, "the switcher never there")
+        shot("panescreen-16-slid-up-to-the-signal")
+        XCTAssertTrue(waitFor(2) { self.debugState("pull") == "none" }, "no pull after the lift")
+        XCTAssertFalse(el("switcher.done").exists, "no switcher")
+        XCTAssertFalse(el("pane.menu").exists, "a slide, not a tap: no pane menu")
         XCTAssertEqual(tabTitle(), "bench", "the same tab")
         XCTAssertEqual(debugState("last"), last, "nothing asked for")
     }

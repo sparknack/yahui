@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import PhoneState
 
@@ -6,6 +7,28 @@ import Testing
 
 @Suite struct PopupPullTests {
     typealias Pull = PopupPull
+
+    /// A pane button on a phone's pane screen (its coordinate space: y 0 at the safe area's top, the status bar
+    /// above it), and a finger down at `down` (the button's middle unless given).
+    struct Screen {
+        var width = 402.0
+        /// The status bar's height (over y 0): 62 with the Dynamic Island, 47 with a notch, 0 in landscape.
+        var statusBar = 62.0
+        var button: (minX: Double, minY: Double, maxX: Double, maxY: Double) {
+            (width - 56, 4, width - 12, 48)
+        }
+        var centre: (x: Double, y: Double) { ((button.minX + button.maxX) / 2, (button.minY + button.maxY) / 2) }
+        func zone(down: (x: Double, y: Double)? = nil) -> Pull.StillZone {
+            let d = down ?? centre
+            return Pull.StillZone(buttonMinX: button.minX, minY: button.minY, maxY: button.maxY, width: width, downAt: d.x, d.y)
+        }
+    }
+    static let island = Screen()
+    static let notch = Screen(width: 375, statusBar: 47)
+    static let landscape = Screen(width: 750, statusBar: 0)
+
+    /// The pane switcher's pull from the middle of the island phone's pane button.
+    func away() -> Pull { Pull(.away(Self.island.zone())) }
 
     /// A pull down that went through `points` (dy), over `target` at the last one.
     func pulled(_ points: [Double], over target: String? = nil, _ direction: Pull.Direction = .down, reduceMotion: Bool = false) -> Pull {
@@ -65,7 +88,7 @@ import Testing
     @Test func aReleaseOnATargetPicksIt() {
         #expect(pulled([30, 90], over: "t2").release == .pick("t2"))
         #expect(pulled([30, 90], over: "+").release == .pick("+"), "the tab list's new tab")
-        var s = Pull(.away)
+        var s = away()
         s.move(dx: -60, dy: 90, over: "recent:switcher:all:m1/w1")
         #expect(s.release == .pick("recent:switcher:all:m1/w1"))
     }
@@ -73,7 +96,7 @@ import Testing
     /// Let go out of the start region with nothing under the finger: each popup stays open (a tap then picks).
     @Test func aReleaseWithNoTargetLeavesEachPopupOpen() {
         #expect(pulled([30, 200], over: nil, .down).release == .stay, "the tab list")
-        var s = Pull(.away)
+        var s = away()
         s.move(dx: -120, dy: 260, over: nil)
         #expect(s.release == .stay, "the pane switcher")
         // A target seen on the way does not stay picked once the finger left it.
@@ -83,13 +106,18 @@ import Testing
         #expect(t.release == .stay)
     }
 
-    /// The pane switcher's pull counts the finger's distance in any direction; the tab list's only down.
+    /// The pane switcher's pull counts the finger's way out of the pane button's still zone, in any direction but
+    /// up; the tab list's only down.
     @Test func theDirections() {
-        var away = Pull(.away)
-        away.move(dx: -40, dy: 0, over: nil)
-        #expect(away.phase == .open && away.distance == 40)
-        away.move(dx: 6, dy: -6, over: nil)
-        #expect(away.phase == .closed && away.progress == 0)
+        var p = away()
+        p.move(dx: -40, dy: 0, over: nil)
+        // Left of the button's edge and its margin by 40 - 22 - 4 = 14: the finger's own distance.
+        #expect(p.phase == .open && p.distance == 40)
+        p.move(dx: -28, dy: 0, over: nil)
+        // 2 pt out of the zone: the way out grows from the zone's edge.
+        #expect(p.distance == Pull.startRadius + Pull.edgeGrowth * 2)
+        p.move(dx: 6, dy: -6, over: nil)
+        #expect(p.phase == .closed && p.progress == 0)
         var down = Pull(.down)
         down.move(dx: -40, dy: 0, over: nil)
         #expect(down.phase == .closed && down.progress == 0, "sideways is not down")
@@ -97,27 +125,127 @@ import Testing
         #expect(down.distance == 0)
     }
 
-    /// The pane switcher's pull does not count a finger up above the pane button: out to the left on the bar's row
-    /// it is open; the same point `startRadius` or more above the button's top edge is the start region (closed,
-    /// nothing drawn, a release closes); halfway there the popup has shrunk with the finger; back down it is open
-    /// again in the same gesture. The tab list's pull ignores `above`.
-    @Test func theSwitchersPullDoesNotCountAboveTheButton() {
-        var p = Pull(.away)
+    /// Every point, at 1 pt steps, of the straight line from `from` to `to` (the screen's coordinates), for a finger
+    /// that came down at `from` on the pane button of `screen`: what the pull is there, and where.
+    func along(_ screen: Screen, from: (x: Double, y: Double), to: (x: Double, y: Double)) -> [(Pull, String)] {
+        var p = Pull(.away(screen.zone(down: from)))
+        let length = hypot(to.x - from.x, to.y - from.y)
+        let steps = Int(length.rounded(.up))
+        return (0...steps).map { i in
+            let f = Double(i) / Double(steps)
+            let dx = (to.x - from.x) * f, dy = (to.y - from.y) * f
+            p.move(dx: dx, dy: dy, over: "t1")
+            return (p, "\(screen.width) wide, down at \(from), at \(dx), \(dy)")
+        }
+    }
+
+    /// From the pane button up into the status bar, in a straight line at 1 pt steps, the switcher never comes:
+    /// not up to the top of the screen, not to its top right corner, not up-left to where the signal and the
+    /// battery are, on a phone with the Dynamic Island, one with a notch and in landscape (no status bar); from the
+    /// button's middle and from 8 pt off it each way. Nothing drawn, closed, a release changes nothing.
+    @Test func theButtonAndTheStatusBarAboveItNeverPull() {
+        for screen in [Self.island, Self.notch, Self.landscape] {
+            let c = screen.centre, top = -screen.statusBar
+            var targets = [(x: c.x, y: top), (x: screen.width, y: top)]
+            if screen.statusBar > 0 {
+                // The signal (up-left of the button), and the status bar's right part further left.
+                targets += [(x: screen.width - 98, y: top * 0.55), (x: screen.width - 77, y: top / 2),
+                            (x: screen.width * 0.7, y: top / 2)]
+            } else {
+                // Up-left to the screen's top edge at 45°.
+                targets += [(x: c.x + top - c.y, y: top)]
+            }
+            for down in [c, (x: c.x - 8, y: c.y), (x: c.x + 8, y: c.y), (x: c.x, y: c.y - 8), (x: c.x, y: c.y + 8)] {
+                for to in targets {
+                    for (p, at) in along(screen, from: down, to: to) {
+                        #expect(p.distance <= Pull.startRadius && p.progress == 0 && p.phase == .closed && p.release == .close, "\(at)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// The other ways out are as before: down onto the tiles, left along the bar's row (also along its upper half),
+    /// down-left; back onto the button the switcher has gone, out again it is back; up into the status bar from an
+    /// open pull it has gone too.
+    @Test func theOtherWaysStillPull() {
+        for (dx, dy) in [(0.0, 90.0), (-60, 0), (-80, -10), (-80, 140), (-120, 40)] {
+            var p = away()
+            p.move(dx: dx, dy: dy, over: nil)
+            #expect(p.phase == .open && p.progress > 0, "\(dx), \(dy)")
+        }
+        // Far enough, fully in front, along the bar's row (under the status bar's part of the zone) too.
+        for (dx, dy) in [(0.0, 120.0), (-170, 0), (-120, 6), (-80, 140), (-300, 0)] {
+            var p = away()
+            p.move(dx: dx, dy: dy, over: nil)
+            #expect(p.progress == 1, "\(dx), \(dy): \(p.progress)")
+        }
+        var p = away()
         p.move(dx: -60, dy: 0, over: nil)
         let onRow = p.progress
-        #expect(p.phase == .open && onRow > 0)
-        p.move(dx: -60, dy: -30, above: Pull.startRadius / 2, over: nil)
-        #expect(p.phase == .open && p.progress > 0 && p.progress < onRow, "halfway: smaller than on the row")
-        p.move(dx: -60, dy: -40, above: Pull.startRadius, over: "recent:switcher:all:m1/w1")
-        #expect(p.phase == .closed && p.progress == 0 && p.distance == 0 && p.target == nil)
-        #expect(p.release == .close)
-        p.move(dx: 0, dy: -60, above: 40, over: nil)
-        #expect(p.phase == .closed && p.progress == 0 && p.release == .close, "far above: still closed")
+        p.move(dx: 0, dy: 0, over: "t1")
+        #expect(p.phase == .closed && p.progress == 0 && p.release == .close, "back on the button")
         p.move(dx: -60, dy: 0, over: nil)
-        #expect(p.phase == .open && p.progress == onRow, "back down on the row: open again")
-        var down = Pull(.down)
-        down.move(dx: 0, dy: 80, above: 40, over: nil)
-        #expect(down.distance == 80 && down.phase == .open)
+        #expect(p.phase == .open && p.progress == onRow, "out again")
+        p.move(dx: -30, dy: -60, over: "recent:switcher:all:m1/w1")
+        #expect(p.phase == .closed && p.progress == 0 && p.target == nil && p.release == .close, "up into the status bar")
+        // Down onto the tiles: the popup grows with the finger once it is past the button and its margin.
+        var d = away()
+        d.move(dx: 0, dy: 22 + Pull.StillZone.margin, over: nil)
+        #expect(d.progress == 0, "at the zone's lower edge: nothing yet")
+        d.move(dx: 0, dy: 22 + Pull.StillZone.margin + 20, over: nil)
+        #expect(d.phase == .open && d.progress > 0)
+    }
+
+    /// The zone's edge belongs to the zone, and a finger trembling by 2 pt either way round where the pull closed
+    /// (coming back) or opened (going out) does not change it: the way out is 12 pt between closing and opening.
+    @Test func noFlickerAtTheZonesEdge() {
+        let tremble: [(Double, Double)] = [(-2, 0), (2, 0), (0, -2), (0, 2), (-2, -2), (2, 2), (-2, 2), (2, -2), (0, 0)]
+        // Out to the left on the row, then back toward the button a point at a time until it closes.
+        var p = away()
+        p.move(dx: -80, dy: 0, over: nil)
+        var x = -80.0
+        while p.phase == .open, x < 0 { x += 1; p.move(dx: x, dy: 0, over: nil) }
+        #expect(p.phase == .closed && x < -20, "closed at \(x)")
+        for _ in 0..<5 {
+            for (tx, ty) in tremble {
+                p.move(dx: x + tx, dy: ty, over: nil)
+                #expect(p.phase == .closed && p.release == .close, "trembling at \(x + tx), \(ty)")
+            }
+        }
+        // Out again a point at a time until it opens; trembling there keeps it open.
+        while p.phase == .closed, x > -200 { x -= 1; p.move(dx: x, dy: 0, over: nil) }
+        #expect(p.phase == .open, "open at \(x)")
+        for _ in 0..<5 {
+            for (tx, ty) in tremble {
+                p.move(dx: x + tx, dy: ty, over: nil)
+                #expect(p.phase == .open, "trembling at \(x + tx), \(ty)")
+            }
+        }
+        // The same up at the status bar's edge over the row beside the button: down from it, up again.
+        var q = away()
+        q.move(dx: -100, dy: 60, over: nil)
+        var y = 60.0
+        while q.phase == .open, y > -100 { y -= 1; q.move(dx: -100, dy: y, over: nil) }
+        #expect(q.phase == .closed, "closed going up at \(y)")
+        for (tx, ty) in tremble {
+            q.move(dx: -100 + tx, dy: y + ty, over: nil)
+            #expect(q.phase == .closed, "trembling at -100 \(tx), \(y + ty)")
+        }
+    }
+
+    /// The tab capsule, the other control on the bar with a press-and-slide: its pull counts only down, so up into
+    /// the status bar and sideways toward the back button or the pane button never pull its list.
+    @Test func theTabCapsulesPullNeverGoesUpOrSideways() {
+        for (tx, ty) in [(0.0, -80.0), (-150, 0), (150, 0), (-100, -60), (120, -70)] {
+            var p = Pull(.down)
+            let steps = Int(hypot(tx, ty).rounded(.up))
+            for i in 0...steps {
+                let f = Double(i) / Double(steps)
+                p.move(dx: tx * f, dy: ty * f, over: "t1")
+                #expect(p.distance == 0 && p.progress == 0 && p.release == .close, "\(tx * f), \(ty * f)")
+            }
+        }
     }
 
     /// Reduce Motion: no progress in between: the popup and the dim are there (1) or not (0), at the same

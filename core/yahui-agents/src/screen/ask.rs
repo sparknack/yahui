@@ -66,6 +66,11 @@ pub struct Field {
     /// A text field: its answer is typed text only.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub text: bool,
+    /// Drawn as its summary (omp 19.4.9 and later: a field the cursor is
+    /// not in): its options in one row without the "Other" row, so whether
+    /// it takes several choices or typed text is not shown.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub summary: bool,
 }
 
 /// What a reader sees of a question form, in the same terms for every
@@ -171,6 +176,16 @@ pub fn questions(d: &Dialog, record: Option<&crate::Projection>) -> Option<Vec<Q
     (!f.fields.is_empty() && f.origin.is_some() && f.origin == record.and_then(origin)).then(|| screen_questions(d, f))
 }
 
+/// The questions of a form the screen shows with several fields of its
+/// own (omp's `Ask · N of M answered`), whether Yahui answers it or not:
+/// each field with its own options, the same whichever field is open. A
+/// read-only card lists them as they are, not as one question holding
+/// every option.
+pub fn shown_questions(d: &Dialog) -> Option<Vec<Question>> {
+    let f = d.form.as_ref().filter(|f| f.screen_alone && f.fields.len() > 1)?;
+    Some(screen_questions(d, f))
+}
+
 /// The call a question form drawn whole on the screen can be asked for
 /// when the record holds no question for it: the one call of the current
 /// turn still without its result, when the record shows nothing of what it
@@ -223,8 +238,9 @@ fn screen_questions(d: &Dialog, f: &Form) -> Vec<Question> {
                 text: fl.question.clone(),
                 header: None,
                 options,
-                multi_select: Some(fl.multi),
-                allows_text: Some(fl.other.is_some() || fl.text),
+                // A summary does not show the field's kind.
+                multi_select: (!fl.summary).then_some(fl.multi),
+                allows_text: (!fl.summary).then_some(fl.other.is_some() || fl.text),
                 secret: None,
                 value_type: None,
                 // A secret question is drawn as any other (only its typed

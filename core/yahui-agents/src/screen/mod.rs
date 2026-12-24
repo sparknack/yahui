@@ -683,10 +683,26 @@ impl Dialog {
     /// subject and option labels, with white space collapsed (so a resize
     /// that rewraps a line does not change it), and the record's call a
     /// form read from the screen is asked for ([`ask::Form::origin`]).
-    /// Selection and radio marks are not part of it.
+    /// Selection and radio marks are not part of it. A form whose
+    /// questions are the screen's ([`ask::Form::screen_alone`]: omp's) is
+    /// the same dialog while it asks the same questions with the same
+    /// options: which field is open (omp 19.4.9 and later draw the others
+    /// as summaries, without their "Other" row), the text typed into an
+    /// "Other" row and how many are answered are not part of it.
     pub fn fingerprint(&self) -> String {
         let mut s = String::new();
         let _ = write!(s, "{:?}\u{1f}{}\u{1f}", self.kind, squash(&self.title));
+        if let Some(f) = self.form.as_ref().filter(|f| f.screen_alone && !f.fields.is_empty()) {
+            for fl in &f.fields {
+                s.push_str(&squash(&fl.question));
+                for r in &fl.rows {
+                    s.push('\u{1e}');
+                    s.push_str(&self.options.get(*r).map(|o| squash(&o.label)).unwrap_or_default());
+                }
+                s.push('\u{1f}');
+            }
+            return s;
+        }
         if let Some(q) = &self.question {
             s.push_str(&squash(q));
         }

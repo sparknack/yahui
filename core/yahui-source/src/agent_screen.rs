@@ -343,6 +343,13 @@ pub(super) fn request_of(id: RequestId, since: &str, d: &Dialog, record: Option<
     // terminal.
     let in_queue = queue_card(d);
     let queue = in_queue && d.answerable();
+    // A form of several questions the screen shows whole that Yahui does
+    // not answer (omp's): its questions, each with its own options, and no
+    // option of its own (its rows are the questions' options).
+    let shown = paged.is_none().then(|| scr::ask::shown_questions(d)).flatten();
+    if shown.is_some() {
+        options.clear();
+    }
     if queue {
         options = vec![RequestOption {
             id: OptionId::from(SUBMIT_OPTION),
@@ -359,6 +366,8 @@ pub(super) fn request_of(id: RequestId, since: &str, d: &Dialog, record: Option<
         qs
     } else if in_queue {
         queued(d, record)
+    } else if let Some(qs) = shown.clone() {
+        qs
     } else if d.kind == DialogKind::Question {
         vec![Question {
             id: QuestionId::from("q1"),
@@ -2427,6 +2436,38 @@ mod tests {
         assert_eq!(with.default_option, square);
         assert!(square.is_some());
         assert_eq!(Request { default_option: None, ..with }, without);
+    }
+
+    /// omp 19.8.12's form of several questions (one field open at a time,
+    /// the others drawn as summaries): one read-only request whose
+    /// questions are the form's, each with its own options, and no option
+    /// of its own. Before, it was one question with the first's text and
+    /// every question's options, under an id that moved with the open field.
+    #[test]
+    fn omps_form_of_several_questions_is_one_read_only_request_of_every_question() {
+        let first = omp_countdown("ask-fields-first-open");
+        let last = omp_countdown("ask-fields-last-open");
+        assert_eq!(request_id("tok", &first), request_id("tok", &last));
+        for d in [&first, &last] {
+            let req = request_of(request_id("tok", d), "now", d, None);
+            assert_eq!((req.unavailable, req.unavailable_detail.as_deref()), (Some(UnavailableReason::AnswerInTerminal), Some("multiple_questions")));
+            assert_eq!((req.answer_by, req.options.len()), (None, 0));
+            let qs: Vec<(&str, Vec<&str>)> = req.questions.iter().map(|q| (q.text.as_str(), q.options.iter().map(|o| o.label.as_str()).collect())).collect();
+            assert_eq!(qs, [("Choose a fruit", vec!["Apple", "Pear"]), ("Choose a drink", vec!["Tea", "Coffee"]), ("Choose a seat", vec!["Window", "Aisle"])]);
+        }
+    }
+
+    /// omp 19.8.12's tool approval: a permission request for the command,
+    /// answered by one of its three rows.
+    #[test]
+    fn omps_tool_approval_is_a_permission_request() {
+        let d = omp_countdown("tool-approval");
+        let req = request_of(request_id("tok", &d), "now", &d, None);
+        assert_eq!((req.kind, req.title.as_deref()), (RequestKind::Permission, Some("Allow tool: bash")));
+        assert_eq!(req.subject.as_ref().and_then(|s| s.command.as_deref()), Some("ls -1"));
+        let options: Vec<(&str, &str, OptionKind)> = req.options.iter().map(|o| (o.id.as_str(), o.label.as_str(), o.kind.clone())).collect();
+        assert_eq!(options, [("o1", "Approve", OptionKind::AllowOnce), ("o2", "Approve bash for this session", OptionKind::AllowAlways), ("o3", "Deny", OptionKind::RejectOnce)]);
+        assert_eq!((req.unavailable, req.answer_by, req.message), (None, None, None));
     }
 
     #[test]

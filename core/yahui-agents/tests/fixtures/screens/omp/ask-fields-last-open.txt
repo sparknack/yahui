@@ -1,0 +1,23 @@
+
+                                   v19.8.12
+
+ Ask me three things in one form: a fruit, a drink and a seat.
+
+ I will ask all three at once.
+╭─ Ask · 3 of 3 answered ──────────────────────────────────────────────────────────────────────────╮
+│ ✓ Choose a fruit                                                                                 │
+│    ✓ Apple   Pear                                                                                │
+│                                                                                                  │
+│ ✓ Choose a drink                                                                                 │
+│    ✓ Tea   Coffee                                                                                │
+│                                                                                                  │
+│ Choose a seat                                                                                    │
+│ ❯ ◉ Window                                                                                       │
+│   ○ Aisle                                                                                        │
+│   ○ Other: type your own                                                                         │
+│                                                                                                  │
+│   Submit                                                                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+  ⎋ Asking three things                                                  🍐 FRUIT: Ask for a fruit
+ ❓ 12s > ◔ GPT-6-Luna · Codex > 📁 …/work/omp > ⑂ master > $0.01 (+0.00) ▶─7%─────┃272K─
+╰─

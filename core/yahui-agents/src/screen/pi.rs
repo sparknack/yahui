@@ -34,7 +34,8 @@
 //! `Ask · 1 of 2 answered`), ending right above the status line (blank rows
 //! and the working row `⎋ …` between), with the `❯` cursor in it or the
 //! status line asking (`❓`, the form without focus after Esc), is that
-//! dialog.
+//! dialog. 19.8.12 draws its tool approval there too (`Allow tool: bash`,
+//! with a key hint row under a separator): a permission.
 
 use super::*;
 use yahui_protocol::agent::{NotSentReason, Question};
@@ -284,6 +285,7 @@ fn omp_box_above(s: &Screen, b: usize) -> Option<(usize, usize)> {
 fn omp_dialog_kind(title: &str) -> Option<DialogKind> {
     match title {
         "Plan Review" => Some(DialogKind::PlanApproval),
+        t if t.starts_with("Allow tool: ") => Some(DialogKind::Permission),
         t if omp_ask_count(t).is_some() => Some(DialogKind::Question),
         t if t.to_ascii_lowercase().contains("plan mode") => Some(DialogKind::ModeExit),
         _ => None,
@@ -318,6 +320,7 @@ fn omp_dialog_above(s: &Screen, top: usize, end: usize) -> ScreenState {
     let kind = omp_dialog_kind(&title).unwrap_or(DialogKind::Other);
     let mut st = match kind {
         DialogKind::Question => omp_ask(s, top, end, EscMeaning::Unknown, None),
+        DialogKind::Permission => omp_approval(s, top, end, title.clone()),
         _ => ScreenState::Dialog { dialog: blank_dialog(kind, title.clone(), EscMeaning::Unknown) },
     };
     if let ScreenState::Dialog { dialog: d } = &mut st {
@@ -338,7 +341,7 @@ fn omp_dialog_above(s: &Screen, top: usize, end: usize) -> ScreenState {
             }
             None => {}
         }
-        if kind != DialogKind::Question {
+        if !matches!(kind, DialogKind::Question | DialogKind::Permission) {
             d.answer_in_terminal.get_or_insert("unknown_dialog");
         }
     }
@@ -582,16 +585,10 @@ fn box_title(t: &str) -> String {
 fn omp_choice(s: &Screen, top: usize, end: usize, kind: DialogKind, title: String, esc: EscMeaning) -> ScreenState {
     let mut d = blank_dialog(kind, title, esc);
     let inner = |i: usize| box_inner(s.text(i));
-    let indent = |t: &str| t.chars().take_while(|&c| c == ' ').count();
-    let hint = hint_row(s, top, end).unwrap_or(end);
-    let Some(cursor) = (top + 1..hint).rev().find(|&i| inner(i).trim_start().starts_with("❯ ")) else {
+    let Some((first, cursor, last)) = choice_rows(s, top, end) else {
         d.answer_in_terminal = Some("selection_unreadable");
         return ScreenState::Dialog { dialog: d };
     };
-    let column = indent(inner(cursor)) + 2;
-    let choice = |i: usize| i == cursor || (!inner(i).trim().is_empty() && indent(inner(i)) == column);
-    let first = (top + 1..cursor).rev().take_while(|&i| choice(i)).last().unwrap_or(cursor);
-    let last = (cursor + 1..hint).take_while(|&i| choice(i)).last().unwrap_or(cursor);
     for i in first..=last {
         let label = inner(i).trim_start();
         let label = label.strip_prefix("❯ ").unwrap_or(label).trim().to_owned();
@@ -607,6 +604,79 @@ fn omp_choice(s: &Screen, top: usize, end: usize, kind: DialogKind, title: Strin
     question.reverse();
     d.question = (!question.is_empty()).then(|| question.join(" "));
     ScreenState::Dialog { dialog: d }
+}
+
+/// The rows of the list of choices in the box from `top` to `end`
+/// ([`omp_choice`]): `(first, cursor, last)`. `None`: no row has the
+/// cursor.
+fn choice_rows(s: &Screen, top: usize, end: usize) -> Option<(usize, usize, usize)> {
+    let inner = |i: usize| box_inner(s.text(i));
+    let indent = |t: &str| t.chars().take_while(|&c| c == ' ').count();
+    let hint = hint_row(s, top, end).unwrap_or(end);
+    let cursor = (top + 1..hint).rev().find(|&i| inner(i).trim_start().starts_with("❯ "))?;
+    let column = indent(inner(cursor)) + 2;
+    let choice = |i: usize| i == cursor || (!inner(i).trim().is_empty() && indent(inner(i)) == column);
+    let first = (top + 1..cursor).rev().take_while(|&i| choice(i)).last().unwrap_or(cursor);
+    let last = (cursor + 1..hint).take_while(|&i| choice(i)).last().unwrap_or(cursor);
+    Some((first, cursor, last))
+}
+
+/// omp's tool approval (`--approval-mode`; 19.8.12 with `always-ask`,
+/// observed for bash in a test session): a box titled `Allow tool: <tool>`
+/// above the status line and the input box, as the 19.4.9 `Ask` form is
+/// ([`omp_box_above`]); what the call will do (`Command: ls`), the
+/// choices one per row with omp's cursor `❯` (`Approve`, `Approve bash
+/// for this session`, `Deny`), a separator, and the key hint `↑/↓ choose ·
+/// ⏎ select · ⌃⏎/⌃Q approve · ⎋ deny · ⌃O details · type to deny and
+/// steer`. Enter takes the choice under the cursor (observed: Enter on
+/// `Approve` ran the command). Typed text denies the call and is sent to
+/// the model as a steer: Yahui offers only the rows, and a message while
+/// the box shows is held (the request is pending).
+///
+/// What the call will do is read from the rows above the choices, one
+/// `Label: value` per row: `Command: …` is the subject's command, any
+/// other row is the request's message as shown; a row that is no `Label:
+/// value` goes on the row above it (a wrapped value: inferred, only a
+/// one-row command was seen). Each choice gets its kind from its words:
+/// `Approve` allows once, `Approve … for this session` for the session,
+/// `Deny` rejects.
+fn omp_approval(s: &Screen, top: usize, end: usize, title: String) -> ScreenState {
+    use yahui_protocol::agent::OptionKind;
+    let mut st = omp_choice(s, top, end, DialogKind::Permission, title, EscMeaning::Unknown);
+    let ScreenState::Dialog { dialog: d } = &mut st else { return st };
+    d.question = None;
+    let first = choice_rows(s, top, end).map_or(end, |(first, _, _)| first);
+    let label = |t: &str| t.split_once(": ").is_some_and(|(k, _)| !k.is_empty() && k.chars().all(|c| c.is_alphanumeric() || c == ' '));
+    let mut lines: Vec<String> = Vec::new();
+    for i in top + 1..first {
+        let t = box_inner(s.text(i)).trim();
+        match lines.last_mut() {
+            _ if t.is_empty() => {}
+            Some(l) if !label(t) => {
+                l.push(' ');
+                l.push_str(t);
+            }
+            _ => lines.push(t.to_owned()),
+        }
+    }
+    let mut message: Vec<String> = Vec::new();
+    for l in lines {
+        match l.strip_prefix("Command: ") {
+            Some(c) => d.subject.push(format!("$ {c}")),
+            None => message.push(l),
+        }
+    }
+    d.question = (!message.is_empty()).then(|| message.join("\n"));
+    for o in &mut d.options {
+        let l = o.label.to_ascii_lowercase();
+        o.kind = Some(match l.as_str() {
+            l if l.starts_with("deny") => OptionKind::RejectOnce,
+            l if l.starts_with("approve") && l.contains(" for this session") => OptionKind::AllowAlways,
+            l if l.starts_with("approve") => OptionKind::AllowOnce,
+            _ => OptionKind::Other,
+        });
+    }
+    st
 }
 
 /// omp's `ask` form (observed on 18.22.2; omp's
@@ -662,7 +732,7 @@ fn omp_ask(s: &Screen, top: usize, end: usize, esc: EscMeaning, hint: Option<&st
             let other = label.strip_prefix("Other:").map(|t| t.trim().to_owned());
             let same = after_option && fields.last().is_some_and(|f| !f.text && f.multi == multi && f.other.is_none());
             if !same {
-                fields.push(ask::Field { question: words.join(" "), multi, rows: Vec::new(), other: None, text: false });
+                fields.push(ask::Field { question: words.join(" "), multi, rows: Vec::new(), other: None, text: false, summary: false });
                 words.clear();
             }
             let f = fields.last_mut().expect("pushed");
@@ -701,7 +771,7 @@ fn omp_ask(s: &Screen, top: usize, end: usize, esc: EscMeaning, hint: Option<&st
         // choice or several is not shown).
         if hint.is_none() && !cursor && !indented {
             if let (Some(q), Some(next)) = (body.strip_prefix("✓ "), rows.get(k).filter(|t| t.starts_with("   ") && !t.starts_with("    "))) {
-                let mut field = ask::Field { question: q.trim().to_owned(), multi: false, rows: Vec::new(), other: None, text: false };
+                let mut field = ask::Field { question: q.trim().to_owned(), multi: false, rows: Vec::new(), other: None, text: false, summary: true };
                 for cell in next.trim().split("  ").map(str::trim).filter(|c| !c.is_empty()) {
                     let (on, label) = match cell.strip_prefix("✓ ") {
                         Some(l) => (true, l.trim()),
@@ -742,7 +812,7 @@ fn omp_ask(s: &Screen, top: usize, end: usize, esc: EscMeaning, hint: Option<&st
                 d.selected = Some(row);
             }
             d.options.push(ShownOption { label: label.clone(), digit: None, key: None, description: None, takes_text: true, ends_agent: false, ..Default::default() });
-            fields.push(ask::Field { question: label, multi: false, rows: vec![row], other: None, text: true });
+            fields.push(ask::Field { question: label, multi: false, rows: vec![row], other: None, text: true, summary: false });
             words.clear();
             continue;
         }
@@ -1085,4 +1155,82 @@ pub fn status_line_omp(s: &Screen, _known: &Known) -> Vec<(SettingCategory, Stri
         return vec![(SettingCategory::Model, model.to_owned()), (SettingCategory::Effort, level.to_owned())];
     }
     Vec::new()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use yahui_protocol::agent::OptionKind;
+
+    fn omp(name: &str) -> String {
+        let p = format!("{}/tests/fixtures/screens/omp/{name}.txt", env!("CARGO_MANIFEST_DIR"));
+        std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{p}: {e}"))
+    }
+
+    fn dialog(st: ScreenState) -> Dialog {
+        match st {
+            ScreenState::Dialog { dialog } => dialog,
+            other => panic!("not a dialog: {other:?}"),
+        }
+    }
+
+    /// omp 19.8.12's tool approval (`--approval-mode=always-ask`; the shape
+    /// seen in a test session for bash, written down by hand): the box
+    /// `Allow tool: bash` above the status line and the input box. Before,
+    /// the reader took the empty input box under it (`input_empty`): no
+    /// card, and a forced send would have typed into a box where typing
+    /// denies the call. Now it is a permission: the command, the three
+    /// choices with their kinds, the cursor's row; answered by arrows and
+    /// Enter. The id stays while the cursor moves.
+    #[test]
+    fn omps_tool_approval_is_a_permission_answered_by_its_rows() {
+        let raw = omp("tool-approval");
+        let d = dialog(read_omp(&Screen::from_text(&raw)));
+        assert_eq!((d.kind, d.title.as_str()), (DialogKind::Permission, "Allow tool: bash"));
+        assert_eq!(d.subject, ["$ ls -1"]);
+        assert_eq!(d.question, None);
+        let shown: Vec<(&str, Option<OptionKind>)> = d.options.iter().map(|o| (o.label.as_str(), o.kind.clone())).collect();
+        assert_eq!(shown, [("Approve", Some(OptionKind::AllowOnce)), ("Approve bash for this session", Some(OptionKind::AllowAlways)), ("Deny", Some(OptionKind::RejectOnce))]);
+        assert_eq!((d.selected, d.confirm, d.answer_in_terminal), (Some(0), Confirm::Enter, None));
+        assert!(d.answerable());
+        let (subject, message) = d.request_parts();
+        assert_eq!((subject.command.as_deref(), message.len()), (Some("ls -1"), 0));
+        // Deny: the cursor two rows down, then Enter.
+        assert_eq!(answer_steps(&d, 2), [AnswerStep::MoveTo(2), AnswerStep::Submit]);
+        assert_eq!(arrows_for(&d, 0, 2), ["down", "down"]);
+        // The cursor on Deny: the same dialog.
+        let moved = dialog(read_omp(&Screen::from_text(&raw.replace("│ ❯ Approve  ", "│   Approve  ").replace("│   Deny  ", "│ ❯ Deny  "))));
+        assert_eq!((moved.selected, moved.fingerprint()), (Some(2), d.fingerprint()));
+        // A command on two rows is one command; another row is the message.
+        let long = raw.replace("│ Command: ls -1   ", "│ Command: ls -1 --almost-all\n│   --sort=size   ").replace("│ ❯ Approve  ", "│ Reason: count them\n│ ❯ Approve  ");
+        let d2 = dialog(read_omp(&Screen::from_text(&long)));
+        assert_eq!((d2.subject.as_slice(), d2.question.as_deref()), (&["$ ls -1 --almost-all --sort=size".to_owned()][..], Some("Reason: count them")));
+        // Without the cursor (not seen): read-only.
+        let blind = dialog(read_omp(&Screen::from_text(&raw.replace("│ ❯ Approve  ", "│   Approve  ").replace(" ⠙ 6s > ", " ❓ 6s > "))));
+        assert_eq!((blind.kind, blind.answer_in_terminal), (DialogKind::Permission, Some("selection_unreadable")));
+    }
+    /// omp 19.8.12's form of several questions (the shape seen in a test
+    /// session, written down by hand): one field open at a time (its legend,
+    /// radio rows and "Other" row), the others drawn as summaries (`✓
+    /// question`, then its options in one row, the chosen one `✓`), the
+    /// title counting the answered ones. Each field keeps its own options
+    /// wherever the cursor is. Before, the dialog's identity took the open
+    /// field's rows, so moving to another field made another request. Now
+    /// it is one dialog while the form asks the same questions with the same
+    /// options. Read-only (`multiple_questions`).
+    #[test]
+    fn omps_form_of_several_questions_is_one_dialog_whichever_field_is_open() {
+        let first = dialog(read_omp(&Screen::from_text(&omp("ask-fields-first-open"))));
+        let last = dialog(read_omp(&Screen::from_text(&omp("ask-fields-last-open"))));
+        for d in [&first, &last] {
+            assert_eq!((d.kind, d.answer_in_terminal), (DialogKind::Question, Some("multiple_questions")));
+            let f = d.form.as_ref().unwrap();
+            let fields: Vec<(&str, Vec<&str>)> = f.fields.iter().map(|fl| (fl.question.as_str(), fl.rows.iter().map(|r| d.options[*r].label.as_str()).collect())).collect();
+            assert_eq!(fields, [("Choose a fruit", vec!["Apple", "Pear"]), ("Choose a drink", vec!["Tea", "Coffee"]), ("Choose a seat", vec!["Window", "Aisle"])]);
+        }
+        assert_eq!(first.fingerprint(), last.fingerprint());
+        // Another question is another dialog.
+        let other = dialog(read_omp(&Screen::from_text(&omp("ask-fields-last-open").replace("✓ Choose a drink ", "✓ Choose a juice "))));
+        assert_ne!(other.fingerprint(), last.fingerprint());
+    }
 }

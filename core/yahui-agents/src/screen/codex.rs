@@ -709,7 +709,7 @@ fn whole_question(s: &Screen, first: usize, end: usize, hint: &str, d: &Dialog, 
         return None;
     }
     let question = d.question.clone().filter(|q| !q.trim().is_empty())?;
-    Some(ask::Field { question, multi: false, rows: (0..w).collect(), other: Some(w), text: false })
+    Some(ask::Field { question, multi: false, rows: (0..w).collect(), other: Some(w), text: false, summary: false })
 }
 
 /// A rule around Codex 0.175's notes: a row of `─` after the options'

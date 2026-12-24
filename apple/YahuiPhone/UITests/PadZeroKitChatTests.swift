@@ -278,7 +278,9 @@ final class PadZeroKitChatTests: XCTestCase {
         let inset = number(c2, "insetBottom") ?? -1
         print("PadZeroKitChatTests keyboard \(tag) keyboard=\(kb) chat=\(c2.frame) box=\(b.frame) insetBottom=\(inset)")
         if c2.frame.maxY > kb.minY {
-            XCTAssertEqual(b.frame.maxY, kb.minY, accuracy: 12, "\(tag): the box on the keyboard's edge")
+            // The keyboard element's frame leaves out the shortcut bar drawn over its top (undo, redo, paste: about
+            // 55 pt): the box rides on the bar's top edge, a few points above it.
+            XCTAssertTrue((0...80).contains(kb.minY - b.frame.maxY), "\(tag): the box on the keyboard's edge: \(b.frame.maxY) for \(kb.minY)")
             XCTAssertEqual(c2.frame.maxY - inset, b.frame.minY, accuracy: 16, "\(tag): the conversation ends at the box's top")
         }
         XCTAssertLessThanOrEqual(b.frame.maxY, kb.minY + 1, "\(tag): the box above the keyboard")
@@ -323,7 +325,7 @@ final class PadZeroKitChatTests: XCTestCase {
     }
 
     /// The reading place through width changes: two plates side by side, the first one's long conversation read back
-    /// from its end; the sidebar shown and hidden (the plates' width changes as in a window resized), the iPad turned
+    /// from its end; the gap between them dragged (the made-up fleet keeps the ratio it is sent), the sidebar shown and hidden (the plates' width changes as in a window resized), the iPad turned
     /// and back: the row at the conversation's top stays there, at about the same place, and
     /// the conversation does not return to following its end. Pictures: zk-reading-<step>.
     func testTheReadingPlaceSurvivesWidthChanges() throws {
@@ -342,7 +344,16 @@ final class PadZeroKitChatTests: XCTestCase {
             return (String(t[..<at]), Double(t[t.index(after: at)...]) ?? .nan)
         }
         guard let start = top() else { return XCTFail("the row at the top: \(chats().first.flatMap { reading($0, "top") } ?? "-")") }
+        let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
         let steps: [(String, () -> Void)] = [
+            // The gap between the two plates dragged by its grabber (the gap's middle) and let go.
+            ("divider", {
+                let two = self.chats()
+                guard two.count == 2 else { return }
+                let x = (two[0].frame.maxX + two[1].frame.minX) / 2, y = (two[0].frame.minY + two[0].frame.maxY) / 2
+                let from = origin.withOffset(CGVector(dx: x - self.win.minX, dy: y - self.win.minY))
+                from.press(forDuration: 0.3, thenDragTo: from.withOffset(CGVector(dx: 140, dy: 0)), withVelocity: 300, thenHoldForDuration: 0.3)
+            }),
             ("sidebar", { if self.app.buttons["Show Sidebar"].exists { self.app.buttons["Show Sidebar"].tap() } }),
             ("sidebar-hidden", { if self.app.buttons["Hide Sidebar"].exists { self.app.buttons["Hide Sidebar"].tap() } }),
             ("portrait", { XCUIDevice.shared.orientation = .portrait }),
@@ -353,12 +364,52 @@ final class PadZeroKitChatTests: XCTestCase {
             act()
             sleep(3)
             guard let c = chats().first, let now = top() else { XCTFail("\(step): the first plate's top row"); continue }
-            print("PadZeroKitChatTests reading \(step) width \(width) -> \(c.frame.width) top \(start) -> \(now)")
+            print("PadZeroKitChatTests reading \(step) width \(width) -> \(c.frame.width) top \(start) -> \(now) ratio \(c.frame.width / win.width)")
             XCTAssertGreaterThan(abs(c.frame.width - width), 50, "\(step): the plate's width changed")
             XCTAssertEqual(now.id, start.id, "\(step): the same row at the top")
             XCTAssertEqual(now.y, start.y, accuracy: 24, "\(step): at about the same place")
             XCTAssertEqual(reading(c, "follow"), "0", "\(step): still read back, not following the end")
             shot("zk-reading-\(step)")
         }
+    }
+
+    // MARK: - A hardware keyboard
+
+    /// The window's shortcuts with two ZeroKit plates: ⌘= and ⌘− change the chat text size a step in both plates (the
+    /// window's chat text size), ⌘0 sets it back; ⌘F opens find in the focused plate only, its bar in that plate's box's
+    /// place and its field taking what is typed, and Done brings the box back. Run after the keyboard tests: key events
+    /// may leave a hardware keyboard connected to the Simulator. Pictures: zk-keys-larger, zk-keys-find.
+    func testFindAndTextSizeByKeys() throws {
+        open(dark: false, plates: 2)
+        if app.buttons["Hide Sidebar"].exists { app.buttons["Hide Sidebar"].tap(); sleep(2) }
+        guard let a = names.prefix(2).first(where: { isFocused($0) }), let ca = chat(a),
+              let cb = chats().first(where: { $0.frame != ca.frame }) else {
+            return XCTFail("one focused plate of two: \(names.prefix(2).map { isFocused($0) })")
+        }
+        XCTAssertEqual(reading(ca, "zoom"), "100", "the text size at rest")
+        app.typeKey("=", modifierFlags: .command)
+        XCTAssertTrue(waitFor(5) { self.reading(ca, "zoom") == "110" && self.reading(cb, "zoom") == "110" },
+                      "⌘=: a step larger in both plates: \(reading(ca, "zoom") ?? "-") \(reading(cb, "zoom") ?? "-")")
+        sleep(1)
+        shot("zk-keys-larger")
+        app.typeKey("-", modifierFlags: .command)
+        app.typeKey("-", modifierFlags: .command)
+        XCTAssertTrue(waitFor(5) { self.reading(ca, "zoom") == "90" }, "⌘− twice: \(reading(ca, "zoom") ?? "-")")
+        app.typeKey("0", modifierFlags: .command)
+        XCTAssertTrue(waitFor(5) { self.reading(ca, "zoom") == "100" && self.reading(cb, "zoom") == "100" }, "⌘0: back")
+
+        app.typeKey("f", modifierFlags: .command)
+        let bar = el("find.bar")
+        XCTAssertTrue(bar.waitForExistence(timeout: 5), "⌘F: the find bar")
+        XCTAssertTrue(bar.frame.midX > ca.frame.minX && bar.frame.midX < ca.frame.maxX, "in the focused plate: \(bar.frame) \(ca.frame)")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "find.bar").count, 1, "in no other plate")
+        let field = el("find.field")
+        XCTAssertTrue(waitFor(5) { self.hasFocus(field) }, "its field holds the keyboard")
+        app.typeText("segments")
+        XCTAssertTrue(waitFor(3) { (field.value as? String) == "segments" }, "typed into find: \(field.value ?? "-")")
+        sleep(1)
+        shot("zk-keys-find")
+        el("find.done").tap()
+        XCTAssertTrue(waitFor(5) { !bar.exists && self.box(ca) != nil }, "Done: the box back")
     }
 }

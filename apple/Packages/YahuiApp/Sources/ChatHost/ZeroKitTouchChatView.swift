@@ -122,6 +122,9 @@ public final class ZeroKitTouchChatHostView: UIView {
         scrollView.touchTarget = adapter
         scrollView.addSubview(textView)
         addSubview(scrollView)
+        // A trackpad's or a mouse's pointer: the region under it drawn hovered (`ZeroKitPointerHover`). It takes no
+        // touch and holds back none.
+        addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(pointerMoved(_:))))
         keyboardEdge.isUserInteractionEnabled = false
         addSubview(keyboardEdge)
         adapter.bottomInset = { [weak self] in self?.bottomInset ?? 0 }
@@ -166,6 +169,11 @@ public final class ZeroKitTouchChatHostView: UIView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    @objc private func pointerMoved(_ g: UIHoverGestureRecognizer) {
+        guard let canvas else { return }
+        adapter.pointerMoved(to: g.state == .began || g.state == .changed ? g.location(in: canvas) : nil)
+    }
 
     /// The keyboard's edge where the keyboard's top is (no higher than the bottom of the safe area), in this view.
     private func placeKeyboardEdge() {
@@ -354,6 +362,8 @@ final class ZeroKitChatScrollView: UIScrollView {
     /// The pressed look of the control under the first finger, that finger, and whether its lift as a tap puts the
     /// keyboard away.
     private var press = ZeroKitTouchPress()
+    /// The pointer's region drawn hovered.
+    private var hover = ZeroKitPointerHover()
     private var pressTouch: ObjectIdentifier?
     /// The first finger, while the chat has it.
     private weak var pressing: UITouch?
@@ -542,9 +552,19 @@ final class ZeroKitChatScrollView: UIScrollView {
         let insetsChanged = setInsets(chat, safeArea)
         let moving = chat.step(dt: dt, viewportPt: viewportPt, now: now)
         apply()
+        // The content moved under a pointer at rest: the region it is over now is drawn hovered.
+        var hoverMoved = false
+        if let p = hover.point { hoverMoved = hover.move(to: p, over: canvas?.lastScene?.hitTest(pointPt: p)?.id) }
         // The pressed look appearing or a tap's flash ending need frames of their own, and so does each step of the
         // keyboard's motion.
-        return moving || insetsChanged || press.changes(after: now) || (bottomMoving?() ?? false)
+        return moving || insetsChanged || hoverMoved || press.changes(after: now) || (bottomMoving?() ?? false)
+    }
+
+    /// The pointer is over the chat at `point` (the canvas's points; nil: it left): a frame when the region under it
+    /// changed.
+    func pointerMoved(to point: CGPoint?) {
+        let hit = point.flatMap { canvas?.lastScene?.hitTest(pointPt: $0)?.id }
+        if hover.move(to: point, over: hit) { chat?.requestRender(immediateWake: true) }
     }
 
     func buildScene(ctx: RenderContext, viewportPt: CGSize, safeArea: UIEdgeInsets, scale: Float, isLightMode: Bool,
@@ -553,7 +573,7 @@ final class ZeroKitChatScrollView: UIScrollView {
         setInsets(chat, safeArea)
         ctx.pressedElementID = press.pressed(at: CACurrentMediaTime())
         chat.buildScene(ctx: ctx, viewportPt: viewportPt, scale: scale, isLightMode: isLightMode,
-                        hoveredID: nil, focusedID: nil, pointerPt: nil)
+                        hoveredID: hover.hovered, focusedID: nil, pointerPt: nil)
         apply()
         fitTextView()
         placeZones(chat)
@@ -880,7 +900,7 @@ final class ZeroKitChatScrollView: UIScrollView {
             + "regions=\(menuRegions) zz=\(zoneReading) "
             + "find=\(chat.searchMatches.isEmpty ? 0 : chat.currentSearchMatchIndex + 1)/\(chat.searchMatches.count) findRect=\(findRect) "
             + "top=\(chat.rowOnScreen(atY: chat.contentInsetTop + 1).map { "\(Self.oneWord($0.id))@\(f($0.top))" } ?? "-") "
-            + "mem=\(Self.footprintMB) drawable=\(canvas.map { "\(Int($0.metalLayer.drawableSize.width))x\(Int($0.metalLayer.drawableSize.height))" } ?? "-") "
+            + "zoom=\(chat.zoomPercent) mem=\(Self.footprintMB) drawable=\(canvas.map { "\(Int($0.metalLayer.drawableSize.width))x\(Int($0.metalLayer.drawableSize.height))" } ?? "-") "
             + (textView?.debugState ?? "sel=none")
     }
 

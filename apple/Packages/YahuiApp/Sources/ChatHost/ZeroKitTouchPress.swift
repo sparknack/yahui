@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// The pressed look of a control under one finger, by the clock:
@@ -57,5 +58,25 @@ struct ZeroKitTouchPress: Equatable {
     /// True while the look is still to change by the clock alone (it appears, or a flash ends): frames are needed.
     func changes(after now: Double) -> Bool {
         (held != nil && now - downAt < Self.delay) || (flashed != nil && now < flashUntil)
+    }
+}
+
+/// The pointer of a trackpad or a mouse over a touch chat (an iPad's): the region under it is drawn hovered, as the
+/// Mac draws it. A frame is needed only when that region changes (the pointer moved onto another one, or the content
+/// moved under a pointer at rest), not for each move.
+struct ZeroKitPointerHover: Equatable {
+    /// Where the pointer is, in the canvas's points (nil: not over the chat).
+    private(set) var point: CGPoint?
+    /// The region drawn hovered.
+    private(set) var hovered: String?
+
+    /// The pointer is at `point` (nil: it left the chat) over the region `hit` of the last frame. True when the
+    /// region drawn hovered changed: a frame draws it.
+    mutating func move(to point: CGPoint?, over hit: String?) -> Bool {
+        self.point = point
+        let next = point == nil ? nil : hit
+        guard next != hovered else { return false }
+        hovered = next
+        return true
     }
 }

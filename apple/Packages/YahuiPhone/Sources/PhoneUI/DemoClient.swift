@@ -397,7 +397,8 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
     /// (the iPad's tab strip); `tab.create` adds a shell tab at the end (the strip's room by touch); `workspace.create`,
     /// `workspace.rename`, `workspace.close` and `workspace.move` change the workspaces (`manageWorkspace`); `tab.mute`
     /// and `terminal.mute` set their flags (`mute`); `terminal.seen` turns a `done` terminal `idle` (`seen`);
-    /// `launch.answer` answers a launch's ask (`answerLaunch`). Other commands fail.
+    /// `launch.answer` answers a launch's ask (`answerLaunch`); `layout.set_ratio` sets a split's ratio (`setRatio`).
+    /// Other commands fail.
     func submit(machineId: String, kind: String, inputJSON: String, runtimeId: String?, timeoutMs: UInt32) async throws -> SubmitOutcome {
         if kind == "pane.rename", let input = (try? JSONSerialization.jsonObject(with: Data(inputJSON.utf8))) as? [String: Any],
            let pane = input["pane_id"] as? String, let title = input["title"] as? String {
@@ -415,6 +416,10 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
            let input = (try? JSONSerialization.jsonObject(with: Data(inputJSON.utf8))) as? [String: Any],
            let muted = input["muted"] as? Bool {
             return try mute(machineId, kind, input, muted)
+        }
+        if kind == "layout.set_ratio", let input = (try? JSONSerialization.jsonObject(with: Data(inputJSON.utf8))) as? [String: Any],
+           let tab = input["tab_id"] as? String, let path = input["path"] as? [String], let ratio = input["ratio"] as? Double {
+            return try setRatio(machineId, tab, path: path.compactMap(SplitStep.init(rawValue:)), ratio: ratio)
         }
         if kind == "launch.answer", let input = (try? JSONSerialization.jsonObject(with: Data(inputJSON.utf8))) as? [String: Any] {
             return try answerLaunch(machineId, input)
@@ -535,6 +540,20 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
         guard let signal else { throw Unavailable() }
         signal.yield(.catalogs([machineId]))
         return SubmitOutcome(commandId: "demo-\(kind)", status: .accepted)
+    }
+
+    /// `layout.set_ratio`: the split at `path` of the tab's layout takes `ratio`, so a dragged gap stays where it was let go.
+    private func setRatio(_ machineId: String, _ tab: String, path: [SplitStep], ratio: Double) throws -> SubmitOutcome {
+        let signal: AsyncStream<ClientSignal>.Continuation? = lock.withLock {
+            guard var c = catalogs[machineId], let i = c.tabs.firstIndex(where: { $0.id == tab }), let layout = c.tabs[i].layout else { return nil }
+            c.tabs[i].layout = layout.settingRatio(ratio, at: path)
+            c.revision = String((Int(c.revision) ?? 1) + 1)
+            catalogs[machineId] = c
+            return continuation
+        }
+        guard let signal else { throw Unavailable() }
+        signal.yield(.catalogs([machineId]))
+        return SubmitOutcome(commandId: "demo-layout.set_ratio", status: .accepted)
     }
 
     /// Each terminal's `alertsMuted` as the client library computes it: its own flag, or a pane showing it is in a muted tab.

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 @testable import ChatHost
 
@@ -68,5 +69,26 @@ struct ZeroKitTouchPressTests {
         #expect(nothing.pressed(at: 10.5) == nil)
         #expect(!nothing.changes(after: 10.01))
         #expect(nothing.lift(over: nil, at: 10.5) == nil)
+    }
+
+    /// A pointer over the chat draws the region under it hovered: a frame each time that region changes (onto a
+    /// control, along it, onto nothing, the content moving another one under it at rest), none for a move within it;
+    /// the pointer leaving draws nothing hovered.
+    @Test func aPointerDrawsTheRegionUnderItHoveredAndAsksForAFrameOnlyWhenItChanges() {
+        var h = ZeroKitPointerHover()
+        func frame(_ point: CGPoint?, _ hit: String?) -> Bool { h.move(to: point, over: hit) }
+        #expect(!frame(CGPoint(x: 10, y: 10), nil), "over nothing: nothing to draw")
+        #expect(frame(CGPoint(x: 20, y: 10), "copy:a1"))
+        #expect(h.hovered == "copy:a1")
+        #expect(!frame(CGPoint(x: 24, y: 12), "copy:a1"), "a move along the same control")
+        #expect(h.point == CGPoint(x: 24, y: 12))
+        #expect(frame(CGPoint(x: 24, y: 12), "link:a2"), "the content moved another region under it")
+        #expect(h.hovered == "link:a2")
+        #expect(frame(CGPoint(x: 90, y: 40), nil))
+        #expect(h.hovered == nil)
+        #expect(frame(CGPoint(x: 20, y: 10), "copy:a1"))
+        #expect(frame(nil, "copy:a1"), "the pointer left: nothing hovered, whatever was under it")
+        #expect(h.hovered == nil && h.point == nil)
+        #expect(!frame(nil, nil))
     }
 }

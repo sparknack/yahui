@@ -124,6 +124,10 @@ pub struct SidebarSource<'a> {
     pub catalog_stale: bool,
     /// Its selected route lists `groups`: it can hold groups now.
     pub speaks_groups: bool,
+    /// The catalog is the one kept from the last run and this run has not
+    /// judged the machine yet ([`crate::client::CatalogView::held`]): its
+    /// rows look as when last seen (reachable, not stale), without actions.
+    pub held: bool,
     /// That route's hub lets this device change groups (`groups.create` in
     /// its hello).
     pub group_writes: bool,
@@ -619,7 +623,7 @@ impl<'a> Prepared<'a> {
             }
         }
         let stale = self.stale || rt.is_none_or(|r| r.freshness != Freshness::Live);
-        let usable = !stale;
+        let usable = !stale && !self.src.held;
         let mut acts = actions(st, &w.runtime_id, WORKSPACE_ACTIONS, usable);
         if w.worktree.is_some() {
             acts.extend(actions(st, &w.runtime_id, REPO_ACTIONS, usable));
@@ -745,7 +749,7 @@ impl<'a> Prepared<'a> {
                     backend = Some(rts[0].backend.as_str().to_owned());
                 }
                 for r in &rts {
-                    let mine = actions(st, &r.id, MACHINE_ACTIONS, !self.stale);
+                    let mine = actions(st, &r.id, MACHINE_ACTIONS, !self.stale && !self.src.held);
                     acts.extend(mine.iter().cloned());
                     if rts.len() == 1 {
                         continue;
@@ -863,7 +867,7 @@ impl<'a> Prepared<'a> {
                 own_status: m.clone(),
                 status: m,
                 muted: st.alerts_muted(t.id.as_str()),
-                actions: actions(st, &t.runtime_id, AGENT_ACTIONS, !stale),
+                actions: actions(st, &t.runtime_id, AGENT_ACTIONS, !stale && !self.src.held),
                 children: Vec::new(),
                 runtimes: Vec::new(),
             });
@@ -953,7 +957,7 @@ fn groups_of(prepared: &[Prepared], stores: &[GroupStore], prefs: &SidebarPrefs)
                 if st.workspaces().any(|w| w.id == m.workspace_id) {
                     continue; // shown
                 }
-                if p.src.reachable && !p.src.catalog_stale {
+                if p.src.reachable && !p.src.catalog_stale && !p.src.held {
                     closed.push(m.clone());
                 } else {
                     unavailable += 1;
@@ -1191,23 +1195,25 @@ pub fn sources_of<'a>(
     machines
         .iter()
         .zip(catalogs)
-        .map(|(m, c)| source(m, c.as_ref().map(|c| (&c.state, c.stale))))
+        .map(|(m, c)| source(m, c.as_ref().map(|c| (&c.state, c.stale, c.held))))
         .collect()
 }
 
-/// One machine's input: its catalog and whether that is stale (`None`: no
-/// catalog kept, which counts as stale).
-fn source<'a>(m: &'a MachineView, catalog: Option<(&'a CatalogState, bool)>) -> SidebarSource<'a> {
+/// One machine's input: its catalog, whether that is stale (`None`: no
+/// catalog kept, which counts as stale) and whether it is held.
+fn source<'a>(m: &'a MachineView, catalog: Option<(&'a CatalogState, bool, bool)>) -> SidebarSource<'a> {
     let selected = m
         .selected_hub
         .and_then(|h| m.routes.iter().find(|r| r.hub == h));
+    let held = catalog.is_some_and(|(_, _, held)| held);
     SidebarSource {
         id: &m.id,
         name: &m.name,
-        reachable: m.reachable,
+        reachable: m.reachable || held,
         upgrade_required: !m.upgrade_required().is_empty(),
-        catalog: catalog.map(|(c, _)| c),
-        catalog_stale: catalog.is_none_or(|(_, stale)| stale),
+        catalog: catalog.map(|(c, _, _)| c),
+        catalog_stale: !held && catalog.is_none_or(|(_, stale, _)| stale),
+        held,
         speaks_groups: m.reachable
             && selected.is_some_and(|r| r.protocols.contains_key(yahui_protocol::version::GROUPS)),
         group_writes: selected.is_some_and(|r| r.group_writes),
@@ -1234,7 +1240,7 @@ impl Client {
         let sources: Vec<SidebarSource> = machines
             .iter()
             .zip(&catalogs)
-            .map(|(m, c)| source(m, c.as_ref().map(|c| (&*c.state, c.stale))))
+            .map(|(m, c)| source(m, c.as_ref().map(|c| (&*c.state, c.stale, c.held))))
             .collect();
         project_with_groups(&sources, &self.groups(), prefs)
     }
@@ -1326,6 +1332,7 @@ mod tests {
             catalog: c,
             catalog_stale: false,
             speaks_groups: true,
+            held: false,
             group_writes: true,
             first_hub_local: false,
         }
@@ -1519,7 +1526,7 @@ mod tests {
             view("A", "me@build", "devbox", "devbox"),
             view("B", "me@lab", "devbox", "devbox (2)"),
         ];
-        let kept = |c: CatalogState| Some(CatalogView { state: c, hub: 0, stale: false });
+        let kept = |c: CatalogState| Some(CatalogView { state: c, hub: 0, stale: false, held: false });
         let catalogs = [
             kept(catalog("A", &[], vec![("a1", "alpha", 0, None, term("ta1"))])),
             kept(catalog("B", &[], vec![("b1", "alpha", 0, None, term("tb1"))])),

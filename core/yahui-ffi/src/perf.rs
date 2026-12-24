@@ -383,7 +383,7 @@ fn catalog_rows(iters: u32) -> Vec<Row> {
     use yahui_client::sidebar as sb;
     let machines: Vec<yahui_client::MachineView> = (0..10).map(|m| crate::perf::machine_view(m)).collect();
     let mut views: Vec<Option<yahui_client::CatalogView>> =
-        (0..10).map(|m| Some(yahui_client::CatalogView { state: catalog(m), hub: 0, stale: false })).collect();
+        (0..10).map(|m| Some(yahui_client::CatalogView { state: catalog(m), hub: 0, stale: false, held: false })).collect();
     let prefs = sb::SidebarPrefs::default();
     let mut last = sb::project(&sb::sources_of(&machines, &views), &prefs);
     let mut k = 1u64;

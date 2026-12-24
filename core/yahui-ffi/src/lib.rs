@@ -316,3 +316,13 @@ pub fn parse_invites(text: String) -> Result<Vec<Invite>, FfiError> {
 pub fn default_client_config() -> ClientConfig {
     ClientConfig::default()
 }
+
+/// Keeps in the kept-state file at `path` (`ClientConfig::kept_path`) only
+/// what the hubs `gateway_ids` listed: an unpair, also while no client runs
+/// (the last hub). A missing file stays missing; a failed write is logged.
+#[uniffi::export]
+pub fn kept_retain_hubs(path: String, gateway_ids: Vec<String>) {
+    if let Err(e) = yahui_client::kept::retain_hubs(std::path::Path::new(&path), &gateway_ids) {
+        tracing::warn!(error = %e, "kept state not pruned");
+    }
+}

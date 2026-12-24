@@ -95,7 +95,14 @@ pub struct ClientOptions {
     /// the agent names, read at start, rewritten after they change
     /// ([`crate::account_usage`]). `None`: nothing is kept between runs.
     pub account_usage_cache: Option<std::path::PathBuf>,
+    /// The file of what a start shows before the hubs answer ([`crate::kept`]):
+    /// read at start, rewritten (debounced, off the caller's thread) after
+    /// the machine lists or catalogs change. `None`: nothing is kept.
+    pub kept: Option<std::path::PathBuf>,
 }
+
+/// How long the kept state waits for more changes before it is written.
+const KEPT_SAVE_DELAY: Duration = Duration::from_secs(1);
 
 impl Default for ClientOptions {
     fn default() -> Self {
@@ -110,6 +117,7 @@ impl Default for ClientOptions {
             follow_limit: FOLLOW_LIMIT,
             groups_cache: None,
             account_usage_cache: None,
+            kept: None,
         }
     }
 }
@@ -321,6 +329,12 @@ pub struct CatalogView {
     pub hub: usize,
     /// True while a resync is pending (the state may be behind).
     pub stale: bool,
+    /// The state is the one kept from the last run ([`crate::kept`]) and
+    /// this run has not judged the machine yet: its first connection is
+    /// under way (discovery has not settled, or a route is selected and the
+    /// first snapshot is on its way). Drawn as last seen; `stale` stays
+    /// true (nothing may act on it).
+    pub held: bool,
 }
 
 /// A kept catalog shared with the client ([`Client::catalog_shared`]).
@@ -331,6 +345,8 @@ pub struct SharedCatalog {
     pub hub: usize,
     /// True while a resync is pending (the state may be behind).
     pub stale: bool,
+    /// [`CatalogView::held`].
+    pub held: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -351,6 +367,9 @@ struct Track {
     seq: u64,
     inflight: Option<u64>,
     retry_after: Option<Instant>,
+    /// `state` is the one kept from the last run: no snapshot was installed
+    /// in this run yet.
+    kept: bool,
 }
 
 /// A per-machine watch beside the catalog's: `groups.watch` (its data is in
@@ -411,6 +430,21 @@ struct MEntry {
 }
 
 impl MEntry {
+    fn new(id: MachineId, label: String) -> MEntry {
+        MEntry {
+            id,
+            label,
+            herdr_name: None,
+            route: None,
+            track: None,
+            groups: SideTrack::default(),
+            account_usage: SideTrack::default(),
+            lost_at: None,
+            last_route: None,
+            rtt: None,
+        }
+    }
+
     fn side(&self, side: Side) -> &SideTrack {
         match side {
             Side::Groups => &self.groups,
@@ -607,6 +641,9 @@ struct State {
     account_usage_on: bool,
     /// Every machine's last account usage state and the newest settings.
     account_usage: crate::account_usage::AccountUsageBook,
+    /// What a start shows before the hubs answer ([`crate::kept`]), as
+    /// last written or read.
+    kept: crate::kept::KeptBook,
 }
 
 const MAX_ORPHANS: usize = 256;
@@ -678,6 +715,10 @@ pub(crate) struct Inner {
     /// Held while the account usage cache file is written: the bytes last
     /// written (nothing is written again while they are the same).
     account_usage_save: Mutex<Vec<u8>>,
+    /// Wakes the writer of the kept state ([`Inner::save_kept`]).
+    kept_kick: Arc<tokio::sync::Notify>,
+    /// The kept state's bytes last written.
+    kept_saved: Mutex<Vec<u8>>,
 }
 
 /// A client that does not keep it alive (tasks of the client's own parts).
@@ -745,6 +786,83 @@ pub fn new_command_id() -> CommandId {
 }
 
 impl State {
+    /// A start: each hub's kept list stands as its last list, as after a
+    /// lost connection (not fresh: it gives no route), its machines listed
+    /// with their names. Only hubs still paired keep theirs.
+    fn restore_kept(&mut self) {
+        let paired: Vec<String> = self.hubs.iter().map(|h| h.invite.gateway_id.clone()).collect();
+        self.kept.retain_hubs(&paired);
+        for i in 0..self.hubs.len() {
+            let Some(k) = self.kept.hub(&self.hubs[i].invite.gateway_id) else {
+                continue;
+            };
+            let list = k.machines.clone();
+            for m in &list {
+                if !self.machines.iter().any(|x| x.id == m.id) {
+                    self.machines.push(MEntry::new(m.id.clone(), m.label.clone()));
+                }
+            }
+            self.hubs[i].machines = list;
+        }
+        self.relabel();
+    }
+
+    /// The catalog track of `machine` when its watch starts: the kept
+    /// snapshot, if any, until the first live one.
+    fn kept_track(&self, machine: &MachineId) -> Track {
+        let Some(k) = self.kept.catalog(machine) else {
+            return Track::default();
+        };
+        let Ok(state) = CatalogState::from_snapshot(k.snapshot.clone()) else {
+            return Track::default();
+        };
+        let hub = self
+            .hubs
+            .iter()
+            .position(|h| h.machines.iter().any(|x| &x.id == machine))
+            .unwrap_or(0);
+        Track {
+            state: Some(Arc::new(state)),
+            state_hub: hub,
+            cache_epoch: k.cache_epoch.clone(),
+            kept: true,
+            ..Track::default()
+        }
+    }
+
+    /// Whether `track` (of machine entry `m`) is drawn as last seen
+    /// ([`CatalogView::held`]).
+    fn held(&self, m: &MEntry, track: &Track) -> bool {
+        track.kept && (!self.settled || m.route.is_some())
+    }
+
+    /// The kept state from the live one: every fresh hub list (machines the
+    /// user removed left out) and every catalog installed in this run.
+    fn refresh_kept(&mut self) {
+        for h in self.hubs.iter().filter(|h| h.fresh) {
+            let epoch = h
+                .conn
+                .as_ref()
+                .and_then(|c| c.hello["cache_epoch"].as_str())
+                .unwrap_or_default();
+            let machines: Vec<Machine> = h
+                .machines
+                .iter()
+                .filter(|m| !self.forgotten.contains(&m.id))
+                .cloned()
+                .collect();
+            self.kept.set_hub(&h.invite.gateway_id, epoch, machines);
+        }
+        for m in &self.machines {
+            let Some(t) = m.track.as_ref().filter(|t| !t.kept) else {
+                continue;
+            };
+            if let Some(s) = t.state.as_ref() {
+                self.kept.set_catalog(&m.id, &t.cache_epoch, s.to_snapshot());
+            }
+        }
+    }
+
     /// Drops the forgotten machines no hub lists any more (and forgets the
     /// mark: listed again later, e.g. re-added, it shows again).
     fn drop_forgotten(&mut self) {
@@ -1287,10 +1405,17 @@ impl Client {
                     .as_deref()
                     .map(crate::account_usage::load_cache)
                     .unwrap_or_default(),
+                kept: opts
+                    .kept
+                    .as_deref()
+                    .map(crate::kept::load)
+                    .unwrap_or_default(),
             }),
             events,
             groups_save: Mutex::new(()),
             account_usage_save: Mutex::new(Vec::new()),
+            kept_kick: Arc::new(tokio::sync::Notify::new()),
+            kept_saved: Mutex::new(Vec::new()),
             opts,
             tasks: Mutex::new(Vec::new()),
             agent_routes: Mutex::new(crate::agent::AgentRoutes::default()),
@@ -1299,7 +1424,26 @@ impl Client {
             media_streams: std::sync::atomic::AtomicUsize::new(0),
             usage: Mutex::new(crate::usage::UsageBook::default()),
         });
-        let n = inner.st.lock().unwrap().hubs.len();
+        let n = {
+            let mut st = inner.st.lock().unwrap();
+            st.restore_kept();
+            st.hubs.len()
+        };
+        if inner.opts.kept.is_some() {
+            // The kept state is written a moment after the changes stop
+            // (notified changes during a write make one more).
+            let weak = Arc::downgrade(&inner);
+            let kick = inner.kept_kick.clone();
+            let t = tokio::spawn(async move {
+                loop {
+                    kick.notified().await;
+                    tokio::time::sleep(KEPT_SAVE_DELAY).await;
+                    let Some(me) = weak.upgrade() else { return };
+                    me.save_kept().await;
+                }
+            });
+            inner.tasks.lock().unwrap().push(t);
+        }
         for i in 0..n {
             let t = tokio::spawn(hub_session(Arc::downgrade(&inner), i));
             inner.tasks.lock().unwrap().push(t);
@@ -1749,6 +1893,10 @@ impl Client {
             }
             st.forgotten.insert(machine.clone());
             st.drop_forgotten();
+            // What the device kept of it goes now (01.01 §6.5).
+            if st.kept.remove_machine(machine) {
+                self.inner.kept_kick.notify_one();
+            }
         }
         self.inner.emit(vec![Event::MachinesChanged]);
         // Its groups store goes with it once no hub lists it.
@@ -1759,22 +1907,12 @@ impl Client {
     pub fn watch_catalog(&self, machine: &MachineId) {
         let mut st = self.inner.st.lock().unwrap();
         if !st.machines.iter().any(|m| &m.id == machine) {
-            st.machines.push(MEntry {
-                id: machine.clone(),
-                label: machine.to_string(),
-                herdr_name: None,
-                route: None,
-                track: None,
-                groups: SideTrack::default(),
-                account_usage: SideTrack::default(),
-                lost_at: None,
-                last_route: None,
-                rtt: None,
-            });
+            st.machines.push(MEntry::new(machine.clone(), machine.to_string()));
         }
+        let seed = st.kept_track(machine);
         let m = st.machines.iter_mut().find(|m| &m.id == machine).unwrap();
         if m.track.is_none() {
-            m.track = Some(Track::default());
+            m.track = Some(seed);
         }
         drop(st);
         self.inner.kick();
@@ -1805,6 +1943,7 @@ impl Client {
             state: CatalogState::clone(t.state.as_ref()?),
             hub: t.state_hub,
             stale: t.watch.is_none(),
+            held: st.held(m, t),
         })
     }
 
@@ -1818,6 +1957,7 @@ impl Client {
             state: t.state.clone()?,
             hub: t.state_hub,
             stale: t.watch.is_none(),
+            held: st.held(m, t),
         })
     }
 
@@ -2720,6 +2860,14 @@ impl Inner {
         if usage_moved {
             self.save_account_usage();
         }
+        if ev.iter().any(|e| {
+            matches!(
+                e,
+                Event::MachinesChanged | Event::CatalogReset { .. } | Event::CatalogPatched { .. }
+            )
+        }) {
+            self.kept_kick.notify_one();
+        }
         for e in ev {
             let _ = self.events.send(e);
         }
@@ -2785,6 +2933,28 @@ impl Inner {
                     warn!(machine = %m, error = %e, "account usage settings not written");
                 }
             });
+        }
+    }
+
+    /// Rewrites the kept state's file from the live state, when what it
+    /// keeps changed (the file is written on a blocking thread).
+    async fn save_kept(&self) {
+        let Some(path) = self.opts.kept.clone() else {
+            return;
+        };
+        let bytes = {
+            let mut st = self.st.lock().unwrap();
+            st.refresh_kept();
+            st.kept.to_bytes()
+        };
+        if *self.kept_saved.lock().unwrap() == bytes {
+            return;
+        }
+        let b = bytes.clone();
+        match tokio::task::spawn_blocking(move || crate::kept::write(&path, &b)).await {
+            Ok(Ok(())) => *self.kept_saved.lock().unwrap() = bytes,
+            Ok(Err(e)) => warn!(error = %e, "kept state not written"),
+            Err(e) => warn!(error = %e, "kept state not written"),
         }
     }
 
@@ -2984,6 +3154,7 @@ impl Inner {
                                 revision: state.revision().clone(),
                             });
                             t.state = Some(Arc::new(state));
+                            t.kept = false;
                             t.state_hub = hub;
                             t.cache_epoch = res.cache_epoch;
                             t.seq = 0;
@@ -3617,18 +3788,7 @@ impl Inner {
             st.hubs[i].unresolved = unresolved;
             for m in &list {
                 if !st.machines.iter().any(|x| x.id == m.id) {
-                    st.machines.push(MEntry {
-                        id: m.id.clone(),
-                        label: m.label.clone(),
-                        herdr_name: None,
-                        route: None,
-                        track: None,
-                        groups: SideTrack::default(),
-                account_usage: SideTrack::default(),
-                        lost_at: None,
-                        last_route: None,
-                        rtt: None,
-                    });
+                    st.machines.push(MEntry::new(m.id.clone(), m.label.clone()));
                 }
             }
             let directory = Inner::directory_changes(&mut st, i, &list, &mut ev);
@@ -3760,12 +3920,43 @@ impl Inner {
     }
 
     fn hub_failed(self: &Arc<Self>, i: usize, error: String, refusal: Option<String>) {
-        let settled = {
+        let (settled, revoked) = {
             let mut st = self.st.lock().unwrap();
             st.hubs[i].last_error = Some(error);
+            // A revoked device keeps nothing of the hub: its kept list (not
+            // a live one) leaves the machine list now, with every machine
+            // only it listed.
+            let revoked = refusal.as_deref() == Some("device_revoked") && {
+                let gw = st.hubs[i].invite.gateway_id.clone();
+                let rest: Vec<String> = st
+                    .hubs
+                    .iter()
+                    .map(|h| h.invite.gateway_id.clone())
+                    .filter(|g| *g != gw)
+                    .collect();
+                let mut changed = st.kept.retain_hubs(&rest);
+                if !st.hubs[i].fresh && !st.hubs[i].machines.is_empty() {
+                    st.hubs[i].machines.clear();
+                    let hubs = &st.hubs;
+                    let listed = |id: &MachineId| hubs.iter().any(|h| h.machines.iter().any(|x| &x.id == id));
+                    let keep: Vec<bool> = st
+                        .machines
+                        .iter()
+                        .map(|m| listed(&m.id) || m.track.as_ref().is_some_and(|t| !t.kept && t.state.is_some()))
+                        .collect();
+                    let mut k = keep.into_iter();
+                    st.machines.retain(|_| k.next().unwrap_or(true));
+                    changed = true;
+                }
+                changed
+            };
             st.hubs[i].refusal = refusal;
-            st.answered(i)
+            (st.answered(i), revoked)
         };
+        if revoked {
+            self.kept_kick.notify_one();
+            self.emit(vec![Event::MachinesChanged]);
+        }
         if settled {
             info!("initial discovery settled (every hub answered)");
             self.emit(vec![Event::DiscoverySettled]);
@@ -4500,6 +4691,77 @@ mod tests {
             m["herdr_name"] = json!(n);
         }
         m
+    }
+
+    /// A start with a kept file and a hub that has not answered: the kept
+    /// machine is listed by its name, its kept catalog is held (drawn as
+    /// last seen, rows reachable and not stale, still `stale` for actions)
+    /// until the run judges it; judged without a route it is dimmed as
+    /// before. Kept state of a hub no longer paired is not read.
+    #[tokio::test]
+    async fn a_start_shows_what_was_kept_until_the_machine_is_judged() {
+        let dir = std::env::temp_dir().join(format!("yahui-kept-client-{}", std::process::id()));
+        let path = dir.join("start-cache.json");
+        let m1: Machine = serde_json::from_value(listed("m1", "box", "ssh", Some("Box"))).unwrap();
+        let m9: Machine = serde_json::from_value(listed("m9", "old", "ssh", None)).unwrap();
+        let mut book = crate::kept::KeptBook::default();
+        book.set_hub("gw-0", "h1", vec![m1]);
+        book.set_hub("gw-9", "h1", vec![m9]);
+        let snap: yahui_protocol::catalog::CatalogSnapshot =
+            serde_json::from_value(json!({"machine_id": "m1", "revision": "4"})).unwrap();
+        book.set_catalog(&MachineId::from("m1"), "c1", snap);
+        crate::kept::write(&path, &book.to_bytes()).unwrap();
+        let opts = ClientOptions {
+            kept: Some(path.clone()),
+            discovery_limit: Duration::from_secs(600),
+            ..ClientOptions::default()
+        };
+        let invite = Invite::local("gw-0", std::path::Path::new("/nonexistent/hub.sock"));
+        let c = Client::start(vec![invite], opts);
+        // No task ran yet: nothing answered.
+        let ms = c.machines();
+        assert_eq!(ms.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["Box"]);
+        assert!(!ms[0].reachable);
+        assert!(c.inner.st.lock().unwrap().kept.hub("gw-9").is_none());
+        let id = MachineId::from("m1");
+        c.watch_catalog(&id);
+        let v = c.catalog(&id).expect("the kept catalog");
+        assert!(v.held && v.stale);
+        let prefs = crate::sidebar::SidebarPrefs::default();
+        let node = &c.sidebar(&prefs).machines[0];
+        assert!(node.reachable && !node.stale, "drawn as last seen");
+        // Discovery settles without a route: judged unreachable.
+        c.inner.settle_by_limit();
+        assert!(!c.catalog(&id).unwrap().held);
+        let node = &c.sidebar(&prefs).machines[0];
+        assert!(!node.reachable && node.stale, "dimmed as before");
+        c.shutdown();
+    }
+
+    /// The kept state is the live lists' (a removed machine left out), and
+    /// a revoked hub's kept list leaves at once.
+    #[tokio::test]
+    async fn the_kept_state_follows_the_lists_and_leaves_with_the_machine_or_the_hub() {
+        let c = hubs(2);
+        list(&c, 0, vec![listed("m1", "a", "ssh", None), listed("m2", "b", "ssh", None)]);
+        list(&c, 1, vec![listed("m2", "b", "ssh", None)]);
+        let kept = |c: &Client| {
+            let mut st = c.inner.st.lock().unwrap();
+            st.refresh_kept();
+            st.kept.clone()
+        };
+        assert_eq!(kept(&c).hub("gw-0").map(|h| h.machines.len()), Some(2));
+        assert_eq!(kept(&c).hub("gw-1").map(|h| h.machines.len()), Some(1));
+        c.forget_machine(&MachineId::from("m1"));
+        let k = kept(&c);
+        assert!(k.hub("gw-0").unwrap().machines.iter().all(|m| m.id.as_str() != "m1"));
+        // Hub 1 lost its connection, then refuses this device.
+        c.inner.st.lock().unwrap().hubs[1].fresh = false;
+        c.inner.hub_failed(1, "refused".into(), Some("device_revoked".into()));
+        assert!(kept(&c).hub("gw-1").is_none());
+        assert!(c.inner.st.lock().unwrap().hubs[1].machines.is_empty());
+        // m2 is still listed by hub 0.
+        assert!(c.machines().iter().any(|m| m.id.as_str() == "m2"));
     }
 
     /// The machine's own hub names it by its host name (`local`), the Mac's

@@ -1310,6 +1310,11 @@ RustBuffer uniffi_yahui_ffi_fn_func_default_client_config(RustCallStatus *_Nonnu
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_KEPT_RETAIN_HUBS
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_KEPT_RETAIN_HUBS
+void uniffi_yahui_ffi_fn_func_kept_retain_hubs(RustBuffer path, RustBuffer gateway_ids, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_PAIR_DEVICE
 #define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_PAIR_DEVICE
 uint64_t uniffi_yahui_ffi_fn_func_pair_device(RustBuffer text, RustBuffer name, RustBuffer kind, RustBuffer config
@@ -1644,6 +1649,12 @@ void ffi_yahui_ffi_rust_future_complete_void(uint64_t handle, RustCallStatus *_N
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_DEFAULT_CLIENT_CONFIG
 #define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_DEFAULT_CLIENT_CONFIG
 uint16_t uniffi_yahui_ffi_checksum_func_default_client_config(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_KEPT_RETAIN_HUBS
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_KEPT_RETAIN_HUBS
+uint16_t uniffi_yahui_ffi_checksum_func_kept_retain_hubs(void
     
 );
 #endif

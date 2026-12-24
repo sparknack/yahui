@@ -7714,6 +7714,12 @@ public struct ClientConfig: Equatable, Hashable {
      * machine answers, rewritten when they change; none: nothing kept.
      */
     public var accountUsageCachePath: String?
+    /**
+     * The file of what a start shows before the hubs answer (each hub's
+     * machines, their catalogs, the conversations last shown): read at the
+     * start, rewritten after changes. Display only; none: nothing kept.
+     */
+    public var keptPath: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -7752,7 +7758,12 @@ public struct ClientConfig: Equatable, Hashable {
          * The account usage cache file (the newest settings and the agent
          * names): read at the start so the assignments show before any
          * machine answers, rewritten when they change; none: nothing kept.
-         */accountUsageCachePath: String? = nil) {
+         */accountUsageCachePath: String? = nil, 
+        /**
+         * The file of what a start shows before the hubs answer (each hub's
+         * machines, their catalogs, the conversations last shown): read at the
+         * start, rewritten after changes. Display only; none: nothing kept.
+         */keptPath: String? = nil) {
         self.platform = platform
         self.connectTimeoutMs = connectTimeoutMs
         self.discoveryLimitMs = discoveryLimitMs
@@ -7762,6 +7773,7 @@ public struct ClientConfig: Equatable, Hashable {
         self.coldStartMsAgo = coldStartMsAgo
         self.groupsCachePath = groupsCachePath
         self.accountUsageCachePath = accountUsageCachePath
+        self.keptPath = keptPath
     }
 
     
@@ -7788,7 +7800,8 @@ public struct FfiConverterTypeClientConfig: FfiConverterRustBuffer {
                 latencyTracing: FfiConverterBool.read(from: &buf), 
                 coldStartMsAgo: FfiConverterOptionUInt64.read(from: &buf), 
                 groupsCachePath: FfiConverterOptionString.read(from: &buf), 
-                accountUsageCachePath: FfiConverterOptionString.read(from: &buf)
+                accountUsageCachePath: FfiConverterOptionString.read(from: &buf), 
+                keptPath: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -7802,6 +7815,7 @@ public struct FfiConverterTypeClientConfig: FfiConverterRustBuffer {
         FfiConverterOptionUInt64.write(value.coldStartMsAgo, into: &buf)
         FfiConverterOptionString.write(value.groupsCachePath, into: &buf)
         FfiConverterOptionString.write(value.accountUsageCachePath, into: &buf)
+        FfiConverterOptionString.write(value.keptPath, into: &buf)
     }
 }
 
@@ -22716,6 +22730,19 @@ public func defaultClientConfig() -> ClientConfig  {
 })
 }
 /**
+ * Keeps in the kept-state file at `path` (`ClientConfig::kept_path`) only
+ * what the hubs `gateway_ids` listed: an unpair, also while no client runs
+ * (the last hub). A missing file stays missing; a failed write is logged.
+ */
+public func keptRetainHubs(path: String, gatewayIds: [String])  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_yahui_ffi_fn_func_kept_retain_hubs(
+        FfiConverterString.lower(path),
+        FfiConverterSequenceString.lower(gatewayIds),uniffiCallStatus
+    )
+}
+}
+/**
  * Pairs this device with the hub of a pairing text: makes a new key
  * pair, proves the one-time code to the hub over TLS pinned to the code's
  * fingerprint, and returns the credential to keep in the Keychain.
@@ -22924,6 +22951,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.contractVersionMismatch
     }
     if (uniffi_yahui_ffi_checksum_func_default_client_config() != 22233) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_yahui_ffi_checksum_func_kept_retain_hubs() != 10648) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_yahui_ffi_checksum_func_pair_device() != 35581) {

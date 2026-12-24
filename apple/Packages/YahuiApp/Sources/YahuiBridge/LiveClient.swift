@@ -16,15 +16,19 @@ public final class LiveClient: ClientAPI, @unchecked Sendable {
     /// the first client of the process (its `app.cold_start` trace; `ProcessStart.coldStartMsAgo`).
     /// `groupsCachePath`: the Workspace Groups cache file (the last snapshot of every store, shown
     /// at the next start until the stores answer); nil keeps nothing. `accountUsageCachePath`: the
-    /// newest account usage settings, so the assignments show before any machine answers.
+    /// newest account usage settings, so the assignments show before any machine answers. `keptPath`:
+    /// what a start shows before the hubs answer (each hub's machines and their catalogs, 01.01 §6.5);
+    /// nil keeps nothing.
     public init(invites: String, platform: String = "apple-mac", latencyTracing: Bool = false,
-                coldStartMsAgo: UInt64? = nil, groupsCachePath: String? = nil, accountUsageCachePath: String? = nil) throws {
+                coldStartMsAgo: UInt64? = nil, groupsCachePath: String? = nil, accountUsageCachePath: String? = nil,
+                keptPath: String? = nil) throws {
         var config = defaultClientConfig()
         config.platform = platform
         config.latencyTracing = latencyTracing
         config.coldStartMsAgo = latencyTracing ? coldStartMsAgo : nil
         config.groupsCachePath = groupsCachePath
         config.accountUsageCachePath = accountUsageCachePath
+        config.keptPath = keptPath
         client = try YahuiClient(invitesJson: invites, config: config)
         sidebarModel = client.sidebarModel()
         readOnlyGateways = InvitePermissions.readOnlyGateways(invites)

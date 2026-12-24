@@ -290,9 +290,10 @@ public final class KeychainVault: InviteVault {
             .appendingPathComponent("workspace-groups.json").path
         let usageCache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
             .appendingPathComponent("account-usage.json").path
+        let kept = Self.keptPath.flatMap(KeptFile.prepared)
         model.start(invites: text, source: nil) {
             try LiveClient(invites: $0, platform: "apple-ios", latencyTracing: tracing, coldStartMsAgo: ProcessStart.coldStartMsAgo(),
-                           groupsCachePath: groupsCache, accountUsageCachePath: usageCache)
+                           groupsCachePath: groupsCache, accountUsageCachePath: usageCache, keptPath: kept)
         }
     }
 
@@ -388,7 +389,18 @@ public final class KeychainVault: InviteVault {
             vault.clear()
             nav.popToHome()
         }
+        // What the device kept of the hub goes with it, also when it was the last one (no client
+        // starts then to do it).
+        if let path = Self.keptPath {
+            let left = (try? Pairing.summaries(vault.load() ?? "")) ?? []
+            KeptFile.retainHubs(path: path, gatewayIds: left.map(\.gatewayId))
+        }
         start()
+    }
+
+    /// The file of what a start shows before the hubs answer, beside the groups cache.
+    static var keptPath: String? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("start-cache.json").path
     }
 
     /// Into the background: the time iOS gives (about 30 s) keeps the

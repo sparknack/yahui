@@ -47,6 +47,7 @@ pub mod forward;
 pub mod git;
 pub mod groups;
 pub mod invite;
+pub mod kept;
 pub mod media;
 pub mod network;
 pub mod pair;

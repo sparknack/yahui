@@ -154,10 +154,30 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
         return SubmitOutcome(commandId: "demo-launch.answer", status: .accepted)
     }
 
+    /// With `YAHUI_UITEST_DEMO_HELD` set to seconds (StartCacheTests): a start as the client library makes it from the
+    /// state it kept (01.01 §6.5) while the hubs have not answered yet. For that long the hub is not connected, discovery
+    /// has not settled, the machines are listed without a route and every catalog is the kept one (stale: nothing may
+    /// act on it); the projection draws the rows as last seen. Then the live state takes over, the same ids, and the
+    /// signals say so as the first answers would.
+    private static let heldFor = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_HELD"].flatMap(TimeInterval.init)
+
     /// Under `lock`: pane swaps and moves change them.
     private var catalogs: [String: CatalogSnapshot]
+    /// Under `lock`: the start's kept state is shown (`heldFor`).
+    private var held = DemoClient.heldFor != nil
     private let lock = NSLock()
     private var continuation: AsyncStream<ClientSignal>.Continuation?
+
+    /// The live state takes over from the kept one (`heldFor`).
+    private func goLive() {
+        let signal = lock.withLock { () -> AsyncStream<ClientSignal>.Continuation? in
+            held = false
+            return continuation
+        }
+        guard let signal else { return }
+        let answers: [ClientSignal] = [.hubs, .machines, .discoverySettled, .catalogs(Self.fleet.map(\.id))]
+        for s in answers { signal.yield(s) }
+    }
 
     init() {
         var out: [String: CatalogSnapshot] = [:]
@@ -372,18 +392,33 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
 
     // MARK: - ClientAPI
 
-    func signals() -> AsyncStream<ClientSignal> { AsyncStream { c in lock.withLock { continuation = c } } }
-    func hubs() -> [HubInfo] { [HubInfo(index: 0, gatewayId: "demo", connected: true, name: "studio")] }
+    func signals() -> AsyncStream<ClientSignal> {
+        let stream = AsyncStream<ClientSignal> { c in lock.withLock { continuation = c } }
+        if let wait = Self.heldFor, lock.withLock({ held }) {
+            DispatchQueue.global().asyncAfter(deadline: .now() + wait) { [weak self] in self?.goLive() }
+        }
+        return stream
+    }
+    func hubs() -> [HubInfo] { [HubInfo(index: 0, gatewayId: "demo", connected: !lock.withLock { held }, name: "studio")] }
     func machines() -> [MachineInfo] {
-        Self.fleet.map { m in
-            MachineInfo(id: m.id, label: m.label, reachable: m.reachable, link: m.reachable ? "online" : "offline",
-                        route: m.route, routeAddress: m.route == nil ? nil : "192.168.1.\(m.label.count + 10):7480",
-                        gatewayVersion: "0.0.8 (1a2b3c4d5e6f)")
+        let kept = lock.withLock { self.held }
+        return Self.fleet.map { m in
+            // Kept: listed with its name and nothing else (no route, not reachable) until its hub answers.
+            let live = m.reachable && !kept
+            return MachineInfo(id: m.id, label: m.label, reachable: live, link: live ? "online" : "offline",
+                               route: live ? m.route : nil, routeAddress: live ? "192.168.1.\(m.label.count + 10):7480" : nil,
+                               gatewayVersion: "0.0.8 (1a2b3c4d5e6f)")
         }
     }
-    func discoverySettled() -> Bool { true }
+    func discoverySettled() -> Bool { !lock.withLock { held } }
     func forgetMachine(_ machineId: String) {}
-    func catalog(machineId: String) -> CatalogSnapshot? { lock.withLock { catalogs[machineId] } }
+    func catalog(machineId: String) -> CatalogSnapshot? {
+        lock.withLock {
+            guard var c = catalogs[machineId] else { return nil }
+            if held { c.stale = true }
+            return c
+        }
+    }
     func watchCatalog(machineId: String) {}
     func unwatchCatalog(machineId: String) {}
 

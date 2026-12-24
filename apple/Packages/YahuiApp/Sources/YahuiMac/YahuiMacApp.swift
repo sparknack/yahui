@@ -187,9 +187,12 @@ struct YahuiMacApp: App {
         // The account usage settings last seen, so the assignments show before any machine answers.
         let usageCache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
             .appendingPathComponent("Yahui/account-usage.json").path
+        // What a start shows before the hubs answer (the machines, their catalogs), beside them.
+        let kept = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("Yahui/start-cache.json").path
         let live = try LiveClient(invites: invites, latencyTracing: model.debug.latencyTracing,
                                   coldStartMsAgo: ProcessStart.coldStartMsAgo(), groupsCachePath: groupsCache,
-                                  accountUsageCachePath: usageCache)
+                                  accountUsageCachePath: usageCache, keptPath: kept.flatMap(KeptFile.prepared))
         #if DEBUG
         if launch.controlPath != nil {
             let f = FaultClient(live)

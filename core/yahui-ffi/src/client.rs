@@ -565,6 +565,7 @@ impl YahuiClient {
                 .account_usage_cache_path
                 .clone()
                 .map(std::path::PathBuf::from),
+            kept: config.kept_path.clone().map(std::path::PathBuf::from),
             ..ClientOptions::default()
         };
         let client = {
@@ -888,17 +889,21 @@ struct CatalogStamp {
     state: std::sync::Weak<yahui_protocol::catalog::CatalogState>,
     hub: usize,
     stale: bool,
+    held: bool,
 }
 
 impl CatalogStamp {
     fn changed(last: &mut Option<Self>, current: &yahui_client::SharedCatalog) -> bool {
         let state = Arc::downgrade(&current.state);
         if last.as_ref().is_some_and(|old| {
-            old.state.ptr_eq(&state) && old.hub == current.hub && old.stale == current.stale
+            old.state.ptr_eq(&state)
+                && old.hub == current.hub
+                && old.stale == current.stale
+                && old.held == current.held
         }) {
             return false;
         }
-        *last = Some(Self { state, hub: current.hub, stale: current.stale });
+        *last = Some(Self { state, hub: current.hub, stale: current.stale, held: current.held });
         true
     }
 }
@@ -942,6 +947,7 @@ fn catalog_reader_detects_patches_resync_and_route_changes() {
         state: Arc::new(CatalogState::from_snapshot(serde_json::from_value(snap).unwrap()).unwrap()),
         hub: 0,
         stale: false,
+        held: false,
     };
     let mut last = None;
     assert!(CatalogStamp::changed(&mut last, &current));

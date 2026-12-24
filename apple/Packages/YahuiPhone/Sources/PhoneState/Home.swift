@@ -131,7 +131,9 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
         for m in model.sidebar.tree.machines where m.kind == .machine {
             let machine = m.machineId.flatMap { model.connection.machine($0) }
             var footer: String?
-            if let machine, !machine.reachable { footer = L10n.t("common.offline", model.machineName(machine.id)) }
+            // The row's reachability: a machine drawn as last seen while this run's first connection is
+            // under way is not offline yet (`SidebarRow.reachable`).
+            if let machine, !m.reachable { footer = L10n.t("common.offline", model.machineName(machine.id)) }
             else if m.upgradeRequired { footer = L10n.t("common.needsUpgrade", m.title) }
             // A machine with more than one runtime (Herdr and herdr-core may both
             // have `tb-alpha`): one section per runtime, as the Mac's subheaders. The machine's own unplaced

@@ -70,6 +70,11 @@ pub struct ClientConfig {
     /// machine answers, rewritten when they change; none: nothing kept.
     #[uniffi(default = None)]
     pub account_usage_cache_path: Option<String>,
+    /// The file of what a start shows before the hubs answer (each hub's
+    /// machines, their catalogs, the conversations last shown): read at the
+    /// start, rewritten after changes. Display only; none: nothing kept.
+    #[uniffi(default = None)]
+    pub kept_path: Option<String>,
 }
 
 impl Default for ClientConfig {
@@ -84,6 +89,7 @@ impl Default for ClientConfig {
             cold_start_ms_ago: None,
             groups_cache_path: None,
             account_usage_cache_path: None,
+            kept_path: None,
         }
     }
 }

@@ -1,5 +1,6 @@
 #if os(iOS)
 import AppState
+import AVKit
 import DesignSystem
 import QuartzCore
 import SwiftUI
@@ -8,8 +9,9 @@ import ZeroKitCore
 import ZeroKitIOS
 
 /// The file viewer drawn by ZeroKit on touch: the library's canvas for one `ZeroKitViewerController` under a scroll
-/// view that scrolls it. It assumes nothing about what holds it (a sheet, a pane): it fills the space it is given.
-public struct ZeroKitTouchViewerView: UIViewRepresentable {
+/// view that scrolls it, and the system's player over a media tab's stage. It assumes nothing about what holds it (a
+/// sheet, a pane): it fills the space it is given.
+public struct ZeroKitTouchViewerView: UIViewControllerRepresentable {
     let controller: ZeroKitViewerController
     let theme: Theme
     let identifier: String
@@ -32,26 +34,158 @@ public struct ZeroKitTouchViewerView: UIViewRepresentable {
         self.identifier = identifier
     }
 
-    public func makeUIView(context: Context) -> ZeroKitTouchViewerHostView { ZeroKitTouchViewerHostView() }
+    public func makeUIViewController(context: Context) -> ZeroKitTouchViewerHostController { ZeroKitTouchViewerHostController() }
 
-    public func updateUIView(_ view: ZeroKitTouchViewerHostView, context: Context) {
+    public func updateUIViewController(_ host: ZeroKitTouchViewerHostController, context: Context) {
+        host.loadViewIfNeeded()
+        let view = host.hostView
         view.setIdentifier(identifier)
         view.inSheet = inSheet
         if view.bottomOverlay != bottomOverlay { view.bottomOverlay = bottomOverlay }
         let changed = controller.theme.id != theme.id
         controller.setTheme(theme.id)
         controller.setTextZoom(percent: textZoom)
-        view.host(controller, isLight: theme.appearance == .light)
+        host.host(controller, isLight: theme.appearance == .light)
         if changed { controller.canvasController.requestRender(immediateWake: true) }
     }
 
-    public static func dismantleUIView(_ view: ZeroKitTouchViewerHostView, coordinator: ()) { view.host(nil, isLight: false) }
+    public static func dismantleUIViewController(_ host: ZeroKitTouchViewerHostController, coordinator: ()) {
+        host.host(nil, isLight: false)
+    }
+}
+
+/// The touch viewer's view controller. Its view is the viewer (`ZeroKitTouchViewerHostView`); for a media tab the
+/// system's player (AVKit's `AVPlayerViewController`, a child, with its inline controls and the system's full screen;
+/// no picture in picture, nothing on the lock screen) lies over the stage the viewer's controller reports
+/// (`ViewerMedia.shown`), above the scroll view so its controls take the touches. A viewer that has left every window
+/// ends its player as leaving its tab does (shown again, a new one waits paused where this one got to), except while
+/// the full-screen player has taken its place; the iPhone turns to landscape only while that is up (`MediaFullScreen`).
+public final class ZeroKitTouchViewerHostController: UIViewController {
+    let hostView = ZeroKitTouchViewerHostView()
+    private weak var viewer: ZeroKitViewerController?
+    private var playerController: AVPlayerViewController?
+    private lazy var events = ZeroKitTouchPlayerEvents(self)
+    private var fullScreen = false
+
+    public override func loadView() {
+        hostView.onDrawn = { [weak self] in self?.placePlayer() }
+        hostView.onWindowChange = { [weak self] in self?.windowChanged() }
+        view = hostView
+    }
+
+    func host(_ v: ZeroKitViewerController?, isLight: Bool) {
+        loadViewIfNeeded()
+        if viewer !== v, let old = viewer { Self.endMediaIfGone(old) }
+        viewer = v
+        hostView.host(v, isLight: isLight)
+        placePlayer()
+    }
+
+    /// Half a second on, a viewer whose canvas is in no window (and whose player is not full screen) ends its player.
+    private static func endMediaIfGone(_ viewer: ZeroKitViewerController) {
+        Task { @MainActor [weak viewer] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard let viewer, viewer.media.shown != nil, !MediaFullScreen.isUp,
+                  (viewer.canvasController.canvasHost as? UIView)?.window == nil else { return }
+            viewer.media.frame([:])
+        }
+    }
+
+    private func windowChanged() {
+        if hostView.window == nil, let v = viewer { Self.endMediaIfGone(v) } else { placePlayer() }
+    }
+
+    /// The player over the stage of the media tab shown, while this view draws the viewer; away otherwise.
+    private func placePlayer() {
+        guard let v = viewer, hostView.window != nil, hostView.draws(v), let s = v.media.shown else { return hidePlayer() }
+        let p = playerController ?? makePlayer()
+        if p.player !== s.player { p.player = s.player }
+        // In full screen the player is AVKit's until it comes back (`fullScreenEnded`).
+        guard !fullScreen else { return }
+        if p.view.frame != s.frame { p.view.frame = s.frame }
+        if p.view.isHidden { p.view.isHidden = false }
+    }
+
+    private func hidePlayer() {
+        guard let p = playerController, !fullScreen else { return }
+        if p.player != nil { p.player = nil }
+        if !p.view.isHidden { p.view.isHidden = true }
+    }
+
+    private func makePlayer() -> AVPlayerViewController {
+        let p = AVPlayerViewController()
+        p.allowsPictureInPicturePlayback = false
+        p.canStartPictureInPictureAutomaticallyFromInline = false
+        p.updatesNowPlayingInfoCenter = false
+        p.delegate = events
+        addChild(p)
+        p.view.accessibilityIdentifier = "viewer.player"
+        p.view.autoresizingMask = []
+        p.view.isHidden = true
+        hostView.addSubview(p.view)
+        p.didMove(toParent: self)
+        hostView.playerView = p.view
+        playerController = p
+        return p
+    }
+
+    fileprivate func fullScreenBegins(_ coordinator: any UIViewControllerTransitionCoordinator) {
+        fullScreen = true
+        MediaFullScreen.set(self, up: true)
+        coordinator.animate(alongsideTransition: nil) { [weak self] ctx in
+            let cancelled = ctx.isCancelled
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if cancelled { self.fullScreenEnded() } else { MediaFullScreen.changed() }
+            }
+        }
+    }
+
+    fileprivate func fullScreenEnds(_ coordinator: any UIViewControllerTransitionCoordinator) {
+        // Upright again as the player comes back (the iPhone).
+        MediaFullScreen.set(self, up: false)
+        MediaFullScreen.changed()
+        coordinator.animate(alongsideTransition: nil) { [weak self] ctx in
+            let cancelled = ctx.isCancelled
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if cancelled {
+                    MediaFullScreen.set(self, up: true)
+                    MediaFullScreen.changed()
+                } else {
+                    self.fullScreenEnded()
+                }
+            }
+        }
+    }
+
+    private func fullScreenEnded() {
+        fullScreen = false
+        MediaFullScreen.set(self, up: false)
+        placePlayer()
+        if hostView.window == nil, let v = viewer { Self.endMediaIfGone(v) }
+    }
+}
+
+/// AVKit's full-screen presentation, for the touch viewer's controller.
+@MainActor private final class ZeroKitTouchPlayerEvents: NSObject, AVPlayerViewControllerDelegate {
+    weak var host: ZeroKitTouchViewerHostController?
+    init(_ host: ZeroKitTouchViewerHostController) { self.host = host }
+
+    nonisolated func playerViewController(_ playerViewController: AVPlayerViewController,
+                                          willBeginFullScreenPresentationWithAnimationCoordinator coordinator: any UIViewControllerTransitionCoordinator) {
+        MainActor.assumeIsolated { host?.fullScreenBegins(coordinator) }
+    }
+    nonisolated func playerViewController(_ playerViewController: AVPlayerViewController,
+                                          willEndFullScreenPresentationWithAnimationCoordinator coordinator: any UIViewControllerTransitionCoordinator) {
+        MainActor.assumeIsolated { host?.fullScreenEnds(coordinator) }
+    }
 }
 
 /// The touch viewer as a sheet or a pane holds it: the viewer, and while find is open the find bar over its bottom,
 /// above the keyboard while it is up and above the safe area's bottom while it is down. The viewer reaches under both
-/// (its canvas keeps its size as the keyboard comes and goes); what they cover is room past the end of the content.
-/// The text follows the chat's text size.
+/// (its canvas keeps its size as the keyboard comes and goes); what they cover, from the top of the bar's glass down,
+/// is room past the end of the content. The text follows the chat's text size.
 public struct ZeroKitTouchViewerBody: View {
     let controller: ZeroKitViewerController
     let inSheet: Bool
@@ -66,7 +200,7 @@ public struct ZeroKitTouchViewerBody: View {
     public var body: some View {
         let finding = controller.touchFind.isOpen
         ZStack(alignment: .bottom) {
-            ZeroKitTouchViewerView(controller: controller, theme: theme, inSheet: inSheet, bottomOverlay: finding ? findBarHeight : 0,
+            ZeroKitTouchViewerView(controller: controller, theme: theme, inSheet: inSheet, bottomOverlay: finding ? max(0, findBarHeight - ZeroKitTouchFindBar.topMargin) : 0,
                                    textZoom: controller.model?.preferences.chatZoomPercent ?? 100)
                 .ignoresSafeArea(.all, edges: .bottom)
             if finding {
@@ -101,6 +235,11 @@ public final class ZeroKitTouchViewerHostView: UIView {
     private let keyboardEdge = UIView()
     /// The keyboard's frame as it last changed to (screen coordinates; nil: none shown, or one that is not docked).
     private var keyboardFrame: CGRect?
+    /// Drawn a frame (the media stage may have moved), and moved to or from a window (`ZeroKitTouchViewerHostController`).
+    var onDrawn: (() -> Void)?
+    var onWindowChange: (() -> Void)?
+    /// The system's player, when there is one (the UI tests' reading).
+    weak var playerView: UIView?
     #if DEBUG
     private let probe = ZeroKitTouchViewerProbe()
     #endif
@@ -119,6 +258,7 @@ public final class ZeroKitTouchViewerHostView: UIView {
         keyboardEdge.isUserInteractionEnabled = false
         addSubview(keyboardEdge)
         adapter.bottomInset = { [weak self] in self?.bottomInset ?? 0 }
+        adapter.drawn = { [weak self] in self?.onDrawn?() }
         guard let canvas else { return }
         adapter.canvas = canvas
         adapter.scrollView = scrollView
@@ -205,6 +345,21 @@ public final class ZeroKitTouchViewerHostView: UIView {
     #if DEBUG
     /// Whether a docked keyboard is shown (the UI tests' reading).
     var keyboardShown: Bool { keyboardFrame != nil }
+
+    /// Where the keyboard's top and this view are on the screen, and what lies over the bottom (the UI tests' reading).
+    var keyboardDebug: String {
+        let s = window?.screen.coordinateSpace
+        let h = s.map { convert(bounds, to: $0) } ?? .zero
+        return String(format: "kbTop=%.1f ov=%.1f hy=%.1f hmax=%.1f kby=%.1f", keyboardTop, bottomOverlay, h.minY, h.maxY,
+                      keyboardFrame?.minY ?? -1)
+    }
+
+    /// The system's player on the screen (`player=x,y,w,h`; `-`: none shown).
+    var playerDebug: String {
+        guard let p = playerView, !p.isHidden, let s = window?.screen.coordinateSpace else { return "player=-" }
+        let f = p.convert(p.bounds, to: s)
+        return String(format: "player=%.0f,%.0f,%.0f,%.0f", f.minX, f.minY, f.width, f.height)
+    }
     #endif
 
     @available(*, unavailable)
@@ -233,6 +388,13 @@ public final class ZeroKitTouchViewerHostView: UIView {
     public override func didMoveToWindow() {
         super.didMoveToWindow()
         updateShown()
+        onWindowChange?()
+    }
+
+    /// Whether this view's canvas is the one `viewer` draws into.
+    func draws(_ viewer: ZeroKitViewerController) -> Bool {
+        guard let canvas, adapter.viewer === viewer else { return false }
+        return viewer.canvasController.canvasHost === canvas
     }
 
     private func updateShown() {
@@ -326,6 +488,8 @@ final class ZeroKitTouchViewerScrollView: UIScrollView {
     /// What lies over the viewer's bottom as drawn now (the host's: the keyboard or the safe area's bottom, and the
     /// find bar): room past the end of the content.
     var bottomInset: () -> CGFloat = { 0 }
+    /// A frame was drawn.
+    var drawn: () -> Void = {}
     /// The finger that came down last on the view.
     private weak var pressing: UITouch?
     /// Whether that finger has lifted: its lift is being recognised (a tap), not a held press.
@@ -369,6 +533,7 @@ final class ZeroKitTouchViewerScrollView: UIScrollView {
                            hoveredID: nil, focusedID: nil, pointerPt: nil)
         apply()
         textView?.controllerDidDraw()
+        drawn()
         #if DEBUG
         frames += 1
         #endif
@@ -527,7 +692,7 @@ final class ZeroKitTouchViewerProbe: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     override var accessibilityValue: String? {
-        get { adapter.map { $0.debugState + " kb=\(host?.keyboardShown == true ? 1 : 0)" } }
+        get { adapter.map { $0.debugState + " kb=\(host?.keyboardShown == true ? 1 : 0) " + (host?.keyboardDebug ?? "") + " " + (host?.playerDebug ?? "") } }
         set {}
     }
 }

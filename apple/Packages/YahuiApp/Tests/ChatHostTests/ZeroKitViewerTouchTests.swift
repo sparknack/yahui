@@ -14,11 +14,11 @@ import ZeroKitMac
 @MainActor
 struct ZeroKitViewerTouchTests {
     static func open(_ path: String, files: [String: String] = [:], oldSide: String = "", newSide: String = "",
-                     failing: FailingFilesAPI? = nil,
+                     failing: FailingFilesAPI? = nil, media: MediaFilesAPI? = nil,
                      idiom: ZeroKitInputIdiom = .touch) async throws -> (ZeroKitViewerController, ZeroKitCanvasView, AppModel, ZeroKitViewerContainerView) {
         let model = AppModel(storage: MemoryStorage())
         let mock = MockViewerFilesAndGitAPI(files: files, oldSide: oldSide, newSide: newSide)
-        model.filesOverride = failing ?? mock
+        model.filesOverride = media ?? failing ?? mock
         model.gitOverride = mock
         let viewer = ZeroKitViewerController(model: model)
         viewer.canvasController.inputIdiom = idiom
@@ -280,10 +280,11 @@ struct ZeroKitViewerTouchTests {
     @Test func touchActionsFollowWhatTheTabShows() async throws {
         let (viewer, _, model, container) = try await Self.open("a.swift", files: ["a.swift": Self.lines(3), "r.md": "# R\n\nText.\n"])
         defer { withExtendedLifetime((model, container)) {} }
-        let text: [ZeroKitViewerTouchAction] = [.find, .wrapLines, .copyPath]
-        let source: [ZeroKitViewerTouchAction] = [.previewSource, .find, .wrapLines, .copyPath]
-        let preview: [ZeroKitViewerTouchAction] = [.previewSource, .copyPath]
-        let diff: [ZeroKitViewerTouchAction] = [.find, .copyPatch, .copyPath]
+        let text: [ZeroKitViewerTouchAction] = [.find, .wrapLines, .copyFile, .copyPath]
+        let source: [ZeroKitViewerTouchAction] = [.previewSource, .find, .wrapLines, .copyFile, .copyPath]
+        let preview: [ZeroKitViewerTouchAction] = [.previewSource, .copyFile, .copyPath]
+        let diff: [ZeroKitViewerTouchAction] = [.find, .changeSteps, .copyPatch, .copyPath]
+        let wideDiff: [ZeroKitViewerTouchAction] = [.find, .changeSteps, .diffLayout, .openFile, .copyPatch, .copyPath]
         let file = try #require(viewer.activeTab)
         #expect(ZeroKitViewerTouchAction.offered(for: file) == text)
         model.filePanel.open(FileRef(machineId: "m1", scope: .workspace("ws1"), path: "r.md"), preview: false)
@@ -300,6 +301,49 @@ struct ZeroKitViewerTouchTests {
         defer { withExtendedLifetime((dm, dk, dv)) {} }
         let changed = try #require(dv.activeTab)
         #expect(ZeroKitViewerTouchAction.offered(for: changed) == diff)
+        #expect(ZeroKitViewerTouchAction.offered(for: changed, sideBySideRoom: true, hasTabs: true) == wideDiff)
+        // Room and tabs add nothing to a file.
+        #expect(ZeroKitViewerTouchAction.offered(for: file, sideBySideRoom: true, hasTabs: true) == text)
+    }
+
+    /// Copy File copies the whole text of the file shown.
+    @Test func copyFileCopiesTheWholeText() async throws {
+        let (viewer, _, model, container) = try await Self.open("a.swift", files: ["a.swift": Self.lines(3)])
+        defer { withExtendedLifetime((model, container)) {} }
+        let pasteboard = "local.yahui.test.viewer-copy-file.\(ProcessInfo.processInfo.processIdentifier)"
+        defer { NSPasteboard(name: NSPasteboard.Name(pasteboard)).releaseGlobally() }
+        YahuiPasteboard.$scoped.withValue(pasteboard) { viewer.command("copyFile") }
+        #expect(NSPasteboard(name: NSPasteboard.Name(pasteboard)).string(forType: .string) == Self.lines(3))
+    }
+
+    /// A media tab's stage, where the host's player goes, is the room above what lies over the bottom.
+    @Test func aMediaStageIsAboveTheBottomInset() async throws {
+        let (viewer, canvas, model, container) = try await Self.open("a.wav", media: MediaFilesAPI(mime: "audio/wav"))
+        defer { withExtendedLifetime((model, container)) {} }
+        guard case .media? = viewer.activeTab?.content else {
+            Issue.record("a media tab: \(String(describing: viewer.activeTab?.content))")
+            return
+        }
+        let ctl = viewer.canvasController
+        ctl.contentInsetBottom = 34
+        try Self.frame(canvas, ctl)
+        let stage = try #require(viewer.media.shown?.frame)
+        #expect(stage == CGRect(x: 12, y: 12, width: 390 - 24, height: 600 - 34 - 24))
+    }
+
+    /// Audio the device can't play: the tab shows why, with Retry, and no player is over it.
+    @Test func mediaThatCannotBePlayedShowsWhyWithRetry() async throws {
+        let (viewer, canvas, model, container) = try await Self.open("a.xyz", media: MediaFilesAPI(mime: "audio/x-none"))
+        defer { withExtendedLifetime((model, container)) {} }
+        let ctl = viewer.canvasController
+        try await Self.until("the media tab's message") {
+            if case .message(_, _, "mediaFailed", true, _, _)? = viewer.activeTab?.content { return true }
+            try? Self.frame(canvas, ctl)
+            return false
+        }
+        try Self.frame(canvas, ctl)
+        #expect(canvas.lastScene?.hitRegions.contains { $0.id == "viewer-msg-retry" } == true)
+        #expect(viewer.media.shown == nil)
     }
 
     /// The viewer's text, rows and number column follow the chat's text size (70 to 200 percent).
@@ -369,6 +413,29 @@ struct ZeroKitViewerTouchTests {
 }
 
 /// Files whose every read fails with an error a retry may get past.
+/// Every read is audio or video of `mime`.
+final class MediaFilesAPI: FilesAPI, @unchecked Sendable {
+    let mime: String
+    init(mime: String) { self.mime = mime }
+
+    func fileTree(machineId: String, scope: FileScope) -> (any FileTreeHandle)? { nil }
+
+    func filesResolve(machineId: String, link: String, workspaceId: String?, terminalId: String?, conversationId: String?) async throws -> ResolvedFile {
+        throw FilesError(code: "not_found", message: link)
+    }
+
+    func filesStat(machineId: String, scope: FileScope, path: String) async throws -> FileStat {
+        FileStat(kind: "file", size: 4096, revision: "r1")
+    }
+
+    func filesRead(machineId: String, scope: FileScope, path: String, offset: UInt64, maxBytes: UInt64?, revision: String?) async throws -> FileChunk {
+        FileChunk(root: FileRoot(scope: scope, dir: nil), path: path, kind: "media", mime: mime, size: 4096, revision: "r1", offset: 0,
+                  nextOffset: 0, eof: false)
+    }
+
+    func watchFile(machineId: String, scope: FileScope, path: String) -> (any FileWatchHandle)? { nil }
+}
+
 final class FailingFilesAPI: FilesAPI, @unchecked Sendable {
     var reads = 0
 

@@ -60,6 +60,11 @@ extension ZeroKitViewerController: ZeroKitTouchFindTarget {
 /// keyboard comes and goes and the screen turns. Done, or the bar swiped down, closes it and clears the
 /// highlights; the conversation stays where it is.
 public struct ZeroKitTouchFindBar: View {
+    /// The clear margin over the bar's glass: what the bar covers starts below it.
+    public static let topMargin: CGFloat = 4
+    /// The glass's height; its controls are as high, so the bar's own frame is the glass's.
+    static let rowHeight: CGFloat = 52
+
     let controller: any ZeroKitTouchFindTarget
     let prompt: String
     @Bindable var find: ZeroKitTouchFind
@@ -96,7 +101,7 @@ public struct ZeroKitTouchFindBar: View {
             .submitLabel(.search)
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .frame(maxWidth: .infinity, minHeight: Self.rowHeight)
             .accessibilityIdentifier("find.field")
             if !find.query.isEmpty {
                 Text(find.total > 0 ? "\(find.current) of \(find.total)" : "No matches")
@@ -111,7 +116,7 @@ public struct ZeroKitTouchFindBar: View {
             step("chevron.down", "Next Match", id: "find.next", by: 1)
             Button(action: close) {
                 Text("Done").font(.body.weight(.semibold)).foregroundStyle(theme.color(.link))
-                    .frame(minWidth: 44, minHeight: 44)
+                    .frame(minWidth: 44, minHeight: Self.rowHeight)
                     .padding(.leading, 6)
                     .padding(.trailing, 12)
                     .contentShape(Rectangle())
@@ -119,10 +124,9 @@ public struct ZeroKitTouchFindBar: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("find.done")
         }
-        .padding(.vertical, 4)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         .padding(.horizontal, 10)
-        .padding(.top, 4)
+        .padding(.top, Self.topMargin)
         .padding(.bottom, 6)
         .offset(y: pull)
         // A swipe down closes it: the bar follows the finger down (up only a little) and goes past a short way or
@@ -180,7 +184,7 @@ public struct ZeroKitTouchFindBar: View {
         Button { controller.stepSearchMatch(delta: delta) } label: {
             Image(systemName: symbol).font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(theme.color(.link))
-                .frame(width: 44, height: 44)
+                .frame(width: 44, height: Self.rowHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

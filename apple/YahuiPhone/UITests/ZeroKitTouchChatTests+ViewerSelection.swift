@@ -130,7 +130,8 @@ extension ZeroKitTouchChatTests {
             covered = Double(viewer.frame.maxY - bar.frame.minY)
             return abs(self.num(s, "insetBottom") - covered) < 1.5
         }
-        XCTAssertTrue(matched, "the bar and what is under it are room past the end: covered \(covered), \(s)")
+        XCTAssertTrue(matched, "the bar and what is under it are room past the end: covered \(covered), viewer \(viewer.frame), "
+                      + "bar \(bar.frame), field \(el("find.field").frame), \(s)")
         XCTAssertGreaterThan(Double(viewer.frame.maxY - bar.frame.maxY), 20, "the bar is above the safe area's bottom (kb=\(s["kb"] ?? "-"))")
         /// The current match's row lies between the viewer's top and the bar.
         func shown(_ s: [String: String]) -> Bool {
@@ -149,6 +150,16 @@ extension ZeroKitTouchChatTests {
         XCTAssertGreaterThan(num(s, "y"), y1 + 200, "the last match scrolled to: \(s)")
         XCTAssertTrue(shown(s), "the last match above the bar: \(s)")
         shot("vfind-02-last-" + theme)
+        // The keyboard down (the field's Search key): the bar above the safe area's bottom, still where the room past
+        // the end begins, and the match above it.
+        el("find.field").typeText("\n")
+        var down: [String: String] = [:]
+        XCTAssertTrue(waitFor(4) {
+            down = self.viewerAtRest()
+            return down["kb"] == "0" && abs(self.num(down, "insetBottom") - Double(viewer.frame.maxY - bar.frame.minY)) < 1.5
+        }, "the keyboard down, the bar's top is where the room past the end begins: \(down), bar \(bar.frame)")
+        XCTAssertTrue(shown(down), "the last match above the bar with the keyboard down: \(down)")
+        shot("vfind-03-keyboard-down-" + theme)
         el("find.done").tap()
         XCTAssertTrue(el("find.bar").waitForNonExistence(timeout: 3), "Done closes the bar")
         XCTAssertTrue(waitFor(3) { abs(self.num(self.viewerAtRest(), "insetBottom") - self.num(rest, "insetBottom")) < 0.5 },

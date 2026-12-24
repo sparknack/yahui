@@ -66,6 +66,9 @@ extension DemoClient: FilesAPI, GitAPI {
             try await Task.sleep(for: .seconds(3))
         case .failsOnce?:
             if DemoTree.failOnce(p) { throw FilesError(code: "unavailable") }
+        case .sound?, .noise?:
+            return FileChunk(root: root, path: path, kind: "media", mime: "audio/wav", size: size, revision: "r1", offset: 0,
+                             nextOffset: 0, eof: false)
         case nil:
             break
         }
@@ -76,6 +79,14 @@ extension DemoClient: FilesAPI, GitAPI {
     }
 
     func watchFile(machineId: String, scope: FileScope, path: String) -> (any FileWatchHandle)? { nil }
+
+    /// The media link files' bytes, in one piece.
+    func filesStream(machineId: String, scope: FileScope, path: String, revision: String, offset: UInt64,
+                     length: UInt64?) async throws -> any FileStreamHandle {
+        guard let p = demoPath(machineId, scope, path), let bytes = DemoTree.mediaBytes(p) else { throw FilesError(code: "not_found") }
+        let start = min(Int(offset), bytes.count), end = length.map { min(bytes.count, start + Int($0)) } ?? bytes.count
+        return DemoStream(bytes.subdata(in: start..<end))
+    }
 
     /// The folder rows of New Workspace and New Worktree (`files.list` in the link scope without an origin,
     /// one level, the path as typed): the same made-up home on every machine, `~/src` holding the meadow
@@ -156,16 +167,40 @@ private final class DemoTree: FileTreeHandle, @unchecked Sendable {
     ]
 
     /// The files only a link reaches (`DemoClient.linkFiles`), and how they read: a picture; a file larger than the
-    /// viewer takes; one that answers after three seconds; one whose first read fails (`unavailable`).
-    enum LinkFile { case picture, huge, slow, failsOnce }
+    /// viewer takes; one that answers after three seconds; one whose first read fails (`unavailable`); a second of
+    /// silence as audio; audio that is not audio at all (the player can't play it).
+    enum LinkFile { case picture, huge, slow, failsOnce, sound, noise }
     static let linkFiles: [String: LinkFile] = ["docs/layout.png": .picture, "docs/dump.log": .huge,
-                                                "Sources/Meadow/Slow.swift": .slow, "Sources/Meadow/Flaky.swift": .failsOnce]
+                                                "Sources/Meadow/Slow.swift": .slow, "Sources/Meadow/Flaky.swift": .failsOnce,
+                                                "docs/silence.wav": .sound, "docs/noise.wav": .noise]
+
+    /// The bytes of a media link file: a WAV of one second of silence (8 kHz, 16-bit mono), or as many bytes of no format.
+    static func mediaBytes(_ path: String) -> Data? {
+        switch linkFiles[path] {
+        case .sound?: return silence
+        case .noise?: return Data(repeating: 0x5A, count: silence.count)
+        default: return nil
+        }
+    }
+
+    private static let silence: Data = {
+        let rate: UInt32 = 8000, bytes = rate * 2
+        var d = Data()
+        func word(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+        func half(_ v: UInt16) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+        d.append(contentsOf: Array("RIFF".utf8)); word(36 + bytes); d.append(contentsOf: Array("WAVEfmt ".utf8))
+        word(16); half(1); half(1); word(rate); word(rate * 2); half(2); half(16)
+        d.append(contentsOf: Array("data".utf8)); word(bytes)
+        d.append(Data(count: Int(bytes)))
+        return d
+    }()
 
     /// The size `path` states, nil for no such file.
     static func size(_ path: String) -> UInt64? {
         switch linkFiles[path] {
         case .picture?: return 4096
         case .huge?: return 64 << 20
+        case .sound?, .noise?: return mediaBytes(path).map { UInt64($0.count) }
         default: return texts[path].map { UInt64($0.utf8.count) }
         }
     }
@@ -281,5 +316,15 @@ private final class DemoChanges: ChangesHandle, @unchecked Sendable {
     func patch(section: String, path: String) async throws -> GitPatch { GitPatch(patch: "") }
     func next() async -> ChangesEvent? { await it.next() }
     func close() { cont.finish() }
+}
+/// One media range of the demo's files: all of it at the first `next`.
+final class DemoStream: FileStreamHandle, @unchecked Sendable {
+    private let lock = NSLock()
+    private var bytes: Data?
+
+    init(_ bytes: Data) { self.bytes = bytes }
+
+    func next() async throws -> Data? { lock.withLock { defer { bytes = nil }; return bytes } }
+    func cancel() { lock.withLock { bytes = nil } }
 }
 #endif

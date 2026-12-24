@@ -626,7 +626,7 @@ public struct ZeroKitViewerPaneView: View {
             return "\(asset.cgImage.width)×\(asset.cgImage.height) · \(mime) · \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))"
         case .imageDiff(_, _, let status, _, _):
             return "Image diff · \(status)"
-        case .media(let bytes, let mime, _):
+        case .media(let bytes, let mime):
             return "\(mime) · \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))"
         case .message(_, _, let code, _, _, _):
             return code ?? ""

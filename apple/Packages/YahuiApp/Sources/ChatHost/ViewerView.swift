@@ -467,7 +467,7 @@ public final class ViewerHostController: UIViewController {
         pad ? .all : up ? .allButUpsideDown : .portrait
     }
 
-    static func set(_ host: ViewerHostController, up on: Bool) {
+    static func set(_ host: AnyObject, up on: Bool) {
         if on { up.insert(ObjectIdentifier(host)) } else { up.remove(ObjectIdentifier(host)) }
     }
 

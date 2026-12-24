@@ -6,8 +6,8 @@ import SwiftUI
 
 /// The file viewer beside or over the panes drawn by ZeroKit by touch: a bar as high as a plate's header with the open
 /// files' tabs (a tap shows one; the shown one has its ✕; a long press keeps a preview tab open or copies the path),
-/// Maximize or Restore, and ••• with the viewer's actions (`ZeroKitTouchViewerMenu`); under it the touch viewer with
-/// its find bar. In a pane the viewer keeps its bounce at the top (no sheet to hand a drag down to).
+/// a diff's previous and next change, Maximize or Restore, and ••• with the viewer's actions (`ZeroKitTouchViewerMenu`;
+/// Open File, and the layout where there is room for side by side); under it the touch viewer with its find bar. In a pane the viewer keeps its bounce at the top (no sheet to hand a drag down to).
 struct ZeroKitTouchViewerPanel: View {
     let controller: ZeroKitViewerController
     @Environment(\.theme) private var theme
@@ -36,11 +36,13 @@ struct ZeroKitTouchViewerPanel: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            ZeroKitTouchViewerChangeSteps(viewer: controller) { glyph($0) }
+                .buttonStyle(.plain)
             control(controller.maximized ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                     L10n.t(controller.maximized ? "menu.restoreViewer" : "menu.maximizeViewer"), id: "fileViewer.maximize") {
                 controller.onToggleMaximize?()
             }
-            ZeroKitTouchViewerMenu(viewer: controller) { glyph("ellipsis") }
+            ZeroKitTouchViewerMenu(viewer: controller, hasTabs: true) { glyph("ellipsis") }
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .accessibilityIdentifier("fileViewer.menu")

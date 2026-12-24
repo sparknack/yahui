@@ -53,10 +53,16 @@ struct PhoneViewerBody: View {
 struct PhoneViewerMenu: View {
     let env: PhoneEnvironment
 
+    /// A diff's previous and next change beside the menu, in one item of the bar that holds each as its own element:
+    /// the menu's element is the menu alone.
     var body: some View {
         if env.viewerIsZeroKit {
-            ZeroKitTouchViewerMenu(viewer: env.zeroKitViewer) { Image(systemName: "ellipsis.circle") }
-                .accessibilityIdentifier("fileSheet.menu")
+            HStack(spacing: 0) {
+                ZeroKitTouchViewerChangeSteps(viewer: env.zeroKitViewer) { Image(systemName: $0) }
+                ZeroKitTouchViewerMenu(viewer: env.zeroKitViewer) { Image(systemName: "ellipsis.circle") }
+                    .accessibilityIdentifier("fileSheet.menu")
+            }
+            .accessibilityElement(children: .contain)
         }
     }
 }
@@ -95,7 +101,8 @@ struct PhoneFileSheet: View {
         }
         // The system's full-screen player covers the sheet for a while: the sheet stays open under it.
         .onDisappear {
-            if env.viewerIsZeroKit { env.zeroKitViewer.closeAll() } else if !MediaFullScreen.isUp { env.viewer.closeAll() }
+            guard !MediaFullScreen.isUp else { return }
+            if env.viewerIsZeroKit { env.zeroKitViewer.closeAll() } else { env.viewer.closeAll() }
         }
         // The viewer's reads follow the client (a reconnect makes a new one).
         .onChange(of: env.model.client.map { ObjectIdentifier($0) }) { _, _ in

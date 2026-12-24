@@ -123,7 +123,7 @@ public enum ZeroKitViewerContent {
     )
     case image(asset: ZeroKitRasterAsset, sizeBytes: UInt64, mime: String, revision: String?)
     case imageDiff(oldAsset: ZeroKitRasterAsset?, newAsset: ZeroKitRasterAsset?, status: String, oldDetail: String?, newDetail: String?)
-    case media(sizeBytes: UInt64, mime: String, state: String?)
+    case media(sizeBytes: UInt64, mime: String)
     case message(title: String, detail: String?, code: String?, canRetry: Bool, canOpenExternal: Bool, isClean: Bool)
 }
 
@@ -562,6 +562,8 @@ public final class ZeroKitViewerController {
             YahuiPasteboard.copy(tab.file.path)
         case "copyPatch":
             copyPatch(for: targetId)
+        case "copyFile":
+            if let text = fileText(of: targetId) { YahuiPasteboard.copy(text) }
         case "openFile":
             openUnderlyingFile(for: targetId)
         case "retry":
@@ -696,7 +698,7 @@ public final class ZeroKitViewerController {
                         if chunk.kind == "media" {
                             if let idx = self.tabs.firstIndex(where: { $0.id == tabId }) {
                                 self.tabs[idx].revision = chunk.revision
-                                self.tabs[idx].content = .media(sizeBytes: chunk.size, mime: chunk.mime ?? "", state: nil)
+                                self.tabs[idx].content = .media(sizeBytes: chunk.size, mime: chunk.mime ?? "")
                             }
                             self.media.meta(tab: tabId, readId: readId, file: file, chunk: chunk)
                             self.media.opened(tabId)
@@ -1147,13 +1149,38 @@ public final class ZeroKitViewerController {
         canvasController.requestRender()
     }
 
+    /// The player can't play the media tab, or its file changed (`ViewerMedia`'s `fileState`): the tab shows why, with
+    /// Retry (which reads it again and plays it as it is now) in the player's place.
     private func handleMediaMessage(_ fn: String, _ payload: [String: Any]) {
-        guard fn == "fileState", let tid = payload["tabId"] as? String,
-              let idx = tabs.firstIndex(where: { $0.id == tid }),
-              case .media(let sizeBytes, let mime, _) = tabs[idx].content else { return }
-        let msg = payload["error"] as? String ?? payload["reason"] as? String
-        tabs[idx].content = .media(sizeBytes: sizeBytes, mime: mime, state: msg)
-        canvasController.requestRender()
+        guard fn == "fileState", let tid = payload["tabId"] as? String, let state = payload["state"] as? String else { return }
+        let detail = payload["detail"] as? String
+        // Out of the frame being drawn: the player is told its stage while the canvas draws.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let tab = self.tabs.first(where: { $0.id == tid }), case .media = tab.content else { return }
+            let words = Self.mediaMessage(state: state, name: tab.title, detail: detail)
+            self.setFileMessage(tabId: tid, title: words.title, detail: words.detail, code: state, canRetry: true, file: tab.file)
+            self.canvasController.requestRender()
+        }
+    }
+
+    /// The words of a media tab's state screen for `ViewerMedia`'s state.
+    static func mediaMessage(state: String, name: String, detail: String?) -> (title: String, detail: String) {
+        switch state {
+        case "changed": return ("\(name) changed", detail ?? "Retry plays it as it is now.")
+        case "offline": return ("Offline", detail ?? "The machine with \(name) can't be reached.")
+        case "notFound": return ("\(name) wasn't found", detail ?? "It may have been moved, renamed or deleted.")
+        default: return ("Couldn't play \(name)", detail ?? "This device can't play this file.")
+        }
+    }
+
+    /// The whole text of a file or of Markdown's source once it has been read to its end; nil for anything else.
+    func fileText(of tabId: String?) -> String? {
+        guard let tab = tabs.first(where: { $0.id == tabId }) ?? activeTab else { return nil }
+        switch tab.content {
+        case .text(let lines, _, _, _, false): return lines.joined(separator: "\n")
+        case .markdown(let source, _, _, _): return source
+        default: return nil
+        }
     }
 
     private func saveActiveTabScroll() {
@@ -1667,7 +1694,7 @@ struct ZeroKitViewerSelectionText {
             }
 
             if case .media = tab.content {
-                let stage = vpRect.insetBy(dx: 12, dy: 12)
+                let stage = Self.mediaStage(room: screenRect)
                 viewer.media.frame([
                     "tabId": tab.id,
                     "x": Double(stage.minX),
@@ -1767,12 +1794,10 @@ struct ZeroKitViewerSelectionText {
                 maxHorizontalOffset = 0
                 drawImageDiffView(ctx: ctx, vpRect: vpRect, palette: palette, tabId: tab.id, oldAsset: oldAsset, newAsset: newAsset, status: status, oldDetail: oldDetail, newDetail: newDetail)
 
-            case .media(_, let mime, let state):
+            case .media:
+                // The host's player is over the stage.
                 scroll.updateExtents(content: max(40, Float(vpRect.height)), viewport: max(40, Float(vpRect.height)))
                 maxHorizontalOffset = 0
-                if let state {
-                    drawMessageScreen(ctx: ctx, vpRect: screenRect, palette: palette, title: mime.isEmpty ? "Media" : mime, detail: state, canRetry: true, canOpenExternal: false, isClean: false)
-                }
 
             case .message(let title, let detail, _, let canRetry, let canOpenExternal, let isClean):
                 scroll.updateExtents(content: max(40, Float(vpRect.height)), viewport: max(40, Float(vpRect.height)))
@@ -2778,6 +2803,10 @@ struct ZeroKitViewerSelectionText {
         ctx.drawText(detail, xPt: Float(vpRect.midX) - min(tw, Float(vpRect.width - 40)) * 0.5, yPt: midY,
                      role: .medium, sizePt: 13, color: palette.textSecondary, maxWidthPt: vpRect.width - 40, clipPt: vpRect, layer: .baseChrome)
     }
+
+    /// Where the host's player goes for a media tab (`ViewerMedia.frame`, in the view's points from its top left): the
+    /// room above what lies over the viewer's bottom (by touch the safe area's bottom), inset as the state screens are.
+    static func mediaStage(room: CGRect) -> CGRect { room.insetBy(dx: 12, dy: 12) }
 
     private func drawMessageScreen(
         ctx: RenderContext,

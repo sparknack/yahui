@@ -12630,6 +12630,91 @@ public func FfiConverterTypeSidebarAction_lower(_ value: SidebarAction) -> RustB
 
 
 /**
+ * An agent a row shows by its mark (the Mac sidebar draws its round mark).
+ */
+public struct SidebarAgentMark: Equatable, Hashable {
+    public var terminalId: String
+    /**
+     * The agent's kind (a terminal an agent is being started in: the
+     * launcher's agent): the key of its brand mark; none without an agent.
+     */
+    public var kind: String?
+    /**
+     * `blocked`, `error`, `done` or `working`.
+     */
+    public var state: String
+    /**
+     * The pane's name as its tab strip shows it; empty: Untitled.
+     */
+    public var title: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(terminalId: String, 
+        /**
+         * The agent's kind (a terminal an agent is being started in: the
+         * launcher's agent): the key of its brand mark; none without an agent.
+         */kind: String?, 
+        /**
+         * `blocked`, `error`, `done` or `working`.
+         */state: String, 
+        /**
+         * The pane's name as its tab strip shows it; empty: Untitled.
+         */title: String) {
+        self.terminalId = terminalId
+        self.kind = kind
+        self.state = state
+        self.title = title
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SidebarAgentMark: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSidebarAgentMark: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SidebarAgentMark {
+        return
+            try SidebarAgentMark(
+                terminalId: FfiConverterString.read(from: &buf), 
+                kind: FfiConverterOptionString.read(from: &buf), 
+                state: FfiConverterString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SidebarAgentMark, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.terminalId, into: &buf)
+        FfiConverterOptionString.write(value.kind, into: &buf)
+        FfiConverterString.write(value.state, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSidebarAgentMark_lift(_ buf: RustBuffer) throws -> SidebarAgentMark {
+    return try FfiConverterTypeSidebarAgentMark.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSidebarAgentMark_lower(_ value: SidebarAgentMark) -> RustBuffer {
+    return FfiConverterTypeSidebarAgentMark.lower(value)
+}
+
+
+/**
  * Node ids that differ from the previous update.
  */
 public struct SidebarChanges: Equatable, Hashable {
@@ -12938,15 +13023,19 @@ public struct SidebarMark: Equatable, Hashable {
     public var ownStatus: SidebarStatus?
     public var attention: UInt32
     public var ownAttention: UInt32
+    public var marks: [SidebarAgentMark]
+    public var ownMarks: [SidebarAgentMark]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(index: UInt64, status: SidebarStatus?, ownStatus: SidebarStatus?, attention: UInt32, ownAttention: UInt32) {
+    public init(index: UInt64, status: SidebarStatus?, ownStatus: SidebarStatus?, attention: UInt32, ownAttention: UInt32, marks: [SidebarAgentMark], ownMarks: [SidebarAgentMark]) {
         self.index = index
         self.status = status
         self.ownStatus = ownStatus
         self.attention = attention
         self.ownAttention = ownAttention
+        self.marks = marks
+        self.ownMarks = ownMarks
     }
 
     
@@ -12969,7 +13058,9 @@ public struct FfiConverterTypeSidebarMark: FfiConverterRustBuffer {
                 status: FfiConverterOptionTypeSidebarStatus.read(from: &buf), 
                 ownStatus: FfiConverterOptionTypeSidebarStatus.read(from: &buf), 
                 attention: FfiConverterUInt32.read(from: &buf), 
-                ownAttention: FfiConverterUInt32.read(from: &buf)
+                ownAttention: FfiConverterUInt32.read(from: &buf), 
+                marks: FfiConverterSequenceTypeSidebarAgentMark.read(from: &buf), 
+                ownMarks: FfiConverterSequenceTypeSidebarAgentMark.read(from: &buf)
         )
     }
 
@@ -12979,6 +13070,8 @@ public struct FfiConverterTypeSidebarMark: FfiConverterRustBuffer {
         FfiConverterOptionTypeSidebarStatus.write(value.ownStatus, into: &buf)
         FfiConverterUInt32.write(value.attention, into: &buf)
         FfiConverterUInt32.write(value.ownAttention, into: &buf)
+        FfiConverterSequenceTypeSidebarAgentMark.write(value.marks, into: &buf)
+        FfiConverterSequenceTypeSidebarAgentMark.write(value.ownMarks, into: &buf)
     }
 }
 
@@ -13036,6 +13129,17 @@ public struct SidebarNode: Equatable, Hashable {
      */
     public var ownAttention: UInt32
     /**
+     * The agents below and including the row to show by their marks
+     * (shown collapsed): asking for the user first, then done, then
+     * working, at most three.
+     */
+    public var marks: [SidebarAgentMark]
+    /**
+     * The same of the row's own agents (shown expanded); none for
+     * projects, machines and Home.
+     */
+    public var ownMarks: [SidebarAgentMark]
+    /**
      * Agents rows: the agent's status alerts are muted (its own mute or
      * its tab's): no status and no attention; draw the muted glyph. False
      * on other rows, whose status and counts leave muted agents out.
@@ -13073,6 +13177,15 @@ public struct SidebarNode: Equatable, Hashable {
          * Of the row's own terminals, the ones asking for attention.
          */ownAttention: UInt32, 
         /**
+         * The agents below and including the row to show by their marks
+         * (shown collapsed): asking for the user first, then done, then
+         * working, at most three.
+         */marks: [SidebarAgentMark], 
+        /**
+         * The same of the row's own agents (shown expanded); none for
+         * projects, machines and Home.
+         */ownMarks: [SidebarAgentMark], 
+        /**
          * Agents rows: the agent's status alerts are muted (its own mute or
          * its tab's): no status and no attention; draw the muted glyph. False
          * on other rows, whose status and counts leave muted agents out.
@@ -13101,6 +13214,8 @@ public struct SidebarNode: Equatable, Hashable {
         self.status = status
         self.ownStatus = ownStatus
         self.ownAttention = ownAttention
+        self.marks = marks
+        self.ownMarks = ownMarks
         self.muted = muted
         self.actions = actions
         self.collapsed = collapsed
@@ -13141,6 +13256,8 @@ public struct FfiConverterTypeSidebarNode: FfiConverterRustBuffer {
                 status: FfiConverterOptionTypeSidebarStatus.read(from: &buf), 
                 ownStatus: FfiConverterOptionTypeSidebarStatus.read(from: &buf), 
                 ownAttention: FfiConverterUInt32.read(from: &buf), 
+                marks: FfiConverterSequenceTypeSidebarAgentMark.read(from: &buf), 
+                ownMarks: FfiConverterSequenceTypeSidebarAgentMark.read(from: &buf), 
                 muted: FfiConverterBool.read(from: &buf), 
                 actions: FfiConverterSequenceTypeSidebarAction.read(from: &buf), 
                 collapsed: FfiConverterBool.read(from: &buf), 
@@ -13167,6 +13284,8 @@ public struct FfiConverterTypeSidebarNode: FfiConverterRustBuffer {
         FfiConverterOptionTypeSidebarStatus.write(value.status, into: &buf)
         FfiConverterOptionTypeSidebarStatus.write(value.ownStatus, into: &buf)
         FfiConverterUInt32.write(value.ownAttention, into: &buf)
+        FfiConverterSequenceTypeSidebarAgentMark.write(value.marks, into: &buf)
+        FfiConverterSequenceTypeSidebarAgentMark.write(value.ownMarks, into: &buf)
         FfiConverterBool.write(value.muted, into: &buf)
         FfiConverterSequenceTypeSidebarAction.write(value.actions, into: &buf)
         FfiConverterBool.write(value.collapsed, into: &buf)
@@ -22458,6 +22577,31 @@ fileprivate struct FfiConverterSequenceTypeSidebarAction: FfiConverterRustBuffer
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeSidebarAction.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSidebarAgentMark: FfiConverterRustBuffer {
+    typealias SwiftType = [SidebarAgentMark]
+
+    public static func write(_ value: [SidebarAgentMark], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSidebarAgentMark.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SidebarAgentMark] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SidebarAgentMark]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSidebarAgentMark.read(from: &buf))
         }
         return seq
     }

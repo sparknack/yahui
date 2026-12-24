@@ -235,6 +235,125 @@ struct SidebarListTests {
         try png.write(to: URL(fileURLWithPath: path))
     }
 
+    static func marks(_ m: [(String, String, String?, String)]) -> [SidebarRowAgent] {
+        m.map { SidebarRowAgent(terminalId: $0.0, kind: $0.2, state: $0.1, title: $0.3) }
+    }
+
+    /// A row with agents to show: its marks, own and below alike, and the most urgent status.
+    static func marked(_ row: SidebarRow, _ m: [SidebarRowAgent], own: Bool = true) -> SidebarRow {
+        var r = row
+        r.marks = m
+        r.ownMarks = own ? m : []
+        if let first = m.first {
+            let s = SidebarRowStatus(state: first.state, attention: first.state != "working", terminalId: first.terminalId)
+            r.status = s
+            r.ownStatus = own ? s : nil
+            r.attentionCount = m.filter { $0.state != "working" }.count
+            r.ownAttentionCount = own ? r.attentionCount : 0
+        }
+        return r
+    }
+
+    /// Machine A: workspaces with one to three agents to show (one with a long name), one without; B folded with its
+    /// rows' marks rolled up on its header; a project on both folded the same way; one Agents row.
+    static func markedTree() -> SidebarTree {
+        func w(_ id: String, _ m: String, _ title: String) -> SidebarRow {
+            SidebarRow(id: "workspace:\(id)", kind: .workspace, title: title, machineId: m, runtimeId: "rt-\(m)", workspaceId: id)
+        }
+        let one = marked(w("one", "A", "api"), marks([("t1", "working", "claude", "Refactor")]))
+        let two = marked(w("two", "A", "web"), marks([("t2", "done", "codex", "Review"), ("t3", "working", "claude", "Tests")]))
+        let three = marked(w("three", "A", "support"), marks([("t4", "blocked", "claude", "Fix tests"), ("t5", "done", "pi", ""),
+                                                              ("t6", "working", "aider", "Docs")]))
+        let long = marked(w("long", "A", "release-candidate-notes"), marks([("t7", "error", "opencode", "Build"),
+                                                                            ("t8", "working", "omp", "Lint"), ("t9", "working", nil, "make")]))
+        let a = SidebarRow(id: "machine:A", kind: .machine, title: "machine-a", machineId: "A",
+                           children: [one, two, three, long, w("plain", "A", "notes")])
+        let bRows = marks([("t20", "blocked", "codex", "Deploy"), ("t21", "working", "claude", "Migrate")])
+        let b = marked(SidebarRow(id: "machine:B", kind: .machine, title: "machine-b", machineId: "B",
+                                  children: [marked(w("b1", "B", "ops"), bRows)]), bRows, own: false)
+        let pm = marks([("t30", "done", "claude", "Notes"), ("t31", "working", "codex", "Scan")])
+        let pa = marked(SidebarRow(id: "project:meadow/machine:A", kind: .machine, title: "machine-a", machineId: "A",
+                                   children: [marked(w("m1", "A", "meadow"), pm)]), pm, own: false)
+        let project = marked(SidebarRow(id: "project:meadow", kind: .project, title: "meadow", children: [pa]), pm, own: false)
+        return SidebarTree(sharedProjects: [project], machines: [a, b], agents: [agent("t1", "working")])
+    }
+
+    /// The Mac's rows draw their agents' marks where the status dot was, in the room kept for three stacked; an Agents
+    /// row keeps its dot. A folded header shows its rows' marks; an open one (none of its own) gives the room to its
+    /// hairline. The mark under the pointer spreads the stack (three take room from the name) and names its pane.
+    @Test func theMacRowsShowTheirAgentsMarks() async throws {
+        let stub = Stub(Self.markedTree())
+        let (window, model) = try await host(stub)
+        defer { window.close() }
+        model.sidebar.setCollapsed("machine:B", true)
+        model.sidebar.setCollapsed("project:meadow", true)
+        await pump()
+        let f = { (id: String) in DebugFrames.shared.frames[id] }
+        let m = SidebarAgentStack.metrics
+        for id in ["one", "two", "three", "plain"] {
+            let stack = try #require(f("agent-stack:workspace:\(id)"), "\(id)'s stack")
+            #expect(abs(stack.width - m.reserved) < 0.5, "\(id): \(stack.width)")
+            #expect(f("row-mark:workspace:\(id)") == nil, "\(id): no status dot")
+        }
+        #expect(f("row-mark:agent:t1") != nil, "an Agents row keeps its mark")
+        #expect(f("agent-stack:agent:t1") == nil)
+        #expect(abs((f("agent-stack:machine:B")?.width ?? 0) - m.reserved) < 0.5, "a folded header")
+        #expect(f("agent-stack:machine:A")?.width == 0, "an open header")
+        #expect(abs((f("agent-stack:project:meadow")?.width ?? 0) - m.reserved) < 0.5, "a folded project")
+
+        let name = try #require(f("row:workspace:long"))
+        SidebarAgentStack.pinnedHover = "t8"
+        defer { SidebarAgentStack.pinnedHover = nil }
+        model.sidebar.setCollapsed("machine:B", false)
+        await pump(0.8)
+        let spread = try #require(f("agent-stack:workspace:long"))
+        #expect(abs(spread.width - m.width(3, progress: 1)) < 0.5, "spread: \(spread.width)")
+        #expect(abs((f("row:workspace:long")?.width ?? 0) - name.width) < 0.5, "the row keeps its frame")
+        let tip = try #require(f("hover-tip"), "the pane's name")
+        #expect(tip.minY >= spread.maxY - 1, "below the mark")
+    }
+
+    /// The pictures of the agent marks, light and dark, when `YAHUI_SIDEBAR_SHOTS_DIR` is set: one, two and three marks
+    /// stacked (done before working, a blocked one, an error), a folded header and project, a selected row; then the
+    /// long row's stack spread with its tip.
+    @Test func agentMarkShots() async throws {
+        guard let dir = ProcessInfo.processInfo.environment["YAHUI_SIDEBAR_SHOTS_DIR"], !dir.isEmpty else { return }
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let runtime = try #require(Self.runtime, "a Ghostty runtime for the shell")
+        defer { SidebarAgentStack.pinnedHover = nil }
+        for dark in [false, true] {
+            let mode = dark ? "dark" : "light"
+            SidebarAgentStack.pinnedHover = nil
+            let model = AppModel(storage: MemoryStorage())
+            model.preferences.groupProjects = true
+            model.attach(Stub(Self.markedTree()))
+            for _ in 0..<50 where model.sidebar.shape.machines.isEmpty { await pump(0.05) }
+            model.sidebar.setCollapsed("machine:B", true)
+            model.sidebar.setCollapsed("project:meadow", true)
+            model.select(rowId: "workspace:three")
+            let theme = Theme.system(for: dark ? .dark : .light)
+            let shell = Shell(model: model, runtime: runtime)
+            let root = SidebarView(shell: shell, visibility: .constant(.all)).frame(width: 280, height: 520)
+                .background(theme.color(.nativeCanvas))
+                .environment(\.theme, theme)
+                .environment(\.colorScheme, theme.appearance.colorScheme)
+            let hosting = NSHostingView(rootView: root)
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 280, height: 520), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            window.contentView = hosting
+            window.orderFront(nil)
+            defer { window.close() }
+            await pump(0.8)
+            try save(hosting, to: "\(dir)/marks-\(mode).png")
+            SidebarAgentStack.pinnedHover = "t8"
+            model.sidebar.setCollapsed("machine:A", true)
+            model.sidebar.setCollapsed("machine:A", false)
+            await pump(0.8)
+            try save(hosting, to: "\(dir)/marks-spread-\(mode).png")
+        }
+    }
+
     private func outlineViews(_ v: NSView) -> [String] {
         (v is NSTableView ? [String(describing: type(of: v))] : []) + v.subviews.flatMap(outlineViews)
     }

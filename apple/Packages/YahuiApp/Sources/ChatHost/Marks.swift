@@ -148,19 +148,19 @@ public struct AgentMark: View {
 
 /// The mark of an agent without its own (design 1795615900, color ›
 /// agent-generic): its first letter in Canvas on a slate rounded square.
-struct AgentMonogram: View {
+public struct AgentMonogram: View {
     let letter: String
     let size: CGFloat
     @Environment(\.theme) private var theme
 
     /// The letter for an agent kind; nil for no kind or a shell.
-    static func letter(_ kind: String) -> String? {
+    public static func letter(_ kind: String) -> String? {
         let k = AgentBrandIcon.canonicalKind(kind)
         guard let first = k.first, !["shell", "terminal", "process"].contains(k.lowercased()) else { return nil }
         return String(first).uppercased()
     }
 
-    var body: some View {
+    public var body: some View {
         let scale = size / 16
         RoundedRectangle(cornerRadius: DesignTokens.Radius.agentMonogram * scale)
             .fill(theme.color(.agentGeneric))

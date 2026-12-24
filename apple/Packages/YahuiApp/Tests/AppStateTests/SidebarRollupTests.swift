@@ -96,6 +96,36 @@ struct SidebarRollupTests {
         #expect(Self.shown(collapsed: ["machine:A"])["machine:A"] == "blocked 1")
     }
 
+    /// The agent marks follow the status's rule: collapsed, everything below and including the row; expanded, its
+    /// own. They leave the status and attention as they were: the touch lists, which draw those, do not change.
+    @Test func agentMarksFollowTheRollupAndLeaveTheStatusAlone() {
+        let own = [SidebarRowAgent(terminalId: "t2", kind: "claude", state: "working", title: "w")]
+        let all = [SidebarRowAgent(terminalId: "t3", kind: "codex", state: "blocked")] + own
+        let plain = Self.ws("r1", own: Self.mark("working", "t2"), children: [Self.ws("r1-wt", own: Self.mark("blocked", "t3"))])
+        var row = plain
+        row.marks = all
+        row.ownMarks = own
+        #expect(row.shown(expanded: false).marks == all)
+        #expect(row.shown(expanded: true).marks == own)
+        for expanded in [false, true] {
+            #expect(row.shown(expanded: expanded).status == plain.shown(expanded: expanded).status)
+            #expect(row.shown(expanded: expanded).attentionCount == plain.shown(expanded: expanded).attentionCount)
+        }
+    }
+
+    /// A display-only update carries a row's marks to the row's live state; the list's shape has none (a mark that
+    /// comes or goes recomputes no line).
+    @MainActor @Test func aMarksUpdateReachesTheRowsLiveMarks() {
+        let store = SidebarStore(storage: MemoryStorage())
+        store.tree = SidebarTree(machines: [Self.ws("x")])
+        let marks = [SidebarRowAgent(terminalId: "t1", state: "done", title: "review")]
+        store.apply([SidebarRead.Mark(index: 0, status: nil, ownStatus: nil, attention: 1, ownAttention: 1, marks: marks, ownMarks: marks)])
+        let row = store.tree.machines[0]
+        #expect(row.marks == marks && row.ownMarks == marks)
+        #expect(store.live(row).marks == marks && store.live(row).ownMarks == marks)
+        #expect(store.shape.machines.first?.marks.isEmpty ?? true)
+    }
+
     /// A row without children (a leaf workspace, an agent) shows its status whatever `expanded` says.
     @Test func aLeafShowsItsOwn() {
         let leaf = Self.ws("x", own: Self.mark("done", "t9"))

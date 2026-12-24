@@ -486,6 +486,21 @@ public struct SidebarRowStatus: Equatable, Hashable, Sendable {
     }
 }
 
+/// An agent a row shows by its mark (`SidebarRow.marks`).
+public struct SidebarRowAgent: Equatable, Hashable, Sendable {
+    public var terminalId: String
+    /// The agent's kind, the key of its brand mark (`AgentMark`); nil without an agent.
+    public var kind: String?
+    /// `blocked`, `error`, `done` or `working`.
+    public var state: String
+    /// The pane's name as its tab strip shows it; empty: Untitled.
+    public var title: String
+
+    public init(terminalId: String, kind: String? = nil, state: String, title: String = "") {
+        self.terminalId = terminalId; self.kind = kind; self.state = state; self.title = title
+    }
+}
+
 /// A management command a row allows (capability entry) and its runtime.
 public struct SidebarRowAction: Equatable, Hashable, Sendable {
     public var kind: String
@@ -518,6 +533,11 @@ public struct SidebarRow: Equatable, Hashable, Sendable, Identifiable {
     public var ownStatus: SidebarRowStatus?
     /// Of the row's own terminals, the ones asking for attention.
     public var ownAttentionCount: Int
+    /// The agents below and including the row to show by their marks (what it shows collapsed): asking for the
+    /// user first, then done, then working, at most three.
+    public var marks: [SidebarRowAgent]
+    /// The same of the row's own agents (what it shows expanded); none for projects, machines and Home.
+    public var ownMarks: [SidebarRowAgent]
     /// An Agents row whose agent's status alerts are muted: no status and no attention, the muted
     /// glyph instead. False on every other row, whose status and attention leave muted agents out.
     public var muted: Bool
@@ -532,20 +552,22 @@ public struct SidebarRow: Equatable, Hashable, Sendable, Identifiable {
                 runtimeId: String? = nil, workspaceId: String? = nil, terminalId: String? = nil, backend: String? = nil,
                 reachable: Bool = true, stale: Bool = false, upgradeRequired: Bool = false, linkedWorktree: Bool = false,
                 attentionCount: Int = 0, status: SidebarRowStatus? = nil, ownStatus: SidebarRowStatus? = nil,
-                ownAttentionCount: Int = 0, muted: Bool = false, actions: [SidebarRowAction] = [],
+                ownAttentionCount: Int = 0, marks: [SidebarRowAgent] = [], ownMarks: [SidebarRowAgent] = [],
+                muted: Bool = false, actions: [SidebarRowAction] = [],
                 collapsed: Bool = false, children: [SidebarRow] = [], runtimes: [SidebarRow] = []) {
         self.id = id; self.kind = kind; self.title = title; self.subtitle = subtitle; self.machineId = machineId
         self.runtimeId = runtimeId; self.workspaceId = workspaceId; self.terminalId = terminalId; self.backend = backend
         self.reachable = reachable; self.stale = stale; self.upgradeRequired = upgradeRequired
         self.linkedWorktree = linkedWorktree; self.attentionCount = attentionCount; self.status = status
-        self.ownStatus = ownStatus; self.ownAttentionCount = ownAttentionCount; self.muted = muted
+        self.ownStatus = ownStatus; self.ownAttentionCount = ownAttentionCount; self.marks = marks; self.ownMarks = ownMarks
+        self.muted = muted
         self.actions = actions; self.collapsed = collapsed; self.children = children; self.runtimes = runtimes
     }
 
     /// A row that offers no actions: unreachable, stale or needing an upgrade.
     public var disabled: Bool { !reachable || stale || upgradeRequired }
 
-    /// The row with the status and attention it shows. `expanded`: its children's lines are
+    /// The row with the status, attention and agent marks it shows. `expanded`: its children's lines are
     /// shown below it. Collapsed (or without children), it rolls up everything below and
     /// including it; expanded, only its own agents (none for a project, machine or Home),
     /// since its children show theirs on their own lines. The one rule for every sidebar.
@@ -554,6 +576,7 @@ public struct SidebarRow: Equatable, Hashable, Sendable, Identifiable {
         var r = self
         r.status = ownStatus
         r.attentionCount = ownAttentionCount
+        r.marks = ownMarks
         return r
     }
 

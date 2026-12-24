@@ -429,8 +429,11 @@ public enum SidebarCaption {
 public enum SidebarRowHelp {
     /// A sidebar row's help tag: the reason the row offers no actions (`state`) first; then, when
     /// the title or line 2 is cut off where it is drawn, the full title and the full line 2, one
-    /// per line. Nil when there is nothing to say (no tag).
-    public static func text(state: String?, title: String, caption: String?, titleCut: Bool, captionCut: Bool) -> String? {
+    /// per line. Nil when there is nothing to say (no tag), and while the pointer is over the row's agent marks
+    /// (`overMarks`): they name their panes in their own tip at once, which the tag would cover a moment later.
+    public static func text(state: String?, title: String, caption: String?, titleCut: Bool, captionCut: Bool,
+                            overMarks: Bool = false) -> String? {
+        guard !overMarks else { return nil }
         var lines: [String] = []
         if let state = state?.nilIfEmpty { lines.append(state) }
         let caption = caption?.nilIfEmpty

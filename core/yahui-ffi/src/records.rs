@@ -1081,26 +1081,20 @@ pub enum TerminalLabelSource {
 }
 
 fn terminal_label(t: &pc::Terminal) -> (String, TerminalLabelSource) {
+    use yahui_client::sidebar::LabelSource as L;
     use TerminalLabelSource as S;
-    let nonempty = |s: &Option<String>| s.clone().filter(|s| !s.trim().is_empty());
-    nonempty(&t.title)
-        .map(|l| (l, S::Title))
-        .or_else(|| nonempty(&t.name).map(|l| (l, S::Name)))
-        .or_else(|| {
-            t.agent
-                .as_ref()
-                .map(|a| (nonempty(&a.name).unwrap_or_else(|| a.kind.clone()), S::Agent))
-        })
-        .or_else(|| {
-            t.cwd.as_deref().and_then(|c| {
-                c.trim_end_matches('/')
-                    .rsplit('/')
-                    .next()
-                    .filter(|s| !s.is_empty())
-                    .map(|l| (l.to_owned(), S::Folder))
-            })
-        })
-        .unwrap_or((String::new(), S::Empty))
+    match yahui_client::sidebar::terminal_label(t) {
+        Some((label, from)) => (
+            label,
+            match from {
+                L::Title => S::Title,
+                L::Name => S::Name,
+                L::Agent => S::Agent,
+                L::Folder => S::Folder,
+            },
+        ),
+        None => (String::new(), S::Empty),
+    }
 }
 
 impl From<&yahui_client::CatalogView> for Catalog {

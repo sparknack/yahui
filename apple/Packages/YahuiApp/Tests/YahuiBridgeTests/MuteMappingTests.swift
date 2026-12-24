@@ -24,7 +24,7 @@ struct MuteMappingTests {
         SidebarNode(id: id, kind: .agent, title: id, subtitle: nil, machineId: "machine-a", runtimeId: "r1", workspaceId: "w1",
                     terminalId: id, backend: nil, reachable: true, stale: false, upgradeRequired: false, linkedWorktree: false,
                     counts: SidebarCounts(workspaces: 0, tabs: 0, terminals: 1, agents: 1, attention: 0), status: nil,
-                    ownStatus: nil, ownAttention: 0, muted: muted, actions: [], collapsed: false, children: children, runtimes: [])
+                    ownStatus: nil, ownAttention: 0, marks: [], ownMarks: [], muted: muted, actions: [], collapsed: false, children: children, runtimes: [])
     }
 
     /// The tab's `muted`; the terminal's own `muted` and its `alertsMuted`, which a muted tab sets without the own flag.

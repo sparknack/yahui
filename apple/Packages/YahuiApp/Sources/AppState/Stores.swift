@@ -89,13 +89,17 @@ public enum SidebarRead {
         public let index: Int
         public let status, ownStatus: SidebarRowStatus?
         public let attention, ownAttention: Int
+        public let marks, ownMarks: [SidebarRowAgent]
 
-        public init(index: Int, status: SidebarRowStatus?, ownStatus: SidebarRowStatus?, attention: Int, ownAttention: Int) {
+        public init(index: Int, status: SidebarRowStatus?, ownStatus: SidebarRowStatus?, attention: Int, ownAttention: Int,
+                    marks: [SidebarRowAgent] = [], ownMarks: [SidebarRowAgent] = []) {
             self.index = index
             self.status = status
             self.ownStatus = ownStatus
             self.attention = attention
             self.ownAttention = ownAttention
+            self.marks = marks
+            self.ownMarks = ownMarks
         }
     }
 }
@@ -109,12 +113,14 @@ public enum SidebarRead {
     /// (each status change re-diffed the whole list in a performance run), its rows' marks from
     /// `status(_:)`.
     public private(set) var shape = SidebarTree()
-    /// One row's status and attention.
+    /// One row's status, attention and agent marks.
     @MainActor @Observable public final class RowStatus {
         public fileprivate(set) var status: SidebarRowStatus?
         public fileprivate(set) var attentionCount = 0
         public fileprivate(set) var ownStatus: SidebarRowStatus?
         public fileprivate(set) var ownAttentionCount = 0
+        public fileprivate(set) var marks: [SidebarRowAgent] = []
+        public fileprivate(set) var ownMarks: [SidebarRowAgent] = []
         init() {}
     }
     /// Made on first read or write, never removed (a view keeps observing the one it read).
@@ -165,6 +171,8 @@ public enum SidebarRead {
         if s.attentionCount != row.attentionCount { s.attentionCount = row.attentionCount }
         if s.ownStatus != row.ownStatus { s.ownStatus = row.ownStatus }
         if s.ownAttentionCount != row.ownAttentionCount { s.ownAttentionCount = row.ownAttentionCount }
+        if s.marks != row.marks { s.marks = row.marks }
+        if s.ownMarks != row.ownMarks { s.ownMarks = row.ownMarks }
     }
 
     /// Same order as SidebarModel.refresh. A group member can have the
@@ -182,6 +190,8 @@ public enum SidebarRead {
                     rows[i].ownStatus = next.ownStatus
                     rows[i].attentionCount = next.attention
                     rows[i].ownAttentionCount = next.ownAttention
+                    rows[i].marks = next.marks
+                    rows[i].ownMarks = next.ownMarks
                     if !group { publish(rows[i]) }
                     remaining.removeFirst()
                 }
@@ -208,6 +218,8 @@ public enum SidebarRead {
         r.attentionCount = 0
         r.ownStatus = nil
         r.ownAttentionCount = 0
+        r.marks = []
+        r.ownMarks = []
         r.children = row.children.map(shape)
         r.runtimes = row.runtimes.map(shape)
         return r
@@ -229,6 +241,8 @@ public enum SidebarRead {
         r.attentionCount = s.attentionCount
         r.ownStatus = s.ownStatus
         r.ownAttentionCount = s.ownAttentionCount
+        r.marks = s.marks
+        r.ownMarks = s.ownMarks
         return r
     }
 

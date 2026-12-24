@@ -68,12 +68,17 @@
 //! its own mute, or a muted tab shows it) gives no row a status or an
 //! attention count; it still counts as a terminal and an agent. Its Agents
 //! row is [`SidebarNode::muted`], without status.
+//!
+//! Each row also lists the agents it shows by their marks ([`AgentMark`]):
+//! the terminals below it whose status gives a mark (blocked, error, done,
+//! working; never a muted one), those asking for the user first, then done,
+//! then working, in the tree's order within a state, at most [`MARKS`].
 
 use crate::client::{CatalogView, Client, MachineView};
 use crate::groups::{GroupStore, StoreState};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use yahui_protocol::catalog::{CatalogState, Freshness, Terminal, Workspace};
+use yahui_protocol::catalog::{CatalogState, Freshness, Pane, Terminal, Workspace};
 use yahui_protocol::groups::{GroupId, GroupMember};
 use yahui_protocol::{MachineId, RuntimeId, TerminalId, WorkspaceId};
 
@@ -172,6 +177,24 @@ pub struct StatusMark {
     pub terminal_id: TerminalId,
 }
 
+/// An agent a row shows by its mark ([`SidebarNode::marks`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AgentMark {
+    pub terminal_id: TerminalId,
+    /// The agent's kind as its terminal reports it (`claude`, `codex`, …; a
+    /// terminal an agent is being started in: the launcher's agent), the key
+    /// of its brand mark; none for a terminal without an agent.
+    pub kind: Option<String>,
+    /// `blocked`, `error`, `done` or `working`.
+    pub state: String,
+    /// The pane's name as its tab strip shows it ([`pane_name`]); empty when
+    /// nothing names it.
+    pub title: String,
+}
+
+/// The most agents a row shows by their marks.
+pub const MARKS: usize = 3;
+
 /// A management command a row allows, and the runtime to send it to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SidebarAction {
@@ -213,6 +236,15 @@ pub struct SidebarNode {
     pub own_status: Option<StatusMark>,
     /// Of the node's own terminals, the ones whose status asks for attention.
     pub own_attention: u32,
+    /// The agents below and including the node to show by their marks
+    /// (what a collapsed row shows): asking for the user (blocked, error)
+    /// first, then done, then working; within a state in the tree's order;
+    /// at most [`MARKS`].
+    pub marks: Vec<AgentMark>,
+    /// The same of the node's own agents only (what an expanded row shows):
+    /// a workspace's terminals, an agent's own; none for projects, machines
+    /// and Home.
+    pub own_marks: Vec<AgentMark>,
     /// Agents rows: the agent's status alerts are muted
     /// ([`CatalogState::alerts_muted`]), so the row has no status and no
     /// attention and draws the muted glyph. False on every other row, whose
@@ -342,6 +374,8 @@ pub fn changes(old: &Sidebar, new: &Sidebar) -> SidebarChanges {
             status,
             own_status,
             own_attention,
+            marks,
+            own_marks,
             muted,
             actions,
             collapsed,
@@ -353,6 +387,7 @@ pub fn changes(old: &Sidebar, new: &Sidebar) -> SidebarChanges {
             && (backend, reachable, stale, upgrade_required, linked_worktree, counts, status, actions, collapsed)
                 == (&b.backend, &b.reachable, &b.stale, &b.upgrade_required, &b.linked_worktree, &b.counts, &b.status, &b.actions, &b.collapsed)
             && (own_status, own_attention, muted, runtimes) == (&b.own_status, &b.own_attention, &b.muted, &b.runtimes)
+            && (marks, own_marks) == (&b.marks, &b.own_marks)
     }
     let a: Vec<&SidebarNode> = old.walk();
     let b: Vec<&SidebarNode> = new.walk();
@@ -446,6 +481,111 @@ fn mark_of(st: &CatalogState, t: &Terminal) -> Option<StatusMark> {
         attention: needs_attention(&s.state),
         terminal_id: t.id.clone(),
     })
+}
+
+/// Where an agent in `state` goes among a row's marks; `None`: it shows no
+/// mark (idle, unknown, a word this version does not know).
+fn mark_order(state: &str) -> Option<u8> {
+    match state {
+        "blocked" => Some(0),
+        "error" => Some(1),
+        "done" => Some(2),
+        "working" => Some(3),
+        _ => None,
+    }
+}
+
+/// The terminal as a row's mark, shown in `pane` (none: in no pane); none
+/// when its status shows no mark or its alerts are muted.
+fn agent_mark(st: &CatalogState, t: &Terminal, pane: Option<&Pane>) -> Option<AgentMark> {
+    let m = mark_of(st, t)?;
+    mark_order(&m.state)?;
+    Some(AgentMark {
+        terminal_id: t.id.clone(),
+        kind: t
+            .agent
+            .as_ref()
+            .map(|a| a.kind.clone())
+            .or_else(|| t.launch.as_ref().map(|l| l.agent.clone())),
+        state: m.state,
+        title: pane_name(st, pane, t),
+    })
+}
+
+/// `marks` in mark order, the tree's order kept within a state (a stable
+/// sort of lists concatenated in that order), cut to [`MARKS`]. Each list
+/// already cut keeps the first [`MARKS`] of all.
+fn cut_marks(mut marks: Vec<AgentMark>) -> Vec<AgentMark> {
+    marks.sort_by_key(|m| mark_order(&m.state).unwrap_or(u8::MAX));
+    marks.truncate(MARKS);
+    marks
+}
+
+/// The marks of `nodes` together, in their order.
+fn rolled<'a>(nodes: impl IntoIterator<Item = &'a SidebarNode>) -> Vec<AgentMark> {
+    cut_marks(nodes.into_iter().flat_map(|n| n.marks.iter().cloned()).collect())
+}
+
+/// Where a terminal's own label comes from ([`terminal_label`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LabelSource {
+    Title,
+    Name,
+    Agent,
+    Folder,
+}
+
+/// A terminal's own label: its title, else its name, else its agent's name
+/// (its kind without one), else its directory's last component; none when it
+/// has none of them.
+pub fn terminal_label(t: &Terminal) -> Option<(String, LabelSource)> {
+    let set = |s: &Option<String>| s.clone().filter(|s| !s.trim().is_empty());
+    set(&t.title)
+        .map(|l| (l, LabelSource::Title))
+        .or_else(|| set(&t.name).map(|l| (l, LabelSource::Name)))
+        .or_else(|| {
+            t.agent
+                .as_ref()
+                .map(|a| (set(&a.name).unwrap_or_else(|| a.kind.clone()), LabelSource::Agent))
+        })
+        .or_else(|| {
+            t.cwd.as_deref().and_then(|c| {
+                c.trim_end_matches('/')
+                    .rsplit('/')
+                    .next()
+                    .filter(|s| !s.is_empty())
+                    .map(|l| (l.to_owned(), LabelSource::Folder))
+            })
+        })
+}
+
+/// The name of the launcher starting an agent in `t` (its runtime's
+/// launcher of that agent, else the agent's word); none when no agent is
+/// being started.
+fn launcher_name(st: &CatalogState, t: &Terminal) -> Option<String> {
+    let l = t.launch.as_ref()?;
+    Some(
+        st.runtime(t.runtime_id.as_str())
+            .and_then(|r| r.launchers.iter().find(|x| x.agent == l.agent))
+            .map(|x| x.name.clone())
+            .unwrap_or_else(|| l.agent.clone()),
+    )
+}
+
+/// A pane's name as its tab strip shows it: the pane's title; else, while
+/// an agent is being started in it, the launcher's name; else its
+/// terminal's label ([`terminal_label`]); else empty (the views say
+/// Untitled).
+pub fn pane_name(st: &CatalogState, pane: Option<&Pane>, t: &Terminal) -> String {
+    if let Some(title) = pane.and_then(|p| p.title.as_deref()).filter(|s| !s.is_empty()) {
+        return title.to_owned();
+    }
+    t.agent
+        .is_none()
+        .then(|| launcher_name(st, t))
+        .flatten()
+        .or_else(|| terminal_label(t).map(|(l, _)| l))
+        .unwrap_or_default()
 }
 
 fn worse(a: Option<StatusMark>, b: Option<StatusMark>) -> Option<StatusMark> {
@@ -596,13 +736,15 @@ impl<'a> Prepared<'a> {
             ..SidebarCounts::default()
         };
         let mut status = None;
+        let mut marks = Vec::new();
         let mut tabs: Vec<_> = st.tabs().filter(|t| t.workspace_id == w.id).collect();
         tabs.sort_by(|a, b| (a.order, &a.id).cmp(&(b.order, &b.id)));
         let mut seen = BTreeSet::new();
         for t in &tabs {
             counts.tabs += 1;
             for pid in &t.pane_ids {
-                let Some(tid) = st.pane(pid.as_str()).and_then(|p| p.content.terminal_id()) else {
+                let pane = st.pane(pid.as_str());
+                let Some(tid) = pane.and_then(|p| p.content.terminal_id()) else {
                     continue;
                 };
                 let Some(term) = st.terminal(tid.as_str()) else {
@@ -620,8 +762,10 @@ impl<'a> Prepared<'a> {
                     counts.attention += 1;
                 }
                 status = worse(status, m);
+                marks.extend(agent_mark(st, term, pane));
             }
         }
+        let marks = cut_marks(marks);
         let stale = self.stale || rt.is_none_or(|r| r.freshness != Freshness::Live);
         let usable = !stale && !self.src.held;
         let mut acts = actions(st, &w.runtime_id, WORKSPACE_ACTIONS, usable);
@@ -649,6 +793,8 @@ impl<'a> Prepared<'a> {
             linked_worktree: is_linked(w),
             own_attention: counts.attention,
             own_status: status.clone(),
+            own_marks: marks.clone(),
+            marks,
             muted: false,
             counts,
             status,
@@ -672,6 +818,7 @@ impl<'a> Prepared<'a> {
                     let own = self.workspace_node(w, prefs);
                     n.counts = own.counts;
                     n.status = own.status;
+                    n.marks = own.marks;
                 }
             }
             out.push(n);
@@ -707,6 +854,13 @@ impl<'a> Prepared<'a> {
                 add(&mut node.counts, &c.counts);
                 node.status = worse(node.status.take(), c.status.clone());
             }
+            node.marks = cut_marks(
+                node.marks
+                    .iter()
+                    .chain(node.children.iter().flat_map(|c| &c.marks))
+                    .cloned()
+                    .collect(),
+            );
             out.push(node);
         }
         for l in ws
@@ -749,8 +903,8 @@ impl<'a> Prepared<'a> {
                     backend = Some(rts[0].backend.as_str().to_owned());
                 }
                 for r in &rts {
-                    let mine = actions(st, &r.id, MACHINE_ACTIONS, !self.stale && !self.src.held);
-                    acts.extend(mine.iter().cloned());
+                    let acts_here = actions(st, &r.id, MACHINE_ACTIONS, !self.stale && !self.src.held);
+                    acts.extend(acts_here.iter().cloned());
                     if rts.len() == 1 {
                         continue;
                     }
@@ -760,10 +914,13 @@ impl<'a> Prepared<'a> {
                     // the runtime rows add up to the machine row.
                     let mut rc = SidebarCounts::default();
                     let mut rs = None;
-                    for c in children.iter().filter(|c| c.runtime_id.as_ref() == Some(&r.id)) {
+                    let mine: Vec<&SidebarNode> =
+                        children.iter().filter(|c| c.runtime_id.as_ref() == Some(&r.id)).collect();
+                    for c in &mine {
                         add(&mut rc, &c.counts);
                         rs = worse(rs, c.status.clone());
                     }
+                    let rm = rolled(mine);
                     let rid = format!("{id}#{}", r.id);
                     runtimes.push(SidebarNode {
                         collapsed: prefs.collapsed.contains(&rid),
@@ -784,8 +941,10 @@ impl<'a> Prepared<'a> {
                         status: rs,
                         own_status: None,
                         own_attention: 0,
+                        marks: rm,
+                        own_marks: Vec::new(),
                         muted: false,
-                        actions: mine,
+                        actions: acts_here,
                         children: Vec::new(),
                         runtimes: Vec::new(),
                     });
@@ -811,6 +970,8 @@ impl<'a> Prepared<'a> {
             status,
             own_status: None,
             own_attention: 0,
+            marks: rolled(&children),
+            own_marks: Vec::new(),
             muted: false,
             actions: acts,
             children,
@@ -821,7 +982,7 @@ impl<'a> Prepared<'a> {
     fn agents(&self, out: &mut Vec<SidebarNode>, prefs: &SidebarPrefs) {
         let Some(st) = self.st else { return };
         let mut seen = BTreeSet::new();
-        let mut push = |t: &Terminal, subtitle: Option<String>, manual: Option<String>| {
+        let mut push = |t: &Terminal, pane: Option<&Pane>, subtitle: Option<String>, manual: Option<String>| {
             // An agent being started (`launch`) is listed from the start,
             // under its launcher's name until the agent itself is known.
             if (t.agent.is_none() && t.launch.is_none())
@@ -831,17 +992,14 @@ impl<'a> Prepared<'a> {
                 return;
             }
             let rt = st.runtime(t.runtime_id.as_str());
-            let name = match (&t.agent, &t.launch) {
-                (Some(a), _) => a.name.clone().unwrap_or_else(|| a.kind.clone()),
-                (None, Some(l)) => rt
-                    .and_then(|r| r.launchers.iter().find(|x| x.agent == l.agent))
-                    .map(|x| x.name.clone())
-                    .unwrap_or_else(|| l.agent.clone()),
-                (None, None) => unreachable!(),
+            let name = match &t.agent {
+                Some(a) => a.name.clone().unwrap_or_else(|| a.kind.clone()),
+                None => launcher_name(st, t).unwrap_or_default(),
             };
             let stale = self.stale || rt.is_none_or(|r| r.freshness != Freshness::Live);
             let id = format!("agent:{}", t.id);
             let m = mark_of(st, t);
+            let marks: Vec<AgentMark> = agent_mark(st, t, pane).into_iter().collect();
             out.push(SidebarNode {
                 collapsed: prefs.collapsed.contains(&id),
                 id,
@@ -866,6 +1024,8 @@ impl<'a> Prepared<'a> {
                 own_attention: u32::from(m.as_ref().is_some_and(|m| m.attention)),
                 own_status: m.clone(),
                 status: m,
+                own_marks: marks.clone(),
+                marks,
                 muted: st.alerts_muted(t.id.as_str()),
                 actions: actions(st, &t.runtime_id, AGENT_ACTIONS, !stale && !self.src.held),
                 children: Vec::new(),
@@ -883,7 +1043,7 @@ impl<'a> Prepared<'a> {
                         .and_then(|t| st.terminal(t.as_str()))
                     {
                         let manual = manual_title(pane.and_then(|p| p.title.as_deref()), &tab.label);
-                        push(t, Some(format!("{} / {}", w.label, tab.label)), manual);
+                        push(t, pane, Some(format!("{} / {}", w.label, tab.label)), manual);
                     }
                 }
             }
@@ -891,7 +1051,7 @@ impl<'a> Prepared<'a> {
         let mut rest: Vec<&Terminal> = st.terminals().collect();
         rest.sort_by(|a, b| a.id.cmp(&b.id));
         for t in rest {
-            push(t, None, None);
+            push(t, None, None, None);
         }
     }
 }
@@ -1113,6 +1273,8 @@ pub fn project_with_groups(
             status,
             own_status: None,
             own_attention: 0,
+            marks: rolled(&children),
+            own_marks: Vec::new(),
             muted: false,
             actions: Vec::new(),
             children,
@@ -2221,6 +2383,139 @@ mod tests {
         );
         // Unmuting the pane in a muted tab changes nothing: the tab still mutes it.
         assert!(changes(&at(true, true, false), &at(true, false, false)).is_empty());
+    }
+
+    // -- Agent marks ---------------------------------------------------------
+
+    fn marked(n: &[AgentMark]) -> Vec<(&str, &str)> {
+        n.iter().map(|m| (m.terminal_id.as_str(), m.state.as_str())).collect()
+    }
+
+    /// "proj" on A and B. A's workspace: t1 working (no names but its agent's
+    /// kind), t2 done in a pane titled "review", t3 idle, t6 working but
+    /// muted. B's: t4 blocked (a terminal titled "make test", agent codex),
+    /// t5 working while pi is being started by the launcher "Pi".
+    fn marks_catalogs() -> (CatalogState, CatalogState) {
+        let ca = with_mutes(
+            "A",
+            vec![
+                ("tab-1", false, vec![("t1", Some("working"), false), ("t2", Some("done"), false)]),
+                ("tab-2", false, vec![("t3", Some("idle"), false), ("t6", Some("working"), true)]),
+            ],
+            vec![],
+        );
+        let mut snap = ca.to_snapshot();
+        for p in &mut snap.panes {
+            if p.id.as_str() == "t2-pane" {
+                p.title = Some("review".into());
+            }
+        }
+        let ca = CatalogState::from_snapshot(snap).unwrap();
+        let cb = with_mutes(
+            "B",
+            vec![("tab-b", false, vec![("t4", Some("blocked"), false), ("t5", Some("working"), false)])],
+            vec![],
+        );
+        let mut v = serde_json::to_value(cb.to_snapshot()).unwrap();
+        v["runtimes"][0]["launchers"] = json!([{"agent": "pi", "name": "Pi"}]);
+        for t in v["terminals"].as_array_mut().unwrap() {
+            match t["id"].as_str() {
+                Some("t4") => {
+                    t["title"] = json!("make test");
+                    t["agent"]["kind"] = json!("codex");
+                }
+                Some("t5") => {
+                    t["agent"] = Value::Null;
+                    t["launch"] = json!({"id": "ln-1", "agent": "pi", "state": "starting"});
+                }
+                _ => {}
+            }
+        }
+        let cb = CatalogState::from_snapshot(serde_json::from_value(v).unwrap()).unwrap();
+        (ca, cb)
+    }
+
+    /// A row's marks: the terminals whose status gives a mark (not idle, not
+    /// muted), asking before done before working, the tree's order within a
+    /// state, at most three; each with its agent's kind and its pane's name.
+    #[test]
+    fn marks_list_the_agents_to_show_in_order() {
+        let (a, b) = (MachineId::from("A"), MachineId::from("B"));
+        let (ca, cb) = marks_catalogs();
+        let s = project(&[src(&a, "A", Some(&ca)), src(&b, "B", Some(&cb))], &SidebarPrefs::default());
+        let wa = s.find("workspace:A-w").unwrap();
+        assert_eq!(marked(&wa.own_marks), [("t2", "done"), ("t1", "working")], "done before working; idle and muted out");
+        assert_eq!(wa.marks, wa.own_marks);
+        let wb = s.find("workspace:B-w").unwrap();
+        assert_eq!(marked(&wb.marks), [("t4", "blocked"), ("t5", "working")]);
+
+        // The pane's name as the tab strip has it: the pane's title, else the
+        // launcher's while an agent is being started, else the terminal's
+        // label (its title, its agent's name or kind).
+        let names: Vec<(&str, Option<&str>, &str)> = wa
+            .marks
+            .iter()
+            .chain(&wb.marks)
+            .map(|m| (m.terminal_id.as_str(), m.kind.as_deref(), m.title.as_str()))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("t2", Some("claude"), "review"),
+                ("t1", Some("claude"), "claude"),
+                ("t4", Some("codex"), "make test"),
+                ("t5", Some("pi"), "Pi"),
+            ]
+        );
+
+        // The project rolls up both machines' rows: blocked, then done, then
+        // the working ones in the tree's order, cut to three (B's t5 goes).
+        let p = &s.shared_projects[0];
+        assert_eq!(marked(&p.marks), [("t4", "blocked"), ("t2", "done"), ("t1", "working")]);
+        assert!(p.own_marks.is_empty(), "a project owns no agent");
+        assert_eq!(marked(&p.children[0].marks), [("t2", "done"), ("t1", "working")]);
+        assert!(p.children[0].own_marks.is_empty());
+
+        // The Agents rows: their own agent's mark, or none.
+        let agent = |id: &str| s.agents.iter().find(|n| n.id == id).unwrap();
+        assert_eq!(marked(&agent("agent:t4").marks), [("t4", "blocked")]);
+        assert!(agent("agent:t3").marks.is_empty() && agent("agent:t6").marks.is_empty());
+    }
+
+    /// A folded row shows its children's marks with its own (by the same
+    /// order and limit); expanded, its own. Machines, Home and a runtime's
+    /// row roll up theirs; their own are none.
+    #[test]
+    fn marks_roll_up_to_the_rows_above() {
+        let a = MachineId::from("A");
+        let c = catalog(
+            "A",
+            &[],
+            vec![
+                ("w-main", "repo", 0, Some(("k", false)), vec![("t1", true, Some("working"))]),
+                ("w-feat", "feat", 1, Some(("k", true)), vec![("t2", true, Some("blocked"))]),
+                ("w-x", "x", 2, None, vec![("t3", true, Some("done"))]),
+                ("w-y", "y", 3, None, vec![("t4", true, Some("error"))]),
+            ],
+        );
+        let s = project(&[src(&a, "A", Some(&c))], &SidebarPrefs::default());
+        let main = s.find("workspace:w-main").unwrap();
+        assert_eq!(marked(&main.marks), [("t2", "blocked"), ("t1", "working")], "folded: its worktree's too");
+        assert_eq!(marked(&main.own_marks), [("t1", "working")], "expanded: its own");
+        let m = &s.machines[0];
+        assert_eq!(marked(&m.marks), [("t2", "blocked"), ("t4", "error"), ("t3", "done")]);
+        assert!(m.own_marks.is_empty());
+
+        // Two runtimes: each runtime's row rolls up its own rows.
+        let c2 = with_second_runtime(c, &["w-x", "w-y"]);
+        let s2 = project(&[src(&a, "A", Some(&c2))], &SidebarPrefs::default());
+        let rows: Vec<Vec<(&str, &str)>> = s2.machines[0].runtimes.iter().map(|r| marked(&r.marks)).collect();
+        assert_eq!(rows, [vec![("t2", "blocked"), ("t1", "working")], vec![("t4", "error"), ("t3", "done")]]);
+
+        // A change of a row's marks alone is a change of that row.
+        let mut t = s.clone();
+        t.machines[0].marks.pop();
+        assert_eq!(changes(&s, &t).changed, ["machine:A"]);
     }
 
     // -- Workspace Groups (rule 7) ------------------------------------------

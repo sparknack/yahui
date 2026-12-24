@@ -252,7 +252,8 @@ public final class LiveClient: ClientAPI, @unchecked Sendable {
                 return .marks(rows.map {
                     SidebarRead.Mark(index: Int($0.index), status: $0.status.map(Self.rowStatus),
                                      ownStatus: $0.ownStatus.map(Self.rowStatus),
-                                     attention: Int($0.attention), ownAttention: Int($0.ownAttention))
+                                     attention: Int($0.attention), ownAttention: Int($0.ownAttention),
+                                     marks: $0.marks.map(Self.rowAgent), ownMarks: $0.ownMarks.map(Self.rowAgent))
                 })
             }
         }
@@ -569,13 +570,18 @@ public final class LiveClient: ClientAPI, @unchecked Sendable {
             id: n.id, kind: kind, title: n.title, subtitle: n.subtitle, machineId: n.machineId, runtimeId: n.runtimeId,
             workspaceId: n.workspaceId, terminalId: n.terminalId, backend: n.backend, reachable: n.reachable, stale: n.stale,
             upgradeRequired: n.upgradeRequired, linkedWorktree: n.linkedWorktree, attentionCount: Int(n.counts.attention),
-            status: n.status.map(rowStatus), ownStatus: n.ownStatus.map(rowStatus), ownAttentionCount: Int(n.ownAttention), muted: n.muted,
+            status: n.status.map(rowStatus), ownStatus: n.ownStatus.map(rowStatus), ownAttentionCount: Int(n.ownAttention),
+            marks: n.marks.map(rowAgent), ownMarks: n.ownMarks.map(rowAgent), muted: n.muted,
             actions: n.actions.map { SidebarRowAction(kind: $0.kind, runtimeId: $0.runtimeId) },
             collapsed: n.collapsed, children: n.children.map(row), runtimes: n.runtimes.map(row))
     }
 
     static func rowStatus(_ s: SidebarStatus) -> SidebarRowStatus {
         SidebarRowStatus(state: s.state, reason: s.reason, attention: s.attention, terminalId: s.terminalId)
+    }
+
+    static func rowAgent(_ m: SidebarAgentMark) -> SidebarRowAgent {
+        SidebarRowAgent(terminalId: m.terminalId, kind: m.kind, state: m.state, title: m.title)
     }
 }
 

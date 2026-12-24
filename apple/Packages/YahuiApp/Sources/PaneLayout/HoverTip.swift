@@ -53,6 +53,20 @@ struct HoverTip: ViewModifier {
     }
 }
 
+/// Publishes `text` with the view's bounds while `shown`: the caller tracks the pointer (a tip that follows it
+/// over parts of one view).
+struct ShownTip: ViewModifier {
+    let text: String?
+    let shown: Bool
+
+    func body(content: Content) -> some View {
+        content.anchorPreference(key: HoverTipKey.self, value: .bounds) { a in
+            guard shown, let text, !text.isEmpty else { return [] }
+            return [HoverTipItem(text: text, anchor: a)]
+        }
+    }
+}
+
 /// Draws the tip of the hovered control (`HoverTip`) over everything under it.
 struct HoverTipHost: ViewModifier {
     func body(content: Content) -> some View {
@@ -110,6 +124,9 @@ extension View {
     /// Shows `text` (nil or empty: nothing) at once while the pointer is over this view. For the reason a
     /// control is unavailable; a control's name and shortcut stay `.help`. Needs `hoverTipHost()` above.
     public func hoverTip(_ text: String?) -> some View { modifier(HoverTip(text: text)) }
+
+    /// Shows `text` (nil or empty: nothing) in the same tip while `shown`, which the caller sets from the pointer.
+    public func hoverTip(_ text: String?, shown: Bool) -> some View { modifier(ShownTip(text: text, shown: shown)) }
 
     /// Draws the hover tips of the views inside. Apply once per window, around everything a tip may cover.
     public func hoverTipHost() -> some View { modifier(HoverTipHost()) }

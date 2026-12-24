@@ -104,6 +104,34 @@ impl From<sb::StatusMark> for SidebarStatus {
     }
 }
 
+/// An agent a row shows by its mark (the Mac sidebar draws its round mark).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SidebarAgentMark {
+    pub terminal_id: String,
+    /// The agent's kind (a terminal an agent is being started in: the
+    /// launcher's agent): the key of its brand mark; none without an agent.
+    pub kind: Option<String>,
+    /// `blocked`, `error`, `done` or `working`.
+    pub state: String,
+    /// The pane's name as its tab strip shows it; empty: Untitled.
+    pub title: String,
+}
+
+impl From<sb::AgentMark> for SidebarAgentMark {
+    fn from(m: sb::AgentMark) -> Self {
+        SidebarAgentMark {
+            terminal_id: m.terminal_id.0,
+            kind: m.kind,
+            state: m.state,
+            title: m.title,
+        }
+    }
+}
+
+fn marks(m: Vec<sb::AgentMark>) -> Vec<SidebarAgentMark> {
+    m.into_iter().map(Into::into).collect()
+}
+
 /// A management command the row allows (capability entry, e.g.
 /// `workspace.close:keep`), and the runtime to submit it to.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -138,6 +166,13 @@ pub struct SidebarNode {
     pub own_status: Option<SidebarStatus>,
     /// Of the row's own terminals, the ones asking for attention.
     pub own_attention: u32,
+    /// The agents below and including the row to show by their marks
+    /// (shown collapsed): asking for the user first, then done, then
+    /// working, at most three.
+    pub marks: Vec<SidebarAgentMark>,
+    /// The same of the row's own agents (shown expanded); none for
+    /// projects, machines and Home.
+    pub own_marks: Vec<SidebarAgentMark>,
     /// Agents rows: the agent's status alerts are muted (its own mute or
     /// its tab's): no status and no attention; draw the muted glyph. False
     /// on other rows, whose status and counts leave muted agents out.
@@ -179,6 +214,8 @@ impl From<sb::SidebarNode> for SidebarNode {
             status: n.status.map(SidebarStatus::from),
             own_status: n.own_status.map(SidebarStatus::from),
             own_attention: n.own_attention,
+            marks: marks(n.marks),
+            own_marks: marks(n.own_marks),
             muted: n.muted,
             actions: n
                 .actions
@@ -304,6 +341,8 @@ pub struct SidebarMark {
     pub own_status: Option<SidebarStatus>,
     pub attention: u32,
     pub own_attention: u32,
+    pub marks: Vec<SidebarAgentMark>,
+    pub own_marks: Vec<SidebarAgentMark>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
@@ -312,8 +351,8 @@ pub enum SidebarRefresh {
     Marks { rows: Vec<SidebarMark> },
 }
 
-/// Advance the cached projection in place. After copying the four mark
-/// fields, full equality checks *all* structural fields, including future
+/// Advance the cached projection in place. After copying the mark
+/// fields (status, attention and agent marks, each with its own), full equality checks *all* structural fields, including future
 /// ones. A different shape always replaces the entire baseline.
 fn refresh(last: &mut sb::Sidebar, now: sb::Sidebar, force: bool) -> SidebarRefresh {
     let mut rows = Vec::new();
@@ -332,17 +371,23 @@ fn refresh(last: &mut sb::Sidebar, now: sb::Sidebar, force: bool) -> SidebarRefr
                     || a.own_status != b.own_status
                     || a.counts.attention != b.counts.attention
                     || a.own_attention != b.own_attention
+                    || a.marks != b.marks
+                    || a.own_marks != b.own_marks
                 {
                     a.status.clone_from(&b.status);
                     a.own_status.clone_from(&b.own_status);
                     a.counts.attention = b.counts.attention;
                     a.own_attention = b.own_attention;
+                    a.marks.clone_from(&b.marks);
+                    a.own_marks.clone_from(&b.own_marks);
                     rows.push(SidebarMark {
                         index: *index,
                         status: b.status.clone().map(Into::into),
                         own_status: b.own_status.clone().map(Into::into),
                         attention: b.counts.attention,
                         own_attention: b.own_attention,
+                        marks: marks(b.marks.clone()),
+                        own_marks: marks(b.own_marks.clone()),
                     });
                 }
                 *index += 1;
@@ -444,6 +489,8 @@ mod tests {
             status: None,
             own_status: None,
             own_attention: 0,
+            marks: Vec::new(),
+            own_marks: Vec::new(),
             muted: false,
             actions: Vec::new(),
             collapsed: false,
@@ -489,6 +536,45 @@ mod tests {
             refresh(&mut last, sb::Sidebar::default(), false),
             SidebarRefresh::Snapshot { .. }
         ));
+    }
+
+    fn mark(t: &str, state: &str) -> sb::AgentMark {
+        sb::AgentMark {
+            terminal_id: t.into(),
+            kind: Some("claude".into()),
+            state: state.into(),
+            title: format!("pane {t}"),
+        }
+    }
+
+    /// A row's agent marks cross the boundary, and a change of them alone is
+    /// a display-only update of that row (no new snapshot).
+    #[test]
+    fn agent_marks_cross_the_boundary_as_display_updates() {
+        let mut row = ws("mach_a", "w");
+        row.marks = vec![mark("t2", "done"), mark("t1", "working")];
+        row.own_marks = vec![mark("t1", "working")];
+        let n = SidebarNode::from(row.clone());
+        assert_eq!(
+            n.marks.iter().map(|m| (m.terminal_id.as_str(), m.state.as_str(), m.title.as_str())).collect::<Vec<_>>(),
+            [("t2", "done", "pane t2"), ("t1", "working", "pane t1")]
+        );
+        assert_eq!(n.own_marks.len(), 1);
+        assert_eq!(n.marks[0].kind.as_deref(), Some("claude"));
+
+        let mut last = sb::Sidebar {
+            machines: vec![row],
+            ..Default::default()
+        };
+        let mut now = last.clone();
+        now.machines[0].marks.insert(0, mark("t3", "blocked"));
+        let SidebarRefresh::Marks { rows } = refresh(&mut last, now.clone(), false) else {
+            panic!("a change of marks alone is no new snapshot")
+        };
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].marks.len(), 3);
+        assert_eq!(rows[0].own_marks.len(), 1);
+        assert_eq!(last, now);
     }
 
     /// An Agents row's mute crosses the boundary (the row's muted glyph).

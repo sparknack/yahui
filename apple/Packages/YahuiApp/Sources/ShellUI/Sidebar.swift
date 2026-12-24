@@ -44,6 +44,9 @@ struct SidebarView: View {
         SidebarContent(shell: shell, floating: floating, picked: picked, scrollbar: scrollbar, hover: hover, rowDrag: rowDrag)
             .modifier(SidebarGlass(shell: shell, visibility: $visibility, floating: floating))
             .environment(\.machineResourcePolling, floating || visibility != .detailOnly)
+            #if os(macOS)
+            .environment(\.sidebarShown, floating || visibility != .detailOnly)
+            #endif
             // In the column the panel is the split view's own (its glass, its inset): the content
             // fills it. Floating over the panes (the peek), it is inset like one; no trailing
             // inset: the pane grid's leading inset supplies the single gap.
@@ -249,6 +252,8 @@ private struct SidebarContent: View {
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in hover.menu(open: true) }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in hover.menu(open: false) }
         #endif
+        // An agent mark's pane name (`SidebarAgentStack`), over the rows and clear of the list's clipping.
+        .hoverTipHost()
     }
 
     private func pick(_ row: SidebarRow, clicked: Bool) {
@@ -1026,6 +1031,8 @@ struct SidebarLabel: View {
     /// The title, line 2: cut off where they are drawn (`TruncationProbe`); the help tag then has them in full.
     @State private var titleCut = false
     @State private var captionCut = false
+    /// The pointer is over the row's agent marks (`SidebarAgentStackView`): the row's help tag gives way to their tip.
+    @State private var overMarks = false
     @Environment(\.theme) private var theme
 
     /// `row` (from the sidebar's shape) with the status and attention it shows (observed per row):
@@ -1133,7 +1140,9 @@ struct SidebarLabel: View {
         if row.kind == .machine { header } else { label }
     }
 
-    /// The marks at a line's end: upgrade needed, offline, pending, status.
+    /// The marks at a line's end: upgrade needed, offline, pending, status. On the Mac a row other than an agent's
+    /// shows its agents' marks (`SidebarAgentStack`) for the status; an Agents row (its icon is its agent's mark) and
+    /// the iPad's rows the status mark.
     @ViewBuilder private func marks(busy: Bool, stateText: String?) -> some View {
         if row.upgradeRequired {
             Image(systemName: "arrow.up.circle").foregroundStyle(theme.color(.attention)).help(stateText ?? "")
@@ -1143,8 +1152,17 @@ struct SidebarLabel: View {
                 .help(stateText ?? "")
         }
         PendingMark(busy: busy, unconfirmed: target.map { model.commands.isUnconfirmed($0) } ?? false)
+        #if os(macOS)
+        if row.kind == .agent {
+            StatusMarkView(mark)
+                .debugFrame("row-mark:\(row.id)")
+        } else {
+            SidebarAgentStackView(marks: live.marks, rowId: row.id, reserve: row.kind != .machine) { overMarks = $0 }
+        }
+        #else
         StatusMarkView(mark)
             .debugFrame("row-mark:\(row.id)")
+        #endif
     }
 
     /// A machine's header, one line: its name in the section labels' style, a runtime's name, its line 2
@@ -1187,7 +1205,8 @@ struct SidebarLabel: View {
             marks(busy: busy, stateText: stateText)
         }
         .opacity(unavailable ? 0.55 : 1)
-        .help(SidebarRowHelp.text(state: stateText, title: title, caption: caption, titleCut: titleCut, captionCut: captionCut) ?? "")
+        .help(SidebarRowHelp.text(state: stateText, title: title, caption: caption, titleCut: titleCut, captionCut: captionCut,
+                                  overMarks: overMarks) ?? "")
         .accessibilityValue(stateText ?? "")
         .debugFrame("row:\(row.id)")
     }
@@ -1222,7 +1241,7 @@ struct SidebarLabel: View {
         .opacity(unavailable || (busy && row.kind == .workspace) ? 0.55 : 1)
         // The state's reason first; a title or line 2 cut off adds both in full.
         .help(SidebarRowHelp.text(state: stateText, title: title, caption: caption,
-                                  titleCut: !renaming && titleCut, captionCut: captionCut) ?? "")
+                                  titleCut: !renaming && titleCut, captionCut: captionCut, overMarks: overMarks) ?? "")
         .accessibilityValue(need?.text ?? (live.status?.attention == true ? L10n.t("sidebar.needsYou") : (stateText ?? "")))
         .debugFrame("row:\(row.id)")
     }

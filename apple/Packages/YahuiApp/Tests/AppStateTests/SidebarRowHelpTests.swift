@@ -61,6 +61,16 @@ struct SidebarRowHelpTests {
                 == "\(Self.offline)\nfix-login\n\(Self.longBranch)")
     }
 
+    /// The pointer over the row's agent marks: no tag, whatever is cut (the marks' own tip names the pane at once; the
+    /// tag would cover it a moment later). Off the marks the tag is back.
+    @Test func noTagWhileThePointerIsOverTheAgentMarks() {
+        let caption = Self.caption(title: Self.longName, branch: Self.longBranch)
+        #expect(SidebarRowHelp.text(state: Self.offline, title: Self.longName, caption: caption, titleCut: true, captionCut: true,
+                                    overMarks: true) == nil)
+        #expect(SidebarRowHelp.text(state: nil, title: Self.longName, caption: nil, titleCut: true, captionCut: false,
+                                    overMarks: false) == Self.longName)
+    }
+
     /// A line 2 that went away while it was measured as cut: nothing is cut any more.
     @Test func aCutLine2ThatIsGoneAddsNothing() {
         #expect(SidebarRowHelp.text(state: nil, title: "notes", caption: nil, titleCut: false, captionCut: true) == nil)

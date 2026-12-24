@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// The live rows over the message box, without any drawing: the agent's goal (`live.goal`), its wakeups and
@@ -149,6 +150,65 @@ public struct ZeroKitPlan: Equatable, Sendable {
             return ("Step \(i + 1) of \(total)", (s.activeForm.flatMap { $0.isEmpty ? nil : $0 }) ?? s.content)
         }
         return (kindWord, "\(done) of \(total) done")
+    }
+}
+
+/// The curve a row's height moves by when it changes in place (a fold's rows opening, a live row's card): each step
+/// takes the same share of what is left, ending at rest without overshoot.
+enum ZeroKitRowGrowth {
+    /// The share of what is left per second, as a rate: `1 - e^(-rate·dt)` per step.
+    static let rate: Float = 22
+
+    /// The share of what is left one step of `dt` seconds takes.
+    static func share(dt: Float) -> Float { 1 - expf(-max(0.001, dt) * rate) }
+
+    /// `value` after a step of `dt` seconds toward `target`; within 0.3 pt it is there.
+    static func next<T: BinaryFloatingPoint>(_ value: T, to target: T, dt: Float) -> T {
+        let diff = target - value
+        guard abs(diff) > 0.3 else { return target }
+        return value + diff * T(share(dt: dt))
+    }
+}
+
+/// How far each live row is open: the height its card shows past the closed row (with chips, the card over them and
+/// its gap). A toggle, or an open card whose content grows or shrinks, moves it to the new height by the rows' curve
+/// (`ZeroKitRowGrowth`); a toggle during the motion turns it round from where it is, and several rows move at once.
+/// Another layout (width, zoom, room, chips) or Reduce Motion takes the new heights at once, as does a row that comes.
+struct ZeroKitLiveRowOpening: Equatable {
+    struct Basis: Equatable {
+        var width: CGFloat
+        var zoom: Float
+        var maxHeight: CGFloat
+        var chips: Bool
+    }
+
+    private(set) var shown: [ZeroKitLiveRowKind: CGFloat] = [:]
+    private(set) var targets: [ZeroKitLiveRowKind: CGFloat] = [:]
+    private var basis: Basis?
+
+    var isMoving: Bool { shown != targets }
+
+    /// The height `k` shows; a row not seen yet shows `target`.
+    func height(_ k: ZeroKitLiveRowKind, target: CGFloat) -> CGFloat { shown[k] ?? target }
+
+    /// The heights the drawn layout asks for, for the rows it has (a row that went is forgotten).
+    mutating func aim(_ next: [ZeroKitLiveRowKind: CGFloat], basis b: Basis, atOnce: Bool) {
+        if atOnce || b != basis {
+            shown = next
+        } else {
+            shown = next.reduce(into: [:]) { out, e in out[e.key] = shown[e.key] ?? e.value }
+        }
+        targets = next
+        basis = b
+    }
+
+    /// One step of `dt` seconds toward the targets; whether anything moved.
+    mutating func step(dt: Float) -> Bool {
+        guard isMoving else { return false }
+        for (k, target) in targets {
+            shown[k] = ZeroKitRowGrowth.next(shown[k] ?? target, to: target, dt: dt)
+        }
+        return true
     }
 }
 

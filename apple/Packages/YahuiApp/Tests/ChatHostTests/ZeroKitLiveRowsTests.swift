@@ -123,6 +123,32 @@ struct ZeroKitLiveRowsTests {
             return snap.scene.hitRegions
         }
 
+        /// One frame drawn with nothing stepped (right after a click: where a motion starts).
+        @discardableResult
+        func frame(shot: String? = nil) throws -> [HitRegion] {
+            let snap = try canvas.captureHeadlessSnapshot(scaleOverride: 2.0)
+            if let shot { save(snap.image, name: shot) }
+            return snap.scene.hitRegions
+        }
+
+        /// `n` ticks of the canvas's loop at 60 Hz: a step, and a frame drawn when the step is active. Returns the
+        /// frames drawn.
+        @discardableResult
+        func steps(_ n: Int) throws -> Int {
+            var frames = 0
+            for _ in 0..<n {
+                now += 1.0 / 60.0
+                if controller.step(dt: 1.0 / 60.0, viewportPt: viewport, now: now) {
+                    _ = try canvas.captureHeadlessSnapshot(scaleOverride: 2.0)
+                    frames += 1
+                }
+            }
+            return frames
+        }
+
+        /// The dock's height (its space over the message box less the gap under it).
+        var dockH: Float { controller.liveSpaceAtLayout - 8 }
+
         func click(_ id: String) { controller.handleAction(id: id, pointPt: .zero, modifiers: [], clickCount: 1) }
 
         func setLive(_ live: String) {
@@ -328,6 +354,174 @@ struct ZeroKitLiveRowsTests {
         g.controller.composer.update(header: g.controller.timeline.header, outbox: [], composer: g.controller.timeline.composer)
         g.controller.composerLink.dismissFinishedTasks()
         #expect(Set(g.dismissed) == ["t3@2026-01-01T09:00:00Z", "t2@2026-01-01T10:00:00Z"])
+    }
+
+    // MARK: - Opening and closing
+
+    /// The share of the way a row's height has gone after `n` steps at 60 Hz by the rows' curve.
+    static func grown(_ n: Int) -> Float { 1 - expf(-ZeroKitRowGrowth.rate * Float(n) / 60) }
+
+    /// A row opens and closes by the curve a fold's rows grow by: the click's frame shows where it starts, the steps
+    /// go the curve's share of the way, and it ends where its state asks, at rest.
+    @Test func aRowOpensAndClosesByTheRowsCurve() throws {
+        let f = try Fixture(live: Self.live(schedules: Self.schedulesThree))
+        let closed = f.dockH
+        #expect(abs(closed - 32) < 0.01)
+        f.click("live-toggle:schedules")
+        try f.frame()
+        #expect(abs(f.dockH - closed) < 0.01, "the click's frame shows the row closed")
+        let full = Float(try #require(f.controller.liveOpening.targets[.schedules]))
+        #expect(full > 60)
+        try f.steps(4)
+        #expect(abs(f.dockH - (closed + full * Self.grown(4))) < 0.5, "\(f.dockH)")
+        try f.steps(4)
+        #expect(abs(f.dockH - (closed + full * Self.grown(8))) < 0.5, "\(f.dockH)")
+        try f.steps(40)
+        #expect(abs(f.dockH - (closed + full)) < 0.01 && !f.controller.liveOpening.isMoving)
+
+        f.click("live-toggle:schedules")
+        try f.frame()
+        #expect(abs(f.dockH - (closed + full)) < 0.01, "the click's frame shows the card open")
+        try f.steps(4)
+        #expect(abs(f.dockH - (closed + full * (1 - Self.grown(4)))) < 0.5, "\(f.dockH)")
+        try f.steps(40)
+        #expect(f.dockH == closed && f.controller.liveOpenRow == nil && !f.controller.liveOpening.isMoving)
+    }
+
+    /// While a card opens, what it holds is clipped by its edge: every control in it is clipped inside the card, and
+    /// the last task, not yet revealed, reaches past the clip.
+    @Test func whatACardHoldsIsClippedByItsEdgeWhileItMoves() throws {
+        let f = try Fixture(live: Self.live(tasks: Self.tasks))
+        f.click("live-toggle:tasks")
+        try f.frame()
+        try f.steps(5)
+        let hits = try f.frame()
+        let bottom = Float(f.viewport.height) - 90 - 8
+        let top = bottom - f.dockH
+        let full = Float(try #require(f.controller.liveOpening.targets[.tasks])) + 32
+        #expect(f.dockH > 40 && f.dockH < full - 10, "\(f.dockH) of \(full)")
+        let inside = hits.filter { $0.id.hasPrefix("live-task") && $0.id != "live-tasks-dismiss" }
+        #expect(!inside.isEmpty)
+        for h in inside {
+            let c = try #require(h.clipRectPt)
+            #expect(Float(c.maxY) <= bottom && Float(c.minY) >= top + 31.5, "\(h.id) \(c)")
+        }
+        #expect(inside.contains { h in h.clipRectPt.map { Float(h.rectPt.maxY) > Float($0.maxY) + 1 } ?? false },
+                "a task not yet revealed reaches past the edge")
+    }
+
+    /// A click during the motion turns it round from where it is; a second row opening while the first closes moves
+    /// both in the same steps.
+    @Test func aClickDuringTheMotionTurnsItRoundAndRowsMoveTogether() throws {
+        let f = try Fixture(live: Self.live(schedules: Self.schedulesThree))
+        let closed = f.dockH
+        f.click("live-toggle:schedules")
+        try f.frame()
+        try f.steps(5)
+        let midway = f.dockH
+        f.click("live-toggle:schedules")
+        try f.frame()
+        #expect(abs(f.dockH - midway) < 0.01, "no jump at the turn")
+        try f.steps(2)
+        #expect(f.dockH < midway && f.dockH > closed)
+        try f.steps(40)
+        #expect(f.dockH == closed)
+
+        let g = try Fixture(live: Self.live(goal: Self.goal("active"), schedules: Self.schedulesThree, plan: Self.plan, tasks: Self.tasks))
+        g.click("live-toggle:schedules")
+        try g.frame()
+        try g.steps(40)
+        let schedulesOpen = try #require(g.controller.liveOpening.shown[.schedules])
+        g.click("live-toggle:tasks")
+        try g.frame()
+        try g.steps(4)
+        let s = try #require(g.controller.liveOpening.shown[.schedules]), t = try #require(g.controller.liveOpening.shown[.tasks])
+        let tasksOpen = try #require(g.controller.liveOpening.targets[.tasks])
+        #expect(s > 1 && s < schedulesOpen - 1 && t > 1 && t < tasksOpen - 1, "\(s) \(t)")
+    }
+
+    /// At the end, the end stays over the dock in every step; reading higher up, the rows stay where they are.
+    @Test func theEndFollowsTheDockInTheSameStepAndAReadingPlaceStays() throws {
+        let f = try Fixture(live: Self.live(schedules: Self.schedulesThree))
+        #expect(f.controller.isAutoFollow)
+        // From the last row's bottom to the dock's top.
+        func gap(_ f: Fixture) throws -> Float {
+            let r = try #require(f.controller.rowsOnScreenForTesting().last)
+            return Float(f.viewport.height) - 90 - 8 - f.dockH - (r.screenTop + r.height)
+        }
+        let before = try gap(f)
+        f.click("live-toggle:schedules")
+        try f.frame()
+        for _ in 0..<12 {
+            try f.steps(1)
+            let now = try gap(f)
+            #expect(abs(now - before) < 0.5, "\(now) \(before)")
+            #expect(f.controller.scroll.offset == f.controller.scroll.maxOffset)
+        }
+
+        let g = try Fixture(live: Self.live(schedules: Self.schedulesThree))
+        g.controller.isAutoFollow = false
+        g.controller.scroll.snapTo(0)
+        try g.frame()
+        let top = try #require(g.controller.rowsOnScreenForTesting().first)
+        g.click("live-toggle:schedules")
+        try g.frame()
+        for _ in 0..<6 {
+            try g.steps(2)
+            let now = try #require(g.controller.rowsOnScreenForTesting().first)
+            #expect(now.id == top.id && now.screenTop == top.screenTop)
+        }
+    }
+
+    /// Once the card is there the canvas rests: no step is active and no frame is asked for.
+    @Test func afterTheMotionTheCanvasRests() throws {
+        let f = try Fixture(live: Self.live(schedules: Self.schedulesThree))
+        let host = RecordingCanvasHost(f.canvas)
+        f.controller.canvasHost = host
+        f.click("live-toggle:schedules")
+        host.renderRequests = 0
+        try f.frame()
+        #expect(try f.steps(30) >= 12, "the opening draws its frames")
+        try f.steps(30)
+        host.renderRequests = 0
+        #expect(try f.steps(60) == 0 && host.renderRequests == 0)
+    }
+
+    /// With Reduce Motion the card is open in the click's frame, and nothing moves after it.
+    @Test func reduceMotionOpensAtOnce() throws {
+        let f = try Fixture(live: Self.live(schedules: Self.schedulesThree))
+        f.controller.motionReducedForTesting = true
+        let closed = f.dockH
+        f.click("live-toggle:schedules")
+        try f.frame()
+        let full = Float(try #require(f.controller.liveOpening.targets[.schedules]))
+        #expect(abs(f.dockH - (closed + full)) < 0.01 && !f.controller.liveOpening.isMoving)
+        f.click("live-toggle:schedules")
+        try f.frame()
+        #expect(f.dockH == closed && !f.controller.liveOpening.isMoving)
+    }
+
+    /// Frames of the Tasks and the Schedules rows opening and closing (start, two between, end), light and dark.
+    @Test func picturesOfOpeningAndClosing() throws {
+        for (name, live) in [("tasks", Self.live(tasks: Self.tasks)), ("schedules", Self.live(schedules: Self.schedulesThree))] {
+            for light in [true, false] {
+                let f = try Fixture(light: light, live: live)
+                let tag = "liverows-motion-\(name)-\(light ? "light" : "dark")"
+                for way in ["open", "close"] {
+                    f.click("live-toggle:\(name)")
+                    try f.frame(shot: "\(tag)-\(way)-0")
+                    try f.steps(3)
+                    try f.frame(shot: "\(tag)-\(way)-1")
+                    try f.steps(4)
+                    try f.frame(shot: "\(tag)-\(way)-2")
+                    try f.steps(40)
+                    let hits = try f.frame(shot: "\(tag)-\(way)-3")
+                    for h in hits where h.id.hasPrefix("live-") {
+                        #expect(h.rectPt.maxY <= f.viewport.height - 90, "\(tag) \(h.id)")
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - Pictures

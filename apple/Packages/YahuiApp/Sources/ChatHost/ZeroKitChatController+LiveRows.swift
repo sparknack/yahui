@@ -71,22 +71,43 @@ extension ZeroKitChatController {
         var chips: Bool
         /// Each row's (or chip's) rect from the dock's top left.
         var rows: [(kind: ZeroKitLiveRowKind, rect: CGRect)]
-        /// The open card's rect, and how many of its lines it holds.
-        var card: (kind: ZeroKitLiveRowKind, rect: CGRect, lines: Int)?
+        /// The cards open or on their way (`liveOpening`): each one's rect as tall as it is open now, how many of its
+        /// lines it holds, and how far open it is (0 closed, 1 open).
+        var cards: [(kind: ZeroKitLiveRowKind, rect: CGRect, lines: Int, open: CGFloat)]
         var height: CGFloat
+        /// The height past closed each row moves to, and the layout that is for.
+        var targets: [ZeroKitLiveRowKind: CGFloat]
+        var basis: ZeroKitLiveRowOpening.Basis
     }
 
     var liveRowH: CGFloat { inputIdiom == .touch ? 40 : 32 }
     private static let liveGap: CGFloat = 6
     private static let liveChipsBelow: CGFloat = 520
 
-    /// The dock at `width`; a card is at most `maxHeight` tall.
+    /// The dock at `width`; a card is at most `maxHeight` tall. Each card is as tall as it is open now
+    /// (`liveOpening`; with Reduce Motion, as its state asks at once).
     func liveDockLayout(width: CGFloat, zoom: Float, maxHeight: CGFloat) -> LiveDockLayout {
         let kinds = liveRowKinds
-        guard !kinds.isEmpty else { return LiveDockLayout(chips: false, rows: [], card: nil, height: 0) }
+        let chips = kinds.count > 1 && width < Self.liveChipsBelow
+        let basis = ZeroKitLiveRowOpening.Basis(width: width, zoom: zoom, maxHeight: maxHeight, chips: chips)
+        guard !kinds.isEmpty else { return LiveDockLayout(chips: false, rows: [], cards: [], height: 0, targets: [:], basis: basis) }
         let rowH = liveRowH, gap = Self.liveGap
         let open = liveOpenRow
-        let chips = kinds.count > 1 && width < Self.liveChipsBelow
+        let atOnce = reducesEndMotion
+        var targets: [ZeroKitLiveRowKind: CGFloat] = [:]
+        var cards: [(kind: ZeroKitLiveRowKind, rect: CGRect, lines: Int, open: CGFloat)] = []
+        /// Whether `k` has a card to lay out: open, or still closing.
+        func hasCard(_ k: ZeroKitLiveRowKind) -> Bool {
+            if k == open { return true }
+            targets[k] = 0
+            return !atOnce && liveOpening.height(k, target: 0) > 0.25
+        }
+        /// How far past closed `k` is open now, `full` being all the way.
+        func opening(_ k: ZeroKitLiveRowKind, full: CGFloat) -> CGFloat {
+            let target = k == open ? full : 0
+            targets[k] = target
+            return max(0, atOnce ? target : liveOpening.height(k, target: target))
+        }
         func card(_ k: ZeroKitLiveRowKind) -> (h: CGFloat, lines: Int) {
             let unit = liveCardLineH(k, zoom: zoom)
             let all = liveCardLines(k, width: width, zoom: zoom)
@@ -101,33 +122,48 @@ extension ZeroKitChatController {
             let widths = kinds.map { liveChipWidth($0, zoom: zoom) }
             let total = widths.reduce(0, +) + gap * CGFloat(kinds.count - 1)
             let scale = total > width ? (width - gap * CGFloat(kinds.count - 1)) / (total - gap * CGFloat(kinds.count - 1)) : 1
+            // The cards over the chips, each with its gap, as far as each is open.
             var top: CGFloat = 0
-            var cardOut: (kind: ZeroKitLiveRowKind, rect: CGRect, lines: Int)?
-            if let k = open {
+            for k in kinds where hasCard(k) {
                 let c = card(k)
-                cardOut = (k, CGRect(x: 0, y: 0, width: width, height: c.h), c.lines)
-                top = c.h + gap
+                let full = c.h + gap
+                let o = opening(k, full: full)
+                guard o > 0.25 else { continue }
+                cards.append((k, CGRect(x: 0, y: top, width: width, height: o * c.h / full), c.lines, min(1, o / full)))
+                top += o
             }
             for (k, w) in zip(kinds, widths) {
                 rows.append((k, CGRect(x: x, y: top, width: (w * scale).rounded(.down), height: rowH)))
                 x += (w * scale).rounded(.down) + gap
             }
-            return LiveDockLayout(chips: true, rows: rows, card: cardOut, height: top + rowH)
+            return LiveDockLayout(chips: true, rows: rows, cards: cards, height: top + rowH, targets: targets, basis: basis)
         }
         var y: CGFloat = 0
         var rows: [(kind: ZeroKitLiveRowKind, rect: CGRect)] = []
-        var cardOut: (kind: ZeroKitLiveRowKind, rect: CGRect, lines: Int)?
         for k in kinds {
-            if k == open {
+            if hasCard(k) {
                 let c = card(k)
-                cardOut = (k, CGRect(x: 0, y: y, width: width, height: c.h), c.lines)
-                y += c.h + gap
-            } else {
-                rows.append((k, CGRect(x: 0, y: y, width: width, height: rowH)))
-                y += rowH + gap
+                let full = c.h - rowH
+                let o = opening(k, full: full)
+                if o > 0.25 || k == open {
+                    cards.append((k, CGRect(x: 0, y: y, width: width, height: rowH + o), c.lines, full > 0 ? min(1, o / full) : 1))
+                    y += rowH + o + gap
+                    continue
+                }
             }
+            rows.append((k, CGRect(x: 0, y: y, width: width, height: rowH)))
+            y += rowH + gap
         }
-        return LiveDockLayout(chips: false, rows: rows, card: cardOut, height: y - gap)
+        return LiveDockLayout(chips: false, rows: rows, cards: cards, height: y - gap, targets: targets, basis: basis)
+    }
+
+    /// The live rows' heights aim at what their state asks for, before the rows are laid out above them; a motion that
+    /// begins here asks for the frames it needs.
+    func aimLiveOpening(width: CGFloat, zoom: Float) {
+        let layout = liveDockLayout(width: width, zoom: zoom, maxHeight: liveCardMaxHeight)
+        let was = liveOpening.isMoving
+        liveOpening.aim(layout.targets, basis: layout.basis, atOnce: reducesEndMotion)
+        if liveOpening.isMoving && !was { requestRender(immediateWake: true) }
     }
 
     /// The space the dock takes over the message box (none without a row).
@@ -424,7 +460,8 @@ extension ZeroKitChatController {
     }
 
     /// The row's line in `rect`: mark, title, detail, then facts and its actions at the trailing edge.
-    private func drawLiveLine(_ k: ZeroKitLiveRowKind, rect: CGRect, open: Bool, chip: Bool, ctx: RenderContext, clip: CGRect,
+    /// `turn`: how far the card is open, which the chevron follows from up (closed) over right to down (open).
+    private func drawLiveLine(_ k: ZeroKitLiveRowKind, rect: CGRect, open: Bool, turn: CGFloat, chip: Bool, ctx: RenderContext, clip: CGRect,
                               palette: ResolvedColors, zoom: Float, hoveredID: String?) {
         let head = liveHead(k, open: open)
         let midY = Float(rect.midY)
@@ -440,9 +477,13 @@ extension ZeroKitChatController {
         }
         var right = Float(rect.maxX) - 8
         // The trailing controls: the chevron, then the row's own action.
-        let chevron = open ? "chevron.down" : "chevron.up"
-        _ = ctx.drawSymbol(chevron, centerXPt: right - 8, centerYPt: midY, pointSize: CGFloat(9 * zoom), role: .semibold,
-                           color: palette.textSecondary, opacity: 1, clipPt: clip, layer: .overlay)
+        // The symbols have no turned form: the chevron turns by passing from each quarter to the next.
+        let t = Float(min(1, max(0, turn))) * 2
+        let quarters: [(String, Float)] = [("chevron.up", max(0, 1 - t)), ("chevron.right", 1 - abs(1 - t)), ("chevron.down", max(0, t - 1))]
+        for (name, alpha) in quarters where alpha > 0.002 {
+            _ = ctx.drawSymbol(name, centerXPt: right - 8, centerYPt: midY, pointSize: CGFloat(9 * zoom), role: .semibold,
+                               color: palette.textSecondary, opacity: alpha, clipPt: clip, layer: .overlay)
+        }
         right -= 22
         switch k {
         case .goal:
@@ -507,16 +548,21 @@ extension ZeroKitChatController {
             drawLiveSurface(r, open: layout.chips && open == k, ctx: ctx, clip: clip, palette: palette)
             register(ctx, id: "live-toggle:\(k.rawValue)", rect: r, clip: clip, z: 20, label: liveAccessibility(k),
                      action: .toggle(k), radius: 10, palette: palette)
-            drawLiveLine(k, rect: r, open: false, chip: layout.chips, ctx: ctx, clip: clip, palette: palette, zoom: zoom, hoveredID: hoveredID)
+            drawLiveLine(k, rect: r, open: false, turn: 0, chip: layout.chips, ctx: ctx, clip: clip, palette: palette, zoom: zoom,
+                         hoveredID: hoveredID)
         }
-        if let c = layout.card {
+        // A card while it opens or closes is as tall as it is open: what it holds is clipped by its edge.
+        for c in layout.cards {
             let r = c.rect.offsetBy(dx: colRect.minX, dy: top)
-            drawLiveSurface(r, open: true, ctx: ctx, clip: clip, palette: palette)
+            let isOpen = c.kind == open
+            let inside = r.intersection(clip)
+            drawLiveSurface(r, open: isOpen, ctx: ctx, clip: clip, palette: palette)
             let headRect = CGRect(x: r.minX, y: r.minY, width: r.width, height: liveRowH)
-            register(ctx, id: "live-toggle:\(c.kind.rawValue)", rect: headRect, clip: clip, z: 20, label: liveAccessibility(c.kind),
-                     action: .toggle(c.kind), radius: 10, palette: palette)
-            drawLiveLine(c.kind, rect: headRect, open: true, chip: false, ctx: ctx, clip: clip, palette: palette, zoom: zoom, hoveredID: hoveredID)
-            drawLiveCardBody(c.kind, rect: r, lines: c.lines, ctx: ctx, clip: clip, palette: palette, zoom: zoom, hoveredID: hoveredID)
+            register(ctx, id: "live-toggle:\(c.kind.rawValue)", rect: headRect.intersection(inside), clip: inside, z: 20,
+                     label: liveAccessibility(c.kind), action: .toggle(c.kind), radius: 10, palette: palette)
+            drawLiveLine(c.kind, rect: headRect, open: isOpen, turn: c.open, chip: false, ctx: ctx, clip: inside, palette: palette,
+                         zoom: zoom, hoveredID: hoveredID)
+            drawLiveCardBody(c.kind, rect: r, lines: c.lines, ctx: ctx, clip: inside, palette: palette, zoom: zoom, hoveredID: hoveredID)
         }
     }
 
@@ -531,7 +577,9 @@ extension ZeroKitChatController {
         let unit = liveCardLineH(k, zoom: zoom)
         let x = Float(rect.minX) + 30
         var y = rect.minY + liveRowH
-        let inner = CGRect(x: rect.minX, y: y, width: rect.width, height: rect.maxY - y)
+        // Inside the card's border, as far as the card is open now.
+        let inner = CGRect(x: rect.minX, y: y, width: rect.width, height: max(0, rect.maxY - 1 - y)).intersection(clip)
+        guard !inner.isNull, inner.height > 0 else { return }
         let h = timeline.header
         let body = CGFloat(12.5 * zoom), quiet = CGFloat(11.5 * zoom)
         for (i, line) in all.prefix(lines).enumerated() {

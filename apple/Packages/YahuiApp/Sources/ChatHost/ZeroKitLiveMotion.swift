@@ -8,6 +8,7 @@ import CoreGraphics
 /// - An elapsed-time label asks for one frame a second while it is drawn.
 /// - A live step's roll runs while its row is drawn; elsewhere it ends at once.
 /// - A row's grow and fade-in run while the row is drawn; elsewhere they end at once.
+/// - A live row's card opening or closing (`ZeroKitLiveRowOpening`) runs until it is there: the dock is always in view.
 ///
 /// When nothing that moves is drawn (it is scrolled out of view, it finished, or the canvas is not on screen) the
 /// canvas draws nothing until the content or the scroll position changes.

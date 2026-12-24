@@ -92,6 +92,8 @@ import simd
     /// The live row opened into its card (one at a time), and for the goal which goal it was.
     var liveOpen: ZeroKitLiveRowKind?
     var liveOpenGoal: String?
+    /// How far each live row is open while it opens or closes (`ZeroKitLiveRowOpening`).
+    var liveOpening = ZeroKitLiveRowOpening()
     /// The space the live rows took over the message box at the last layout.
     var liveSpaceAtLayout: Float = 0
     /// A call to bring into view once laid out (a task's launch), and the call lit up until a time.
@@ -281,9 +283,9 @@ import simd
         let height: Float
         var fade: ZeroKitEndRise
     }
-    /// Reduce Motion as the end's motion reads it (`motionReducedForTesting` stands for the system's setting).
+    /// Reduce Motion as the end's motion and the live rows read it (`motionReducedForTesting` stands for the system's setting).
     var motionReducedForTesting: Bool?
-    private var reducesEndMotion: Bool { motionReducedForTesting ?? Self.reducesMotion }
+    var reducesEndMotion: Bool { motionReducedForTesting ?? Self.reducesMotion }
     public private(set) var maxAnchorDriftPt: Float = 0
     var lastScrollWasPrecise: Bool = true
     var isDirectTouchGestureActive: Bool = false
@@ -318,7 +320,7 @@ import simd
 
     public var isScrollingInMotion: Bool {
         isExternalScrollMoving || isDirectTouchGestureActive || isMomentumScrollActive || isDraggingScrollbar
-            || scroll.isInMotion || !animatingRowIds.isEmpty || endRise != nil
+            || scroll.isInMotion || !animatingRowIds.isEmpty || endRise != nil || liveOpening.isMoving
     }
 
     // Horizontal & nested vertical scroll zones (tables, code blocks, display math, long tool bodies)
@@ -1295,7 +1297,6 @@ import simd
         }
 
         if !animatingRowIds.isEmpty {
-            let heightK = 1.0 - expf(-max(0.001, dt) * 22.0)
             let alphaK = 1.0 - expf(-max(0.001, dt) * 18.0)
             var heightMoved = false
             var alphaMoved = false
@@ -1313,12 +1314,9 @@ import simd
                     heightMoved = true
                     continue
                 }
-                let diff = targetH - st.animatedHeight
-                if abs(diff) > 0.3 {
-                    st.animatedHeight += diff * heightK
-                    heightMoved = true
-                } else if st.animatedHeight != targetH {
-                    st.animatedHeight = targetH
+                let grown = ZeroKitRowGrowth.next(st.animatedHeight, to: targetH, dt: dt)
+                if grown != st.animatedHeight {
+                    st.animatedHeight = grown
                     heightMoved = true
                 }
                 if st.alpha < 0.995 {
@@ -1340,6 +1338,11 @@ import simd
             } else if alphaMoved {
                 active = true
             }
+        }
+        // The live rows open and close by the same curve; the rows above them and the end move in the same step.
+        if liveOpening.step(dt: dt) {
+            if lastLayoutWidth > 60 { updateAnimatedLayout(viewportPt: viewportPt) }
+            active = true
         }
         // Its first step is one frame into it: the frame that laid out its rows showed its start.
         let motionBegan = now - min(Double(max(0, dt)), 1.0 / 60.0)
@@ -1471,7 +1474,9 @@ import simd
             lastPaletteSnapshot = palette
             let zoom = Float(max(70, min(200, zoomPercent))) / 100.0
 
-            // The live rows came, went or opened: the rows are laid out again above them in this frame.
+            // The live rows came, went or opened: the rows are laid out again above them in this frame. A row that
+            // opens or closes moves there by the steps (`liveOpening`); one that came or went is there at once.
+            aimLiveOpening(width: colRect.width, zoom: zoom)
             if liveDockSpace(widthPt: lastLayoutWidth) != liveSpaceAtLayout { timeline.bumpLayoutRevision() }
             recomputeLayoutIfNeeded(widthPt: layoutWidth, viewportPt: viewportPt, palette: palette, atlas: ctx.atlas)
             applyPendingLiveJump()

@@ -1054,6 +1054,7 @@ public enum L10n {
         "settings.showCopyFinal": "Copy button after the final answer",
         "settings.showCopyFinalDetail": "A button under the agent's final message that copies it as Markdown.",
         "settings.copyMarkdown": "Copy selections as Markdown",
+        "settings.copyMarkdownDetail": "Copy the same selection again for plain text.",
         "settings.askBeforeHerdrJump": "Ask before jumping to a pane",
         "chat.copyPlainText": "Copy as Plain Text",
         "settings.dimCompacted": "Grey out compacted messages",

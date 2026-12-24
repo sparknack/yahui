@@ -155,6 +155,7 @@ struct ConformanceTests {
         #expect(AppModel(storage: storage).preferences.copyMarkdown)
         #expect(AppModel(storage: MemoryStorage()).preferences.copyMarkdown)
         #expect(L10n.t("settings.copyMarkdown") == "Copy selections as Markdown")
+        #expect(L10n.t("settings.copyMarkdownDetail") == "Copy the same selection again for plain text.")
         #expect(L10n.t("chat.copyPlainText") == "Copy as Plain Text")
     }
 

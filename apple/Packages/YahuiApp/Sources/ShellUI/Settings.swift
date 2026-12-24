@@ -284,8 +284,12 @@ private struct AppearancePage: View {
                     Text(L10n.t("settings.showCopyFinalDetail"))
                 }
                 .debugFrame("settings-copy-final")
-                Toggle(L10n.t("settings.copyMarkdown"), isOn: Binding(get: { preferences.copyMarkdown }, set: { preferences.copyMarkdown = $0 }))
-                    .debugFrame("settings-copy-markdown")
+                // The second copy of one selection gives plain text only where ZeroKit draws the chat.
+                Toggle(isOn: Binding(get: { preferences.copyMarkdown }, set: { preferences.copyMarkdown = $0 })) {
+                    Text(L10n.t("settings.copyMarkdown"))
+                    if preferences.renderingEngine == .zerokit { Text(L10n.t("settings.copyMarkdownDetail")) }
+                }
+                .debugFrame("settings-copy-markdown")
                 Toggle(L10n.t("settings.askBeforeHerdrJump"), isOn: Binding(get: { model.herdrLinks.asksBeforeJumping },
                                                                           set: { model.herdrLinks.asksBeforeJumping = $0 }))
                     .debugFrame("settings-herdr-jump-ask")

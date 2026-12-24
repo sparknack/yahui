@@ -426,6 +426,9 @@ import simd
 
     private var rowAnimById: [String: RowAnim] = [:]
     private var animatingRowIds: Set<String> = []
+    /// A user bubble's width as drawn and as laid out, by row: while the row's height moves (a picture read in its
+    /// placeholder's place), the width moves to the new one by the same curve in the same steps.
+    private var bubbleWidths: [String: (drawn: Float, target: Float)] = [:]
     private var rowHeightCache: [RowMeasureKey: Float] = [:]
     private var userBubbleCache: [RowMeasureKey: UserBubbleLayout] = [:]
     private var tableLayoutCache: [TableCacheKey: TableLayout] = [:]
@@ -1317,6 +1320,11 @@ import simd
                 let grown = ZeroKitRowGrowth.next(st.animatedHeight, to: targetH, dt: dt)
                 if grown != st.animatedHeight {
                     st.animatedHeight = grown
+                    heightMoved = true
+                }
+                if var bw = bubbleWidths[id], bw.drawn != bw.target {
+                    bw.drawn = st.animatedHeight == targetH ? bw.target : ZeroKitRowGrowth.next(bw.drawn, to: bw.target, dt: dt)
+                    bubbleWidths[id] = bw
                     heightMoved = true
                 }
                 if st.alpha < 0.995 {
@@ -2974,6 +2982,7 @@ import simd
             }
             rowAnimById = nextAnims
             animatingRowIds = nextAnimatingIds
+            bubbleWidths = bubbleWidths.filter { nextAnims[$0.key] != nil }
             pendingDeferredRowIds = nextPendingIds
 
             var hold = LayoutHold.none
@@ -3611,12 +3620,35 @@ import simd
                 mw = max(mw, w)
             }
             return min(maxWidthPt, mw)
-        case .table, .mermaid, .mathBlock, .image, .referenced:
+        case .image(let source, _):
+            return imageDrawnWidth(source, maxWidthPt: maxWidthPt, atlas: atlas)
+        case .table, .mermaid, .mathBlock, .referenced:
             return maxWidthPt
         case .thematicBreak:
             return 80
         }
     }
+
+    /// The width a picture block is drawn at (`drawImageBlock`): the picture fitted to the width and its height
+    /// limit; until it is read, and when it cannot be, its placeholder's; a remote picture's pill.
+    private func imageDrawnWidth(_ source: ZeroKitMarkdown.ImageSource, maxWidthPt: Float, atlas: GlyphAtlas?) -> Float {
+        if case .remoteURL(let url, let host, _) = source {
+            let label = "Image: \(host.isEmpty ? url : host)"
+            return min(maxWidthPt, Float(atlas?.measureWidth(text: label, role: .medium, sizePt: 12) ?? CGFloat(label.count) * 7) + 26)
+        }
+        let st = ZeroKitImageStore.shared.state(for: source, machineId: machineId, paneId: paneId, session: session, model: model) { [weak self] in
+            self?.notifyAsyncAssetResolved()
+        }
+        switch st {
+        case .loading, .failed:
+            return min(Self.imagePlaceholderW, maxWidthPt)
+        case .ready(let asset):
+            return Float(fittedImageSize(asset.pointSize, maxWidthPt: maxWidthPt, maxHeightPt: 320).width)
+        }
+    }
+
+    /// The width of a picture's placeholder while it is read or when it cannot be.
+    static let imagePlaceholderW: Float = 280
 
     private func measureRowHeight(
         _ row: ZeroKitChatTimeline.DisplayRow,
@@ -4231,7 +4263,12 @@ import simd
                 palette: palette,
                 atlas: ctx.atlas
             )
-            let maxBubbleW = CGFloat(layout.bubbleWidth)
+            // The width laid out, or, while the row's height moves, the width on its way there.
+            var bw = bubbleWidths[row.id] ?? (layout.bubbleWidth, layout.bubbleWidth)
+            bw.target = layout.bubbleWidth
+            if !animatingRowIds.contains(row.id) { bw.drawn = bw.target }
+            bubbleWidths[row.id] = bw
+            let maxBubbleW = CGFloat(bw.drawn)
             let bubbleX = rect.maxX - maxBubbleW
             let bubbleH = min(rect.height, CGFloat(layout.bubbleHeight))
             let bubbleRect = CGRect(x: bubbleX, y: rect.minY, width: maxBubbleW, height: bubbleH)
@@ -7314,7 +7351,7 @@ import simd
 
         switch st {
         case .loading:
-            let box = CGRect(x: CGFloat(xPt), y: CGFloat(yPt), width: min(280, CGFloat(widthPt)), height: 140)
+            let box = CGRect(x: CGFloat(xPt), y: CGFloat(yPt), width: min(CGFloat(Self.imagePlaceholderW), CGFloat(widthPt)), height: 140)
             ctx.addRect(box, radiusPt: Float(DesignTokens.Radius.image), fill: palette.codeBg, border: palette.line,
                         borderWidthPt: 0.75, opacity: alpha, clipPt: clip, layer: .cards)
             ctx.drawText("Loading image…", xPt: Float(box.minX) + 12, yPt: Float(box.midY) - 7, role: .regular, sizePt: 12,
@@ -7322,7 +7359,7 @@ import simd
             return 140
 
         case .failed(let reason):
-            let box = CGRect(x: CGFloat(xPt), y: CGFloat(yPt), width: min(280, CGFloat(widthPt)), height: 30)
+            let box = CGRect(x: CGFloat(xPt), y: CGFloat(yPt), width: min(CGFloat(Self.imagePlaceholderW), CGFloat(widthPt)), height: 30)
             ctx.addRect(box, radiusPt: 6, fill: palette.codeBg, border: palette.line, borderWidthPt: 0.5, opacity: alpha, clipPt: clip, layer: .cards)
             ctx.drawText("\(alt.isEmpty ? "Image" : alt) · \(reason)", xPt: Float(box.minX) + 10, yPt: Float(box.midY) - 7,
                          role: .regular, sizePt: 11.5, color: palette.textSecondary, opacity: alpha, maxWidthPt: box.width - 20, clipPt: clip, layer: .cards)

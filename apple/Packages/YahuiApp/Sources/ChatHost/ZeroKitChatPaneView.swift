@@ -1250,7 +1250,7 @@ public struct ZeroKitChatPaneContent: View {
                     ForEach(filtered) { opt in
                         let selected = (opt.value == current)
                         let rowID = "setting:\(category):\(opt.value)"
-                        // One highlighted row: the one under the pointer, else the current option.
+                        // One highlighted row: the one the pointer was last on inside the list, else the current option.
                         let highlighted = hoveredPopupRow.map { $0 == rowID } ?? selected
                         Button {
                             activeChipPopover = nil
@@ -1289,6 +1289,7 @@ public struct ZeroKitChatPaneContent: View {
                             .padding(.vertical, 6)
                     }
                 }
+                .popupRowList(hovered: $hoveredPopupRow)
             }
             .frame(maxHeight: 280)
 
@@ -1732,17 +1733,38 @@ private struct ZeroKitSubagentPanelState: Equatable {
     }
 }
 
+/// Which row of a popup list the pointer's highlight is on. A row keeps it until the pointer enters another row or
+/// leaves the list: between two rows the pointer is on no row, and giving the highlight up there made it jump to
+/// the chosen row and back on every move from one row to the next.
+enum PopupRowHover {
+    enum Event: Equatable { case rowEntered(String), rowLeft(String), listLeft }
+
+    static func next(_ current: String?, _ event: Event) -> String? {
+        switch event {
+        case .rowEntered(let id): return id
+        case .rowLeft: return current
+        case .listLeft: return nil
+        }
+    }
+}
+
 extension View {
-    /// A popup row: the whole row takes the pointer and clicks; `hovered` names the row the pointer is on.
+    /// A popup row: the whole row takes the pointer and clicks; `hovered` names the row the pointer was last on.
     fileprivate func popupRowHover(_ id: String, hovered: Binding<String?>) -> some View {
         contentShape(Rectangle())
             .onHover { inside in
-                if inside {
-                    hovered.wrappedValue = id
-                } else if hovered.wrappedValue == id {
-                    hovered.wrappedValue = nil
-                }
+                let next = PopupRowHover.next(hovered.wrappedValue, inside ? .rowEntered(id) : .rowLeft(id))
+                if next != hovered.wrappedValue { hovered.wrappedValue = next }
             }
+    }
+
+    /// The rows of a popup list: the pointer leaving them gives the highlight back. The gaps between the rows are the
+    /// list's too: without a shape there, the pointer crossing from one row to the next left the list for a moment and
+    /// the highlight went to the current option in between.
+    fileprivate func popupRowList(hovered: Binding<String?>) -> some View {
+        contentShape(Rectangle()).onHover { inside in
+            if !inside, hovered.wrappedValue != nil { hovered.wrappedValue = PopupRowHover.next(hovered.wrappedValue, .listLeft) }
+        }
     }
 }
 

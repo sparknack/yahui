@@ -29,6 +29,17 @@ import Testing
         #expect(ScreenPlaces(fold: Fold(frame: upright.frame, active: false)).crease == nil)
     }
 
+    /// The app's own buttons in the system's bar on a side: down from its top at the system's pitch, in the bar's
+    /// middle; none where the bar's room is too small for them.
+    @Test func buttonsStackDownTheBarOnASide() {
+        let bar = ScreenPlaces.SideBar(frame: CGRect(x: 879, y: 124, width: 48, height: 511), onRight: true)
+        #expect(bar.middles(2) == [CGPoint(x: 903, y: 148), CGPoint(x: 903, y: 200)])
+        #expect(bar.middles(1) == [CGPoint(x: 903, y: 148)])
+        #expect(bar.middles(0) == nil)
+        #expect(ScreenPlaces.SideBar(frame: CGRect(x: 879, y: 124, width: 48, height: 90), onRight: true).middles(2) == nil)
+        #expect(ScreenPlaces.SideBar(frame: CGRect(x: 879, y: 124, width: 30, height: 511), onRight: true).middles(1) == nil)
+    }
+
     /// Held as a book the fold runs from top to bottom; turned, it runs across.
     @Test func theFoldsDirection() {
         #expect(Fold(frame: CGRect(x: 455.5, y: 0, width: 40, height: 669), active: true).upright)

@@ -306,6 +306,8 @@ struct MainWindowContent: View {
                                                  set: { model.window.inspectorVisible = $0 }),
                      motion: tabMotion)
             .modifier(InspectorTabRowRoom(slide: inspectorSlide))
+            // Touch, over the pane area: the row's end buttons may stand outside the row (`TabStrip.sideBar`).
+            .zIndex(touch ? 1 : 0)
             // The file viewer beside the panes or over them (docs/01-overview/01.04).
             PaneAreaWithViewer(shell: shell) {
                 DetailContent(shell: shell)

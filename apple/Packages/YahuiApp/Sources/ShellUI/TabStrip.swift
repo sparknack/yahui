@@ -13,15 +13,60 @@ import SwiftUI
 /// The tab bar: Toggle Sidebar while the sidebar is hidden (always by touch), the selected
 /// workspace's tabs in one Liquid Glass capsule, then round glass New Tab
 /// and, while the inspector is hidden, Show Inspector buttons, all in one glass container.
+///
+/// Where the system keeps its bar on the window's side beside this row (a foldable iPhone's inner screen held
+/// wide), New Tab and Show Inspector stand in that bar's room, one under the other from its top, and the capsule
+/// has their place in the row (`sideBar`).
 struct TabStrip: View {
     let shell: Shell
     @Binding var sidebarVisibility: NavigationSplitViewVisibility
     @Binding var inspectorPresented: Bool
     /// Touch: the window's tab overview (`TabMotion`).
     var motion: TabMotion? = nil
+    #if os(iOS)
+    @Environment(\.screenPlaces) private var places
+    #endif
 
     private typealias Layout = DesignTokens.Layout
     private var model: AppModel { shell.model }
+
+    /// The system's bar on the side this row ends at, when it lies beside the row (past the end of `row`, the
+    /// row's own space) and has the room for the row's `count` end buttons: their middles there, in the window's
+    /// coordinates.
+    private func sideBar(row: GeometryProxy, count: Int) -> [CGPoint]? {
+        #if os(iOS)
+        guard let bar = places.sideBar, bar.onRight, bar.frame.minX >= row.frame(in: .global).maxX - 1 else { return nil }
+        return bar.middles(count)
+        #else
+        return nil
+        #endif
+    }
+
+    /// New Tab, where the workspace takes one.
+    @ViewBuilder private var newTab: some View {
+        if let ws = model.window.selectedWorkspace, !model.canNewTab(ws).isHidden {
+            let a = model.canNewTab(ws)
+            let busy = model.isBusy(.workspace, ws.workspaceId, machineId: ws.machineId)
+            RoundGlassButton(systemImage: "plus", label: ShortcutCommand.newTab.title, busy: busy, id: "new-tab") {
+                Task { await model.newTab(in: ws) }
+            }
+            .disabled(!a.isEnabled)
+            .hoverTip(a.reason)
+            .help(a.reason == nil ? [ShortcutCommand.newTab.title, model.shortcuts.chord(.newTab)?.display].compactMap { $0 }.joined(separator: " ") : "")
+            // Touch: a pane dropped on ＋ moves to a new tab (its target lies over the container, `NewTabSpot`).
+            .anchorPreference(key: NewTabSpot.self, value: .bounds) { $0 }
+        }
+    }
+
+    /// Show Inspector: while the inspector shows, its toggle is in the inspector's own top strip.
+    @ViewBuilder private var showInspector: some View {
+        if !inspectorPresented {
+            RoundGlassButton(systemImage: "sidebar.right", label: L10n.t("menu.showInspector"), id: "inspector-show") {
+                inspectorPresented = true
+            }
+            .help([L10n.t("menu.showInspector"), model.shortcuts.chord(.toggleInspector)?.display].compactMap { $0 }.joined(separator: " "))
+        }
+    }
 
     var body: some View {
         let _ = PerfProbe.count("TabStrip")
@@ -32,6 +77,9 @@ struct TabStrip: View {
             // The traffic lights: in a window always, in full screen while the menu bar is revealed.
             let leading = TopRow.tabStripLeading(lightsShown: Platform.isMac && (!shell.windowFullScreen || shell.fullScreenLights != nil),
                                                  detailX: detailX, toggleShown: toggleShown)
+            // The end buttons the row has now, and their places in the system's bar on the side, if it has one here.
+            let ends = (model.window.selectedWorkspace.map { !model.canNewTab($0).isHidden } == true ? 1 : 0) + (inspectorPresented ? 0 : 1)
+            let side = sideBar(row: geometry, count: ends)
             GlassEffectContainer(spacing: Layout.macTabbarSpacing) {
                 HStack(spacing: Layout.macTabbarSpacing) {
                     if toggleShown {
@@ -47,24 +95,24 @@ struct TabStrip: View {
                         TabCapsule(model: model, tabs: model.tabs, selectedID: model.displayedTab?.id, width: .fill, motion: motion)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    if let ws = model.window.selectedWorkspace, !model.canNewTab(ws).isHidden {
-                        let a = model.canNewTab(ws)
-                        let busy = model.isBusy(.workspace, ws.workspaceId, machineId: ws.machineId)
-                        RoundGlassButton(systemImage: "plus", label: ShortcutCommand.newTab.title, busy: busy, id: "new-tab") {
-                            Task { await model.newTab(in: ws) }
-                        }
-                        .disabled(!a.isEnabled)
-                        .hoverTip(a.reason)
-                        .help(a.reason == nil ? [ShortcutCommand.newTab.title, model.shortcuts.chord(.newTab)?.display].compactMap { $0 }.joined(separator: " ") : "")
-                        // Touch: a pane dropped on ＋ moves to a new tab (its target lies over the container, `NewTabSpot`).
-                        .anchorPreference(key: NewTabSpot.self, value: .bounds) { $0 }
+                    if side == nil {
+                        newTab
+                        showInspector
                     }
-                    // While the inspector shows, its toggle is in the inspector's own top strip.
-                    if !inspectorPresented {
-                        RoundGlassButton(systemImage: "sidebar.right", label: L10n.t("menu.showInspector"), id: "inspector-show") {
-                            inspectorPresented = true
+                }
+                // In the system's bar on the side: down from its top, as the system stacks a bar's own buttons.
+                .overlay(alignment: .topLeading) {
+                    if let side, let top = side.first {
+                        GeometryReader { g in
+                            let o = g.frame(in: .global).origin
+                            let size = ScreenPlaces.SideBar.buttonSize
+                            VStack(spacing: ScreenPlaces.SideBar.pitch - size) {
+                                newTab
+                                showInspector
+                            }
+                            .frame(width: size)
+                            .offset(x: top.x - size / 2 - o.x, y: top.y - size / 2 - o.y)
                         }
-                        .help([L10n.t("menu.showInspector"), model.shortcuts.chord(.toggleInspector)?.display].compactMap { $0 }.joined(separator: " "))
                     }
                 }
             }

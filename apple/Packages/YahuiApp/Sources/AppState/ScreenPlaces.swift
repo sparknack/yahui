@@ -26,6 +26,21 @@ public struct ScreenPlaces: Equatable, Sendable {
         public var onRight: Bool
 
         public init(frame: CGRect, onRight: Bool) { self.frame = frame; self.onRight = onRight }
+
+        /// A round button's side, and from one button's middle to the next one's down the bar, as the system
+        /// stacks its own bar buttons there.
+        public static let buttonSize = 44.0
+        public static let pitch = 52.0
+
+        /// Where the app's own buttons stand in the bar, `count` of them down from its top: their middles, the
+        /// first in a square of the bar's width at its top (where the system stands a bar's first button). Nil
+        /// when the room does not take that many: they stay where they are without a bar.
+        public func middles(_ count: Int) -> [CGPoint]? {
+            let first = max(Self.buttonSize, Double(frame.width)) / 2
+            guard count > 0, Double(frame.width) >= Self.buttonSize,
+                  Double(frame.height) >= first + Double(count - 1) * Self.pitch + Self.buttonSize / 2 else { return nil }
+            return (0..<count).map { CGPoint(x: Double(frame.midX), y: Double(frame.minY) + first + Double($0) * Self.pitch) }
+        }
     }
 
     /// The fold: the strip of the window the system reserves around it (its margins included), and whether the device

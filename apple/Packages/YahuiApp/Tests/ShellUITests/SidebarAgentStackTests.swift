@@ -30,15 +30,15 @@ struct SidebarAgentStackTests {
         #expect(SidebarAgentStack.items([Self.agent("t9", "idle")]).isEmpty)
     }
 
-    /// Discs of the body text's line height, the ring outside them, stacked at 40% overlap; the row keeps three stacked
-    /// discs' width whatever it holds (names do not move as marks come and go); spread, only three need more, taken
-    /// from the name. The first mark stays at the trailing edge.
+    /// Discs of the body text's line height, the ring outside them, stacked so that only empty parts overlap; the row
+    /// keeps three stacked discs' width whatever it holds (names do not move as marks come and go); spread, only three
+    /// need more, taken from the name. The first mark stays at the trailing edge.
     @Test func theStacksWidthIsReserved() {
         let m = SidebarAgentStack.Metrics(diameter: 16)
         #expect(SidebarAgentStack.metrics.diameter == 16)
         #expect(m.outer == 21)
-        #expect(abs(m.stackStep - 21 * 0.6) < 0.001)
-        #expect(abs(m.reserved - (21 + 2 * 21 * 0.6)) < 0.001)
+        #expect(m.stackStep == 17.5)
+        #expect(m.reserved == 21 + 2 * 17.5)
         for n in 0...3 { #expect(m.slot(n, progress: 0) == m.reserved, "\(n) stacked") }
         #expect(m.slot(2, progress: 1) == m.reserved)
         #expect(abs(m.slot(3, progress: 1) - (21 + 2 * 24)) < 0.001)
@@ -180,25 +180,101 @@ struct SidebarAgentStackTests {
         #expect(disc.ring.animation(forKey: SidebarAgentStackLayerView.ringKey) != nil && disc.ring.strokeColor == palette.working)
     }
 
-    /// Stacked, a disc lying over another cuts it: the one below has a hole where the one above is, a little larger
-    /// than it; the top one is whole. Spread, they no longer meet.
-    @Test func aDiscOverAnotherCutsIt() throws {
+    /// Stacked, for every pair of a stack of two and of three, the disc above (with its ring, drawn or not) stays clear
+    /// of the ink circle of the one below, and a ring below (drawn over the discs) of the ink above; at the largest
+    /// overlap that allows (to the half point). The marks still overlap, and the stack is narrower than the spread row.
+    @Test func aStackedLogoIsClearOfTheMarksAboveIt() {
+        for diameter in [13, 16, 20] as [CGFloat] {
+            let m = SidebarAgentStack.Metrics(diameter: diameter)
+            for n in 2...3 {
+                for i in 0..<(n - 1) {
+                    let d = m.centre(i + 1, progress: 0) - m.centre(i, progress: 0)
+                    #expect(d - m.inkRadius >= m.outer / 2, "\(diameter) \(n) \(i): the upper ring \(m.outer / 2) reaches the ink at \(d - m.inkRadius)")
+                    #expect(d - m.inkRadius >= m.ringRadius + SidebarAgentStack.Metrics.ring / 2)
+                    #expect(d - m.inkRadius - m.outer / 2 < 0.5, "\(diameter): no more room than the rule needs")
+                    #expect(d < m.outer, "\(diameter): they still overlap")
+                }
+                #expect(m.width(n, progress: 0) < m.width(n, progress: 1))
+            }
+        }
+    }
+
+    /// The ink of every mark a disc draws (each bundled brand mark, a monogram, the terminal symbol; light and dark),
+    /// read from its picture, lies inside the ink circle; the widest reaches it.
+    @Test func everyMarksInkIsInsideItsCircle() throws {
+        let m = SidebarAgentStack.Metrics(diameter: 16)
+        var widest: CGFloat = 0
+        for dark in [false, true] {
+            let theme = Theme.system(for: dark ? .dark : .light)
+            for kind in ["codex", "claude", "pi", "opencode", "omp", "agy", "aider", nil] as [String?] {
+                let r = ImageRenderer(content: SidebarAgentDisc(kind: kind, diameter: m.diameter).environment(\.theme, theme)
+                    .environment(\.colorScheme, dark ? .dark : .light))
+                r.scale = 8
+                let ink = try Self.inkRadius(try #require(r.cgImage), scale: 8)
+                #expect(ink <= m.inkRadius + 0.05, "\(kind ?? "terminal") \(dark ? "dark" : "light"): \(ink) of \(m.inkRadius)")
+                widest = max(widest, ink)
+            }
+        }
+        #expect(widest >= m.inkRadius - 0.3, "the widest decides: \(widest)")
+    }
+
+    /// How far from the disc's centre its picture differs from the disc's own ground (read at 12 o'clock near its
+    /// edge), inside its edge's stroke, in points.
+    static func inkRadius(_ image: CGImage, scale: CGFloat) throws -> CGFloat {
+        let w = image.width, h = image.height
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        let ctx = try #require(CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                         space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        func at(_ x: Int, _ y: Int) -> ArraySlice<UInt8> { px[((y * w + x) * 4)..<((y * w + x) * 4 + 4)] }
+        let c = CGFloat(w) / 2
+        let ground = at(Int(c), Int(c * 0.2))
+        var most: CGFloat = 0
+        for y in 0..<h {
+            for x in 0..<w {
+                let d = hypot(CGFloat(x) + 0.5 - c, CGFloat(y) + 0.5 - c)
+                guard d < c - scale, zip(at(x, y), ground).contains(where: { abs(Int($0) - Int($1)) > 24 }) else { continue }
+                most = max(most, d + 0.5)
+            }
+        }
+        return most / scale
+    }
+
+    /// The pointer's tip and a click go to the mark whose region is under the pointer, stacked or spread: the nearest
+    /// disc's, split halfway between two (the first on the line); the slot's empty rest is no mark's.
+    @Test func thePointerAndAClickFindTheMarkUnderIt() {
+        let m = SidebarAgentStack.Metrics(diameter: 16)
+        for progress in [0, 1] as [CGFloat] {
+            for i in 0..<3 { #expect(m.mark(at: m.centre(i, progress: progress), of: 3, progress: progress) == i) }
+        }
+        let between = (m.centre(0, progress: 0) + m.centre(1, progress: 0)) / 2
+        #expect(m.mark(at: between, of: 3, progress: 0) == 0, "stacked: the first on the halfway line")
+        #expect(m.mark(at: between + 0.1, of: 3, progress: 0) == 1, "the lower disc's part next to the one above")
+        let half = (m.centre(0, progress: 1) + m.centre(1, progress: 1)) / 2
+        #expect(m.mark(at: half - 0.1, of: 3, progress: 1) == 0 && m.mark(at: half + 0.1, of: 3, progress: 1) == 1)
+        #expect(m.mark(at: m.reserved - 1, of: 1, progress: 0) == nil, "one mark: the slot's rest is the row's")
+        #expect(m.mark(at: m.centre(2, progress: 0), of: 2, progress: 0) == nil)
+    }
+
+    /// The rings lie above every disc (no disc covers a ring), each at its disc's place; the discs are whole (nothing
+    /// cut), the first on top and nearest the trailing edge.
+    @Test func theRingsLieAboveTheDiscs() throws {
         let w = window()
         defer { w.close() }
-        let v = layers([Self.item("t1", .working), Self.item("t2", .done), Self.item("t3", .blocked)], in: w)
+        let v = layers([Self.item("t1", .working), Self.item("t2", .working), Self.item("t3", .blocked)], in: w)
         #expect(v.order == ["t1", "t2", "t3"])
-        let top = try #require(v.discs["t1"]), below = try #require(v.discs["t2"])
-        #expect(top.container.mask == nil)
-        let cut = try #require(below.container.mask as? CAShapeLayer)
-        let m = SidebarAgentStack.Metrics(diameter: 16)
-        let path = try #require(cut.path)
-        let c = m.outer / 2
-        #expect(path.contains(CGPoint(x: c, y: c), using: .evenOdd), "its own centre is drawn")
-        // The point of the lower disc just past the upper disc's edge, in the cut around it.
-        let edge = CGPoint(x: c + m.stackStep - m.outer / 2 - SidebarAgentStack.Metrics.cut / 2, y: c)
-        #expect(!path.contains(edge, using: .evenOdd), "the ground shows between them")
-        #expect(top.container.zPosition > below.container.zPosition)
-        #expect(top.container.position.x > below.container.position.x, "the first nearest the trailing edge")
+        let discs = try v.order.map { try #require(v.discs[$0]) }
+        let highestDisc = discs.map(\.container.zPosition).max() ?? 0
+        for d in discs {
+            #expect(d.container.mask == nil && d.image.mask == nil, "whole")
+            #expect(d.halo.zPosition > highestDisc)
+            #expect(d.halo.position == d.container.position && d.halo.bounds == d.container.bounds)
+            #expect(d.halo.superlayer === d.container.superlayer && d.ring.superlayer === d.halo)
+        }
+        #expect(discs[0].container.zPosition > discs[1].container.zPosition)
+        #expect(discs[0].halo.zPosition > discs[1].halo.zPosition)
+        #expect(discs[0].container.position.x > discs[1].container.position.x, "the first nearest the trailing edge")
+        #expect(discs[0].container.position.x - discs[1].container.position.x == SidebarAgentStack.Metrics(diameter: 16).stackStep)
     }
 }
 #endif

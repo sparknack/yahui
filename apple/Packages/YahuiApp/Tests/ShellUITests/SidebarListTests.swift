@@ -320,8 +320,10 @@ struct SidebarListTests {
                                                               ("t6", "working", "aider", "Docs")]))
         let long = marked(w("long", "A", "release-candidate-notes"), marks([("t7", "error", "opencode", "Build"),
                                                                             ("t8", "working", "omp", "Lint"), ("t9", "working", nil, "make")]))
+        let busy = marked(w("busy", "A", "build"), marks([("t10", "working", "pi", "Bench"), ("t11", "working", "codex", "Lint"),
+                                                          ("t12", "working", "claude", "Tests")]))
         let a = SidebarRow(id: "machine:A", kind: .machine, title: "machine-a", machineId: "A",
-                           children: [one, two, three, long, w("plain", "A", "notes")])
+                           children: [one, two, three, long, busy, w("plain", "A", "notes")])
         let bRows = marks([("t20", "blocked", "codex", "Deploy"), ("t21", "working", "claude", "Migrate")])
         let b = marked(SidebarRow(id: "machine:B", kind: .machine, title: "machine-b", machineId: "B",
                                   children: [marked(w("b1", "B", "ops"), bRows)]), bRows, own: false)
@@ -365,6 +367,50 @@ struct SidebarListTests {
         #expect(abs((f("row:workspace:long")?.width ?? 0) - name.width) < 0.5, "the row keeps its frame")
         let tip = try #require(f("hover-tip"), "the pane's name")
         #expect(tip.minY >= spread.maxY - 1, "below the mark")
+    }
+
+    /// A line takes the click that brings its window to the front (`SidebarFirstClick`): a mouse-down in a window that
+    /// is not key reaches a view only when the view under the pointer accepts the first mouse, otherwise the click only
+    /// activates the window. The sidebar's machine header and a plain view with a tap and the modifier accept it; the
+    /// same plain view without the modifier does not.
+    @Test func aLineAcceptsTheFirstClick() async throws {
+        let (window, _) = try await host(Stub(Self.markedTree()))
+        defer { window.close() }
+        /// What the view under `point` (top-left in the content view) answers, and the answers up to the content view.
+        func reading(_ window: NSWindow, _ point: CGPoint) throws -> (hit: Bool, chain: [String]) {
+            let content = try #require(window.contentView)
+            let p = content.convert(NSPoint(x: point.x, y: content.isFlipped ? point.y : content.bounds.height - point.y), to: nil)
+            let down = try #require(NSEvent.mouseEvent(with: .leftMouseDown, location: p, modifierFlags: [],
+                                                       timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                       context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            let hit = try #require(content.hitTest(content.superview?.convert(p, from: nil) ?? p), "a view under \(point)")
+            var chain: [String] = []
+            var v: NSView? = hit
+            while let view = v {
+                chain.append("\(type(of: view)): \(view.acceptsFirstMouse(for: down))")
+                v = view === content ? nil : view.superview
+            }
+            return (hit.acceptsFirstMouse(for: down), chain)
+        }
+        func plain(firstClick: Bool) async throws -> (hit: Bool, chain: [String]) {
+            let tap = Color.gray.frame(width: 200, height: 40).onTapGesture {}
+            let root = firstClick ? AnyView(tap.modifier(SidebarFirstClick())) : AnyView(tap)
+            let w = NSWindow(contentRect: NSRect(x: 300, y: 0, width: 200, height: 40), styleMask: [.titled], backing: .buffered, defer: false)
+            w.isReleasedWhenClosed = false
+            w.contentView = NSHostingView(rootView: root)
+            w.orderFront(nil)
+            defer { w.close() }
+            await pump(0.4)
+            return try reading(w, CGPoint(x: 100, y: 20))
+        }
+        #expect(!window.isKeyWindow)
+        let header = try #require(DebugFrames.shared.frames["row:machine:B"], "machine B's header drawn")
+        let line = try reading(window, CGPoint(x: header.midX, y: header.midY))
+        let with = try await plain(firstClick: true)
+        let without = try await plain(firstClick: false)
+        #expect(line.hit, "the header: \(line.chain)")
+        #expect(with.hit, "a plain view with the modifier: \(with.chain)")
+        #expect(!without.hit, "a plain view without it: \(without.chain)")
     }
 
     /// The pictures of the agent marks, light and dark, when `YAHUI_SIDEBAR_SHOTS_DIR` is set: one, two and three marks

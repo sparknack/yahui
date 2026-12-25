@@ -205,6 +205,25 @@ import Testing
         #expect(m.dialogs.herdrJump?.target == Self.alpha1, "asked again: the message's workspace for `tab:pane`")
     }
 
+    /// A click on an agent's mark: the window shows the agent's pane (its terminal's first), its workspace selected,
+    /// its tab shown, the pane focused, the keyboard's area the panes; a row of several machines finds the machine
+    /// whose catalog has the terminal; a terminal without a pane here moves nothing.
+    @Test func anAgentsMarkShowsItsPane() async {
+        let (m, _) = await model()
+        m.select(workspace: WorkspaceRef(machineId: "m1", workspaceId: "w2"))
+        m.focusArea = .sidebar
+        #expect(m.agentPane(terminalId: "x3", machineId: "m1") == PaneLocation(machineId: "m1", workspaceId: "w1", tabId: "t2", paneId: "p3"))
+        #expect(m.showAgentPane(terminalId: "x3", machineId: "m1"))
+        #expect(m.window.selectedWorkspace == WorkspaceRef(machineId: "m1", workspaceId: "w1"))
+        #expect(m.currentLocation == PaneLocation(machineId: "m1", workspaceId: "w1", tabId: "t2", paneId: "p3"))
+        #expect(m.focusArea == .panes)
+        #expect(m.showAgentPane(terminalId: "x2", machineId: nil))
+        #expect(m.currentLocation == PaneLocation(machineId: "m1", workspaceId: "w1", tabId: "t1", paneId: "p2"))
+        #expect(!m.showAgentPane(terminalId: "x9", machineId: nil))
+        #expect(!m.showAgentPane(terminalId: "x3", machineId: "m2"))
+        #expect(m.currentLocation == PaneLocation(machineId: "m1", workspaceId: "w1", tabId: "t1", paneId: "p2"), "nothing moved")
+    }
+
     @Test func dontAskAgainIsKeptOnTheDevice() async {
         let storage = MemoryStorage()
         let (m, _) = await model(storage: storage)

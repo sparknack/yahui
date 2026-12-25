@@ -151,8 +151,9 @@ private struct SidebarContent: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(items) { item in
-                            SidebarLine(model: model, item: item, floating: floating, rowDrag: rowDrag,
-                                        cursorLine: cursorLine) { row in pick(row, clicked: true) }
+                            SidebarLine(model: model, item: item, floating: floating, rowDrag: rowDrag, cursorLine: cursorLine,
+                                        openMark: openMark) { row in pick(row, clicked: true) }
+                                .modifier(SidebarFirstClick())
                         }
                     }
                     .padding(.horizontal, SidebarMetrics.listInset)
@@ -262,6 +263,12 @@ private struct SidebarContent: View {
         if floating { picked.action?() }
     }
 
+    /// A click on an agent's mark at the end of `row`: the agent's pane (`Shell.openAgentMark`).
+    private func openMark(_ row: SidebarRow, _ terminalId: String) {
+        shell.openAgentMark(terminalId, on: row)
+        if floating { picked.action?() }
+    }
+
     private func step(_ items: [SidebarItem], by offset: Int) -> KeyPress.Result {
         let from = SidebarPick.cursorLine(items, cursor: model.sidebar.terminalCursor) ?? SidebarPick.line(items, selectedRowId: model.window.selectedRowId)
         guard let next = SidebarItems.step(items, from: from, by: offset) else { return .ignored }
@@ -330,6 +337,16 @@ extension Shell {
         model.focusArea = .sidebar
         return true
     }
+
+    /// A click on an agent's mark at a row's end (`SidebarAgentStack`): the window shows the agent's pane, focused
+    /// (`AppModel.showAgentPane`), and the pane takes the keyboard the click gave the list, as a workspace switch does.
+    func openAgentMark(_ terminalId: String, on row: SidebarRow) {
+        DebugFrames.shared.event("agent-mark \(terminalId)")
+        guard model.showAgentPane(terminalId: terminalId, machineId: row.machineId) else { return }
+        #if os(macOS)
+        DispatchQueue.main.async { [weak self] in self?.keyboardToFocusedPane() }
+        #endif
+    }
 }
 
 /// Which row a line selects, and which line shows the selection (pure; tested).
@@ -379,6 +396,8 @@ private struct SidebarLine: View {
     let rowDrag: SidebarRowDrag
     /// The line of the keyboard's place the list shows (`SidebarPick.cursorLine`): drawn as the selection.
     let cursorLine: String?
+    /// A click on one of the row's agent marks, with its terminal's id.
+    let openMark: (SidebarRow, String) -> Void
     let pick: (SidebarRow) -> Void
     /// The iPad's drop line (`WorkspaceDropDelegate`): above this row (true), below it (false), none (nil).
     @State private var dropBefore: Bool?
@@ -545,7 +564,7 @@ private struct SidebarLine: View {
         let open = item.expanded ?? true
         let toggle = { model.sidebar.setCollapsed(row.id, !model.sidebar.isCollapsed(row.id)) }
         return indented(chevron: open && !headerHovered ? nil : open, toggle: toggle, height: SidebarMetrics.headerHeight) {
-            SidebarLabel(model: model, row: row, expanded: open, runtime: item.runtime)
+            SidebarLabel(model: model, row: row, expanded: open, runtime: item.runtime) { openMark(row, $0) }
         }
         // A row's height in all, the room above the text: it sits nearer its own lines than the ones above.
         .padding(.top, SidebarMetrics.rowHeight - SidebarMetrics.headerHeight)
@@ -564,8 +583,10 @@ private struct SidebarLine: View {
     private func rowContent(_ row: SidebarRow) -> some View {
         indented(chevron: item.expanded, toggle: { model.sidebar.setCollapsed(row.id, !model.sidebar.isCollapsed(row.id)) }) {
             // In a group's list, line 2 starts with the member's machine (`item.text`).
-            SidebarLabel(model: model, row: row, expanded: item.expanded == true, machine: item.text, runtime: item.runtime)
-                .padding(.vertical, 4)
+            SidebarLabel(model: model, row: row, expanded: item.expanded == true, machine: item.text, runtime: item.runtime) {
+                openMark(row, $0)
+            }
+            .padding(.vertical, 4)
         }
     }
 
@@ -692,6 +713,19 @@ private struct SidebarLine: View {
     private func workspaceRef(_ row: SidebarRow) -> WorkspaceRef? {
         guard row.kind == .workspace, let m = row.machineId, let w = row.workspaceId else { return nil }
         return WorkspaceRef(machineId: m, workspaceId: w)
+    }
+}
+
+/// The Mac: a click on a line in a window that is not key, or while another app is in front, acts at once, as in the
+/// active window (selects, folds, opens an agent's pane), and the app comes to the front. The lines hold no button
+/// that closes or deletes (those are in their menus).
+struct SidebarFirstClick: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.allowsWindowActivationEvents(true)
+        #else
+        content
+        #endif
     }
 }
 
@@ -1022,10 +1056,14 @@ struct SidebarLabel: View {
     var machine: String? = nil
     /// A machine's header of one of its runtimes: the runtime, after the name, always whole.
     var runtime: String? = nil
+    /// A click on one of its agent marks (the Mac), with the terminal's id.
+    var openMark: (String) -> Void = { _ in }
 
     /// Written out: the private states below would make the memberwise one private to this file.
-    init(model: AppModel, row: SidebarRow, expanded: Bool, machine: String? = nil, runtime: String? = nil) {
+    init(model: AppModel, row: SidebarRow, expanded: Bool, machine: String? = nil, runtime: String? = nil,
+         openMark: @escaping (String) -> Void = { _ in }) {
         self.model = model; self.row = row; self.expanded = expanded; self.machine = machine; self.runtime = runtime
+        self.openMark = openMark
     }
 
     /// The title, line 2: cut off where they are drawn (`TruncationProbe`); the help tag then has them in full.
@@ -1157,7 +1195,8 @@ struct SidebarLabel: View {
             StatusMarkView(mark)
                 .debugFrame("row-mark:\(row.id)")
         } else {
-            SidebarAgentStackView(marks: live.marks, rowId: row.id, reserve: row.kind != .machine) { overMarks = $0 }
+            SidebarAgentStackView(marks: live.marks, rowId: row.id, reserve: row.kind != .machine, pointerOver: { overMarks = $0 },
+                                  open: openMark)
         }
         #else
         StatusMarkView(mark)

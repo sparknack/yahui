@@ -301,6 +301,24 @@ extension AppModel {
         focusArea = .panes
     }
 
+    /// An agent's pane: its terminal's first pane, on `machineId`, or (nil: a row of several machines) on the machine
+    /// whose catalog has the terminal.
+    public func agentPane(terminalId: String, machineId: String?) -> PaneLocation? {
+        for m in machineId.map({ [$0] }) ?? catalog.catalogs.keys.sorted() {
+            guard let c = catalog.catalog(m), let paneId = c.terminal(terminalId)?.paneIds.first, let pane = c.pane(paneId) else { continue }
+            return PaneLocation(machineId: m, workspaceId: pane.workspaceId, tabId: pane.tabId, paneId: paneId)
+        }
+        return nil
+    }
+
+    /// A click on an agent's mark (a sidebar row's `marks`): the window shows the agent's pane, its workspace selected,
+    /// its tab shown, the pane focused (`jump`). Returns false, nothing moving, when the terminal has no pane here.
+    @discardableResult public func showAgentPane(terminalId: String, machineId: String?) -> Bool {
+        guard let target = agentPane(terminalId: terminalId, machineId: machineId) else { return false }
+        jump(to: target, from: currentLocation)
+        return true
+    }
+
     /// The pane in words, as the confirmation shows it.
     func herdrTargetName(_ l: PaneLocation) -> String {
         let c = catalog.catalog(l.machineId)

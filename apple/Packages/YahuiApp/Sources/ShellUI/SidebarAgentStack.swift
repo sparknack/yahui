@@ -18,9 +18,10 @@ extension EnvironmentValues {
 }
 
 /// The agents a Mac sidebar row shows at its end (`SidebarRow.marks`, ordered and cut by the library): each agent's
-/// round mark, stacked like avatars with the first on top at the trailing edge. While the pointer is over them they
-/// spread to the left into a row, and the pane under the pointer is named at once (the hover tip). Working: a loading
-/// ring around the mark; blocked and error: a still ring in the state's colour; done: the mark alone.
+/// round mark, stacked like avatars with the first on top at the trailing edge, only their empty parts overlapping.
+/// While the pointer is over them they spread to the left into a row, and the pane under the pointer is named at once
+/// (the hover tip); a click on a mark shows its pane. Working: a loading ring around the mark; blocked and error: a
+/// still ring in the state's colour; done: the mark alone.
 enum SidebarAgentStack {
     static let limit = 3
 
@@ -52,16 +53,18 @@ enum SidebarAgentStack {
         /// Between the disc and its ring; the ring's width.
         static let gap: CGFloat = 1
         static let ring: CGFloat = 1.5
-        /// The ground around a disc lying over another: the two read as separate discs.
-        static let cut: CGFloat = 1.5
-        /// How much of a stacked disc the one above covers.
-        static let overlap: CGFloat = 0.4
+        /// The circle around the ink of every mark a disc draws, as a share of the diameter: the widest decides (Pi's
+        /// square mark, to its corners).
+        static let ink: CGFloat = 0.43
         /// Between spread discs.
         static let spacing: CGFloat = 3
 
         /// A disc with its ring.
         var outer: CGFloat { diameter + 2 * (Self.gap + Self.ring) }
-        var stackStep: CGFloat { outer * (1 - Self.overlap) }
+        var inkRadius: CGFloat { diameter * Self.ink }
+        /// Stacked, from one disc's centre to the next: the ring's outer edge of the one above touches the ink circle of
+        /// the one below (to the half point above). Only empty parts overlap: no disc or ring covers or crosses a logo.
+        var stackStep: CGFloat { ((outer / 2 + inkRadius) * 2).rounded(.up) / 2 }
         var spreadStep: CGFloat { outer + Self.spacing }
         /// From one disc's centre to the next at `progress` (0 stacked, 1 spread).
         func step(_ progress: CGFloat) -> CGFloat { stackStep + (spreadStep - stackStep) * progress }
@@ -76,6 +79,12 @@ enum SidebarAgentStack {
         func centre(_ i: Int, progress: CGFloat) -> CGFloat { outer / 2 + CGFloat(i) * step(progress) }
         /// The middle of the ring's stroke.
         var ringRadius: CGFloat { diameter / 2 + Self.gap + Self.ring / 2 }
+        /// The mark of `n` whose region is at `x` from the trailing edge: the nearest disc's (the first on the halfway
+        /// line), up to half a spread step from its centre. The pointer's tip and a click both go by it.
+        func mark(at x: CGFloat, of n: Int, progress: CGFloat) -> Int? {
+            let gap = { (i: Int) in abs(x - centre(i, progress: progress)) }
+            return (0..<n).min { gap($0) < gap($1) }.flatMap { gap($0) <= spreadStep / 2 ? $0 : nil }
+        }
     }
 
     /// The disc follows the sidebar's body text: 16 pt at its 13 pt.
@@ -102,27 +111,29 @@ enum SidebarAgentStack {
 
 /// A row's agent marks (`SidebarAgentStack`). `reserve`: the row keeps the stack's width also without marks (a
 /// machine's header gives it to its hairline). `pointerOver`: whether the pointer is over a mark, as it changes (the
-/// row's help tag gives way to the mark's tip). A click on a mark is the row's click: nothing here takes it.
+/// row's help tag gives way to the mark's tip). `open`: a click on a mark, with its terminal's id (the row's click
+/// elsewhere).
 struct SidebarAgentStackView: View {
     let marks: [SidebarRowAgent]
     let rowId: String
     var reserve = true
     var pointerOver: (Bool) -> Void = { _ in }
+    var open: (String) -> Void = { _ in }
     @State private var hovered: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Written out: the private states would make the memberwise one private to this file.
-    init(marks: [SidebarRowAgent], rowId: String, reserve: Bool = true, pointerOver: @escaping (Bool) -> Void = { _ in }) {
-        self.marks = marks; self.rowId = rowId; self.reserve = reserve; self.pointerOver = pointerOver
+    init(marks: [SidebarRowAgent], rowId: String, reserve: Bool = true, pointerOver: @escaping (Bool) -> Void = { _ in },
+         open: @escaping (String) -> Void = { _ in }) {
+        self.marks = marks; self.rowId = rowId; self.reserve = reserve; self.pointerOver = pointerOver; self.open = open
     }
 
     var body: some View {
         let items = SidebarAgentStack.items(marks)
         let pointer = shownHover(items)
         let spread = pointer != nil && items.count > 1
-        SidebarAgentStackLayout(items: items, progress: spread ? 1 : 0, hovered: pointer, reserve: reserve) { id, inside in
-            if inside { hovered = id } else if hovered == id { hovered = nil }
-        }
+        SidebarAgentStackLayout(items: items, progress: spread ? 1 : 0, hovered: pointer, reserve: reserve,
+                                hover: { hovered = $0 }, open: open)
         // The sidebar's spring; Reduce Motion: the spread without motion.
         .animation(reduceMotion ? nil : SidebarSelectionMotion.travelAnimation, value: spread)
         .onChange(of: hovered != nil) { _, over in pointerOver(over) }
@@ -140,13 +151,15 @@ struct SidebarAgentStackView: View {
 }
 
 /// The stack at one point of its spread (`progress`, animated by SwiftUI frame by frame): its slot, the layers that
-/// draw it, and a region per mark that follows the pointer and carries the mark's tip.
+/// draw it, and the marks' regions (`Metrics.mark(at:)`), which follow the pointer, carry each mark's tip and take a
+/// click on a mark; the rest of the slot is the row's.
 private struct SidebarAgentStackLayout: View, Animatable {
     let items: [SidebarAgentStack.Item]
     var progress: CGFloat
     let hovered: String?
     let reserve: Bool
-    let hover: (String, Bool) -> Void
+    let hover: (String?) -> Void
+    let open: (String) -> Void
     @Environment(\.sidebarShown) private var shown
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.theme) private var theme
@@ -161,23 +174,48 @@ private struct SidebarAgentStackLayout: View, Animatable {
 
     var body: some View {
         let m = SidebarAgentStack.metrics
+        let width = m.slot(items.count, progress: progress, reserve: reserve)
+        let at = { (p: CGPoint) in m.mark(at: width - p.x, of: items.count, progress: progress).map { items[$0].id } }
         ZStack(alignment: .trailing) {
             SidebarAgentStackLayers(items: items, progress: progress, metrics: m,
                                     palette: .of(theme, dark: colorScheme == .dark, scale: displayScale),
                                     reduceMotion: reduceMotion, shown: shown)
                 .frame(width: m.width(SidebarAgentStack.limit, progress: 1), height: m.outer)
-            // A region per mark, each reaching halfway to its neighbours (no gap: the tip goes from mark to mark
-            // without going away); the first on top.
-            ForEach(Array(items.enumerated()).reversed(), id: \.element.id) { i, item in
+            // Each mark's tip, at its region.
+            ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
                 Color.clear
                     .frame(width: m.spreadStep, height: m.outer)
-                    .contentShape(Rectangle())
-                    .onHover { hover(item.id, $0) }
                     .hoverTip(item.label, shown: hovered == item.id)
                     .offset(x: m.spreadStep / 2 - m.centre(i, progress: progress))
             }
+            .allowsHitTesting(false)
         }
-        .frame(width: m.slot(items.count, progress: progress, reserve: reserve), height: m.outer, alignment: .trailing)
+        .frame(width: width, height: m.outer, alignment: .trailing)
+        // The marks' regions only: the slot's empty rest takes the row's pointer and click.
+        .contentShape(SidebarAgentRegions(metrics: m, count: items.count, progress: progress))
+        .onContinuousHover { phase in
+            switch phase {
+            case .active(let p): hover(at(p))
+            case .ended: hover(nil)
+            }
+        }
+        .onTapGesture(coordinateSpace: .local) { p in if let id = at(p) { open(id) } }
+    }
+}
+
+/// The marks' regions in the stack's slot (`Metrics.mark(at:)`), from its trailing edge.
+private struct SidebarAgentRegions: Shape {
+    let metrics: SidebarAgentStack.Metrics
+    let count: Int
+    let progress: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        for i in 0..<count {
+            let c = rect.maxX - metrics.centre(i, progress: progress)
+            p.addRect(CGRect(x: c - metrics.spreadStep / 2, y: rect.minY, width: metrics.spreadStep, height: rect.height))
+        }
+        return p
     }
 }
 
@@ -276,8 +314,8 @@ private struct SidebarAgentStackLayers: NSViewRepresentable {
 /// end and start run on key frames in the render server: from 12 o'clock it grows clockwise to a full circle, holds,
 /// then its tail catches up clockwise, eased in and out. No view is evaluated or drawn for it per frame. It runs only
 /// while the view is in a window that shows it and the sidebar is on screen; Reduce Motion: a full ring pulsing slowly
-/// in opacity. A disc lying over another cuts the one below (a mask): the row's own ground shows between them,
-/// whatever it is (plain, hovered, selected, the glass).
+/// in opacity. The rings lie above every disc (a ring is never covered); the discs, the first on top, overlap only
+/// in their empty parts (`Metrics.stackStep`).
 final class SidebarAgentStackLayerView: NSView {
     static let ringKey = "yahui.ring"
     static let pulseKey = "yahui.pulse"
@@ -287,21 +325,25 @@ final class SidebarAgentStackLayerView: NSView {
     static let stillEnd: CGFloat = 0.7
 
     final class Disc {
+        /// The disc.
         let container = CALayer()
         let image = CALayer()
+        /// The ring's own layer at the disc's place, above all the discs.
+        let halo = CALayer()
         let ring = CAShapeLayer()
-        let cut = CAShapeLayer()
         var look: SidebarAgentStack.Look?
         var kind: String??
 
         init() {
-            for l in [container, image, ring, cut] as [CALayer] { l.actions = Self.still }
+            for l in [container, image, halo, ring] as [CALayer] { l.actions = Self.still }
             container.addSublayer(image)
-            container.addSublayer(ring)
+            halo.addSublayer(ring)
             ring.fillColor = nil
             ring.lineCap = .round
-            cut.fillRule = .evenOdd
         }
+
+        /// The disc's and the ring's layers: they move, arrive and leave together.
+        var layers: [CALayer] { [container, halo] }
 
         /// No implicit animation: the stack moves only as its frames and spring say.
         static var still: [String: CAAction] { ["position": NSNull(), "bounds": NSNull(), "path": NSNull(), "contents": NSNull(),
@@ -374,17 +416,19 @@ final class SidebarAgentStackLayerView: NSView {
             discs[id] = nil
             if animated {
                 CATransaction.begin()
-                nonisolated(unsafe) let gone = disc.container
-                CATransaction.setCompletionBlock { gone.removeFromSuperlayer() }
-                let fade = CABasicAnimation(keyPath: "opacity")
-                fade.fromValue = disc.container.presentation()?.opacity ?? 1
-                fade.toValue = 0
-                fade.duration = DesignTokens.Motion.durFast
-                disc.container.opacity = 0
-                disc.container.add(fade, forKey: "yahui.leave")
+                nonisolated(unsafe) let gone = disc.layers
+                CATransaction.setCompletionBlock { gone.forEach { $0.removeFromSuperlayer() } }
+                for l in disc.layers {
+                    let fade = CABasicAnimation(keyPath: "opacity")
+                    fade.fromValue = l.presentation()?.opacity ?? 1
+                    fade.toValue = 0
+                    fade.duration = DesignTokens.Motion.durFast
+                    l.opacity = 0
+                    l.add(fade, forKey: "yahui.leave")
+                }
                 CATransaction.commit()
             } else {
-                disc.container.removeFromSuperlayer()
+                disc.layers.forEach { $0.removeFromSuperlayer() }
             }
         }
         var slide: Set<String> = []
@@ -397,17 +441,19 @@ final class SidebarAgentStackLayerView: NSView {
             } else {
                 disc = Disc()
                 discs[item.id] = disc
-                root.addSublayer(disc.container)
+                disc.layers.forEach(root.addSublayer)
                 if animated { fresh.insert(item.id) }
             }
             style(disc, item, palette: palette, restyle: restyle)
         }
-        // The first on top.
-        for (i, id) in ids.enumerated() { discs[id]?.container.zPosition = CGFloat(ids.count - i) }
+        // The first on top; every ring above every disc.
+        for (i, id) in ids.enumerated() {
+            discs[id]?.container.zPosition = CGFloat(ids.count - i)
+            discs[id]?.halo.zPosition = CGFloat(2 * ids.count - i)
+        }
         order = ids
         place(slide: slide)
-        for id in fresh {
-            guard let c = discs[id]?.container else { continue }
+        for c in fresh.compactMap({ discs[$0]?.layers }).joined() {
             let fade = CABasicAnimation(keyPath: "opacity")
             fade.fromValue = 0
             fade.toValue = 1
@@ -427,6 +473,7 @@ final class SidebarAgentStackLayerView: NSView {
         let side = CGRect(x: 0, y: 0, width: m.outer, height: m.outer)
         let centre = CGPoint(x: side.midX, y: side.midY)
         disc.container.bounds = side
+        disc.halo.bounds = side
         disc.image.frame = CGRect(x: centre.x - m.diameter / 2, y: centre.y - m.diameter / 2, width: m.diameter, height: m.diameter)
         disc.image.contentsScale = palette.scale
         if restyle || disc.kind != .some(item.kind) {
@@ -450,32 +497,23 @@ final class SidebarAgentStackLayerView: NSView {
         return p
     }
 
-    /// Each disc at `progress` from the trailing edge, each below another cut by the one above it. `slide`: discs
-    /// that changed place, sliding there with the sidebar's spring.
+    /// Each disc and its ring at `progress` from the trailing edge. `slide`: discs that changed place, sliding there
+    /// with the sidebar's spring.
     private func place(slide: Set<String>) {
         let m = metrics
         for (i, id) in order.enumerated() {
             guard let disc = discs[id] else { continue }
             let to = CGPoint(x: bounds.maxX - m.centre(i, progress: progress), y: bounds.midY)
-            let from = disc.container.position
-            disc.container.position = to
-            if slide.contains(id), from != to {
-                let s = CASpringAnimation(perceptualDuration: DesignTokens.Motion.durBase, bounce: 0.15)
-                s.keyPath = "position"
-                s.fromValue = NSValue(point: from)
-                s.toValue = NSValue(point: to)
-                disc.container.add(s, forKey: "yahui.slide")
-            }
-            if i == 0 {
-                disc.container.mask = nil
-            } else {
-                let c = m.outer / 2, cr = m.outer / 2 + SidebarAgentStack.Metrics.cut
-                let p = CGMutablePath()
-                p.addRect(CGRect(x: -2 * m.outer, y: -2 * m.outer, width: 5 * m.outer, height: 5 * m.outer))
-                p.addEllipse(in: CGRect(x: c + m.step(progress) - cr, y: c - cr, width: 2 * cr, height: 2 * cr))
-                disc.cut.frame = disc.container.bounds
-                disc.cut.path = p
-                if disc.container.mask !== disc.cut { disc.container.mask = disc.cut }
+            for l in disc.layers {
+                let from = l.position
+                l.position = to
+                if slide.contains(id), from != to {
+                    let s = CASpringAnimation(perceptualDuration: DesignTokens.Motion.durBase, bounce: 0.15)
+                    s.keyPath = "position"
+                    s.fromValue = NSValue(point: from)
+                    s.toValue = NSValue(point: to)
+                    l.add(s, forKey: "yahui.slide")
+                }
             }
         }
     }

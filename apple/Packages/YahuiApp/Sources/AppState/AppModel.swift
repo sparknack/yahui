@@ -606,11 +606,10 @@ import Observation
             }
         case .agent:
             // An agent row shows the workspace and tab of its first pane, focused on it.
-            if let m = row.machineId, let t = row.terminalId, let c = catalog.catalog(m), let term = c.terminal(t),
-               let paneId = term.paneIds.first, let pane = c.pane(paneId) {
-                window.select(row: row, workspace: WorkspaceRef(machineId: m, workspaceId: pane.workspaceId))
-                window.selectTab(pane.tabId, in: pane.workspaceId)
-                window.focusPane(paneId, in: pane.tabId)
+            if let m = row.machineId, let t = row.terminalId, let at = agentPane(terminalId: t, machineId: m) {
+                window.select(row: row, workspace: WorkspaceRef(machineId: m, workspaceId: at.workspaceId))
+                window.selectTab(at.tabId, in: at.workspaceId)
+                window.focusPane(at.paneId, in: at.tabId)
             } else {
                 window.select(row: row, workspace: nil)
             }

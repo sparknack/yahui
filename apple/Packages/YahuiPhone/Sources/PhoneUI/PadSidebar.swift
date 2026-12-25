@@ -33,8 +33,6 @@ struct PadSidebar: View {
                       search: Binding(get: { nav.search }, set: { nav.search = $0 })) { EmptyView() }
                 // Each list its own stack, as in the iPhone's tab bar.
                 .id(tab)
-                // A column as narrow as an iPhone: the list and its search field as there.
-                .environment(\.horizontalSizeClass, .compact)
             PadSidebarFoot(env: env, status: status, usage: UsageMeters.slot(slot), openSettings: openSettings, openUsage: openUsage)
         }
         .environment(\.homeSidebarPick, pick)
@@ -142,7 +140,8 @@ struct HomeChipsRow: View {
             }
             .scrollIndicators(.hidden)
             .onChange(of: shown, initial: true) { _, c in
-                DispatchQueue.main.async { withAnimation(.snappy) { proxy.scrollTo(c, anchor: .center) } }
+                // Only as far as brings it into view: a chip already seen keeps the row where it is.
+                DispatchQueue.main.async { withAnimation(.snappy) { proxy.scrollTo(c) } }
             }
         }
         .padding(.bottom, 4)

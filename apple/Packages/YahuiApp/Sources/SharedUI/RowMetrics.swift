@@ -3,15 +3,19 @@ import CoreGraphics
 import DesignSystem
 
 /// What a Row density step means for the rows drawn (iPhone and iPad): the Home lists (the
-/// iPad's sidebar) and the inspector's Files and Changes rows on touch.
+/// iPad's sidebar) and the inspector's Files and Changes rows on touch. Every step draws the Home rows flat on the
+/// list's ground, without separators; the steps differ in height and in where the secondary text goes.
 public struct RowMetrics: Equatable, Sendable {
-    /// Home rows in inset grouped cards (Roomy); otherwise a plain sidebar list.
-    public let cards: Bool
     /// A Home row's secondary text on a second line under the title; otherwise after the title
     /// on the same line, smaller and grey. The inspector's Changes rows on touch put their folder
     /// the same way.
     public let twoLines: Bool
-    /// A Home row's top and bottom inset; nil: the list style's own.
+    /// A Home row's least height (a one-line row has it too); Dynamic Type grows a row past it. Never under the
+    /// 44-point touch target.
+    public let homeRow: CGFloat
+    /// A Home row's top and bottom inset inside that height.
+    public let homeInset: CGFloat
+    /// An inspector Worktrees row's top and bottom inset on touch; nil: the list style's own.
     public let rowInset: CGFloat?
     /// Height of an inspector Files or Changes row on touch.
     public let inspectorRow: CGFloat
@@ -21,12 +25,14 @@ extension RowDensity {
     public var metrics: RowMetrics {
         switch self {
         case .compact:
-            RowMetrics(cards: false, twoLines: false, rowInset: nil, inspectorRow: DesignTokens.Layout.touchRowCompact)
+            RowMetrics(twoLines: false, homeRow: DesignTokens.Layout.touchRow, homeInset: 4, rowInset: nil,
+                       inspectorRow: DesignTokens.Layout.touchRowCompact)
         case .standard:
-            RowMetrics(cards: false, twoLines: true, rowInset: DesignTokens.Layout.touchRowInsetStandard,
+            // Two lines, 50 points: a 16-point title over a 13-point line, 5 points above and under.
+            RowMetrics(twoLines: true, homeRow: 50, homeInset: 5, rowInset: DesignTokens.Layout.touchRowInsetStandard,
                        inspectorRow: DesignTokens.Layout.touchRowStandard)
         case .roomy:
-            RowMetrics(cards: true, twoLines: true, rowInset: nil, inspectorRow: DesignTokens.Layout.touchRow)
+            RowMetrics(twoLines: true, homeRow: 60, homeInset: 10, rowInset: nil, inspectorRow: DesignTokens.Layout.touchRow)
         }
     }
 }

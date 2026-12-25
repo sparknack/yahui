@@ -161,13 +161,21 @@ struct HomeStack<Foot: View>: View {
     var body: some View {
         NavigationStack(path: $path) {
             HomeList(env: env, tab: tab, search: search)
-                .navigationBarTitleDisplayMode(.inline)
-                // The search field, under the (empty) navigation bar: pulled down to show. It searches everything.
-                .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: L10n.t("search.field"))
+                // The iPad's sidebar: a column as narrow as an iPhone, its lists as there; the stack's bar keeps the
+                // window's width class, which puts the search field in the bar's own row.
+                .modifier(CompactColumn(on: sidebarPick != nil))
+                // iPhone: the list's name large, on the line of the gear; the iPad's sidebar has no title.
+                .navigationTitle(sidebarPick == nil ? title : "")
+                .toolbarTitleDisplayMode(sidebarPick == nil ? .inlineLarge : .inline)
+                // The search field, always shown: under the title on iPhone; in the iPad's sidebar the bar's own row,
+                // at the card's top (the sidebar has no title for a row of its own). It searches everything.
+                .searchable(text: $search, placement: sidebarPick == nil ? .navigationBarDrawer(displayMode: .always) : .toolbarPrincipal,
+                            prompt: L10n.t("search.field"))
                 .searchFocused($fieldFocused)
                 // The keyboard's search key, and a hardware keyboard's Return when it reaches the field as that.
                 .onSubmit(of: .search) { sidebarPick?.submit() }
-                .safeAreaBar(edge: .top) { if sidebarPick != nil { HomeChipsRow(env: env) } }
+                // Over the list's top, not in a bar: a bar's container took every tap from the rows under it.
+                .safeAreaInset(edge: .top, spacing: 0) { if sidebarPick != nil { HomeChipsRow(env: env) } }
                 .safeAreaInset(edge: .bottom) { foot() }
                 .navigationDestination(for: PhoneRoute.self) { route in
                     Group {
@@ -176,6 +184,7 @@ struct HomeStack<Foot: View>: View {
                         case .workspace(let ref): PaneScreen(env: env, ref: ref)
                         }
                     }
+                    .modifier(CompactColumn(on: sidebarPick != nil))
                     // Also from the pushed screens: a stack restored at a start shows its last screen, and the
                     // list under it is not laid out (nor its hook made) until it is shown.
                     .background(InteractivePop().frame(width: 0, height: 0).accessibilityHidden(true))
@@ -185,13 +194,29 @@ struct HomeStack<Foot: View>: View {
                 // On the way back from a pane screen the tab bar comes in with the list, not after it, and the
                 // list keeps the bar's room meanwhile (iPhone: the iPad's sidebar has no tab bar).
                 .background { if sidebarPick == nil { TabBarAlongsideBack().ignoresSafeArea().accessibilityHidden(true) } }
-                // The search field hidden at rest, until pulled down.
-                .background(SearchDrawerHidden(settles: sidebarPick != nil).frame(width: 0, height: 0).accessibilityHidden(true))
         }
         // In the iPad's sidebar (one stack on screen) the field's focus and the navigation's follow each other: the
         // Search command puts the keyboard in the field, Esc in an empty field takes it out.
         .onChange(of: fieldFocused) { _, f in if sidebarPick != nil, env.nav.searchFocused != f { env.nav.searchFocused = f } }
         .onChange(of: env.nav.searchFocused, initial: true) { _, f in if sidebarPick != nil, fieldFocused != f { fieldFocused = f } }
+    }
+
+    /// The iPhone's title: the tab's name (the Needs you tab's list, Recent or Needs you; the Groups tab's group).
+    private var title: String {
+        switch tab {
+        case .needsYou: env.nav.needs.title
+        case .groups: HomeModel.chosenGroup(model: env.model, group: env.nav.group)?.name ?? tab.title
+        default: tab.title
+        }
+    }
+}
+
+/// The compact width class on a view in the iPad's sidebar (`on`).
+private struct CompactColumn: ViewModifier {
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        if on { content.environment(\.horizontalSizeClass, .compact) } else { content }
     }
 }
 
@@ -316,25 +341,34 @@ struct HomeList: View {
                         Section {
                             ForEach(hits) { HomeHitRow(env: env, hit: $0, highlighted: $0.id == highlight) }
                         }
+                        .listSectionSeparator(.hidden)
                     }
                     ForEach(sections) { s in
                         Section {
-                            ForEach(s.rows) { row in HomeRowLink(env: env, row: row, listGroup: listGroup) }
-                        } header: {
-                            if let kind = s.agentGroup {
-                                // Needs you's groups fold with the list's own motion; the fold is the Mac's preference.
-                                AgentGroupHeader(kind: kind, title: s.title, count: s.count, open: s.open) {
-                                    withAnimation(reduceMotion ? nil : .snappy) {
-                                        model.sidebar.setAgentGroupOpen(kind, !model.sidebar.isAgentGroupOpen(kind))
+                            // The header as the section's first row: drawn at its own height, on the rows' leading
+                            // edge (a section header has the list's own padding around it).
+                            Group {
+                                if let kind = s.agentGroup {
+                                    // Needs you's groups fold with the list's own motion; the fold is the Mac's preference.
+                                    AgentGroupHeader(kind: kind, title: s.title, count: s.count, open: s.open) {
+                                        withAnimation(reduceMotion ? nil : .snappy) {
+                                            model.sidebar.setAgentGroupOpen(kind, !model.sidebar.isAgentGroupOpen(kind))
+                                        }
                                     }
+                                } else if tab != .projects {
+                                    // The Projects tab's one section: the tab already says "Projects".
+                                    MachineHeader(model: model, title: s.title, words: s.words, machineId: s.machineId)
                                 }
-                            } else if tab != .projects {
-                                // The Projects tab's one section: the tab already says "Projects".
-                                MachineHeader(model: model, title: s.title, words: s.words, machineId: s.machineId)
                             }
+                            .listRowInsets(.vertical, 0)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                            .moveDisabled(true)
+                            ForEach(s.rows) { row in HomeRowLink(env: env, row: row, listGroup: listGroup) }
                         } footer: {
                             if let f = s.footer { Text(f) }
                         }
+                        .listSectionSeparator(.hidden)
                     }
                 }
             }
@@ -342,7 +376,7 @@ struct HomeList: View {
             // A machine or a project hit opened: this tab's list at it, once.
             .onChange(of: env.nav.reveal, initial: true) { _, r in reveal(r, in: sections, proxy: proxy) }
         }
-        .modifier(HomeListStyle(metrics: model.preferences.rowDensity.metrics))
+        .modifier(HomeListLook(metrics: model.preferences.rowDensity.metrics))
         // In the iPad's sidebar the system sidebar's material shows through.
         .scrollContentBackground(sidebarPick == nil ? .automatic : .hidden)
         // Under a carried pane the sidebar's list moves only near its edges.
@@ -440,6 +474,9 @@ struct HomeList: View {
         return Section {
             ForEach(rows) { r in
                 HomeRowFace(env: env, row: r.row)
+                    .listRowInsets(.vertical, env.model.preferences.rowDensity.metrics.homeInset)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                     .opacity(r.row.disabled ? 0.5 : 1)
                     .moveDisabled(!r.movable)
                     .accessibilityElement(children: .combine)
@@ -449,6 +486,7 @@ struct HomeList: View {
         } header: {
             RuntimeLabelText(set.label).accessibilityIdentifier("home.section.\(set.title)")
         }
+        .listSectionSeparator(.hidden)
     }
 
     /// A row let go in another place: one `workspace.move`, the new order drawn until the catalog brings it. A
@@ -495,6 +533,10 @@ struct HomeRowLink: View {
                 .modifier(HomeRowActions(env: env, row: row, listGroup: listGroup))
             }
             .opacity(row.disabled ? 0.5 : 1)
+            // The row's own: flat on the list's ground like every other row, its height.
+            .listRowInsets(.vertical, env.model.preferences.rowDensity.metrics.homeInset)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         } else {
             link
         }
@@ -523,6 +565,8 @@ struct HomeRowLink: View {
         .modifier(OptionalRowDrop(model: env.model, ref: dropRef))
         .accessibilityIdentifier("home.row.\(row.title)")
         .modifier(PickedRow(picked: sidebarPick?.isPicked(row) == true))
+        .listRowInsets(.vertical, env.model.preferences.rowDensity.metrics.homeInset)
+        .listRowSeparator(.hidden)
         // The long-press menu and the left swipe (HomeActions.swipes).
         .modifier(HomeRowActions(env: env, row: row, listGroup: listGroup))
     }
@@ -559,16 +603,16 @@ struct HomeRowFace: View {
 
     var body: some View {
         let m = env.model.preferences.rowDensity.metrics
-        return HStack(spacing: 12) {
+        return HStack(spacing: 10) {
             HomeRowIcon(env: env, row: row).frame(width: 24)
             if !row.oneLine(twoLines: m.twoLines) {
-                VStack(alignment: .leading, spacing: m.cards ? 2 : 0) {
-                    Text(row.title).foregroundStyle(theme.color(.text)).lineLimit(1)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(row.title).font(.callout).foregroundStyle(theme.color(.text)).lineLimit(1)
                     if let s = row.subtitle { Text(s).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
                 }
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(row.title).foregroundStyle(theme.color(.text)).lineLimit(1).layoutPriority(1)
+                    Text(row.title).font(.callout).foregroundStyle(theme.color(.text)).lineLimit(1).layoutPriority(1)
                     if let s = row.subtitle { Text(s).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
                 }
             }
@@ -583,8 +627,9 @@ struct HomeRowFace: View {
                     .accessibilityIdentifier("home.dot.\(row.title)")
             }
         }
+        // The row's least height inside its insets (`RowMetrics.homeRow`); a large text size grows it.
+        .frame(minHeight: m.homeRow - 2 * m.homeInset)
         .contentShape(Rectangle())
-        .listRowInsets(.vertical, m.rowInset)
     }
 
     /// A muted agent's glyph, as the Mac's agent rows draw it.
@@ -656,7 +701,7 @@ struct HomeHitRow: View {
     @Environment(\.homeSidebarPick) private var sidebarPick
 
     /// The body's and the footnote's sizes (the home rows' title and secondary text).
-    private static let titleSize: CGFloat = 17
+    private static let titleSize: CGFloat = 16
     private static let pathSize: CGFloat = 13
 
     var body: some View {
@@ -664,11 +709,11 @@ struct HomeHitRow: View {
         let lines = SearchHitLines(hit)
         let own = lines.own.map { [$0] } ?? []
         Button { open() } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 icon.frame(width: 24)
                 Group {
                     if m.twoLines || lines.above.isEmpty {
-                        VStack(alignment: .leading, spacing: m.cards ? 2 : 0) {
+                        VStack(alignment: .leading, spacing: 1) {
                             BreadcrumbLine(segments: own, width: width, size: Self.titleSize)
                             if !lines.above.isEmpty {
                                 BreadcrumbLine(segments: lines.above, width: width, size: Self.pathSize, ownLast: false)
@@ -691,11 +736,13 @@ struct HomeHitRow: View {
                 .clipped()
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             }
+            .frame(minHeight: m.homeRow - 2 * m.homeInset)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .listRowInsets(.vertical, m.rowInset)
-        .listRowBackground(highlighted ? RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.color(.link).opacity(0.18)) : nil)
+        .listRowInsets(.vertical, m.homeInset)
+        .listRowBackground(ZStack { if highlighted { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.color(.link).opacity(0.18)) } })
+        .listRowSeparator(.hidden)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(hit.segments.map(\.text).joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
@@ -733,16 +780,19 @@ struct HomeHitRow: View {
     }
 }
 
-/// A Home list's style for the Row density: inset grouped cards (Roomy) or a plain sidebar list.
-private struct HomeListStyle: ViewModifier {
+/// A Home list's look: the system's plain list (no margin above its first row, its rows on the screen's standard
+/// side margins) with every row flat on its ground and no separators (the rows and sections say so themselves), each
+/// row only as high as it draws itself (a Home row: the Row density's height, `RowMetrics.homeRow`; a header row
+/// less), no gap between sections beyond the headers' own.
+private struct HomeListLook: ViewModifier {
     let metrics: RowMetrics
 
     func body(content: Content) -> some View {
-        if metrics.cards {
-            content.listStyle(.insetGrouped)
-        } else {
-            content.listStyle(.sidebar)
-        }
+        content
+            .listStyle(.plain)
+            .listSectionSpacing(0)
+            .environment(\.defaultMinListRowHeight, 0)
+            .environment(\.defaultMinListHeaderHeight, 0)
     }
 }
 
@@ -756,7 +806,8 @@ private struct PickedRow: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .listRowBackground(capsule)
+            // Nothing under a row that is not picked: the rows lie flat on the list's ground.
+            .listRowBackground(ZStack { capsule })
             .animation(reduceMotion ? nil : .snappy(duration: DesignTokens.Motion.durBase), value: picked)
             .accessibilityAddTraits(picked ? .isSelected : [])
     }
@@ -793,8 +844,9 @@ struct GroupView: View {
         let rows = HomeModel.find(rowId, in: HomeModel.sections(model: env.model))?.children ?? []
         List {
             Section { ForEach(rows) { HomeRowLink(env: env, row: $0) } }
+                .listSectionSeparator(.hidden)
         }
-        .modifier(HomeListStyle(metrics: env.model.preferences.rowDensity.metrics))
+        .modifier(HomeListLook(metrics: env.model.preferences.rowDensity.metrics))
         .scrollContentBackground(sidebarPick == nil ? .automatic : .hidden)
         .background { if sidebarPick != nil { CarriedListHold(model: env.model) } }
         .navigationTitle(title)

@@ -206,25 +206,30 @@ final class NeedsRecentTests: XCTestCase {
         launch()
         showNeedsYou()
         let active = wait(el("needs.group.active"), 15, "Active's header")
-        let done = wait(el("needs.group.done"), 5, "Done's header")
-        let idle = wait(el("needs.group.idle"), 5, "Idle's header")
-        XCTAssertLessThan(active.frame.maxY, done.frame.minY, "Active, then Done")
-        XCTAssertLessThan(done.frame.maxY, idle.frame.minY, "Done, then Idle")
-        XCTAssertEqual(idle.value as? String, "collapsed", "Idle starts folded")
-        XCTAssertFalse(el("home.row.Docs").exists, "Idle's agent not listed while folded")
         let tabBar = wait(el("home.row.Tab bar"), 5, "the waiting yahui agent")
         XCTAssertTrue(tabBar.label.contains("Needs you"), "it says it waits: \(tabBar.label)")
         XCTAssertLessThanOrEqual(el("home.row.Index build").frame.maxY, el("home.row.Sync").frame.minY, "the waiting agents before the working one")
+        shot("needs-8-groups")
+        // The iPad's sidebar can be shorter than the list: the rest is brought up under the finger.
+        let done = reveal(el("needs.group.done"), "Done's header")
+        XCTAssertLessThan(active.frame.maxY, done.frame.minY, "Active, then Done")
+        reveal(el("home.row.Scratch"), "the done agent")
         XCTAssertGreaterThan(el("home.row.Scratch").frame.midY, done.frame.midY, "the done agent under Done")
         XCTAssertFalse(el("home.row.Scratch").label.contains("Needs you"), "Done says it: no words of its own")
-        shot("needs-8-groups")
+        let idle = reveal(el("needs.group.idle"), "Idle's header")
+        XCTAssertLessThan(el("home.row.Scratch").frame.maxY, idle.frame.minY, "Done, then Idle")
+        XCTAssertEqual(idle.value as? String, "collapsed", "Idle starts folded")
+        XCTAssertFalse(el("home.row.Docs").exists, "Idle's agent not listed while folded")
 
+        // Idle unfolded, then Active folded (back at the list's top).
+        idle.tap()
+        reveal(el("home.row.Docs"), "Idle unfolded: meadow's idle agent")
+        XCTAssertEqual(idle.value as? String, "expanded")
+        reveal(active, "Active's header", up: false)
         active.tap()
         XCTAssertTrue(waitFor(5) { !self.el("home.row.Tab bar").exists }, "Active folded")
         XCTAssertEqual(active.value as? String, "collapsed")
-        idle.tap()
-        wait(el("home.row.Docs"), 5, "Idle unfolded: meadow's idle agent")
-        XCTAssertEqual(idle.value as? String, "expanded")
+        wait(el("home.row.Docs"), 5, "Idle still open")
         shot("needs-9-folded")
 
         app.terminate()
@@ -246,6 +251,18 @@ final class NeedsRecentTests: XCTestCase {
         // Idle back to folded, as a fresh launch has it.
         app.terminate()
         launch(reset: true)
+    }
+
+    /// `e` in the visible part of the list, which is moved under the finger until it is (up: towards its end); a list
+    /// that already shows it is not moved.
+    @discardableResult
+    func reveal(_ e: XCUIElement, _ what: String, up: Bool = true, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let list = app.collectionViews.containing(NSPredicate(format: "identifier BEGINSWITH 'needs.group.'")).firstMatch
+        for _ in 0..<4 where !(e.exists && e.isHittable) && list.exists {
+            if up { list.swipeUp(velocity: .slow) } else { list.swipeDown(velocity: .slow) }
+        }
+        XCTAssertTrue(e.exists && e.isHittable, "not in view: \(what)", file: file, line: line)
+        return e
     }
 
     /// Needs you's list shown: the iPad's chip, the iPhone's tab (its column taken down).

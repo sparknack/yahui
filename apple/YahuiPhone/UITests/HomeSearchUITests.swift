@@ -65,6 +65,13 @@ final class HomeSearchUITests: XCTestCase {
         // A tab's label in the Projects tab: the tab, on its machine and workspace (Projects lists no tab).
         let tab = wait(el("home.hit.studio/meadow/bench"), 5, "meadow's bench tab")
         shot("search-1-projects-light")
+        // A software keyboard is put away by its search key (the text stays): the tab bar is under it while it is up.
+        let searchKey = app.keyboards.buttons.matching(NSPredicate(format: "label ==[c] 'search'")).firstMatch
+        if searchKey.exists {
+            searchKey.tap()
+            XCTAssertTrue(waitFor(5) { !self.app.keyboardShown }, "the search key: the keyboard away")
+        }
+        XCTAssertTrue(tab.isHittable, "the hits stay")
         for name in ["Machines", "Groups", "Needs you"] {
             app.showHomeTab(name)
             XCTAssertTrue(el("home.hit.studio/meadow/bench").waitForExistence(timeout: 5), "\(name): the same hit")
@@ -172,7 +179,7 @@ final class HomeSearchUITests: XCTestCase {
 
         // More hits than fit: the highlighted row stays on screen as ↓ goes down the list.
         app.typeText("e")
-        XCTAssertTrue(waitFor(5) { self.hits().count >= 3 }, "many hits")
+        XCTAssertTrue(waitFor(5) { self.hits().count >= 3 }, "many hits: \(hits().count), field \(field.value as? String ?? "-"), in it \(focused(field))")
         let first = hits().element(boundBy: 0).identifier
         for _ in 0..<20 { key(.downArrow) }
         let lit = hits().matching(NSPredicate(format: "selected == true")).firstMatch

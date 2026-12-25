@@ -49,6 +49,14 @@ final class SeenTests: XCTestCase {
             .map { "\($0.identifier)=\($0.label)" }.joined(separator: " | ")
     }
 
+    /// `e` in the visible part of the sidebar's list, which is moved up under the finger until it is (the iPad's
+    /// sidebar can be shorter than Needs you's list); a list that already shows it is not moved.
+    func reveal(_ e: XCUIElement) -> Bool {
+        let list = app.collectionViews.containing(NSPredicate(format: "identifier BEGINSWITH 'needs.group.'")).firstMatch
+        for _ in 0..<4 where !(e.exists && e.isHittable) && list.exists { list.swipeUp(velocity: .slow) }
+        return e.exists && e.isHittable
+    }
+
     /// `e`'s label says `word` for `seconds` in a row (it does not change while nothing looks at the pane).
     func keeps(_ e: @autoclosure () -> XCUIElement, _ word: String, for seconds: TimeInterval = 3) -> Bool {
         let end = Date().addingTimeInterval(seconds)
@@ -63,7 +71,8 @@ final class SeenTests: XCTestCase {
     func test1PhonePaneScreen() throws {
         try XCTSkipIf(pad, "iPhone only")
         app.launch()
-        // Listed on Home only: both stay done.
+        // Listed on Home only: both stay done. Home starts on All, which lists no agent.
+        app.showHomeTab("Needs you")
         wait(el("home.row.Tab bar"), 15, "Needs you's list")
         if !scratchRow.waitForExistence(timeout: 5) { print("NEEDS ROWS \(rows())") }
         wait(scratchRow, 1, "Scratch, done, in Needs you")
@@ -114,7 +123,9 @@ final class SeenTests: XCTestCase {
         app.launch()
         let machines = el("sidebar.tab.machines")
         if !machines.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
-        wait(scratchRow, 15, "Scratch, done, in Needs you")
+        wait(el("sidebar.tab.needsYou"), 5, "the Needs you chip").tap()
+        wait(el("needs.group.active"), 15, "Needs you's list")
+        XCTAssertTrue(reveal(scratchRow), "Scratch, done, in Needs you: \(rows())")
         machines.tap()
         let kingfish = wait(el("home.row.kingfish"), 10, "kingfish")
         XCTAssertTrue(kingfish.label.contains("done"), "kingfish done: \(kingfish.label)")
@@ -126,7 +137,8 @@ final class SeenTests: XCTestCase {
         XCTAssertTrue(keeps(self.el("home.row.kingfish"), "done"), "kingfish not in the window: still done")
         el("sidebar.tab.needsYou").tap()
         if el("needs.picker").waitForExistence(timeout: 3) { el("needs.pick.needsYou").tap() }
-        wait(scratchRow, 5, "Needs you's list")
+        wait(el("needs.group.active"), 5, "Needs you's list")
+        XCTAssertTrue(reveal(scratchRow), "Scratch in Needs you's list: \(rows())")
         XCTAssertTrue(keeps(self.scratchRow, "Scratch", for: 3), "another tab's pane: still done")
         shot("seen-4-pad-other-tab-done")
 

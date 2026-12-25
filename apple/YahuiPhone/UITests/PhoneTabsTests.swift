@@ -71,9 +71,10 @@ final class PhoneTabsTests: XCTestCase {
             XCTAssertTrue(el("home.row.Tab bar").label.contains("Needs you"), "its words: \(el("home.row.Tab bar").label)")
             XCTAssertLessThan(active.frame.midY, el("home.row.Tab bar").frame.midY, "the rows under their group's header")
             XCTAssertLessThanOrEqual(el("home.row.Index build").frame.maxY, el("home.row.Sync").frame.minY, "the waiting agents before the working one")
-            // The old header: the title "Yahui", the search field under it.
-            XCTAssertFalse(app.navigationBars["Yahui"].exists, "no title above the list")
-            XCTAssertFalse(app.searchFields.firstMatch.exists && app.searchFields.firstMatch.isHittable, "the search field hides until pulled down")
+            // The header: the tab's name large on the gear's line, the search field always shown under it.
+            XCTAssertTrue(app.navigationBars.staticTexts["Needs you"].exists, "the tab's name above the list")
+            XCTAssertTrue(app.searchFields.firstMatch.exists && app.searchFields.firstMatch.isHittable, "the search field shown")
+            XCTAssertLessThan(app.searchFields.firstMatch.frame.maxY, active.frame.minY, "the list under the field")
 
             // Projects not grouped: no Projects tab. The bar is read from Needs you, not from Settings.
             app.setGroupProjects(false)

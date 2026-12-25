@@ -211,6 +211,9 @@ struct TerminalPaneContent: View {
     /// names its chat for the native message box, which says when it holds the keyboard).
     public static func holder(own: UIView?, paneKey: String? = nil, now: Date = Date()) -> KeyboardHandoff.Holder {
         guard let r = FirstResponder.find() else {
+            // A message box says itself when it holds the keyboard; its field is not always found as the window's
+            // first responder.
+            if let c = KeyboardHandoff.chat, c.held { return c.id == paneKey ? .thisPane : .otherPane }
             return KeyboardHandoff.holderOfNothing(left: KeyboardHandoff.paneViewLeft, now: now)
         }
         if let v = r as? UIView, let own, v === own || v.isDescendant(of: own) { return .thisPane }

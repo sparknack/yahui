@@ -106,6 +106,12 @@ final class HomeLookTests: XCTestCase {
         shot("look-phone-needs-ax")
     }
 
+    /// Wholly inside the sidebar's card (its foot's edges), where a finger reaches it.
+    func inSidebar(_ e: XCUIElement) -> Bool {
+        let card = el("sidebar.usageAge").exists ? el("sidebar.settings").frame.maxX + 14 : window.width
+        return e.exists && e.frame.minX >= 8 && e.frame.maxX <= card
+    }
+
     func showSidebar() {
         let all = el("sidebar.tab.all")
         if !all.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
@@ -125,6 +131,14 @@ final class HomeLookTests: XCTestCase {
         // The capsule on its way to the next row picked.
         el("home.row.kingfish").tap()
         for i in 1...3 { shot("look-pad-capsule-\(i)") }
+        // A workspace inside an opened group: the capsule on its row.
+        el("home.row.yahui").tap()
+        let child = wait(el("home.row.tab-bar"), 5, "yahui's workspaces")
+        child.tap()
+        XCTAssertTrue(waitFor(5) { child.isSelected && !self.el("home.row.kingfish").isSelected }, "the mark on tab-bar")
+        sleep(1)
+        shot("look-pad-child-picked")
+        el("home.row.yahui").tap()
         el("sidebar.tab.needsYou").tap()
         headersAligned()
         shot("look-pad-needs")
@@ -135,9 +149,14 @@ final class HomeLookTests: XCTestCase {
         el("sidebar.tab.group.Release").tap()
         wait(el("home.row.carousel"), 5, "Release's members")
         shot("look-pad-group")
-        el("sidebar.tab.machines").swipeLeft()
+        // The chips row under the finger: to its end, then back to its start.
+        // On the chip shown (scrolled into view, and still in view at the row's end).
+        let chip = wait(el("sidebar.tab.group.Release"), 5, "Release's chip")
+        chip.swipeLeft()
         sleep(1)
+        XCTAssertFalse(inSidebar(el("sidebar.tab.all")), "the row moved under the finger: \(el("sidebar.tab.all").frame)")
         shot("look-pad-chips-scrolled")
+        for _ in 0..<3 where !inSidebar(el("sidebar.tab.all")) { chip.swipeRight() }
         el("sidebar.tab.all").tap()
         XCUIDevice.shared.orientation = .portrait
         sleep(2)
@@ -155,6 +174,23 @@ final class HomeLookTests: XCTestCase {
             XCTAssertEqual(el("sidebar.usage").exists, usage != "none", "usage lines with \(usage)")
             shot("look-pad-foot-\(usage)")
         }
+    }
+
+    /// iPad: a tap on a workspace's row in the sidebar opens it in the window, its row marked; a tap on another row
+    /// opens that one and the mark goes with it.
+    func test4PadRowTapOpensTheWorkspace() throws {
+        try XCTSkipIf(!pad, "iPad only")
+        launch()
+        showSidebar()
+        let meadow = wait(el("home.row.meadow"), 15)
+        XCTAssertTrue(meadow.isHittable, "meadow's row can be tapped")
+        meadow.tap()
+        let opened = waitFor(10) { self.el("tab.capsule.m-studio-w4-t0").exists }
+        XCTAssertTrue(opened, "the window shows meadow")
+        XCTAssertTrue(waitFor(3) { self.el("home.row.meadow").isSelected }, "meadow's row marked")
+        let kingfish = wait(el("home.row.kingfish"), 5)
+        kingfish.tap()
+        XCTAssertTrue(waitFor(10) { kingfish.isSelected && !self.el("home.row.meadow").isSelected }, "the mark on kingfish")
     }
 
     /// With Reduce Motion on (set on the Simulator by the runner): the arcs stand still and the capsule does not travel.

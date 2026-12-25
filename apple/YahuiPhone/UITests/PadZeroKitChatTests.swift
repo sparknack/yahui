@@ -115,7 +115,10 @@ final class PadZeroKitChatTests: XCTestCase {
             b.frame.midX > chat.frame.minX && b.frame.midX < chat.frame.maxX && abs(b.frame.maxY - chat.frame.maxY) < 30
         }
     }
-    func field(_ chat: XCUIElement) -> XCUIElement? { box(chat)?.descendants(matching: .any).matching(identifier: "composer.field").firstMatch }
+    /// The box's field, where the box is or lifted over the chat by a keyboard (a hardware keyboard's key bar lifts it too).
+    func field(_ chat: XCUIElement) -> XCUIElement? {
+        (box(chat) ?? liftedBox(chat))?.descendants(matching: .any).matching(identifier: "composer.field").firstMatch
+    }
     func boxHasKeyboard(_ chat: XCUIElement) -> Bool { field(chat).map { hasFocus($0) } ?? false }
 
     /// The plates' titles (DemoClient: kingfish's agent, Review, Notes).
@@ -211,7 +214,11 @@ final class PadZeroKitChatTests: XCTestCase {
         fa.tap()
         XCTAssertTrue(waitFor(5) { self.hasFocus(fa) }, "the focused plate's box takes the keyboard")
         fa.typeText("Count the sealed segments")
-        guard let send = box(ca)?.descendants(matching: .any).matching(identifier: "composer.send").firstMatch else { return XCTFail("Send") }
+        // The keyboard (also a hardware keyboard's key bar) lifts the box over the chat.
+        guard let send = (box(ca) ?? liftedBox(ca))?.descendants(matching: .any).matching(identifier: "composer.send").firstMatch else {
+            let boxes = app.descendants(matching: .any).matching(identifier: "composer.box").allElementsBoundByIndex.map { $0.frame }
+            return XCTFail("Send: boxes \(boxes), chat \(ca.frame), keyboard \(app.keyboards.firstMatch.frame)")
+        }
         send.tap()
         XCTAssertTrue(waitFor(15) { (self.reading(ca, "lastItem") ?? "").contains("sealed") }, "sent into that plate's conversation: \(reading(ca, "lastItem") ?? "-")")
 
@@ -221,7 +228,9 @@ final class PadZeroKitChatTests: XCTestCase {
         XCTAssertEqual(scrollsToTop(cb), 1, "one chat scrolls to the start")
 
         title(a)?.tap()
-        XCTAssertTrue(waitFor(5) { self.isFocused(a) && self.boxHasKeyboard(ca) && !self.boxHasKeyboard(cb) }, "the keyboard follows the focus to \(a)'s box")
+        let follows = waitFor(5) { self.isFocused(a) && self.boxHasKeyboard(ca) && !self.boxHasKeyboard(cb) }
+        if !follows { shot("zk-focus-title-tapped") }
+        XCTAssertTrue(follows, "the keyboard follows the focus to \(a)'s box: \(a) focused \(isFocused(a)), its box \(boxHasKeyboard(ca)), \(b)'s box \(boxHasKeyboard(cb)), keyboard \(keyboardUp)")
         app.typeText("x")
         XCTAssertTrue(waitFor(3) { (self.field(ca)?.value as? String) == "x" }, "typed into the focused plate's box")
 
@@ -229,6 +238,8 @@ final class PadZeroKitChatTests: XCTestCase {
         // conversation puts it away on the iPhone.
         cb.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
         XCTAssertTrue(waitFor(5) { self.isFocused(b) && !self.keyboardUp }, "the tapped conversation's plate focused, the keyboard away")
+        // The plate's focus and the keyboard do not fight: it stays away, the plate stays focused.
+        XCTAssertFalse(waitFor(2) { self.keyboardUp || !self.isFocused(b) }, "the keyboard stays away, \(b) stays focused")
         shot("zk-focus-side-by-side")
     }
 

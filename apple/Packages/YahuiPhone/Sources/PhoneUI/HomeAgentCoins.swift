@@ -31,7 +31,7 @@ struct HomeAgentCoins: View {
         ZStack(alignment: .trailing) {
             // The last drawn first: the first ends on top.
             ForEach(Array(coins.enumerated()).reversed(), id: \.element.id) { i, c in
-                HomeAgentCoin(coin: c, cuts: i < coins.count - 1)
+                HomeAgentCoin(coin: c, cuts: i < coins.count - 1, covered: i > 0)
                     .frame(width: outer, height: outer)
                     .offset(x: -CGFloat(i) * Self.step)
             }
@@ -57,10 +57,15 @@ struct HomeAgentLeadCoin: View {
     }
 }
 
-/// One coin: the gap it cuts into the coins under it (`cuts`), its disc, its arc or its waiting dot.
+/// One coin: the gap it cuts into the coins under it (`cuts`), its disc, its arc or its waiting dot. A coin under
+/// another (`covered`) shows nothing beside the coin over it, as the Mac's stack where the coin above covers the
+/// one below with its ring: its arc shows only on its own open side, up to the gap cut by the coin over it, and its
+/// dot, which would sit under the coin over it and show only as a sliver at that coin's edge, is not drawn (waiting
+/// agents come first, so the top coin carries one).
 private struct HomeAgentCoin: View {
     let coin: AgentCoins.Item
     let cuts: Bool
+    var covered = false
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -71,8 +76,21 @@ private struct HomeAgentCoin: View {
                 Circle().frame(width: d + 2 * HomeAgentCoins.gap, height: d + 2 * HomeAgentCoins.gap).blendMode(.destinationOut)
             }
             SidebarAgentDisc(kind: coin.kind, diameter: d)
-            if coin.look == .working { arc }
-            if coin.look.waits {
+            if coin.look == .working {
+                if covered {
+                    // From the leading edge (the stroke's half width past the arc's frame) to where the coin over it
+                    // cuts its gap.
+                    let size = d + 2 * HomeAgentCoins.arcOffset, past = HomeAgentCoins.arcWidth
+                    arc.mask(alignment: .leading) {
+                        Rectangle()
+                            .frame(width: size / 2 + HomeAgentCoins.step - d / 2 - HomeAgentCoins.gap + past, height: size + 2 * past)
+                            .offset(x: -past)
+                    }
+                } else {
+                    arc
+                }
+            }
+            if coin.look.waits, !covered {
                 let dot: CGFloat = 9
                 ZStack {
                     Circle().frame(width: dot + 3, height: dot + 3).blendMode(.destinationOut)

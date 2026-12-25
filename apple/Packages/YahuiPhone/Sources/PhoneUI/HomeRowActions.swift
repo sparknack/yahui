@@ -185,9 +185,9 @@ struct NewWorkspaceButton: ToolbarContent {
 
 /// A section's header in the Mac sidebar's machine header style: the machine's name small and semibold, what it says
 /// after it on the same line (`HomeSection.words`: its runtime and instance as every list writes them, then its state,
-/// offline or upgrade needed) in the secondary colour, then a hairline to the trailing edge. The words give way first,
-/// then the name, cut at its end; with a large text size the header grows. New Workspace… on its machine on a
-/// long-press.
+/// offline or upgrade needed) in the tertiary colour, then a hairline to the trailing edge; 12 points above, 4 under.
+/// The words give way first, then the name, cut at its end; with a large text size the header grows. New Workspace…
+/// on its machine on a long-press.
 struct MachineHeader: View {
     let model: AppModel
     let title: String
@@ -205,14 +205,17 @@ struct MachineHeader: View {
 
     private var label: some View {
         HStack(spacing: 8) {
-            Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1).layoutPriority(2)
+            // The system's grey itself, not one relative to a header's (which made it fainter).
+            Text(title).font(.footnote.weight(.semibold)).foregroundStyle(Color(uiColor: .secondaryLabel)).lineLimit(1).layoutPriority(2)
             if let words {
-                Text(words).font(.footnote).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
+                Text(words).font(.footnote).foregroundStyle(Color(uiColor: .tertiaryLabel)).lineLimit(1).layoutPriority(1)
             }
             Rectangle().fill(Color(uiColor: .separator)).frame(height: 1 / max(displayScale, 1))
                 .frame(minWidth: 0, maxWidth: .infinity)
                 .accessibilityHidden(true)
         }
+        .padding(.top, 12)
+        .padding(.bottom, 4)
         .textCase(nil)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
@@ -222,32 +225,35 @@ struct MachineHeader: View {
     }
 }
 
-/// An agent group's header in Needs you, in the machine headers' style: its name small and semibold, how many agents it
-/// holds, a hairline, then the chevron, turned while the group is open. A tap anywhere on it folds or unfolds the group.
+/// An agent group's header in Needs you, smaller than the machine headers: a small disclosure triangle leading its
+/// name, turned down while the group is open, then how many agents it holds. A tap anywhere on it folds or unfolds the
+/// group. 30 points high, the words at its foot over the group's first row: the list's rows are cells of their own,
+/// so a target reaching past the header's edges would lie on its neighbours' cells, which take those touches.
 struct AgentGroupHeader: View {
     let kind: SidebarAgentGroupKind
     let title: String
     let count: Int
     let open: Bool
     let toggle: () -> Void
-    @Environment(\.displayScale) private var displayScale
+
+    /// The header's height, for a tight gap between groups, and its target, the whole row.
+    static let height: CGFloat = 30
 
     var body: some View {
         Button(action: toggle) {
-            HStack(spacing: 8) {
-                Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1).layoutPriority(2)
-                Text(verbatim: "\(count)").font(.footnote).monospacedDigit().foregroundStyle(.tertiary).lineLimit(1).fixedSize()
-                Rectangle().fill(Color(uiColor: .separator)).frame(height: 1 / max(displayScale, 1))
-                    .frame(minWidth: 0, maxWidth: .infinity)
-                    .accessibilityHidden(true)
-                Image(systemName: "chevron.right")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+            HStack(spacing: 6) {
+                Image(systemName: "arrowtriangle.right.fill")
+                    .font(.caption2)
+                    .imageScale(.small)
+                    .foregroundStyle(Color(uiColor: .tertiaryLabel))
                     .rotationEffect(.degrees(open ? 90 : 0))
                     .accessibilityHidden(true)
+                Text(title).font(.caption.weight(.semibold)).foregroundStyle(Color(uiColor: .secondaryLabel)).lineLimit(1)
+                Text(verbatim: "\(count)").font(.caption).monospacedDigit().foregroundStyle(Color(uiColor: .tertiaryLabel)).lineLimit(1).fixedSize()
+                Spacer(minLength: 0)
             }
-            // A finger's target with no more height than the machine headers' gap to their rows.
-            .frame(minHeight: 36)
+            .padding(.bottom, 4)
+            .frame(minHeight: Self.height, alignment: .bottom)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

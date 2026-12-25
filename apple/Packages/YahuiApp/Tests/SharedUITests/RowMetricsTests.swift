@@ -6,23 +6,29 @@ import Testing
 
 /// Row density (Settings › Appearance › Sidebar) → how Home rows and the inspector's rows are drawn.
 @Suite struct RowMetricsTests {
-    @Test func compactIsOneLineInAPlainList() {
+    @Test func compactIsOneLineAtTheTouchTarget() {
         let m = RowDensity.compact.metrics
-        #expect(!m.cards && !m.twoLines && m.rowInset == nil)
+        #expect(!m.twoLines && m.homeRow == 44 && m.homeInset == 4 && m.rowInset == nil)
         #expect(m.inspectorRow == 32)
     }
 
-    @Test func standardIsTwoLinesInAPlainListWithTighterInsets() {
+    /// The default: a two-line row 50 points high, 5 points above and under its text.
+    @Test func standardIsTwoLinesFiftyPointsHigh() {
         let m = RowDensity.standard.metrics
-        #expect(!m.cards && m.twoLines && m.rowInset == 4)
+        #expect(m.twoLines && m.homeRow == 50 && m.homeInset == 5 && m.rowInset == 4)
         #expect(m.inspectorRow == 38)
     }
 
-    @Test func roomyIsTodaysCards() {
+    @Test func roomyIsTwoLinesHigherStill() {
         let m = RowDensity.roomy.metrics
-        #expect(m.cards && m.twoLines && m.rowInset == nil)
+        #expect(m.twoLines && m.homeRow == 60 && m.homeInset == 10 && m.rowInset == nil)
         #expect(m.inspectorRow == DesignTokens.Layout.touchRow)
         #expect(m.inspectorRow == 44)
+    }
+
+    @Test func homeRowsGrowWithEachStepAndKeepTheTouchTarget() {
+        let rows = RowDensity.allCases.map(\.metrics.homeRow)
+        #expect(rows == rows.sorted() && Set(rows).count == 3 && rows.allSatisfy { $0 >= DesignTokens.Layout.touchTarget })
     }
 
     @Test func inspectorRowsGrowWithEachStep() {

@@ -313,7 +313,7 @@ final class DemoConversation: ConversationHandle, @unchecked Sendable {
     /// The log held by reference: its id, and its text (read `toolLogPart` bytes at a time).
     static let toolLogId = "demo-build-log"
     static let toolLogPart = 2048
-    static let toolLog = Data((1...320).map { i in
+    static let toolLog = Data((1...320).map { (i: Int) -> String in
         String(format: "12:%02d:%02d group %d wrote %d rows in %d ms", i / 60, i % 60, i, 4096 + i * 3, 30 + i % 17)
     }.joined(separator: "\n").utf8)
 

@@ -97,6 +97,11 @@ struct PlateHeader: View {
 
     var body: some View {
         let _ = PerfProbe.count("PlateHeader")
+        // The Focus shortcuts that lead here from the focused pane while modifiers are held (`ShortcutHints`).
+        let hints = model.shortcutHintsHeld.map { held in
+            model.shortcutHints(held: held) { model.entry($0, on: model.currentMenuTarget).availability.isEnabled }.panes[paneId] ?? []
+        } ?? []
+        let subtitle = width >= Self.subtitleMinWidth ? self.subtitle : nil
         HStack(spacing: Layout.macPlateHeaderSpacing) {
             // An agent being started (a pending pane's too): its launcher's mark until the agent is known.
             AgentMark(kind: terminal?.agentKind ?? model.paneLaunch(machineId, paneId)?.agent,
@@ -118,10 +123,13 @@ struct PlateHeader: View {
                     // The focused plate, told by its title (by touch ••• is on every plate).
                     .accessibilityAddTraits(focused ? .isSelected : [])
                     .debugFrame("pane-title:\(paneId)")
-                if let subtitle, width >= Self.subtitleMinWidth {
+                    .keyHints(after: subtitle == nil ? hints : [], id: "pane-hint:\(paneId)")
+                    .layoutPriority(2)
+                if let subtitle {
                     Text(subtitle).font(.yahui(.macPaneSubtitle)).foregroundStyle(theme.color(.nativeSecondary)).lineLimit(1)
                         .truncationMode(.middle)
                         .allowsHitTesting(!metrics.touch)
+                        .keyHints(after: hints, id: "pane-hint:\(paneId)")
                 }
             }
             // By touch only the buttons take touches: the rest of the header is the handle behind it.

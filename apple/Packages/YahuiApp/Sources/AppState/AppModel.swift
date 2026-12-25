@@ -93,6 +93,11 @@ import Observation
     @ObservationIgnored var paneHandOvers: [PaneHandOver] = []
     /// Where the keyboard focus is (menu-bar targeting). Not persisted.
     public var focusArea: FocusArea = .sidebar
+    /// Next / Previous Workspace held on their modifiers (`WorkspaceStepping`): the pending target. Not persisted.
+    public internal(set) var workspaceStepping = WorkspaceStepping()
+    /// The modifiers the shortcut hints are drawn for (`ShortcutHintActivation`); nil: no hints. The platform's key
+    /// handling sets it. Not persisted.
+    public var shortcutHintsHeld: KeyChord.Modifiers?
     /// The unplaced terminal shown live over the pane area (`showPeek(terminalId:machineId:)`); nil: none.
     public internal(set) var peek: TerminalPeek?
     /// The Settings page to show when Settings opens (a menu asked for it).

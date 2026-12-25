@@ -25,6 +25,9 @@ struct SidebarPeekPanel: View {
 
     var body: some View {
         let _ = PerfProbe.count("SidebarPeekPanel")
+        // Also while a workspace switch is pending, whatever the hover setting: the capsule's travel shows in it.
+        let shown = !model.window.sidebarVisible
+            && SidebarPeek.panelShown(visible: enabled && peek.state.visible, stepping: model.workspaceStepping.pending != nil)
         ZStack(alignment: .topLeading) {
             if enabled {
                 // The edge strip: over the pane area's leading gap, never over a pane's content.
@@ -42,7 +45,7 @@ struct SidebarPeekPanel: View {
                     }
                     .debugFrame("sidebar-peek-edge")
             }
-            if enabled && peek.state.visible {
+            if shown {
                 SidebarView(shell: shell, visibility: $visibility, floating: true,
                             onPick: { peek.send(.rowPicked) })
                     .frame(width: width)
@@ -54,7 +57,7 @@ struct SidebarPeekPanel: View {
             }
         }
         .frame(maxHeight: .infinity, alignment: .topLeading)
-        .animation(reduceMotion ? nil : .easeOut(duration: SidebarPeek.slide), value: peek.state.visible)
+        .animation(reduceMotion ? nil : .easeOut(duration: SidebarPeek.slide), value: shown)
         .onChange(of: model.dialogs.rename != nil) { _, on in
             // A rename opened from the panel ended: the keyboard goes back to the panes.
             if peek.send(.hold(.rename, on)), !on { shell.keyboardToFocusedPane() }

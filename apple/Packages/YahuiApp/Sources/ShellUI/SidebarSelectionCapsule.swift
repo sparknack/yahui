@@ -70,16 +70,21 @@ enum SidebarSelectionMotion {
         case travel
         /// Reduce Motion: fade out at the old row, in at the new.
         case fade
+        /// Held lifted (a pending workspace switch): to the new frame on the travel's spring, no lift or settle of its own.
+        case glide
     }
 
     /// The capsule drawn at `shown` and the selected row now at `target`. `sameList` is false when
-    /// the list itself changed (filter, search) since the capsule was placed.
+    /// the list itself changed (filter, search) since the capsule was placed. `held`: the capsule is held lifted, or
+    /// was until now (a pending workspace switch, `WorkspaceStepping`): it glides, and with Reduce Motion it is simply
+    /// on the new row.
     static func move(from shown: SidebarSelectionTarget?, to target: SidebarSelectionTarget?,
-                     sameList: Bool, reduceMotion: Bool) -> Move {
+                     sameList: Bool, reduceMotion: Bool, held: Bool = false) -> Move {
         guard let target else { return shown == nil ? .none : .hide }
         guard let shown else { return .place }
         if shown == target { return .none }
         guard shown.rowId != target.rowId, sameList else { return .place }
+        if held { return reduceMotion ? .place : .glide }
         return reduceMotion ? .fade : .travel
     }
 
@@ -108,7 +113,7 @@ enum SidebarSelectionMotion {
         switch move {
         case .travel: [lift, travel, settle]
         case .fade: [fadeOut, fadeIn]
-        case .none, .hide, .place: []
+        case .none, .hide, .place, .glide: []
         }
     }
 
@@ -124,14 +129,17 @@ enum SidebarSelectionMotion {
 
 /// The capsule itself, laid under the list's rows (`backgroundPreferenceValue`) in the list's
 /// space. `listKey` names the list shown (filter and search): a change of it places the capsule
-/// without travel.
+/// without travel. `lifted`: a workspace switch is pending (`WorkspaceStepping`): the capsule is held raised (the
+/// lift's scale and shadow) on the pending row and comes down when the switch is made or cancelled.
 struct SidebarSelectionCapsule: View {
     let target: SidebarSelectionTarget?
     let listKey: String
+    var lifted = false
 
     private struct Input: Equatable {
         var target: SidebarSelectionTarget?
         var listKey: String
+        var lifted: Bool
     }
 
     /// Where the capsule is drawn (it trails `target` while it moves).
@@ -143,6 +151,8 @@ struct SidebarSelectionCapsule: View {
     @State private var travels = 0
     /// Bumped once per Reduce Motion fade: a fade's second half runs only if no later one began.
     @State private var fades = 0
+    /// Held raised (`lifted`), drawn over the keyframes' rest pose.
+    @State private var held = false
     @Namespace private var glass
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -181,24 +191,39 @@ struct SidebarSelectionCapsule: View {
                         CubicKeyframe(settle.pose.shadowY, duration: settle.duration)
                     }
                 }
+                .scaleEffect(held ? SidebarSelectionMotion.lift.pose.scale : 1)
+                .shadow(color: held ? shadowColor : .clear, radius: SidebarSelectionMotion.lift.pose.shadowRadius, x: 0,
+                        y: SidebarSelectionMotion.lift.pose.shadowY)
+                // Inside the offset: the frame recorded is where the capsule is drawn.
+                .debugFrame("sidebar-selection-capsule")
                 .opacity(opacity)
                 .offset(x: shown.frame.minX, y: shown.frame.minY)
-                .debugFrame("sidebar-selection-capsule")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .onChange(of: Input(target: target, listKey: listKey), initial: true) { old, new in
-            follow(new.target, sameList: old.listKey == new.listKey)
+        .onChange(of: Input(target: target, listKey: listKey, lifted: lifted), initial: true) { old, new in
+            follow(new.target, sameList: old.listKey == new.listKey, lifted: new.lifted)
         }
     }
 
-    private func follow(_ target: SidebarSelectionTarget?, sameList: Bool) {
+    private func follow(_ target: SidebarSelectionTarget?, sameList: Bool, lifted: Bool) {
         latest = target
-        switch SidebarSelectionMotion.move(from: shown, to: target, sameList: sameList, reduceMotion: reduceMotion) {
+        let move = SidebarSelectionMotion.move(from: shown, to: target, sameList: sameList, reduceMotion: reduceMotion,
+                                               held: lifted || held)
+        if lifted != held {
+            let phase = lifted ? SidebarSelectionMotion.lift : SidebarSelectionMotion.settle
+            if reduceMotion { withoutAnimation { held = lifted } } else {
+                withAnimation(.timingCurve(DesignTokens.Easing.easeStandard, duration: phase.duration)) { held = lifted }
+            }
+        }
+        switch move {
         case .none:
             break
+        case .glide:
+            opacity = 1
+            withAnimation(SidebarSelectionMotion.travelAnimation) { shown = target }
         case .hide, .place:
             withoutAnimation { shown = target; opacity = 1 }
         case .travel:

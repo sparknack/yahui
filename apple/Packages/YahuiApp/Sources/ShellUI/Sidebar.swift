@@ -146,6 +146,14 @@ private struct SidebarContent: View {
         let items = model.sidebarItems(filter: filter, search: search)
         let listKey = SidebarFilterRow.listKey(filter: filter, search: search)
         let cursorLine = SidebarPick.cursorLine(items, cursor: model.sidebar.terminalCursor)
+        // A pending workspace switch: the line the capsule is lifted onto (nil: none of it is drawn).
+        let lifted = model.workspaceStepping.target.flatMap { WorkspaceStepping.liftedLine(items, target: $0, tree: model.sidebar.shape) }
+        // Needs You's own list: the capsule follows the focused pane's agent (`AppModel.capsuleRowId`).
+        let needsYouList = filter == .needsYou && search.isEmpty
+        // The workspaces' shortcut hints while modifiers are held (`ShortcutHints`).
+        let hints = model.shortcutHintsHeld.map { held in
+            model.shortcutHints(held: held) { model.entry($0, on: model.currentMenuTarget).availability.isEnabled }.workspaces
+        }
         VStack(spacing: 0) {
             SidebarHeader(shell: shell, floating: floating)
             ScrollViewReader { proxy in
@@ -153,6 +161,8 @@ private struct SidebarContent: View {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(items) { item in
                             SidebarLine(model: model, item: item, floating: floating, rowDrag: rowDrag, cursorLine: cursorLine,
+                                        liftedLine: lifted, needsYouList: needsYouList,
+                                        hint: hints.flatMap { h in item.row.flatMap(SidebarLine.workspace).flatMap { h[$0] } },
                                         openMark: openMark) { row in pick(row, clicked: true) }
                                 .modifier(SidebarFirstClick())
                         }
@@ -172,7 +182,7 @@ private struct SidebarContent: View {
                             }
                             // `listKey` names the list shown (the filter and the search): a new one
                             // places the capsule without travel.
-                            SidebarSelectionCapsule(target: target, listKey: listKey)
+                            SidebarSelectionCapsule(target: target, listKey: listKey, lifted: lifted != nil)
                         }
                     }
                     // The hover capsule: under the line the pointer is over (`SidebarRowHover`), below
@@ -227,6 +237,13 @@ private struct SidebarContent: View {
                     guard let r = model.dialogs.rename, r.object == .workspace,
                           let id = items.first(where: { $0.row?.kind == .workspace && $0.row?.workspaceId == r.id && $0.row?.machineId == r.machineId })?.id
                     else { return }
+                    withAnimation(reduceMotion ? nil : .timingCurve(DesignTokens.Easing.easeStandard, duration: DesignTokens.Motion.durBase)) {
+                        proxy.scrollTo(id)
+                    }
+                }
+                // The line a pending workspace switch lifted the capsule onto: kept in view.
+                .onChange(of: lifted) { _, id in
+                    guard let id else { return }
                     withAnimation(reduceMotion ? nil : .timingCurve(DesignTokens.Easing.easeStandard, duration: DesignTokens.Motion.durBase)) {
                         proxy.scrollTo(id)
                     }
@@ -343,6 +360,10 @@ enum SidebarMetrics {
     static let rowHeight: CGFloat = 28
     /// A machine's header line (`SidebarLine.machineHeader`), below its room above.
     static let headerHeight: CGFloat = 22
+
+    /// The width a workspace's key hint has in the gutter: from its place (1 pt inside the glass, `listInset` - 1
+    /// before the row's edge) to the row's leading mark (`lead` in from the row's edge), less a 2 pt gap.
+    static func hintWidth(lead: CGFloat) -> CGFloat { listInset - 1 + lead - 2 }
 }
 
 extension Shell {
@@ -433,6 +454,13 @@ private struct SidebarLine: View {
     let rowDrag: SidebarRowDrag
     /// The line of the keyboard's place the list shows (`SidebarPick.cursorLine`): drawn as the selection.
     let cursorLine: String?
+    /// The line a pending workspace switch lifts the capsule onto (`WorkspaceStepping.liftedLine`): drawn as the
+    /// selection, and no other.
+    let liftedLine: String?
+    /// The list is Needs You's own: an agent's line is drawn as the selection when its agent runs in the focused pane.
+    let needsYouList: Bool
+    /// The row's workspace's shortcut hint while modifiers are held (`ShortcutHints.workspaces`).
+    let hint: ShortcutHint?
     /// A click on one of the row's agent marks, with its terminal's id.
     let openMark: (SidebarRow, String) -> Void
     let pick: (SidebarRow) -> Void
@@ -555,8 +583,15 @@ private struct SidebarLine: View {
         .frame(minHeight: height)
     }
 
+    /// A workspace row's workspace.
+    static func workspace(_ row: SidebarRow) -> WorkspaceRef? {
+        guard row.kind == .workspace, let m = row.machineId, let w = row.workspaceId else { return nil }
+        return WorkspaceRef(machineId: m, workspaceId: w)
+    }
+
     private func rowLine(_ row: SidebarRow) -> some View {
-        let selected = cursorLine.map { $0 == item.id } ?? model.window[selected: row.id]
+        let selected = liftedLine.map { $0 == item.id } ?? cursorLine.map { $0 == item.id }
+            ?? (needsYouList ? model.capsuleRowId(filter: .needsYou, searching: false) == row.id : model.window[selected: row.id])
         // A group's list is not ordered by the catalog: no row is dragged or reordered there (`order`); a carried
         // pane still goes into a new tab of a row's workspace (`ref`).
         let ref = workspaceRef(row)
@@ -584,6 +619,14 @@ private struct SidebarLine: View {
         .accessibilityAction { pick(row) }
         // In a group's list the menu also offers Remove from that group.
         .contextMenu { RowMenu(model: model, row: row, inGroupList: item.section == .group) }
+        // Its workspace's shortcut, in the gutter at the list's leading edge, centred on the line; over the line,
+        // never moving it.
+        .overlay(alignment: .leading) {
+            KeyHintCaps(hints: hint.map { [$0] } ?? [], id: "sidebar-hint:\(row.id)",
+                        maxWidth: SidebarMetrics.hintWidth(lead: SidebarMetrics.listInset + CGFloat(item.depth) * SidebarMetrics.indent
+                            + (item.section == .projects || item.section == .machines ? SidebarMetrics.chevron : 0)))
+                .offset(x: 1 - SidebarMetrics.listInset)
+        }
         .modifier(WorkspaceDragDrop(model: model, ref: order, framed: ref, rowId: row.id, rowDrag: rowDrag,
                                     dropBefore: $dropBefore, dragged: $dragged))
         // A row the pointer rests on is about to be clicked: its pane is preloaded first.
@@ -641,6 +684,10 @@ private struct SidebarLine: View {
         }
         // A row's height in all, the room above the text: it sits nearer its own lines than the ones above.
         .padding(.top, SidebarMetrics.rowHeight - SidebarMetrics.headerHeight)
+        // A pending workspace switch to a row folded under it: the capsule is lifted onto the header.
+        .anchorPreference(key: SidebarSelectionAnchorKey.self, value: .bounds) {
+            liftedLine == item.id ? SidebarSelectionAnchor(rowId: item.id, bounds: $0) : nil
+        }
         .contentShape(Rectangle())
         .onTapGesture(perform: toggle)
         .onHover { headerHovered = $0 }

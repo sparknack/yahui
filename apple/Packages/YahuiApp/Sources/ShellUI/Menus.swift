@@ -267,8 +267,10 @@ extension Shell {
 
 #if os(macOS)
 /// The shell's key and click monitors: the ⌃⇥ / ⌃⇧⇥ tab aliases (the menu bar cannot carry
-/// them), Return on a sidebar row, a user's ⌥ shortcuts, ⌘W in another window of the app, and where
-/// a click puts the keyboard focus.
+/// them), Return on a sidebar row, a user's ⌥ shortcuts, ⌘W in another window of the app, Next / Previous
+/// Workspace held on their modifiers (`WorkspaceStepping`), the shortcut hints while modifiers are held
+/// (`ShortcutHintActivation`), and where a click puts the keyboard focus.
+/// One key monitor takes the key presses and the modifiers' changes for all of them.
 /// Installed once per shell; each shell's act on its own window. The menu bar is the main shell's.
 ///
 /// A shell's window is the window object it holds (`Shell.window`), never told by its identifier:
@@ -277,6 +279,9 @@ extension Shell {
 @MainActor final class ShortcutAliases {
     private var monitor: Any?
     private var mouseMonitor: Any?
+    private var observers: [NSObjectProtocol] = []
+    /// When the shortcut hints show; the model draws them (`AppModel.shortcutHintsHeld`).
+    private var hints = ShortcutHintActivation()
     private weak var shell: Shell?
     /// Every installed shell's monitors (their windows are the shells' own).
     private static let installed = NSHashTable<ShortcutAliases>.weakObjects()
@@ -300,6 +305,8 @@ extension Shell {
     func uninstall() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
+        for o in observers { NotificationCenter.default.removeObserver(o) }
+        observers = []
         monitor = nil
         mouseMonitor = nil
         Self.installed.remove(self)
@@ -313,8 +320,11 @@ extension Shell {
         // pane's terminal or chat. A click in a terminal must move the focus
         // area even when SwiftUI sees no gesture. The sidebar's rows
         // set it themselves (their own tap).
-        mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+        mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             MainActor.assumeIsolated {
+                // Any button: a pending workspace switch is dropped (the press goes on), the hints' wait spoiled.
+                self?.pointerPressed()
+                guard event.type == .leftMouseDown else { return }
                 guard let self, let model = self.shell?.model, let w = event.window, self.owns(w),
                       let frame = w.contentView?.superview else { return }
                 // The window's own hit test (from its frame view, in the frame's
@@ -346,14 +356,77 @@ extension Shell {
             }
             return event
         }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let chord = KeyChord(event: event) else { return event }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
+            if event.type == .flagsChanged {
+                let held = Self.modifiers(event.modifierFlags)
+                MainActor.assumeIsolated { self?.modifiersChanged(held) }
+                return event
+            }
+            let chord = KeyChord(event: event)
             let handled = MainActor.assumeIsolated { () -> Bool in
+                self?.hint(.keyDown)
+                guard let chord else { return false }
                 let key = NSApp.keyWindow
                 return self?.handle(chord, keyWindow: key, responder: key?.firstResponder) ?? false
             }
             return handled ? nil : event
         }
+        // The app or the shell's window no longer the user's: a pending switch dropped, the hints gone. Back: the
+        // modifiers held then (the hints wait for them all to be released first).
+        let center = NotificationCenter.default
+        observers = [
+            center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.inactive() }
+            },
+            center.addObserver(forName: NSWindow.didResignKeyNotification, object: nil, queue: .main) { [weak self] note in
+                let window = (note.object as AnyObject?).map(ObjectIdentifier.init)
+                MainActor.assumeIsolated {
+                    guard let self, let own = self.shell?.window, window == ObjectIdentifier(own) else { return }
+                    self.inactive()
+                }
+            },
+            center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.hint(.modifiers(Self.modifiers(NSEvent.modifierFlags))) }
+            },
+        ]
+    }
+
+    nonisolated static func modifiers(_ f: NSEvent.ModifierFlags) -> KeyChord.Modifiers {
+        var m: KeyChord.Modifiers = []
+        if f.contains(.control) { m.insert(.control) }
+        if f.contains(.option) { m.insert(.option) }
+        if f.contains(.shift) { m.insert(.shift) }
+        if f.contains(.command) { m.insert(.command) }
+        return m
+    }
+
+    private func modifiersChanged(_ held: KeyChord.Modifiers) {
+        shell?.model.workspaceStepModifiers(held)
+        hint(.modifiers(held))
+    }
+
+    private func pointerPressed() {
+        shell?.model.cancelWorkspaceStep()
+        hint(.mouseDown)
+    }
+
+    private func inactive() {
+        shell?.model.cancelWorkspaceStep()
+        hint(.inactive)
+    }
+
+    /// The hints' state and its timer (the main shell's): drawn in the shell's window while it is key and no
+    /// Settings › Shortcuts field records.
+    private func hint(_ event: ShortcutHintActivation.Event) {
+        guard let shell, shell.ownsAppState else { return }
+        if case .start(let t) = hints.send(event) {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: ShortcutHintActivation.delay)
+                self?.hint(.elapsed(timer: t))
+            }
+        }
+        let held = owns(NSApp.keyWindow) && !ShortcutRecording.shared.isRecording ? hints.shownFor : nil
+        if shell.model.shortcutHintsHeld != held { shell.model.shortcutHintsHeld = held }
     }
 
     /// What the key monitor does with `chord` pressed while `key` is the key window and `responder`
@@ -362,6 +435,25 @@ extension Shell {
         // A Settings › Shortcuts field records: the key is its own.
         guard let shell, !ShortcutRecording.shared.isRecording else { return false }
         let model = shell.model
+        // Next / Previous Workspace with their chord's modifiers held: a pending switch (`WorkspaceStepping`), made as
+        // they are let go. While one is pending Escape cancels it (and goes no further), and any other key makes it
+        // first, then goes on to whatever it runs. Without modifiers the menu item switches at once.
+        if shell.ownsAppState, owns(key) {
+            let step = [ShortcutCommand.nextWorkspace, .previousWorkspace].first { model.shortcuts.chord($0) == chord }
+            if model.workspaceStepping.pending != nil, step == nil {
+                if chord.special == .escape {
+                    model.cancelWorkspaceStep()
+                    return true
+                }
+                model.commitWorkspaceStep()
+            }
+            if let step, !chord.modifiers.isEmpty {
+                if shell.entry(step).availability.isEnabled {
+                    model.stepWorkspace(step == .nextWorkspace ? 1 : -1, modifiers: chord.modifiers)
+                }
+                return true
+            }
+        }
         // Close Tab's key (⌘W) in another window of the app (Settings) closes that window, as everywhere
         // on macOS, and goes no further. The menu bar holds Close Tab in File and in Tab, AppKit gives the
         // key to either, and the Tab menu's closed a terminal tab of the main window behind Settings.

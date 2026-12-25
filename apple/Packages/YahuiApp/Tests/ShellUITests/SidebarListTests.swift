@@ -828,6 +828,31 @@ struct SidebarListTests {
         #expect(SidebarPick.line(items, selectedRowId: model.window.selectedRowId) == line.id)
     }
 
+    /// Next Workspace with its modifiers held: the capsule is lifted onto the next row while the window's workspace
+    /// stays; once they are let go both are the next one's. Before: the switch was made at the key.
+    @Test func aPendingWorkspaceSwitchLiftsTheCapsuleOntoItsRow() async throws {
+        let (window, model) = try await host(Stub(Self.tree()))
+        defer { window.close() }
+        model.select(rowId: "workspace:support")
+        await pump()
+        let support = WorkspaceRef(machineId: "A", workspaceId: "support"), docs = WorkspaceRef(machineId: "A", workspaceId: "docs")
+        func onRow(_ id: String) -> Bool {
+            guard let capsule = DebugFrames.shared.frames["sidebar-selection-capsule"], let row = DebugFrames.shared.frames["row:\(id)"]
+            else { return false }
+            return capsule.midY > row.minY && capsule.midY < row.maxY
+        }
+        #expect(onRow("workspace:support"))
+        model.stepWorkspace(1, modifiers: [.option, .command])
+        await pump(0.8)
+        #expect(model.workspaceStepping.target == docs)
+        #expect(model.window.selectedWorkspace == support, "the window stays")
+        #expect(onRow("workspace:docs"), "the capsule on the pending row")
+        model.workspaceStepModifiers([.command])
+        await pump(0.8)
+        #expect(model.window.selectedWorkspace == docs)
+        #expect(onRow("workspace:docs"))
+    }
+
     /// An arrow key onto an unplaced terminal's line gives the keyboard's place, not a selection; a tree
     /// row gives none.
     @Test func aTerminalsLineIsTheKeyboardsPlaceOnly() {

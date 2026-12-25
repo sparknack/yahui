@@ -189,7 +189,11 @@ struct ShortcutKeysTests {
 
         #expect(model.shortcuts.assign(Self.optionSlash, to: .nextWorkspace) == .assigned)
         #expect(shell.aliases.handle(Self.optionSlash, keyWindow: window, responder: nil))
-        #expect(model.window.selectedWorkspace?.workspaceId == "w2", "Next Workspace did not run")
+        // A chord with a modifier leaves the switch pending until the modifier is let go.
+        #expect(model.workspaceStepping.target?.workspaceId == "w2", "Next Workspace did not run")
+        #expect(model.window.selectedWorkspace?.workspaceId == "w1", "switched before the release")
+        model.workspaceStepModifiers([])
+        #expect(model.window.selectedWorkspace?.workspaceId == "w2", "no switch at the release")
 
         // ⌥. for Hide Inspector: no menu item carries it.
         let optionDot = KeyChord(".", [.option])

@@ -83,6 +83,20 @@ public struct KeyChord: Hashable, Codable, Sendable {
         return text + (special?.glyph ?? key.uppercased())
     }
 
+    /// `display` and its shorter forms for a narrow place, widest first: the full chord, then without ⌃, then also
+    /// without ⇧, then also without ⌥. ⌘ and the key always stay.
+    public var compactDisplays: [String] {
+        let glyphs: [(Modifiers, String)] = [(.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
+        let tail = special?.glyph ?? key.uppercased()
+        var kept = modifiers
+        var forms = [display]
+        for drop in [Modifiers.control, .shift, .option] where kept.contains(drop) {
+            kept.remove(drop)
+            forms.append(glyphs.filter { kept.contains($0.0) }.map(\.1).joined() + tail)
+        }
+        return forms
+    }
+
     /// A shortcut a user may record: it needs ⌘, ⌃ or ⌥ unless it is a function key
     /// (a bare or ⇧-only key would steal typing). ⌥ alone is allowed
     /// (⌥/ for a split): a bound ⌥ chord runs its command wherever the keyboard

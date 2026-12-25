@@ -793,6 +793,10 @@ private struct CapsuleTab: View {
         let (terminals, mark) = TabMark.of(tab, in: model.displayedCatalog, model: model, machineId: machineId)
         let busy = model.isBusy(.tab, tab.id, machineId: machineId)
         let close = model.canCloseTab(machineId, tab.id)
+        // Its Tab N shortcut while modifiers are held (`ShortcutHints`), after its title and path.
+        let hints = model.shortcutHintsHeld.map { held in
+            model.shortcutHints(held: held) { model.entry($0, on: model.currentMenuTarget).availability.isEnabled }.tabs[tab.id] ?? []
+        } ?? []
         HStack(spacing: 0) {
             HStack(spacing: Layout.macTabSpacing) {
                 RoundedRectangle(cornerRadius: DesignTokens.Radius.tabTile)
@@ -818,10 +822,14 @@ private struct CapsuleTab: View {
                         title
                     }
                 } else {
+                    let subtitle = model.tabSubtitle(tab)
                     title
+                        .keyHints(after: subtitle == nil ? hints : [], id: "tab-hint:\(tab.id)")
+                        .layoutPriority(2)
                     // The focused pane's title or folder; it truncates before the title.
-                    if let subtitle = model.tabSubtitle(tab) {
+                    if let subtitle {
                         subtitleText(subtitle)
+                            .keyHints(after: hints, id: "tab-hint:\(tab.id)")
                     }
                 }
                 Spacer(minLength: 0)

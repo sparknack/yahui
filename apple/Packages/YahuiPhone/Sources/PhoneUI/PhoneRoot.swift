@@ -34,6 +34,8 @@ public struct PhoneRoot: View {
         .environment(\.menuShowsShortcuts, false)
         // The keyboard and a rotation hold the layout: a terminal's size is reported once it is at rest.
         .holdsLayoutForSystemMotion()
+        // Where the system stands its bar on a side and where the fold is (an iPhone that folds).
+        .readsScreenPlaces()
         .yahuiThemeRoot()
         // A `done` on screen is looked at only while the app is active (AppState's SeenMarks.swift).
         .onChange(of: phase, initial: true) { _, p in env.model.window.windowActive = p == .active }

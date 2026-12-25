@@ -1,0 +1,50 @@
+import Foundation
+
+/// What the system keeps of the window for itself on an iPhone that folds, in the window's coordinates: the
+/// interface reads it once at its root (SharedUI `readsScreenPlaces`) and lays its own controls out by it. All of
+/// it is absent on a screen that does not fold.
+public struct ScreenPlaces: Equatable, Sendable {
+    /// The bar the system stands on a side of the window (its toolbars, tab bar and navigation controls, in place of
+    /// the bars along the top and bottom): nil where it never does.
+    public var sideBar: SideBar?
+    /// The fold across the window: nil on a screen without one.
+    public var fold: Fold?
+    /// How far the device is open: nil on a device without a hinge.
+    public var hinge: Hinge?
+
+    public init(sideBar: SideBar? = nil, fold: Fold? = nil, hinge: Hinge? = nil) {
+        self.sideBar = sideBar; self.fold = fold; self.hinge = hinge
+    }
+
+    public static let none = ScreenPlaces()
+
+    /// The system's bar on a side.
+    public struct SideBar: Equatable, Sendable {
+        /// The room the system gives a bar there, clear of its own marks at that edge (the camera, the status items).
+        public var frame: CGRect
+        /// On the window's right side (else its left).
+        public var onRight: Bool
+
+        public init(frame: CGRect, onRight: Bool) { self.frame = frame; self.onRight = onRight }
+    }
+
+    /// The fold: the strip of the window the system reserves around it (its margins included), and whether the device
+    /// is partly open, so that content divides there. Open flat the strip is still known, and nothing divides.
+    public struct Fold: Equatable, Sendable {
+        public var frame: CGRect
+        public var active: Bool
+
+        public init(frame: CGRect, active: Bool) { self.frame = frame; self.active = active }
+
+        /// The fold runs from the window's top to its bottom (the device held as a book): the two sides are left and
+        /// right. Else it runs across (held as a laptop): above and below.
+        public var upright: Bool { frame.height > frame.width }
+    }
+
+    public enum Hinge: String, Equatable, Sendable {
+        case closed, partlyOpen, open
+    }
+
+    /// The fold while content divides at it (the device partly open).
+    public var division: Fold? { fold.flatMap { $0.active ? $0 : nil } }
+}

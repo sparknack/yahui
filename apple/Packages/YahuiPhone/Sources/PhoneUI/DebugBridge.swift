@@ -4,6 +4,7 @@ import ChatHost
 import Foundation
 import PaneLayout
 import PhoneState
+import SharedUI
 import TerminalSession
 import UIKit
 import UsageWidget
@@ -140,6 +141,13 @@ import UsageWidget
                                  "bar_hidden": nav.isNavigationBarHidden, "depth": nav.viewControllers.count] as [String: Any]
             }
         }
+        // The system's bar on a side, the fold and the hinge as read last (`ScreenPlaces`).
+        let places = ScreenPlacesLog.last
+        var duo: [String: Any] = ["changes": ScreenPlacesLog.changes]
+        if let b = places.sideBar { duo["side_bar"] = ["frame": [b.frame.minX, b.frame.minY, b.frame.width, b.frame.height], "right": b.onRight] as [String: Any] }
+        if let f = places.fold { duo["fold"] = ["frame": [f.frame.minX, f.frame.minY, f.frame.width, f.frame.height], "active": f.active] as [String: Any] }
+        if let h = places.hinge { duo["hinge"] = h.rawValue }
+        out["duo"] = duo
         if let r = env.terminals.lastReport {
             out["reported"] = ["area": [r.area.width, r.area.height], "cell": [r.cell.width, r.cell.height], "cols": r.cols, "rows": r.rows]
         }

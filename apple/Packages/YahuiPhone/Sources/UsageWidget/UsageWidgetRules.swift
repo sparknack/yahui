@@ -76,7 +76,8 @@ public struct UsageWidgetFace: Equatable, Sendable, Identifiable {
     public var figure: Double?
     /// The figure's level (`UsageMeters.level`: the warning from 80 %, exhausted at 100 %).
     public var level: UsageLevel = .normal
-    /// At most `maxBars`, shortest window first (`UsageMeters.state`); a window whose reset passed reads empty.
+    /// At most `maxBars`, shortest window first (`UsageMeters.state`), each with its period mark (`elapsed`) as the
+    /// app's bars have it; a window whose reset passed reads empty and has no mark.
     public var bars: [UsageBar] = []
     /// When the window that gives the figure resets.
     public var resetsAt: Date?
@@ -106,7 +107,7 @@ public struct UsageWidgetFace: Equatable, Sendable, Identifiable {
             if let f = face.figure, figure <= f { continue }
             face.figure = figure
             face.level = lead.map { bars[$0].level } ?? .normal
-            face.bars = bars.map { var b = $0; b.elapsed = nil; return b }
+            face.bars = bars.map { var b = $0; if b.reset { b.elapsed = nil }; return b }
             face.resetsAt = lead.flatMap { bars[$0].resetsAt }
             face.lead = lead
         }
@@ -125,24 +126,56 @@ public struct UsageWidgetFace: Equatable, Sendable, Identifiable {
     }
 }
 
-/// When the widget's picture changes without the app: at each reset of a shown window (its bar empties), and once the
-/// reading turns old.
+/// When the widget's picture changes without the app: at each reset of a shown window (its bar empties), as the
+/// windows' period marks move, and once the reading turns old.
 public enum UsageWidgetTimeline {
-    /// A reading older than this shows its age.
+    /// A reading older than this has its age label drawn stronger.
     public static let staleAfter: TimeInterval = 30 * 60
+    /// The narrowest bar the widget draws, in points (the three providers' rows; the other layouts' bars are wider):
+    /// the unit of the period mark's step.
+    public static let narrowestBar: Double = 62
+    /// At most this many entries in one timeline. WidgetKit renders a timeline's entries ahead, in the extension's
+    /// small memory, so their number stays modest; the shortest common window (five hours) steps every 290 s, so a full
+    /// timeline lasts at least 8 hours, and a cut one asks for one new timeline at its end: a few reloads a day at most,
+    /// well inside the system's reload budget.
+    public static let maxEntries = 100
 
-    /// The entries' dates from `now`: `now`, each coming reset of the shown providers' windows, and the moment the
-    /// reading turns old; in order, each once.
-    public static func dates(_ shown: [UsageSnapshot.Provider], now: Date) -> [Date] {
-        var out = Set(shown.flatMap { $0.meters.flatMap { $0.compactMap(\.resetsAt) } }.filter { $0 > now })
+    /// The time a window's period mark takes to move one point on the narrowest bar: an entry at least this often
+    /// keeps the drawn mark within a point of where it belongs.
+    public static func step(period: TimeInterval) -> TimeInterval { period / narrowestBar }
+
+    /// The entries' dates from `now`, in order, each once: `now`, each coming reset of the shown providers' windows,
+    /// the moment the reading turns old, and the period marks' steps: from each date the next is one step of the
+    /// moving window with the shortest step (a window with a period moves until its reset), or that reset when it is
+    /// sooner. At most `maxEntries`; `cut`: more were due, the dates end at the last step that fits (no later reset
+    /// after a gap in the steps), and the widget asks for a new timeline at the last one.
+    public static func dates(_ shown: [UsageSnapshot.Provider], now: Date) -> (dates: [Date], cut: Bool) {
+        let windows = shown.flatMap { $0.meters.flatMap { $0 } }
+        var out = Set(windows.compactMap(\.resetsAt).filter { $0 > now })
         if let old = readAt(shown)?.addingTimeInterval(staleAfter), old > now { out.insert(old) }
-        return [now] + out.sorted()
+        let moving = windows.compactMap { w in w.resetsAt.flatMap { r in w.period.flatMap { $0 > 0 ? (r, step(period: $0)) : nil } } }
+        var t = now
+        var cut = false
+        while true {
+            let live = moving.filter { $0.0 > t }
+            guard let s = live.map(\.1).min(), let r = live.map(\.0).min() else { break }
+            if out.filter({ $0 <= t }).count >= maxEntries - 1 {
+                cut = true
+                break
+            }
+            t = min(t.addingTimeInterval(s), r)
+            out.insert(t)
+        }
+        let kept = out.sorted().filter { !cut || $0 <= t }
+        return ([now] + kept.prefix(maxEntries - 1), cut || kept.count > maxEntries - 1)
     }
 
-    /// The reading's time when it is at least `staleAfter` old at `date` (the oldest of the shown providers'); nil: fresh.
-    public static func age(_ shown: [UsageSnapshot.Provider], at date: Date) -> Date? {
-        readAt(shown).flatMap { date.timeIntervalSince($0) >= staleAfter ? $0 : nil }
+    /// The reading is at least `staleAfter` old at `date` (its time is `readAt`).
+    public static func stale(_ shown: [UsageSnapshot.Provider], at date: Date) -> Bool {
+        readAt(shown).map { date.timeIntervalSince($0) >= staleAfter } ?? false
     }
 
-    static func readAt(_ shown: [UsageSnapshot.Provider]) -> Date? { shown.compactMap(\.readAt).min() }
+    /// The reading's time the widget's one age label gives: the oldest of the shown providers' (the readings arrive
+    /// together, and the label never claims fresher than the oldest shown); nil: no reading time.
+    public static func readAt(_ shown: [UsageSnapshot.Provider]) -> Date? { shown.compactMap(\.readAt).min() }
 }

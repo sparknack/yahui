@@ -14,19 +14,26 @@ public struct UsageWidgetEntry: TimelineEntry, Equatable {
     public var date: Date
     /// The shown providers; empty: no reading yet.
     public var faces: [UsageWidgetFace]
-    /// The reading's time when it is old (`UsageWidgetTimeline.age`).
-    public var age: Date?
+    /// The time of the widget's one age label (`UsageWidgetTimeline.readAt`); nil: no reading time, no label.
+    public var readAt: Date?
+    /// The reading is old at `date` (`UsageWidgetTimeline.stale`): the label is drawn stronger.
+    public var stale: Bool
 
-    public init(date: Date, faces: [UsageWidgetFace], age: Date? = nil) { self.date = date; self.faces = faces; self.age = age }
+    public init(date: Date, faces: [UsageWidgetFace], readAt: Date? = nil, stale: Bool = false) {
+        self.date = date; self.faces = faces; self.readAt = readAt; self.stale = stale
+    }
 
     public static func at(_ date: Date, snapshot: UsageSnapshot?, choice: UsageWidgetChoice) -> UsageWidgetEntry {
         let shown = choice.shown(snapshot?.providers ?? [])
-        return UsageWidgetEntry(date: date, faces: shown.map { .of($0, at: date) }, age: UsageWidgetTimeline.age(shown, at: date))
+        return UsageWidgetEntry(date: date, faces: shown.map { .of($0, at: date) }, readAt: UsageWidgetTimeline.readAt(shown),
+                                stale: UsageWidgetTimeline.stale(shown, at: date))
     }
 
-    /// One entry per date of `UsageWidgetTimeline.dates`: right without the app until the next reading.
-    public static func timeline(snapshot: UsageSnapshot?, choice: UsageWidgetChoice, now: Date) -> [UsageWidgetEntry] {
-        UsageWidgetTimeline.dates(choice.shown(snapshot?.providers ?? []), now: now).map { at($0, snapshot: snapshot, choice: choice) }
+    /// One entry per date of `UsageWidgetTimeline.dates`: right without the app until the next reading, or, when the
+    /// dates were cut short (`cut`), until the last entry, where the widget asks for a new timeline.
+    public static func timeline(snapshot: UsageSnapshot?, choice: UsageWidgetChoice, now: Date) -> (entries: [UsageWidgetEntry], cut: Bool) {
+        let d = UsageWidgetTimeline.dates(choice.shown(snapshot?.providers ?? []), now: now)
+        return (d.dates.map { at($0, snapshot: snapshot, choice: choice) }, d.cut)
     }
 }
 
@@ -42,10 +49,11 @@ struct UsageWidgetProvider: TimelineProvider {
         completion(.at(now, snapshot: read() ?? (context.isPreview ? .sample(now) : nil), choice: .load(UsageWidgetChoice.defaults)))
     }
 
-    /// No reload policy of its own: the app reloads the widget with every reading and choice.
+    /// No reload policy of its own (the app reloads the widget with every reading and choice), except when the entries
+    /// were cut short: then a new timeline at the last one.
     func getTimeline(in context: Context, completion: @escaping (Timeline<UsageWidgetEntry>) -> Void) {
-        let entries = UsageWidgetEntry.timeline(snapshot: read(), choice: .load(UsageWidgetChoice.defaults), now: Date())
-        completion(Timeline(entries: entries, policy: .never))
+        let t = UsageWidgetEntry.timeline(snapshot: read(), choice: .load(UsageWidgetChoice.defaults), now: Date())
+        completion(Timeline(entries: t.entries, policy: t.cut ? .atEnd : .never))
     }
 }
 
@@ -100,17 +108,17 @@ public struct UsageWidgetContent: View {
         VStack(alignment: .leading, spacing: 0) {
             switch faces.count {
             case 0: Empty()
-            case 1: One(face: faces[0], age: entry.age)
+            case 1: One(face: faces[0], readAt: entry.readAt, stale: entry.stale)
             default:
-                // An age line takes the bottom: the column ends at it, without the margin's share.
-                EvenColumn(top: margin, bottom: entry.age == nil ? margin : 0) {
+                // The age line takes the bottom: the column ends at it, without the margin's share.
+                EvenColumn(top: margin, bottom: entry.readAt == nil ? margin : 0) {
                     ForEach(faces) { f in
                         if faces.count == 2 { Block(face: f) } else { Row(face: f) }
                     }
                 }
             }
-            if faces.count > 1, let age = entry.age {
-                Age(date: age).padding(.top, 4)
+            if faces.count > 1, let r = entry.readAt {
+                Age(date: r, stale: entry.stale).padding(.top, 4)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -174,10 +182,11 @@ private struct Empty: View {
 }
 
 /// One provider: the mark and the name small at the top, the figure large, the two windows as labelled bars, then
-/// when the nearest one resets (ticking), or how old the reading is when it is old.
+/// when the nearest one resets (ticking) and, under it, how old the reading is.
 private struct One: View {
     let face: UsageWidgetFace
-    let age: Date?
+    let readAt: Date?
+    let stale: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -200,18 +209,17 @@ private struct One: View {
                             Text(b.name).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
                                 .lineLimit(1).minimumScaleFactor(0.7)
                                 .frame(width: 38, alignment: .leading)
-                            Bar(face: face, index: i, lead: 6, other: 4)
+                            Bar(face: face, index: i, height: 5)
                         }
                     }
                 }
                 Spacer(minLength: 6)
-                if let age {
-                    Age(date: age)
-                } else if let r = face.resetsAt {
+                if let r = face.resetsAt {
                     Text("\(L10n.t("usageWidget.resetsIn")) \(Text(r, style: .relative))")
                         .font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                 }
             }
+            if let readAt { Age(date: readAt, stale: stale) }
         }
     }
 }
@@ -234,7 +242,7 @@ private struct Block: View {
             }
             if face.state == nil {
                 VStack(spacing: 5) {
-                    ForEach(face.bars.indices, id: \.self) { Bar(face: face, index: $0, lead: 6, other: 4) }
+                    ForEach(face.bars.indices, id: \.self) { Bar(face: face, index: $0, height: 5) }
                 }
             }
         }
@@ -255,7 +263,7 @@ private struct Row: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
             } else {
                 VStack(spacing: 4) {
-                    ForEach(face.bars.indices, id: \.self) { Bar(face: face, index: $0, lead: 5, other: 3) }
+                    ForEach(face.bars.indices, id: \.self) { Bar(face: face, index: $0, height: 4) }
                 }
                 ZStack(alignment: .trailing) {
                     Figure(value: 100, level: .normal, size: 18).hidden()
@@ -321,29 +329,81 @@ private struct Figure: View {
     }
 }
 
-/// A window's slim bar: the app's bar (`UsageBarTrack`), without the period mark (the widget's picture changes only
-/// at its entries, so a mark would stand still between them). The window that gives the figure (`UsageWidgetFace.lead`)
-/// is the taller bar and the only one in its level's colour; the other is a quiet track.
+/// A window's slim bar: the app's bar (`UsageBarTrack`) and its period mark. A provider's bars are equally high; the
+/// window that gives the figure (`UsageWidgetFace.lead`) is the only one in its level's colour, the other a quiet track.
 private struct Bar: View {
     let face: UsageWidgetFace
     let index: Int
-    let lead: CGFloat
-    let other: CGFloat
+    let height: CGFloat
 
     var body: some View {
         let bar = face.bars[index]
         UsageBarTrack(percent: bar.percent, level: face.level(ofBar: index), elapsed: nil)
-            .frame(height: index == face.lead ? lead : other)
+            .frame(height: height)
+            .mask { PeriodMark.Notch(elapsed: bar.elapsed, height: height) }
             .widgetAccentable()
+            .overlay { if let e = bar.elapsed { PeriodMark(elapsed: e, height: height) } }
     }
 }
 
-/// How old the reading is, quietly ("2 hr, 5 min ago"), ticking.
-private struct Age: View {
-    let date: Date
+/// The period mark on a slim bar (`UsageMeters.elapsed`): a line in the text colour, longer than the bar is high and
+/// with a clear gap cut into the bar on each side, so it reads by its shape over the fill and over the track, also in
+/// the accented and clear modes, where the bar is the accented group and the mark is not. Its centre stays on the
+/// bar's straight part, off the round ends. It moves with the timeline's entries (`UsageWidgetTimeline.step`).
+private struct PeriodMark: View {
+    static let width = DesignTokens.Layout.meterMark
+    /// How far the line reaches above and below the bar.
+    static let overhang: CGFloat = 1.5
+    /// The clear gap on each side of the line.
+    static let gap: CGFloat = 1
+
+    let elapsed: Double
+    let height: CGFloat
+
+    static func center(_ width: CGFloat, _ elapsed: Double, _ height: CGFloat) -> CGFloat {
+        UsageBarTrack.markCenter(width: width, elapsed: elapsed, mark: height)
+    }
 
     var body: some View {
-        Text("\(Text(date, style: .relative)) \(L10n.t("usageWidget.ago"))")
-            .font(.caption2).foregroundStyle(.tertiary).lineLimit(1).minimumScaleFactor(0.8)
+        GeometryReader { g in
+            Capsule()
+                .fill(.primary)
+                .frame(width: Self.width, height: height + 2 * Self.overhang)
+                .position(x: Self.center(g.size.width, elapsed, height), y: g.size.height / 2)
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// The bar's mask: the whole bar but the gap around the line.
+    struct Notch: View {
+        let elapsed: Double?
+        let height: CGFloat
+
+        var body: some View {
+            GeometryReader { g in
+                Path { p in
+                    guard let elapsed else { return p.addRect(CGRect(origin: .zero, size: g.size)) }
+                    let c = PeriodMark.center(g.size.width, elapsed, height), half = PeriodMark.width / 2 + PeriodMark.gap
+                    p.addRect(CGRect(x: 0, y: 0, width: max(c - half, 0), height: g.size.height))
+                    p.addRect(CGRect(x: c + half, y: 0, width: max(g.size.width - c - half, 0), height: g.size.height))
+                }
+                .fill(.black)
+            }
+        }
+    }
+}
+
+/// The widget's one age label, how old the reading is ("Updated now", "Updated 5 minutes ago", "Updated 3 hours ago"),
+/// ticked by the system between entries; quiet, a little stronger once the reading is old.
+private struct Age: View {
+    let date: Date
+    let stale: Bool
+
+    var body: some View {
+        // The app's "Updated %@" around the ticking part.
+        let parts = L10n.t("usage.updated", "\u{0}").components(separatedBy: "\u{0}")
+        let ago = Text(.currentDate, format: SystemFormatStyle.DateReference(to: date, allowedFields: [.minute, .hour, .day], maxFieldCount: 1))
+        Text("\(parts[0])\(ago)\(parts.count > 1 ? parts[1] : "")")
+            .font(.caption2).foregroundStyle(stale ? .secondary : .tertiary).lineLimit(1).minimumScaleFactor(0.8)
     }
 }

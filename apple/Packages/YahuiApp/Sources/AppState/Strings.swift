@@ -875,7 +875,6 @@ public enum L10n {
         "usageWidget.description": "How much of each agent's usage limits is used, and when they reset.",
         "usageWidget.open": "Open Yahui",
         "usageWidget.resetsIn": "resets in",
-        "usageWidget.ago": "ago",
         "usageWidget.state.signedOut": "Signed out",
         "usageWidget.state.offline": "Offline",
         "usageWidget.state.waiting": "Waiting",

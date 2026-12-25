@@ -142,7 +142,23 @@ private func provider(_ kind: String, status: String = "ok", readAt: Date? = t0,
 
     @Test func noReadingIsAnEmptyEntry() {
         #expect(UsageWidgetEntry.at(t0, snapshot: nil, choice: UsageWidgetChoice()).faces.isEmpty)
-        #expect(UsageWidgetEntry.timeline(snapshot: nil, choice: UsageWidgetChoice(), now: t0).map(\.date) == [t0])
+        #expect(UsageWidgetEntry.timeline(snapshot: nil, choice: UsageWidgetChoice(), now: t0).entries.map(\.date) == [t0])
+    }
+
+    /// The bars keep the period mark where the app's bars have it; a window whose reset passed has none.
+    @Test func theBarsKeepThePeriodMark() throws {
+        let f = UsageWidgetFace.of(provider("claude", [[w("five_hour", 42, resets: 14_400, period: 18_000),
+                                                         w("seven_day", 63, resets: 181_440, period: 604_800)]]), at: t0)
+        let marks = f.bars.map(\.elapsed)
+        #expect(marks.count == 2)
+        let five = try #require(marks[0]), week = try #require(marks[1])
+        #expect(abs(five - 0.2) < 1e-9 && abs(week - 0.7) < 1e-9)
+        let reset = UsageWidgetFace.of(provider("c", [[w("five_hour", 95, resets: -10, period: 18_000),
+                                                       w("seven_day", 50, resets: 86_400, period: 604_800)]]), at: t0)
+        #expect(reset.bars[0].reset && reset.bars[0].elapsed == nil, "a reset window has no mark")
+        #expect(reset.bars[1].elapsed != nil)
+        // Without a period: no mark.
+        #expect(UsageWidgetFace.of(provider("c", [[w("five_hour", 5, resets: 600)]]), at: t0).bars[0].elapsed == nil)
     }
 }
 
@@ -152,10 +168,11 @@ private func provider(_ kind: String, status: String = "ok", readAt: Date? = t0,
         let s = UsageSnapshot(writtenAt: t0, providers: [
             provider("claude", readAt: t0.addingTimeInterval(-600), [[w("five_hour", 90, resets: 7200), w("seven_day", 62, resets: 3 * 86_400)]]),
             provider("codex", [[w("300m", 20, resets: 7200), w("10080m", 5, resets: -60)]])])
-        let entries = UsageWidgetEntry.timeline(snapshot: s, choice: UsageWidgetChoice(), now: t0)
-        #expect(entries.map { $0.date.timeIntervalSince(t0) } == [0, 1200, 7200, 259_200.0])
-        #expect(entries[0].faces[0].figure == 90 && entries[0].age == nil)
-        #expect(entries[1].age == t0.addingTimeInterval(-600), "old from 30 minutes on")
+        let (entries, cut) = UsageWidgetEntry.timeline(snapshot: s, choice: UsageWidgetChoice(), now: t0)
+        #expect(entries.map { $0.date.timeIntervalSince(t0) } == [0, 1200, 7200, 259_200.0], "no period: no mark steps")
+        #expect(!cut)
+        #expect(entries[0].faces[0].figure == 90 && !entries[0].stale)
+        #expect(entries[1].stale && entries[1].readAt == t0.addingTimeInterval(-600), "old from 30 minutes on")
         let atReset = entries[2].faces[0]
         #expect(atReset.bars.map(\.percent) == [0, 62] && atReset.bars[0].reset)
         #expect(atReset.figure == 62 && atReset.resetsAt == t0.addingTimeInterval(3 * 86_400))
@@ -164,10 +181,88 @@ private func provider(_ kind: String, status: String = "ok", readAt: Date? = t0,
         #expect(entries[0].faces[1].bars.map(\.percent) == [20, 0])
     }
 
-    @Test func freshReadingsShowNoAge() {
+    @Test func staleFromThirtyMinutes() {
         let p = [provider("claude", readAt: t0, [])]
-        #expect(UsageWidgetTimeline.age(p, at: t0.addingTimeInterval(29 * 60)) == nil)
-        #expect(UsageWidgetTimeline.age(p, at: t0.addingTimeInterval(30 * 60)) == t0)
+        #expect(!UsageWidgetTimeline.stale(p, at: t0.addingTimeInterval(29 * 60)))
+        #expect(UsageWidgetTimeline.stale(p, at: t0.addingTimeInterval(30 * 60)))
+        #expect(!UsageWidgetTimeline.stale([provider("claude", readAt: nil, [])], at: t0))
+    }
+
+    /// The steps: one point of the narrowest bar (62 pt) of the window's period.
+    @Test func theMarkStepIsOnePointOfItsPeriod() {
+        #expect(abs(UsageWidgetTimeline.step(period: 5 * 3600) - 290.32) < 0.01, "a five-hour window: about 4.8 minutes")
+        #expect(abs(UsageWidgetTimeline.step(period: 7 * 86_400) - 9754.84) < 0.01, "a seven-day window: about 2.7 hours")
+    }
+
+    private func gaps(_ dates: [Date]) -> [TimeInterval] { zip(dates.dropFirst(), dates).map { $0.timeIntervalSince($1) } }
+
+    /// A five-hour window an hour before its reset: a step at most every 290 s up to the reset, then nothing (the
+    /// mark has left), and the moment the reading turns old.
+    @Test func aFiveHourWindowStepsUntilItsReset() {
+        let s = UsageSnapshot(writtenAt: t0, providers: [provider("claude", [[w("five_hour", 40, resets: 3600, period: 18_000)]])])
+        let (dates, cut) = UsageWidgetTimeline.dates(s.providers, now: t0)
+        let step = UsageWidgetTimeline.step(period: 18_000)
+        #expect(!cut)
+        #expect(dates.first == t0 && dates.last == t0.addingTimeInterval(3600))
+        #expect(dates.count == 15, "now, 12 steps, the old moment, the reset")
+        #expect(dates.contains(t0.addingTimeInterval(1800)))
+        #expect(gaps(dates).allSatisfy { $0 > 0 && $0 <= step + 1e-6 })
+        #expect(abs(dates[1].timeIntervalSince(t0) - step) < 1e-6)
+        // The mark moves along the entries, never more than one point behind.
+        let entries = UsageWidgetEntry.timeline(snapshot: s, choice: UsageWidgetChoice(), now: t0).entries
+        let marks: [Double] = entries.dropLast().compactMap { $0.faces[0].bars[0].elapsed }
+        let moves: [Double] = zip(marks.dropFirst(), marks).map { $0 - $1 }
+        #expect(marks.count == 14)
+        #expect(moves.allSatisfy { $0 > 0 && $0 * 62 <= 1 + 1e-6 })
+        #expect(entries.last?.faces[0].bars[0].elapsed == nil, "at its reset the bar empties and loses its mark")
+    }
+
+    /// A seven-day window three days before its reset: a step about every 2.7 hours; the five-hour window beside it
+    /// sets the pace until its own reset.
+    @Test func aSevenDayWindowStepsSlowly() {
+        let week = [provider("claude", readAt: t0.addingTimeInterval(-3600), [[w("seven_day", 63, resets: 3 * 86_400, period: 604_800)]])]
+        let (dates, cut) = UsageWidgetTimeline.dates(week, now: t0)
+        let step = UsageWidgetTimeline.step(period: 604_800)
+        #expect(!cut && dates.count == 28, "now, 26 steps, the reset (the reading is old already)")
+        #expect(gaps(dates).allSatisfy { $0 > 0 && $0 <= step + 1e-6 })
+        let both = [provider("claude", readAt: t0.addingTimeInterval(-3600), [[w("five_hour", 10, resets: 3600, period: 18_000),
+                                                                               w("seven_day", 63, resets: 3 * 86_400, period: 604_800)]])]
+        let d = UsageWidgetTimeline.dates(both, now: t0).dates
+        let five = UsageWidgetTimeline.step(period: 18_000)
+        #expect(d.filter { $0 <= t0.addingTimeInterval(3600) }.count == 14 && gaps(d.filter { $0 <= t0.addingTimeInterval(3600) }).allSatisfy { $0 <= five + 1e-6 })
+        #expect(gaps(d).allSatisfy { $0 <= step + 1e-6 } && d.last == t0.addingTimeInterval(3 * 86_400))
+    }
+
+    /// More steps than `maxEntries`: the dates end at the last step that fits, and the timeline is marked cut, so the
+    /// widget asks for a new one there.
+    @Test func cutShortAtTheBound() {
+        let ps = [provider("claude", [[w("five_hour", 10, resets: 17_000, period: 18_000), w("seven_day", 63, resets: 6 * 86_400, period: 604_800)]])]
+        let (dates, cut) = UsageWidgetTimeline.dates(ps, now: t0)
+        #expect(cut && dates.count == UsageWidgetTimeline.maxEntries)
+        #expect(gaps(dates).allSatisfy { $0 > 0 && $0 <= UsageWidgetTimeline.step(period: 604_800) + 1e-6 }, "no gap before a later reset")
+        #expect(dates.last! < t0.addingTimeInterval(6 * 86_400))
+    }
+}
+
+@Suite struct UsageWidgetAgeTests {
+    /// One label for the widget: the oldest shown reading's time, also while it is fresh.
+    @Test func oneLabelForTheOldestShownReading() {
+        let s = UsageSnapshot(writtenAt: t0, providers: [
+            provider("claude", readAt: t0.addingTimeInterval(-60), []),
+            provider("codex", readAt: t0.addingTimeInterval(-300), []),
+            provider("agy", readAt: nil, []),
+            provider("grok", readAt: t0.addingTimeInterval(-7200), [])])
+        let e = UsageWidgetEntry.at(t0, snapshot: s, choice: UsageWidgetChoice())
+        #expect(e.faces.count == 3)
+        #expect(e.readAt == t0.addingTimeInterval(-300) && !e.stale, "shown while fresh; the fourth is not shown")
+        #expect(UsageWidgetEntry.at(t0, snapshot: s, choice: UsageWidgetChoice(["grok", "claude"])).readAt == t0.addingTimeInterval(-7200))
+        #expect(UsageWidgetEntry.at(t0, snapshot: s, choice: UsageWidgetChoice(["claude"])).readAt == t0.addingTimeInterval(-60))
+    }
+
+    @Test func noLabelWithoutAReading() {
+        #expect(UsageWidgetEntry.at(t0, snapshot: nil, choice: UsageWidgetChoice()).readAt == nil)
+        let s = UsageSnapshot(writtenAt: t0, providers: [provider("grok", status: "signed_out", readAt: nil, [])])
+        #expect(UsageWidgetEntry.at(t0, snapshot: s, choice: UsageWidgetChoice()).readAt == nil)
     }
 }
 

@@ -44,7 +44,7 @@ public struct UsageBarTrack: View {
     }
 
     /// The mark's centre from the bar's leading edge: `width × elapsed`, kept half the mark's width inside either end.
-    static func markCenter(width: CGFloat, elapsed: Double, mark: CGFloat) -> CGFloat {
+    public static func markCenter(width: CGFloat, elapsed: Double, mark: CGFloat) -> CGFloat {
         let half = min(mark / 2, width / 2)
         return min(max(width * CGFloat(min(max(elapsed, 0), 1)), half), width - half)
     }

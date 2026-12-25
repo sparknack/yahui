@@ -131,6 +131,7 @@ public final class KeychainVault: InviteVault {
         didSet {
             guard showsWindow != oldValue else { return }
             model.window.handOver(toWindow: showsWindow, displayed: model.displayedTab)
+            handOverSettings(toWindow: showsWindow)
             nav.layoutChanged(toWindow: showsWindow, sidebarTab: sidebarTab)
             terminals.windowShown(showsWindow)
         }
@@ -262,10 +263,28 @@ public final class KeychainVault: InviteVault {
     /// The usage widget's file, written with every account usage reading.
     private let usageWidget = UsageWidgetFeed()
 
+    // What is presented over either layout: kept here, not in the layout's own views, so the iPhone's screens and the
+    // window present the same thing when one takes the other's place (a fold, a window narrowed or widened).
     /// Settings' pushed pages on iPhone.
     var settingsPath: [SettingsPage] = []
-    /// Settings is up over the iPhone's Home (the lists' gear).
+    /// Settings' chosen page in the window.
+    var settingsPage: SettingsPage? = .machines
+    /// Settings is up: the sheet over the iPhone's Home (the lists' gear), the cover over the window.
     var settingsShown = false
+    /// The pairing sheet is up (Home's Pair button with no invite, the window's Open Invite).
+    var pairingShown = false
+    /// The connection sheet is up (the status slot's pill).
+    var connectionShown = false
+
+    /// Settings' place handed to the other layout (`SettingsHandOver`): the page pushed on iPhone is the window's
+    /// chosen page, and back.
+    private func handOverSettings(toWindow: Bool) {
+        if toWindow {
+            settingsPage = SettingsHandOver.chosen(pushed: settingsPath, chosen: settingsPage, first: .machines)
+        } else {
+            settingsPath = SettingsHandOver.pushed(chosen: settingsPage, pushed: settingsPath, ownPages: SettingsPage.ownPages)
+        }
+    }
 
     /// The usage widget's background refresh (`UsageWidgetRefresh`): the client starts when it had ended, else its
     /// links are checked; the wait ends with the first reading newer than the file's (the feed writes it and reloads

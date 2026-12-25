@@ -13,6 +13,7 @@ import XCTest
 //   (YAHUI_CTL `geometry` with YAHUI_UITEST_FRAMES: the views' `debugFrame`s).
 // - Narrower than regular width the window shows the iPhone's layout on the same workspace; widened,
 //   the window's layout on it again.
+// - Settings open on a page stays up, on that page, while the window turns narrow and wide again.
 // - A plate carried onto a tab that springs open and let go beside the window (the system cancels the
 //   drag) leaves the app running with nothing carried.
 // Screenshots window-* (upright, light and dark).
@@ -347,6 +348,32 @@ final class PadWindowTests: XCTestCase {
         XCTAssertTrue(sidebarButton.waitForExistence(timeout: 10), "the window's layout again at \(win.width) pt")
         XCTAssertTrue(label("bench").waitForExistence(timeout: 10), "on the same workspace")
         shot("window-wide-after")
+    }
+
+    // Settings open on a page while the window turns narrow and wide again: Settings stays up, on that page (the
+    // narrow layout shows it pushed onto Settings' list, the wide one chosen in the list beside it).
+    func test8SettingsStaysUpAcrossTheLayouts() throws {
+        launch()
+        let gear = el("sidebar.settings")
+        XCTAssertTrue(gear.waitForExistence(timeout: 10), "the sidebar's Settings button")
+        gear.tap()
+        let appearance = el("settings.appearance")
+        XCTAssertTrue(appearance.waitForExistence(timeout: 10), "Settings › Appearance in the list")
+        appearance.tap()
+        let page = el("settings.rowDensity")
+        XCTAssertTrue(page.waitForExistence(timeout: 10), "Appearance's page")
+        shot("window-settings-wide")
+        guard resize(width: 420, tolerance: 150) else { throw XCTSkip("the window could not be resized from its corner") }
+        XCTAssertTrue(waitFor(10) { !self.sidebarButton.exists }, "the iPhone's layout at \(win.width) pt")
+        XCTAssertTrue(page.waitForExistence(timeout: 10), "Settings is still up at \(win.width) pt, on Appearance")
+        XCTAssertTrue(app.navigationBars["Appearance"].exists, "Appearance, pushed onto the list")
+        shot("window-settings-narrow")
+        resize(width: 2000)
+        XCTAssertTrue(page.waitForExistence(timeout: 10), "Settings is still up at \(win.width) pt, on Appearance")
+        XCTAssertTrue(waitFor(10) { self.el("settings.appearance").isSelected }, "Appearance chosen in the list beside its page")
+        el("settings.done").tap()
+        XCTAssertTrue(sidebarButton.waitForExistence(timeout: 10), "the window's layout under Settings")
+        XCTAssertTrue(label("bench").waitForExistence(timeout: 10), "on the same workspace")
     }
 
     // The software keyboard up for the sidebar's search field: the pane area keeps its size (the detail

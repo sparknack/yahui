@@ -16,7 +16,6 @@ struct PadSidebar: View {
     let openSettings: () -> Void
     /// A tap on the usage meters: what the app has for account usage (Settings at Account Usage).
     let openUsage: () -> Void
-    @State private var showConnection = false
     @Environment(\.sidebarOverlays) private var overlays
 
     var body: some View {
@@ -27,7 +26,7 @@ struct PadSidebar: View {
         let tab = nav.sidebarTab(grouped: grouped, groups: groups.map(\.id))
         let slot = ConnectionSlot.of(phase: model.connection.phase, hubs: model.connection.hubs,
                                      machines: model.connection.machines, settled: model.connection.discoverySettled)
-        let status = StatusSlot(env: env, slot: slot, fills: false) { showConnection = true }
+        let status = StatusSlot(env: env, slot: slot, fills: false) { env.connectionShown = true }
         VStack(spacing: 0) {
             HomeStack(env: env, tab: tab, path: Binding(get: { nav.sidebarPath(for: tab) }, set: { nav.setPath($0, for: tab) }),
                       search: Binding(get: { nav.search }, set: { nav.search = $0 })) { EmptyView() }
@@ -36,7 +35,7 @@ struct PadSidebar: View {
             PadSidebarFoot(env: env, status: status, usage: UsageMeters.slot(slot), openSettings: openSettings, openUsage: openUsage)
         }
         .environment(\.homeSidebarPick, pick)
-        .sheet(isPresented: $showConnection) { ConnectionSheet(env: env) }
+        .sheet(isPresented: Binding(get: { env.connectionShown }, set: { env.connectionShown = $0 })) { ConnectionSheet(env: env) }
         // A workspace's new name from a row's menu (the window presents the other dialogs).
         .modifier(HomeDialogs(env: env, phone: false))
         .onChange(of: grouped, initial: true) { _, on in nav.followProjects(grouped: on) }

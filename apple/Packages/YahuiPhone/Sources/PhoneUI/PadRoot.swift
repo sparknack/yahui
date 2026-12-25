@@ -34,31 +34,32 @@ extension EnvironmentValues {
 
 struct PadRoot: View {
     let env: PhoneEnvironment
-    @State private var showSettings = false
-    @State private var settingsPage = SettingsPage.machines
-    @State private var showPairing = false
     @State private var showNetworkDebug = false
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
         if let shell = env.terminals.shell {
             MainWindow(shell: shell) {
-                PadSidebar(env: env, openSettings: { showSettings = true },
-                           openUsage: { settingsPage = .accountUsage; showSettings = true })
+                PadSidebar(env: env, openSettings: { env.settingsShown = true },
+                           openUsage: { env.settingsPage = .accountUsage; env.settingsShown = true })
             } notice: {
                 NoticeBanner(center: env.model.commands.toasts)
             }
-                .environment(\.openSettings, OpenSettingsShim { showSettings = true })
+                .environment(\.openSettings, OpenSettingsShim { env.settingsShown = true })
                 // The menu bar (a hardware keyboard: holding ⌘ lists it) acts on this window.
-                .focusedSceneValue(\.shellMenuTarget, ShellMenuTarget(shell: shell, openSettings: { showSettings = true }))
+                .focusedSceneValue(\.shellMenuTarget, ShellMenuTarget(shell: shell, openSettings: { env.settingsShown = true }))
                 .environment(\.showNetworkDebug, ShowNetworkDebug { showNetworkDebug = true })
                 // Settings: the iPhone's pages in the system Settings app's split view, over
                 // the whole window (a sheet would be too narrow for the two columns).
-                .fullScreenCover(isPresented: $showSettings) {
-                    PadSettingsView(env: env, page: settingsPage) { showSettings = false; settingsPage = .machines }
+                // Shown by the environment's word, as the iPhone's sheet is: Settings up when the layouts change
+                // places stays up, on its page.
+                .fullScreenCover(isPresented: Binding(get: { env.settingsShown }, set: { env.settingsShown = $0 })) {
+                    PadSettingsView(env: env) { env.settingsShown = false; env.settingsPage = .machines }
                         .yahuiThemeRoot()
                 }
-                .sheet(isPresented: $showPairing) { PairingView(env: env).closeKeys { showPairing = false } }
+                .sheet(isPresented: Binding(get: { env.pairingShown }, set: { env.pairingShown = $0 })) {
+                    PairingView(env: env).closeKeys { env.pairingShown = false }
+                }
                 .sheet(isPresented: $showNetworkDebug) {
                     VStack(spacing: 0) {
                         HStack {
@@ -86,9 +87,9 @@ struct PadRoot: View {
                 }
                 // The shell outlives this view: its invite button opens this view's pairing sheet.
                 .onAppear {
-                    shell.openInvite = { showPairing = true }
+                    shell.openInvite = { env.pairingShown = true }
                     // The menu bar's shortcuts run as the app's own key commands, on this window.
-                    PadKeyMonitor.target = ShellMenuTarget(shell: shell, openSettings: { showSettings = true })
+                    PadKeyMonitor.target = ShellMenuTarget(shell: shell, openSettings: { env.settingsShown = true })
                 }
                 .onDisappear { PadKeyMonitor.target = nil }
                 // The workspace this window shows, however it got there, is where the iPhone's

@@ -67,12 +67,16 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    /// The page in the iPhone's list: a link to its own page, or a section of the list.
+    /// The pages the iPhone's list links to (the others are sections of the list).
+    static let ownPages: [SettingsPage] = [.machines, .tailnet, .appearance, .newTabsAndPanes]
+
+    /// The page in the iPhone's list: a link to its own page (pushed by value: the stack's path names it, which
+    /// the window's Settings opens on), or a section of the list.
     @MainActor @ViewBuilder func section(env: PhoneEnvironment) -> some View {
-        switch self {
-        case .machines, .tailnet, .appearance, .newTabsAndPanes:
-            NavigationLink(title) { ownPage(env: env) }.accessibilityIdentifier("settings.\(rawValue)")
-        default: sectionContent(env: env)
+        if Self.ownPages.contains(self) {
+            NavigationLink(title, value: self).accessibilityIdentifier("settings.\(rawValue)")
+        } else {
+            sectionContent(env: env)
         }
     }
 
@@ -146,17 +150,13 @@ struct SettingsView: View {
 struct PadSettingsView: View {
     let env: PhoneEnvironment
     let done: () -> Void
-    @State private var page: SettingsPage?
-
-    /// `page`: the page shown first (the usage widget opens Account Usage).
-    init(env: PhoneEnvironment, page: SettingsPage = .machines, done: @escaping () -> Void) {
-        self.env = env; self.done = done; _page = State(initialValue: page)
-    }
 
     var body: some View {
+        // The chosen page is the environment's: Settings taken over from the iPhone's sheet opens on its page.
+        let page = env.settingsPage
         NavigationSplitView {
             List(SettingsPage.shown(debug: env.model.debug.unlocked, window: env.showsWindow, tailnet: env.tailnet.offered),
-                 selection: $page) { p in
+                 selection: Binding(get: { env.settingsPage }, set: { env.settingsPage = $0 })) { p in
                 NavigationLink(value: p) { Label(p.title, systemImage: p.symbol) }
                     .accessibilityIdentifier("settings.\(p.rawValue)")
             }

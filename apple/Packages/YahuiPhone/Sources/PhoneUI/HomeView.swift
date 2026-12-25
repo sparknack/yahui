@@ -17,7 +17,6 @@ import SwiftUI
 /// everything. The status slot (Network debug, or the connection pill when there is a problem) rides above the tab bar.
 struct HomeTabs: View {
     let env: PhoneEnvironment
-    @State private var showConnection = false
     /// The Groups item in the tab bar, window coordinates (`TabItemCenter`).
     @State private var groupsItem: TabColumnPlace.Item?
     /// The Needs you item in the tab bar, window coordinates.
@@ -29,7 +28,7 @@ struct HomeTabs: View {
         let model = env.model
         let slot = ConnectionSlot.of(phase: model.connection.phase, hubs: model.connection.hubs,
                                      machines: model.connection.machines, settled: model.connection.discoverySettled)
-        let status = StatusSlot(env: env, slot: slot) { showConnection = true }
+        let status = StatusSlot(env: env, slot: slot) { env.connectionShown = true }
         let needs = NeedsYou.count(model: model)
         let needsValue = HomeModel.needsYouValue(needs)
         let groups = env.tabGroups
@@ -84,9 +83,13 @@ struct HomeTabs: View {
             .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.3), value: nav.groupPickerOpen)
             .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.3), value: nav.needsPickerOpen)
         }
-        .sheet(isPresented: $showConnection) { ConnectionSheet(env: env) }
+        // The sheets over Home are shown by the environment's word, as the window's are: one up when the layouts
+        // change places stays up.
+        .sheet(isPresented: Binding(get: { env.connectionShown }, set: { env.connectionShown = $0 })) { ConnectionSheet(env: env) }
         // The lists' gear (and a tap on the usage widget): Settings over Home.
         .sheet(isPresented: Binding(get: { env.settingsShown }, set: { env.settingsShown = $0 })) { SettingsView(env: env) }
+        // Pair, where no invite is kept (each list's own button).
+        .sheet(isPresented: Binding(get: { env.pairingShown }, set: { env.pairingShown = $0 })) { PairingView(env: env) }
         // What Home's row actions and New Workspace… open.
         .modifier(HomeDialogs(env: env, phone: true))
         .onChange(of: model.preferences.groupProjects, initial: true) { _, on in nav.followProjects(grouped: on) }
@@ -305,7 +308,6 @@ struct HomeList: View {
     let env: PhoneEnvironment
     let tab: HomeTab
     let search: String
-    @State private var showPairing = false
     /// Each edit-state section's order a drop committed, drawn until the catalog brings it.
     @State private var holds: [String: TabOrderHold] = [:]
     /// The list's edit mode while it is not reordering.
@@ -431,7 +433,6 @@ struct HomeList: View {
                 .accessibilityValue("store=\(store != nil) requests=\(store?.requests ?? -1) images=\(store?.images.count ?? -1) enabled=\(model.preferences.projectIconsFromGitHub) remotes=\(remotes.joined(separator: ","))")
         }
         #endif
-        .sheet(isPresented: $showPairing) { PairingView(env: env) }
     }
 
     /// Where the shown tab's list scrolls to (`PhoneNavigation.reveal`): a machine's first section, a row; then it is
@@ -466,7 +467,7 @@ struct HomeList: View {
                 Text(PL10n.t("home.empty.body")).font(.subheadline).foregroundStyle(.secondary)
             }
             .padding(.vertical, 4)
-            Button(PL10n.t("home.empty.pair")) { showPairing = true }
+            Button(PL10n.t("home.empty.pair")) { env.pairingShown = true }
                 .accessibilityIdentifier("home.pair")
         }
     }

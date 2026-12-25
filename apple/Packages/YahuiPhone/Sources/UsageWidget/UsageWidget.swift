@@ -60,8 +60,6 @@ struct UsageWidgetProvider: TimelineProvider {
 /// The widget: static (no configuration of its own; the choice is the app's Settings).
 public struct UsageLimitsWidget: Widget {
     public static let kind = "dev.yahui.usage-limits"
-    /// Where a tap opens the app: its usage view.
-    public static let url = URL(string: "yahui://usage")!
 
     public init() {}
 
@@ -87,7 +85,6 @@ public struct UsageWidgetView: View {
     public var body: some View {
         UsageWidgetContent(entry: entry, margin: margins.top)
             .containerBackground(for: .widget) { Theme.system(for: scheme).color(.nativeCanvas) }
-            .widgetURL(UsageLimitsWidget.url)
     }
 }
 

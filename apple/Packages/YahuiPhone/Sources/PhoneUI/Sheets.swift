@@ -129,7 +129,7 @@ struct SettingsView: View {
             }
             .navigationTitle(PL10n.t("settings.title"))
             .navigationBarTitleDisplayMode(.inline)
-            // A page pushed by value: Account Usage on its own, where the usage widget's tap lands (`openUsage`).
+            // A page pushed by value.
             .navigationDestination(for: SettingsPage.self) { $0.page(env: env) }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

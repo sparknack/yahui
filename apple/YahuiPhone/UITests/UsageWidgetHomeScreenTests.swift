@@ -3,7 +3,7 @@ import XCTest
 // The usage widget itself on the Home Screen, with the demo fleet's readings as the app writes them through its real
 // path (the feed writes the App Group's file; the widget reads it): placed through the Home Screen's own edit mode and
 // widget gallery, pictured in light, dark and the tinted look (YAHUI_SHOTS: home-widget-*.png), then tapped: the app
-// opens on Settings › Account Usage. Its background refresh run as the system would, through the debug bridge
+// opens where it was. Its background refresh run as the system would, through the debug bridge
 // (YAHUI_CTL): the client ended, a newer reading written within 20 s.
 extension PhoneComposerTests {
     private var board: XCUIApplication { XCUIApplication(bundleIdentifier: "com.apple.springboard") }
@@ -101,12 +101,15 @@ extension PhoneComposerTests {
         XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 2)
 
-        // A tap on the widget opens the app on Account Usage, its widget section in reach.
+        // A tap on the widget opens the app where it was: the list the app showed before, not Account Usage.
+        app.activate()
+        app.showHomeTab("Machines")
+        XCUIDevice.shared.press(.home)
         XCTAssertTrue(widget.waitForExistence(timeout: 5), "the placed widget")
         widget.tap()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
-        XCTAssertTrue(app.navigationBars["Account Usage"].waitForExistence(timeout: 10), "the Account Usage page")
-        XCTAssertTrue(wait(claude, 5, "the widget's providers").isHittable)
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertFalse(app.navigationBars["Account Usage"].exists, "the tap leads nowhere of its own")
         shot("home-widget-tap")
 
         // The Home Screen as it was: the widget removed.

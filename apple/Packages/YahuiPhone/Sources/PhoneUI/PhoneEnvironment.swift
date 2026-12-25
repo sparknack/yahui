@@ -262,18 +262,10 @@ public final class KeychainVault: InviteVault {
     /// The usage widget's file, written with every account usage reading.
     private let usageWidget = UsageWidgetFeed()
 
-    /// Settings' pushed pages on iPhone (a tap on the usage widget opens Account Usage).
+    /// Settings' pushed pages on iPhone.
     var settingsPath: [SettingsPage] = []
     /// Settings is up over the iPhone's Home (the lists' gear).
     var settingsShown = false
-
-    /// A tap on the usage widget: Settings › Account Usage on iPhone (the iPad's window opens its Settings at that
-    /// page, PadRoot).
-    func openUsage() {
-        guard !showsWindow else { return }
-        settingsPath = [.accountUsage]
-        settingsShown = true
-    }
 
     /// The usage widget's background refresh (`UsageWidgetRefresh`): the client starts when it had ended, else its
     /// links are checked; the wait ends with the first reading newer than the file's (the feed writes it and reloads

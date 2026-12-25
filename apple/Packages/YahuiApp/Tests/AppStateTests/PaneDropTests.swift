@@ -149,23 +149,35 @@ struct PaneDropRuleTests {
 /// The settings are kept on this device with the other client preferences.
 @Suite("Pane drop settings") @MainActor
 struct PaneDropSettingsTests {
-    @Test func offByDefaultAndKept() {
+    @Test func allOnByDefault() {
+        #expect(AppPreferences(storage: MemoryStorage()).paneDrops == Set(PaneDropSetting.allCases))
+    }
+
+    /// Preferences saved while every switch was off (the old default, under the old key) read as all on, the
+    /// other settings kept.
+    @Test func aStoreSavedWithNoneOnReadsAllOn() {
+        let storage = MemoryStorage()
+        storage.set(Data(#"{"paneDrops":[],"showHooks":true}"#.utf8), forKey: PreferenceKey.appearance)
+        let p = AppPreferences(storage: storage)
+        #expect(p.paneDrops == Set(PaneDropSetting.allCases) && p.showHooks)
+    }
+
+    @Test func aSwitchTurnedOffStaysOffOverAReload() {
         let storage = MemoryStorage()
         let p = AppPreferences(storage: storage)
-        #expect(p.paneDrops.isEmpty)
-        p.setPaneDrop(.sameTabLeftUp, true)
-        p.setPaneDrop(.otherTabLeftUp, true)
         p.setPaneDrop(.otherTabLeftUp, false)
+        p.setPaneDrop(.sameTabLeftUp, false)
+        p.setPaneDrop(.sameTabLeftUp, true)
         let again = AppPreferences(storage: storage)
-        #expect(again.paneDrops == [.sameTabLeftUp])
-        #expect(again.paneDrop(.sameTabLeftUp) && !again.paneDrop(.otherTabLeftUp))
+        #expect(again.paneDrops == [.sameTabRightDown, .sameTabLeftUp])
+        #expect(!again.paneDrop(.otherTabLeftUp) && again.paneDrop(.sameTabLeftUp))
     }
 
     @Test func anUnknownSettingIsDroppedTheRestKept() {
         let storage = MemoryStorage()
-        storage.set(Data(#"{"paneDrops":["sameTabRightDown","later"],"showHooks":true}"#.utf8), forKey: PreferenceKey.appearance)
+        storage.set(Data(#"{"paneDropsOff":["sameTabRightDown","later"],"showHooks":true}"#.utf8), forKey: PreferenceKey.appearance)
         let p = AppPreferences(storage: storage)
-        #expect(p.paneDrops == [.sameTabRightDown] && p.showHooks)
+        #expect(p.paneDrops == [.otherTabLeftUp, .sameTabLeftUp] && p.showHooks)
     }
 }
 
@@ -218,6 +230,7 @@ struct PaneDropTargetTests {
     @Test func theOfferFollowsTheEntriesAndTheSettings() async {
         let m = await startedModel(managedClient(extra: Self.composed))
         m.select(rowId: "n-w1")
+        for s in PaneDropSetting.allCases { m.preferences.setPaneDrop(s, false) }
         #expect(m.paneDropTarget("m1", "p1", overTab: "t1") == PaneDropTarget(offer: PaneDropOffer(swap: true), swap: .enabled, move: .enabled))
         #expect(m.paneDropTarget("m1", "p1", overTab: "t2").offer == PaneDropOffer(sides: [.right, .down]))
         m.preferences.setPaneDrop(.sameTabRightDown, true)

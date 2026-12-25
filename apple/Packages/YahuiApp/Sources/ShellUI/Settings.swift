@@ -139,7 +139,7 @@ public struct SettingsView: View {
 /// Translucent; the iPad: Glass appearance alone); the Mac: Renderer (Web,
 /// ZeroKit) with Show frame rate under it while ZeroKit is chosen, then App Icon; Sidebar: Show agent
 /// status, Show right sidebar on launch; Dragging Panes: the three composed
-/// drops (off by default); Chat: Show items Yahui can't display (off by
+/// drops (on by default); Chat: Show items Yahui can't display (off by
 /// default; the chat pages follow at once). Every window follows at once.
 /// The design's Transcript toggles (text size, Collapse finished work) are
 /// not built.

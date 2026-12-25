@@ -132,6 +132,7 @@ struct PanePointerDragTests {
     @Test func overAPlateOfItsOwnTabOnlyWhatIsOfferedAndNotItsHome() async {
         let c = managedClient(extra: ["pane.move:composed_same_tab"])
         let (m, d) = await dragging(c)
+        m.preferences.setPaneDrop(.sameTabRightDown, false)
         d.moved(to: CGPoint(x: 790, y: 200))
         #expect(d.preview == P(outcome: .swap("p2"), rect: Self.t1Plates["p2"]!), "Herdr, setting off: a swap takes the whole plate")
         d.moved(to: CGPoint(x: 200, y: 200))

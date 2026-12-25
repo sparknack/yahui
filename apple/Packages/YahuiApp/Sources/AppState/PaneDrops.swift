@@ -5,7 +5,7 @@ import Foundation
 // never which runtime it is. `PaneDrop.zone` turns a point of a plate into one of the offered zones.
 
 /// A drop the runtime carries out with several of its own commands (its capability list has
-/// `entry`): offered only while its setting is on. All off by default; kept on this device
+/// `entry`): offered only while its setting is on. All on by default; kept on this device
 /// (`AppPreferences.paneDrops`), never sent.
 public enum PaneDropSetting: String, Codable, CaseIterable, Identifiable, Sendable {
     /// Left of or above a pane of another tab.

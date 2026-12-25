@@ -113,15 +113,12 @@ import Testing
         #expect(p1.attention && !p1.muted, "another tab's pane")
     }
 
-    /// Home's line 2 (a workspace's, a project's) takes its lead from agents whose alerts are not muted; with muted
-    /// agents alone, the first is named without its state.
-    @Test func homeLinesLeadWithUnmutedAgents() {
+    /// Home's line 2 (a workspace's, a project's) says nothing of its agents, muted or not: they are its coins.
+    @Test func homeLinesSayNoAgentsMutedOrNot() {
         func line(_ m: AppModel) -> String? { HomeModel.machines(model: m).first?.rows.first?.subtitle }
-        #expect(line(model()) == "2 tabs · Claude needs you")
-        #expect(line(model(mutedTerminals: ["x1"])) == "2 tabs · Codex needs you")
-        #expect(line(model(statuses: ["x1": "idle", "x2a": "idle"], mutedTerminals: ["x2b"])) == "2 tabs · Claude idle",
-                "a muted working agent does not lead")
-        #expect(line(model(mutedTerminals: ["x1"], mutedTabs: ["t2"])) == "2 tabs · Claude", "all muted: named, no state")
+        #expect(line(model()) == "2 tabs")
+        #expect(line(model(mutedTerminals: ["x1"])) == "2 tabs")
+        #expect(line(model(mutedTerminals: ["x1"], mutedTabs: ["t2"])) == "2 tabs")
     }
 
     /// A Needs-you row's long-press menu offers Mute Pane, then Close Pane (no swipe: it is not destructive), enabled

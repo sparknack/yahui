@@ -9,14 +9,12 @@ import SharedUI
 import ShellUI
 import SwiftUI
 
-/// Home (the HIG's tab bar): Needs you (or Recent, chosen in its column), Projects (while projects are grouped
-/// across machines), Machines and Groups (while there is a Workspace Group) in the bar's capsule, Settings the detached
-/// button at its trailing end (the place iOS 26 gives the `.search` role).
-/// Each tab keeps its own stack (a list, then a workspace's panes). Above a
-/// list only the search field, pulled down from the top as in the system's
-/// lists: one text for every tab, which searches everything. The status slot
-/// (Network debug, or the connection pill when there is a problem) rides above
-/// the tab bar.
+/// Home (the HIG's tab bar): All (the projects on several machines and every machine, as the Mac sidebar's All
+/// without its agents), Needs you (or Recent, chosen in its column), Projects (while projects are grouped across
+/// machines), Machines and Groups (while there is a Workspace Group). Settings is the gear at the top trailing corner
+/// of the lists, presented as a sheet. Each tab keeps its own stack (a list, then a workspace's panes). Above a list
+/// only the search field, pulled down from the top as in the system's lists: one text for every tab, which searches
+/// everything. The status slot (Network debug, or the connection pill when there is a problem) rides above the tab bar.
 struct HomeTabs: View {
     let env: PhoneEnvironment
     @State private var showConnection = false
@@ -38,6 +36,9 @@ struct HomeTabs: View {
         // Through `tapTab`: a tap on the shown tab sets it again, which is how a second tap on Groups or Needs you
         // reaches its column.
         TabView(selection: Binding(get: { nav.tab }, set: { nav.tapTab($0) })) {
+            Tab(HomeTab.all.title, systemImage: HomeTab.all.symbol, value: HomeTab.all) {
+                stack(.all, status: status)
+            }
             // The item shows what the tab lists: Needs you or Recent.
             Tab(nav.needs.title, systemImage: nav.needs.symbol, value: HomeTab.needsYou) {
                 stack(.needsYou, status: status)
@@ -63,11 +64,6 @@ struct HomeTabs: View {
                             .frame(width: 0, height: 0).accessibilityHidden(true))
                 }
             }
-            // The `.search` role only for its place: the bar's detached button. Settings has no
-            // search field, so the button does not turn into one.
-            Tab(HomeTab.settings.title, systemImage: HomeTab.settings.symbol, value: HomeTab.settings, role: .search) {
-                SettingsView(env: env)
-            }
         }
         // Not over a workspace's panes: the pane screen shows its machine's state itself.
         .statusAccessory(status.shows && nav.showsHomeStatus) { status }
@@ -88,6 +84,8 @@ struct HomeTabs: View {
             .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.3), value: nav.needsPickerOpen)
         }
         .sheet(isPresented: $showConnection) { ConnectionSheet(env: env) }
+        // The lists' gear (and a tap on the usage widget): Settings over Home.
+        .sheet(isPresented: Binding(get: { env.settingsShown }, set: { env.settingsShown = $0 })) { SettingsView(env: env) }
         // What Home's row actions and New Workspace… open.
         .modifier(HomeDialogs(env: env, phone: true))
         .onChange(of: model.preferences.groupProjects, initial: true) { _, on in nav.followProjects(grouped: on) }
@@ -108,22 +106,22 @@ extension HomeTab {
     /// The tab's name in the tab bar.
     var title: String {
         switch self {
+        case .all: L10n.t("sidebar.filter.all")
         case .needsYou: PL10n.t("home.needsYou")
         case .projects: L10n.t("sidebar.section.projects")
         case .machines: L10n.t("sidebar.section.machines")
         case .groups: PL10n.t("home.groups")
-        case .settings: PL10n.t("settings.title")
         }
     }
 
     /// The tab's symbol in the tab bar.
     var symbol: String {
         switch self {
+        case .all: "list.bullet"
         case .needsYou: "hand.raised.fill"
         case .projects: "folder.fill"
         case .machines: "desktopcomputer"
         case .groups: "square.stack.3d.up.fill"
-        case .settings: "gearshape.fill"
         }
     }
 }
@@ -148,7 +146,8 @@ extension NeedsList {
 
 /// One Home tab's navigation stack: its list with Home's search field pulled down from the top, then
 /// a group's list. On iPhone a workspace's panes are pushed on it too; in the iPad's sidebar a
-/// workspace opens beside it (`HomeSidebarPick`), so only lists are pushed there.
+/// workspace opens beside it (`HomeSidebarPick`), so only lists are pushed there, and the filter chips
+/// (`HomeChipsRow`) ride under the search field.
 struct HomeStack<Foot: View>: View {
     let env: PhoneEnvironment
     let tab: HomeTab
@@ -168,6 +167,7 @@ struct HomeStack<Foot: View>: View {
                 .searchFocused($fieldFocused)
                 // The keyboard's search key, and a hardware keyboard's Return when it reaches the field as that.
                 .onSubmit(of: .search) { sidebarPick?.submit() }
+                .safeAreaBar(edge: .top) { if sidebarPick != nil { HomeChipsRow(env: env) } }
                 .safeAreaInset(edge: .bottom) { foot() }
                 .navigationDestination(for: PhoneRoute.self) { route in
                     Group {
@@ -211,6 +211,8 @@ extension EnvironmentValues {
     @Entry var homeSidebarPick: HomeSidebarPick? = nil
     /// The iPhone's Home list has Reorder in its workspace rows' menus (`HomeReorder.offers`).
     @Entry var homeOffersReorder = false
+    /// The iPad sidebar list's selection capsule moves within this space (`PickedRow`).
+    @Entry var homeSelectionSpace: Namespace.ID? = nil
 }
 
 extension View {
@@ -226,10 +228,12 @@ extension View {
 
 /// The one status slot (design: Sidebar footer › iPhone): Network debug when
 /// it is on; else the connection pill when there is a problem (tap: the
-/// connection sheet); else nothing.
+/// connection sheet); else nothing. `fills`: it takes the width it is given (above the tab bar); else its own (the
+/// iPad sidebar's foot line).
 struct StatusSlot: View {
     let env: PhoneEnvironment
     let slot: ConnectionSlot
+    var fills = true
     let openConnection: () -> Void
     @Environment(\.theme) private var theme
 
@@ -250,14 +254,14 @@ struct StatusSlot: View {
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .background(Capsule().fill(tone.opacity(0.14)))
                         // The pill as drawn; the touch target around it.
-                        .frame(maxWidth: .infinity, minHeight: DesignTokens.Layout.touchTarget)
+                        .frame(maxWidth: fills ? .infinity : nil, minHeight: DesignTokens.Layout.touchTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("home.status")
             }
         }
-        .frame(maxWidth: .infinity, minHeight: DesignTokens.Layout.touchTarget)
+        .frame(maxWidth: fills ? .infinity : nil, minHeight: DesignTokens.Layout.touchTarget)
     }
 }
 
@@ -277,6 +281,8 @@ struct HomeList: View {
     @State private var holds: [String: TabOrderHold] = [:]
     /// The list's edit mode while it is not reordering.
     @State private var editMode = EditMode.inactive
+    /// Where the iPad's selection capsule moves from row to row.
+    @Namespace private var selection
     @Environment(\.homeSidebarPick) private var sidebarPick
 
     var body: some View {
@@ -316,7 +322,7 @@ struct HomeList: View {
                         } header: {
                             // The Projects tab's one section: the tab already says "Projects".
                             if tab != .projects {
-                                MachineHeader(model: model, title: s.title, detail: s.detail, stacked: sidebarPick != nil, machineId: s.machineId)
+                                MachineHeader(model: model, title: s.title, words: s.words, machineId: s.machineId)
                             }
                         } footer: {
                             if let f = s.footer { Text(f) }
@@ -324,6 +330,7 @@ struct HomeList: View {
                     }
                 }
             }
+            .environment(\.homeSelectionSpace, selection)
             // A machine or a project hit opened: this tab's list at it, once.
             .onChange(of: env.nav.reveal, initial: true) { _, r in reveal(r, in: sections, proxy: proxy) }
         }
@@ -339,10 +346,19 @@ struct HomeList: View {
             }
         }
         .toolbar {
-            NewWorkspaceButton(model: model, shown: !editing && (sidebarPick != nil || HomeActions.offersNewWorkspace(on: tab)))
+            // The iPad's sidebar has New Workspace and Settings in its foot.
+            NewWorkspaceButton(model: model, shown: !editing && sidebarPick == nil && HomeActions.offersNewWorkspace(on: tab))
             ToolbarItem(placement: .topBarTrailing) {
                 // The system's Done of a list in its edit state.
                 if editing { EditButton().accessibilityIdentifier("home.reorder.done") }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                if sidebarPick == nil, !editing {
+                    Button { env.settingsShown = true } label: {
+                        Label(PL10n.t("settings.title"), systemImage: "gearshape")
+                    }
+                    .accessibilityIdentifier("home.settings")
+                }
             }
         }
         // The system's edit state while reordering (Done sets it inactive: the list leaves it); else the
@@ -524,9 +540,10 @@ private struct OptionalRowDrop: ViewModifier {
     }
 }
 
-/// What a Home row shows: its icon, title and secondary text, and the attention dot. Two lines
-/// (title, then the secondary text), or one (the secondary text after the title, smaller and grey):
-/// Settings › Appearance › Row Density.
+/// What a Home row shows: its icon, title and secondary text, its agents' coins at its end (`HomeAgentCoins`), and
+/// the attention dot when no coin says that it asks for the user. Two lines (title, then the secondary text), or one
+/// (the secondary text after the title, smaller and grey; or a row without secondary text): Settings › Appearance ›
+/// Row Density.
 struct HomeRowFace: View {
     let env: PhoneEnvironment
     let row: HomeRow
@@ -536,7 +553,7 @@ struct HomeRowFace: View {
         let m = env.model.preferences.rowDensity.metrics
         return HStack(spacing: 12) {
             HomeRowIcon(env: env, row: row).frame(width: 24)
-            if m.twoLines {
+            if !row.oneLine(twoLines: m.twoLines) {
                 VStack(alignment: .leading, spacing: m.cards ? 2 : 0) {
                     Text(row.title).foregroundStyle(theme.color(.text)).lineLimit(1)
                     if let s = row.subtitle { Text(s).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
@@ -548,8 +565,10 @@ struct HomeRowFace: View {
                 }
             }
             Spacer(minLength: 4)
-            if row.attention, row.icon != "dot" {
+            if !row.coins.isEmpty { HomeAgentCoins(coins: row.coins) }
+            if row.showsAttentionDot, row.icon != "dot" {
                 Circle().fill(theme.color(.attention)).frame(width: 8, height: 8).accessibilityLabel(L10n.t("status.blocked"))
+                    .accessibilityIdentifier("home.dot.\(row.title)")
             }
         }
         .contentShape(Rectangle())
@@ -711,16 +730,40 @@ private struct HomeListStyle: ViewModifier {
     }
 }
 
-/// The sidebar's row of what the window shows: the system's selected-row look.
+/// The sidebar's row of what the window shows: the Mac sidebar's selection capsule (its surface and shadow) under
+/// it, which moves to the next row picked with the app's short motion (in the list's selection space); none with
+/// Reduce Motion.
 private struct PickedRow: ViewModifier {
     let picked: Bool
-    @Environment(\.theme) private var theme
+    @Environment(\.homeSelectionSpace) private var space
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
-            .listRowBackground(picked ? RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.color(.link).opacity(0.18)) : nil)
+            .listRowBackground(capsule)
+            .animation(reduceMotion ? nil : .snappy(duration: DesignTokens.Motion.durBase), value: picked)
             .accessibilityAddTraits(picked ? .isSelected : [])
     }
+
+    @ViewBuilder private var capsule: some View {
+        if picked {
+            let shape = RoundedRectangle(cornerRadius: PickedRow.radius, style: .continuous)
+            Group {
+                if let space {
+                    Color.clear.yahuiSurface(.sidebarSelection, in: shape).matchedGeometryEffect(id: "home.selection", in: space)
+                } else {
+                    Color.clear.yahuiSurface(.sidebarSelection, in: shape)
+                }
+            }
+            .yahuiShadow(.sidebarSelection)
+            .padding(.horizontal, PickedRow.inset)
+            .accessibilityIdentifier("home.selection")
+        }
+    }
+
+    /// The capsule's corners and its gap to the list's edges, a little inside the row as on the Mac.
+    static let radius: CGFloat = 12
+    static let inset: CGFloat = 6
 }
 
 /// A project's (or a workspace's with linked worktrees) workspaces.

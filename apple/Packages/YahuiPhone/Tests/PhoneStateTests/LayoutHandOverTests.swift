@@ -55,12 +55,12 @@ import Testing
     }
 
     /// A workspace picked in the window's sidebar is where the iPhone's screens open after a fold:
-    /// the sidebar's list becomes the shown tab (a saved Settings tab shows Needs you there), and
+    /// the sidebar's list becomes the shown tab, and
     /// its stack ends with the workspace, in place of the one it ended with, under its lists.
     @Test func aWindowPickIsWhereTheIPhoneOpens() {
         let storage = MemoryStorage()
         let nav = PhoneNavigation(storage: storage)
-        nav.tab = .settings
+        nav.tab = .groups
         nav.followWindow(w1, sidebarTab: .needsYou)
         #expect(nav.tab == .needsYou && nav.path == [.workspace(w1)])
         nav.setPath([.group(rowId: "g", title: "yahui"), .workspace(w1)], for: .machines)

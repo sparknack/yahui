@@ -2,24 +2,22 @@
 import AppState
 import DesignSystem
 import PhoneState
+import ProviderMarks
 import ShellUI
 import SwiftUI
 
-/// Home in the window's sidebar card (iPad at regular width, the iPhone Duo laid flat): the
-/// iPhone's lists, rows and search (`HomeStack`, one search text for every list), the status slot, then
-/// Home's tab bar capsule at the foot with Settings as the round button at its trailing end. A workspace
-/// opens in the window beside it, and its row stays marked. With a hardware keyboard, ↓ ↑ in the search
-/// field move a highlight through the hits, Return opens it, Esc clears the text, then leaves the field.
+/// Home in the window's sidebar card (iPad at regular width, the iPhone Duo laid flat), in the Mac sidebar's style: the
+/// search field (`HomeStack`, one search text for every list), the filter chips under it (`HomeChipsRow`), the list,
+/// then the foot (`PadSidebarFoot`): the usage meters, the connection's state, the readings' age, New Workspace and
+/// Settings. A workspace opens in the window beside it, and its row stays marked. With a hardware keyboard, ↓ ↑ in the
+/// search field move a highlight through the hits, Return opens it, Esc clears the text, then leaves the field.
 struct PadSidebar: View {
     let env: PhoneEnvironment
     let openSettings: () -> Void
+    /// A tap on the usage meters: what the app has for account usage (Settings at Account Usage).
+    let openUsage: () -> Void
     @State private var showConnection = false
-    /// The Groups item's centre in the bar, window coordinates.
-    @State private var groupsX: CGFloat?
-    /// The Needs you item's centre in the bar, window coordinates.
-    @State private var needsX: CGFloat?
     @Environment(\.sidebarOverlays) private var overlays
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let nav = env.nav
@@ -29,37 +27,15 @@ struct PadSidebar: View {
         let tab = nav.sidebarTab(grouped: grouped, groups: groups.map(\.id))
         let slot = ConnectionSlot.of(phase: model.connection.phase, hubs: model.connection.hubs,
                                      machines: model.connection.machines, settled: model.connection.discoverySettled)
-        let status = StatusSlot(env: env, slot: slot) { showConnection = true }
-        let needs = NeedsYou.count(model: model)
-        VStack(spacing: 8) {
+        let status = StatusSlot(env: env, slot: slot, fills: false) { showConnection = true }
+        VStack(spacing: 0) {
             HomeStack(env: env, tab: tab, path: Binding(get: { nav.sidebarPath(for: tab) }, set: { nav.setPath($0, for: tab) }),
                       search: Binding(get: { nav.search }, set: { nav.search = $0 })) { EmptyView() }
-                // Each tab its own stack, as in the iPhone's tab bar.
+                // Each list its own stack, as in the iPhone's tab bar.
                 .id(tab)
-                // A column as narrow as an iPhone: the list, its search field and bar as there.
+                // A column as narrow as an iPhone: the list and its search field as there.
                 .environment(\.horizontalSizeClass, .compact)
-                // The Groups and Needs you tabs' columns, from the bar up.
-                .overlay {
-                    ZStack {
-                        if nav.groupPickerOpen, !groups.isEmpty {
-                            TabColumn.groups(env: env, groups: groups, current: HomeModel.chosenGroup(model: model, group: nav.group)?.id,
-                                             lifted: false, anchor: groupsX, barHeight: 0, margin: HomeTabBar.margin)
-                                .transition(popupTransition(.bottom, reduceMotion: reduceMotion))
-                        }
-                        if nav.needsPickerOpen {
-                            TabColumn.needs(env: env, lifted: false, anchor: needsX, barHeight: 0, margin: HomeTabBar.margin)
-                                .transition(popupTransition(.bottom, reduceMotion: reduceMotion))
-                        }
-                    }
-                    .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.3), value: nav.groupPickerOpen)
-                    .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.3), value: nav.needsPickerOpen)
-                }
-            if status.shows {
-                status.padding(.horizontal, 8).glassEffect(.regular, in: Capsule()).padding(.horizontal, 12)
-            }
-            HomeTabBar(tabs: nav.barTabs(grouped: grouped, groups: groups.map(\.id)), shown: tab, needs: needs, needsList: nav.needs,
-                       tap: { nav.tapTab($0) }, settings: openSettings, groupsX: { groupsX = $0 }, needsX: { needsX = $0 })
-                .padding([.horizontal, .bottom], HomeTabBar.margin)
+            PadSidebarFoot(env: env, status: status, usage: UsageMeters.slot(slot), openSettings: openSettings, openUsage: openUsage)
         }
         .environment(\.homeSidebarPick, pick)
         .sheet(isPresented: $showConnection) { ConnectionSheet(env: env) }
@@ -136,83 +112,207 @@ struct PadSidebar: View {
     }
 }
 
-/// Home's tab bar in the sidebar: the lists in one glass capsule (symbol, name, the Needs you
-/// badge; the Needs you item named and drawn as what it lists), Settings the round glass button at
-/// its trailing end.
-struct HomeTabBar: View {
-    let tabs: [HomeTab]
-    let shown: HomeTab
-    let needs: Int
-    let needsList: NeedsList
-    let tap: (HomeTab) -> Void
-    let settings: () -> Void
-    let groupsX: (CGFloat) -> Void
-    let needsX: (CGFloat) -> Void
-    @Environment(\.theme) private var theme
-
-    private static let height = DesignTokens.Layout.touchTarget + 8
-    /// Its margin from the sidebar card's edges (the tab columns keep it too).
-    static let margin: CGFloat = 12
+/// The sidebar's filter chips under the search field (`PhoneNavigation.chips`, the Mac filter bar's filters in its
+/// order): one capsule each, the shown list's raised (the Mac's selected chip), Needs you with its count in the
+/// attention colour. One line that scrolls sideways under the finger when it does not fit, the shown chip scrolled into
+/// view; with a large text size the chips grow and the line with them.
+struct HomeChipsRow: View {
+    let env: PhoneEnvironment
 
     var body: some View {
-        GlassEffectContainer(spacing: 8) {
-            HStack(spacing: 8) {
-                HStack(spacing: 0) {
-                    ForEach(tabs, id: \.self) { item($0) }
+        let nav = env.nav
+        let model = env.model
+        let groups = env.tabGroups
+        let grouped = model.preferences.groupProjects
+        let chips = PhoneNavigation.chips(grouped: grouped, groups: groups.map(\.id))
+        let shown = nav.chip(grouped: grouped, groups: groups.map(\.id), group: HomeModel.chosenGroup(model: model, group: nav.group)?.id)
+        let needs = NeedsYou.count(model: model)
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    ForEach(chips) { c in
+                        HomeChipButton(title: title(c, groups: groups), count: c == .needsYou && needs > 0 ? needs : nil,
+                                       offline: groups.first { HomeChip.group($0.id) == c }?.offline == true,
+                                       selected: c == shown) { nav.choose(c) }
+                            .id(c)
+                            .accessibilityIdentifier(Self.identifier(c, groups: groups))
+                    }
                 }
-                .padding(.horizontal, 4)
-                .frame(height: Self.height)
-                .glassEffect(.regular.interactive(), in: Capsule())
-                Button(action: settings) {
-                    Image(systemName: HomeTab.settings.symbol)
-                        .font(.system(size: 19, weight: .medium))
-                        .foregroundStyle(theme.color(.text))
-                        .frame(width: Self.height, height: Self.height)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: Circle())
-                .accessibilityLabel(HomeTab.settings.title)
-                .accessibilityIdentifier("sidebar.settings")
+                .padding(.horizontal, 12)
             }
+            .scrollIndicators(.hidden)
+            .onChange(of: shown, initial: true) { _, c in
+                DispatchQueue.main.async { withAnimation(.snappy) { proxy.scrollTo(c, anchor: .center) } }
+            }
+        }
+        .padding(.bottom, 4)
+    }
+
+    /// A list's chip keeps the identifier its tab bar item had ("sidebar.tab.machines"); a group's is named by the group.
+    static func identifier(_ c: HomeChip, groups: [SidebarGroupRow]) -> String {
+        switch c {
+        case .all: "sidebar.tab.all"
+        case .recent: "sidebar.tab.recent"
+        case .needsYou: "sidebar.tab.needsYou"
+        case .projects: "sidebar.tab.projects"
+        case .machines: "sidebar.tab.machines"
+        case .group(let id): "sidebar.tab.group.\(groups.first { $0.id == id }?.name ?? id)"
         }
     }
 
-    private func item(_ t: HomeTab) -> some View {
-        let on = t == shown
-        return Button { tap(t) } label: {
-            VStack(spacing: 2) {
-                Image(systemName: t == .needsYou ? needsList.symbol : t.symbol)
-                    .font(.system(size: 17, weight: .medium))
-                    .frame(height: 22)
-                    .overlay(alignment: .topTrailing) {
-                        if t == .needsYou, needs > 0 {
-                            Text(verbatim: "\(needs)")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 5)
-                                .frame(minWidth: 17, minHeight: 17)
-                                .background(Capsule().fill(theme.color(.danger)))
-                                .offset(x: 10, y: -6)
-                        }
-                    }
-                Text(t == .needsYou ? needsList.title : t.title)
-                    .font(.system(size: 10, weight: .medium))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+    private func title(_ c: HomeChip, groups: [SidebarGroupRow]) -> String {
+        switch c {
+        case .all: HomeTab.all.title
+        case .recent: NeedsList.recent.title
+        case .needsYou: HomeTab.needsYou.title
+        case .projects: HomeTab.projects.title
+        case .machines: HomeTab.machines.title
+        case .group(let id): groups.first { $0.id == id }?.name ?? ""
+        }
+    }
+}
+
+/// One chip: its name (Needs you its count after it in the attention colour; a group whose store cannot be reached a
+/// grey dot), the shown one raised. The capsule as drawn; the touch target 44 points high around it.
+private struct HomeChipButton: View {
+    let title: String
+    let count: Int?
+    let offline: Bool
+    let selected: Bool
+    let action: () -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Text(title).lineLimit(1)
+                if let count { Text(verbatim: "\(count)").monospacedDigit().foregroundStyle(theme.color(.attention)) }
+                if offline { Circle().fill(.tertiary).frame(width: 6, height: 6) }
             }
-            .foregroundStyle(on ? theme.color(.link) : theme.color(.text))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .font(.subheadline.weight(selected ? .semibold : .medium))
+            .foregroundStyle(selected ? theme.color(.text) : .secondary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background { if selected { Color.clear.yahuiSurface(.tabSelected, in: Capsule()).yahuiShadow(.tabSelected) } }
+            .frame(minHeight: DesignTokens.Layout.touchTarget)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("sidebar.tab.\(t.rawValue)")
-        .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityValue(t == .needsYou ? HomeModel.needsYouValue(needs) ?? "" : "")
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midX } action: { x in
-            if t == .groups { groupsX(x) }
-            if t == .needsYou { needsX(x) }
+        .accessibilityLabel(count.map { "\(title), \(HomeModel.needsYouValue($0) ?? "")" } ?? title)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// The sidebar's foot, under a hairline: one line per usage meter the Mac's footer would show (`HomeUsage.lines`: the
+/// provider's disc, its two windows as bars with their period marks, the lead figure; a tap opens account usage), then
+/// one line: the connection's state (the status slot's), the readings' one age (`HomeUsage.readAt`, ticking), New
+/// Workspace and Settings. The keyboard and the home indicator keep clear of it (the sidebar's safe area).
+struct PadSidebarFoot: View {
+    let env: PhoneEnvironment
+    let status: StatusSlot
+    let usage: UsageSlot
+    let openSettings: () -> Void
+    let openUsage: () -> Void
+    @Environment(\.theme) private var theme
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        let model = env.model
+        let shown = model.usage.shown
+        VStack(alignment: .leading, spacing: 6) {
+            if usage == .meters, !shown.isEmpty {
+                Button(action: openUsage) {
+                    // The bars' period marks and a reset move with the minutes.
+                    TimelineView(.periodic(from: .now, by: 60)) { t in
+                        VStack(spacing: 6) {
+                            ForEach(HomeUsage.lines(shown, slot: usage, now: t.date)) { HomeUsageLineView(line: $0) }
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("sidebar.usage")
+            }
+            HStack(spacing: 8) {
+                if status.shows { status }
+                Spacer(minLength: 4)
+                if let at = HomeUsage.readAt(shown, slot: usage) {
+                    UsageAgeText(date: at).accessibilityIdentifier("sidebar.usageAge")
+                }
+                if !model.canNewWorkspace.isHidden {
+                    roundButton("plus", label: ShortcutCommand.newWorkspace.title, id: "home.newWorkspace") { model.openNewWorkspace() }
+                }
+                roundButton("gearshape", label: PL10n.t("settings.title"), id: "sidebar.settings", action: openSettings)
+            }
         }
+        .padding(.horizontal, 14)
+        .padding(.top, 8)
+        .padding(.bottom, 8)
+        .overlay(alignment: .top) {
+            Rectangle().fill(Color(uiColor: .separator)).frame(height: 1 / max(displayScale, 1)).accessibilityHidden(true)
+        }
+    }
+
+    /// A round button of the foot: the glyph on a quiet disc, the touch target 44 points around it.
+    private func roundButton(_ symbol: String, label: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(theme.color(.text))
+                .frame(width: 32, height: 32)
+                .background(Circle().fill(.quaternary))
+                .frame(width: DesignTokens.Layout.touchTarget, height: DesignTokens.Layout.touchTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(id)
+    }
+}
+
+/// One provider's usage line: its disc, its windows' bars (`UsageBarTrack`, each in its level's colour with its period
+/// mark), the lead figure in a right-aligned column as wide as "100%", in its level's colour from 80 %.
+private struct HomeUsageLineView: View {
+    let line: HomeUsageLine
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: 9) {
+            SidebarAgentDisc(kind: line.kind, diameter: 20)
+            VStack(spacing: 4) {
+                ForEach(line.bars, id: \.window) { b in
+                    UsageBarTrack(percent: b.percent, level: b.level, elapsed: b.elapsed).frame(height: 5)
+                }
+            }
+            ZStack(alignment: .trailing) {
+                figure(UsageMeters.percentText(100)).hidden()
+                if let f = line.figure {
+                    figure(UsageMeters.percentText(f))
+                        .foregroundStyle(line.level == .normal ? theme.color(.text) : theme.color(UsageBarTrack.fill(line.level)))
+                }
+            }
+        }
+        .frame(minHeight: 24)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L10n.agentName(line.kind))
+        .accessibilityValue(line.figure.map(UsageMeters.percentText) ?? "")
+    }
+
+    private func figure(_ text: String) -> some View {
+        Text(text).font(.footnote.weight(.semibold)).monospacedDigit().lineLimit(1).fixedSize()
+    }
+}
+
+/// The readings' one age, worded as the usage widget's label ("Updated 12 minutes ago"), ticked by the system.
+struct UsageAgeText: View {
+    let date: Date
+
+    var body: some View {
+        // The app's "Updated %@" around the ticking part.
+        let parts = L10n.t("usage.updated", "\u{0}").components(separatedBy: "\u{0}")
+        let ago = Text(.currentDate, format: SystemFormatStyle.DateReference(to: date, allowedFields: [.minute, .hour, .day], maxFieldCount: 1))
+        Text("\(parts[0])\(ago)\(parts.count > 1 ? parts[1] : "")")
+            .font(.footnote).foregroundStyle(.tertiary).lineLimit(1).minimumScaleFactor(0.8)
     }
 }
 #endif

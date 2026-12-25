@@ -107,7 +107,8 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
-/// Settings on iPhone (design: Settings › iPhone grouped lists): Home's Settings tab.
+/// Settings on iPhone (design: Settings › iPhone grouped lists): a sheet over Home (the lists' gear); Done or a swipe
+/// down closes it.
 struct SettingsView: View {
     let env: PhoneEnvironment
 
@@ -130,6 +131,11 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             // A page pushed by value: Account Usage on its own, where the usage widget's tap lands (`openUsage`).
             .navigationDestination(for: SettingsPage.self) { $0.page(env: env) }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(PL10n.t("pane.done")) { env.settingsShown = false }.accessibilityIdentifier("settings.done")
+                }
+            }
         }
     }
 }

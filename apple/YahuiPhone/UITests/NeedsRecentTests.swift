@@ -198,74 +198,42 @@ final class NeedsRecentTests: XCTestCase {
         XCTAssertFalse(column.exists, "no column at launch")
     }
 
-    /// Check 9: the iPad's sidebar: the column over its Needs you item (also after a rotation), Recent picked, a
-    /// workspace picked in the window listed there.
-    func test3PadColumnAndRecent() throws {
+    /// Check 9: the iPad's sidebar: Recent and Needs you are chips under the search field (no column); a workspace
+    /// picked in the window is listed under Recent, also after a rotation.
+    func test3PadRecentChip() throws {
         try XCTSkipIf(!pad, "iPad only")
         launch()
         let machines = el("sidebar.tab.machines")
         if !machines.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
-        wait(machines, 10, "the sidebar's tab bar").tap()
+        wait(machines, 10, "the sidebar's chips").tap()
         wait(el("home.row.kingfish"), 15, "kingfish in the sidebar").tap()
         XCTAssertTrue(app.buttons["New Tab"].waitForExistence(timeout: 15), "the window shows kingfish")
 
-        let needs = el("sidebar.tab.needsYou")
+        let needs = el("sidebar.tab.needsYou"), recent = el("sidebar.tab.recent")
+        XCTAssertLessThan(recent.frame.midX, needs.frame.midX, "Recent before Needs you, as on the Mac")
+        XCTAssertTrue(needs.label.contains("waiting"), "Needs you says its count: \(needs.label)")
         needs.tap()
-        wait(column, 5, "the column over the sidebar's Needs you")
-        XCTAssertTrue(waitFor(3) { self.standsOver(needs) }, "over the item, inside the bar's edges: \(placement(needs))")
-        XCTAssertLessThan(el("needs.pick.recent").frame.maxY, needs.frame.minY + 1, "above the bar")
-        XCTAssertGreaterThanOrEqual(el("needs.pick.recent").frame.height, 44)
-        XCTAssertGreaterThanOrEqual(needs.frame.height, 44, "the item: \(needs.frame)")
-        shot("needs-5-pad-column")
-        // A tap on the item takes it down; one beside it (in the list) too.
-        needs.tap()
-        gone(column, 5, "the column after a second tap")
-        needs.tap()
-        wait(column, 5)
-        let list = app.windows.firstMatch.frame
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: needs.frame.midX + 60, dy: list.minY + 160)).tap()
-        gone(column, 5, "the column after a tap beside it")
+        XCTAssertFalse(column.waitForExistence(timeout: 2), "no column on the iPad")
+        wait(el("home.row.Tab bar · review"), 5, "the agents waiting")
+        XCTAssertTrue(needs.isSelected)
+        shot("needs-5-pad-chips")
 
-        // Rotated with the column up: it follows the item.
-        needs.tap()
-        wait(column, 5)
-        XCUIDevice.shared.orientation = .portrait
-        sleep(2)
-        if column.exists && needs.exists && needs.isHittable {
-            XCTAssertTrue(waitFor(5) { self.standsOver(needs) }, "after a rotation: \(placement(needs))")
-            shot("needs-6-pad-column-portrait")
-        } else {
-            // The sidebar folded away in portrait: shown again, the column put up again stands over the item.
-            if app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
-            wait(needs, 5, "the sidebar's Needs you in portrait")
-            if !column.exists { needs.tap() }
-            wait(column, 5, "the column in portrait")
-            XCTAssertTrue(waitFor(5) { self.standsOver(needs) }, "in portrait: \(placement(needs))")
-            shot("needs-6-pad-column-portrait")
-        }
-        XCUIDevice.shared.orientation = .landscapeLeft
-        sleep(2)
-        if !column.exists {
-            if !needs.exists, app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
-            wait(needs, 5).tap()
-        }
-        wait(column, 5)
-        XCTAssertTrue(waitFor(5) { self.standsOver(needs) }, "back in landscape: \(placement(needs))")
-
-        // Recent: the item says so; kingfish, picked in the window, is listed.
-        el("needs.pick.recent").tap()
-        gone(column, 5, "the column after a pick")
-        XCTAssertTrue(waitFor(5) { needs.label.contains("Recent") }, "the item named Recent: \(needs.label)")
+        // Recent: kingfish, picked in the window, is listed.
+        recent.tap()
         wait(el("home.row.kingfish"), 5, "kingfish under Recent")
         XCTAssertFalse(el("home.row.meadow").exists, "meadow was not shown")
+        XCTAssertTrue(recent.isSelected && !needs.isSelected)
         // meadow picked in the window (from Machines) joins it.
         machines.tap()
         wait(el("home.row.meadow"), 10).tap()
         XCTAssertTrue(waitFor(10) { self.el("tab.capsule.m-studio-w4-t0").exists }, "the window shows meadow")
-        needs.tap()
-        if column.waitForExistence(timeout: 3) { el("needs.pick.recent").tap(); gone(column, 5, "the column") }
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
+        if !(recent.exists && recent.isHittable), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
+        wait(recent, 5, "the chips in portrait").tap()
         wait(el("home.row.meadow"), 5, "meadow under Recent")
         XCTAssertTrue(el("home.row.kingfish").exists)
         shot("needs-7-pad-recent")
+        XCUIDevice.shared.orientation = .landscapeLeft
     }
 }

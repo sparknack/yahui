@@ -48,9 +48,9 @@ import Testing
         let rows = HomeModel.machines(model: model())[0].rows
         #expect(rows.map(\.title) == ["repo"])
         #expect(rows[0].children.map(\.title) == ["repo", "feature-x", "release"])
-        #expect(rows[0].children[1].subtitle == "Feature-X · Codex idle", "feature-x and Feature-X differ: compared exactly")
-        #expect(rows[0].children[2].subtitle == "Shell", "a worktree titled as its branch")
-        #expect(rows[0].children[0].subtitle == "Claude working", "the main workspace")
+        #expect(rows[0].children[1].subtitle == "Feature-X", "feature-x and Feature-X differ: compared exactly")
+        #expect(rows[0].children[2].subtitle == nil, "a worktree titled as its branch")
+        #expect(rows[0].children[0].subtitle == nil, "the main workspace")
     }
 
     @Test func theGroupsTabShowsTheMachineThenTheBranch() {

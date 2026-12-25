@@ -53,6 +53,7 @@ let package = Package(
                 "UsageWidget",
                 .product(name: "AppState", package: "YahuiApp"),
                 .product(name: "DesignSystem", package: "YahuiApp"),
+                .product(name: "ProviderMarks", package: "YahuiApp"),
                 .product(name: "SharedUI", package: "YahuiApp"),
                 .product(name: "ChatHost", package: "YahuiApp"),
                 .product(name: "YahuiBridge", package: "YahuiApp", condition: .when(platforms: [.iOS])),

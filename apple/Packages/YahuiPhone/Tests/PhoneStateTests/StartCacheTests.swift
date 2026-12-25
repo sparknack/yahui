@@ -68,8 +68,8 @@ import Testing
         return (m, client)
     }
 
-    /// Before any machine answered, Home lists the kept machine, its workspace and its status, without the
-    /// "offline" footer; judged unreachable later, the footer comes as before.
+    /// Before any machine answered, Home lists the kept machine, its workspace and its status, its header without
+    /// "Offline"; judged unreachable later, the header says it.
     @Test func homeListsTheKeptMachineInItsNormalLook() {
         let (m, client) = start()
         #expect(!m.connection.discoverySettled)
@@ -77,12 +77,12 @@ import Testing
         let sections = HomeModel.sections(.machines, model: m)
         #expect(sections.map(\.title) == ["studio"])
         #expect(sections.first?.rows.map(\.id) == ["w1"])
-        #expect(sections.first?.footer == nil, "not offline while its first connection is under way")
+        #expect(sections.first?.state == nil, "not offline while its first connection is under way")
         // Discovery settled without a route: the library draws the rows unreachable, and Home says so.
         client.tree = Self.tree(reachable: false)
         client.settled = true
         m.refreshAll()
-        #expect(HomeModel.sections(.machines, model: m).first?.footer == L10n.t("common.offline", "studio"))
+        #expect(HomeModel.sections(.machines, model: m).first?.state == "Offline")
     }
 
     /// The live state replaces the kept one in place: the same sections and rows, in the same order.

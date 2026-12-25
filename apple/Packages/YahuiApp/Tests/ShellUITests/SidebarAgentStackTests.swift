@@ -14,20 +14,20 @@ struct SidebarAgentStackTests {
         SidebarRowAgent(terminalId: t, kind: kind, state: state, title: title)
     }
 
-    static func item(_ t: String, _ look: SidebarAgentStack.Look) -> SidebarAgentStack.Item {
-        SidebarAgentStack.Item(id: t, kind: "claude", look: look, label: t)
+    static func item(_ t: String, _ look: AgentCoins.Look) -> AgentCoins.Item {
+        AgentCoins.Item(id: t, kind: "claude", look: look, label: t)
     }
 
     /// The row's marks are its list's, in its order, at most three; the hover tip names the pane (Untitled without a
     /// name); a state that draws no mark is left out.
     @Test func aRowsMarksAndTheirTipsComeFromItsList() {
-        let items = SidebarAgentStack.items([Self.agent("t1", "blocked", "Fix tests"), Self.agent("t2", "done"),
+        let items = AgentCoins.items([Self.agent("t1", "blocked", "Fix tests"), Self.agent("t2", "done"),
                                              Self.agent("t3", "working", "build", kind: nil), Self.agent("t4", "working")])
         #expect(items.map(\.id) == ["t1", "t2", "t3"])
         #expect(items.map(\.look) == [.blocked, .done, .working])
         #expect(items.map(\.label) == ["Fix tests", L10n.t("common.untitled"), "build"])
         #expect(items[0].kind == "claude" && items[2].kind == nil)
-        #expect(SidebarAgentStack.items([Self.agent("t9", "idle")]).isEmpty)
+        #expect(AgentCoins.items([Self.agent("t9", "idle")]).isEmpty)
     }
 
     /// Coins of the body text's line height, the ring on their edge, stacked a third over each other; the row keeps
@@ -48,7 +48,7 @@ struct SidebarAgentStackTests {
         #expect(m.centre(2, progress: 1) - m.centre(1, progress: 1) == m.spreadStep)
     }
 
-    private func layers(_ items: [SidebarAgentStack.Item], reduceMotion: Bool = false, in window: NSWindow,
+    private func layers(_ items: [AgentCoins.Item], reduceMotion: Bool = false, in window: NSWindow,
                         progress: CGFloat = 0) -> SidebarAgentStackLayerView {
         let v = SidebarAgentStackLayerView()
         v.frame = NSRect(x: 0, y: 0, width: 80, height: 21)
@@ -166,7 +166,7 @@ struct SidebarAgentStackTests {
         let v = layers([Self.item("t1", .working)], in: w)
         let disc = try #require(v.discs["t1"])
         let palette = SidebarAgentPalette.of(Theme.system(for: .light), dark: false, scale: 2)
-        func show(_ look: SidebarAgentStack.Look) {
+        func show(_ look: AgentCoins.Look) {
             v.update(items: [Self.item("t1", look)], progress: 0, metrics: SidebarAgentStack.Metrics(diameter: 16),
                      palette: palette, reduceMotion: false, shown: true)
         }
@@ -255,7 +255,7 @@ struct SidebarAgentStackTests {
         let items = [Self.item("t1", .working), Self.item("t2", .done), Self.item("t3", .blocked)]
         let v = layers(items, in: w, progress: 1)
         func point(_ id: String?, reduceMotion: Bool = false, on view: SidebarAgentStackLayerView? = nil,
-                   items shown: [SidebarAgentStack.Item]? = nil) {
+                   items shown: [AgentCoins.Item]? = nil) {
             (view ?? v).update(items: shown ?? items, progress: 1, hovered: id, metrics: metrics, palette: palette,
                                reduceMotion: reduceMotion, shown: true)
         }

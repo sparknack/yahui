@@ -2,13 +2,13 @@ import AppState
 import Foundation
 import Observation
 
-/// Home's tabs (the tab bar of the HIG): the agents that
-/// wait on the user, projects on several machines, every machine's own
-/// workspaces, a Workspace Group's members (only while there is a group),
-/// and Settings, the bar's detached button at the trailing end. Search is
-/// not a tab: one search field over every list searches everything.
+/// Home's tabs (the tab bar of the HIG; the iPad sidebar's filter chips, `HomeChip`): everything (the projects on
+/// several machines and every machine's workspaces), the agents that wait on the user, projects on several machines,
+/// every machine's own workspaces, a Workspace Group's members (only while there is a group). Settings is not a tab
+/// (the gear above the lists on iPhone, in the sidebar's foot on iPad), nor is search: one search field over every
+/// list searches everything.
 public enum HomeTab: String, Codable, CaseIterable, Sendable {
-    case needsYou, projects, machines, groups, settings
+    case all, needsYou, projects, machines, groups
 }
 
 /// What the Needs you tab lists, chosen in the column over its tab bar item: the agents that wait
@@ -33,8 +33,8 @@ public enum PhoneRoute: Hashable, Codable, Sendable {
 /// reopening the app returns to the same tab and pane.
 @MainActor @Observable public final class PhoneNavigation {
     struct Saved: Codable, Equatable {
-        /// The tab's raw value: one that is not a tab (an earlier build's search tab) reads as Needs
-        /// you, and the rest of the saved state is kept.
+        /// The tab's raw value: one that is not a tab (an earlier build's search or settings tab) reads as All, and
+        /// the rest of the saved state is kept.
         var tab: String?
         /// Each tab's stack, by the tab's raw value.
         var paths: [String: [PhoneRoute]]?
@@ -117,7 +117,8 @@ public enum PhoneRoute: Hashable, Codable, Sendable {
     public init(storage: PreferenceStorage) {
         self.storage = storage
         let s = storage.load(Saved.self, forKey: Self.key) ?? Saved()
-        tab = s.tab.flatMap(HomeTab.init(rawValue:)) ?? .needsYou
+        // First launch: All; later ones the tab the user was in.
+        tab = s.tab.flatMap(HomeTab.init(rawValue:)) ?? .all
         paths = Dictionary(uniqueKeysWithValues: (s.paths ?? [:]).compactMap { k, v in HomeTab(rawValue: k).map { ($0, v) } })
         modes = s.modes
         expanded = Set(s.expanded ?? [])
@@ -179,14 +180,13 @@ public enum PhoneRoute: Hashable, Codable, Sendable {
     /// (`AppPreferences.groupProjects`).
     public func showsProjectsTab(grouped: Bool) -> Bool { grouped }
 
-    /// The lists in the tab bar, in order (Settings, the detached button, is not one of them).
+    /// The lists in the tab bar, in order: All first.
     public func barTabs(grouped: Bool, groups: [String]) -> [HomeTab] {
-        [.needsYou] + (showsProjectsTab(grouped: grouped) ? [.projects] : []) + [.machines]
+        [.all, .needsYou] + (showsProjectsTab(grouped: grouped) ? [.projects] : []) + [.machines]
             + (showsGroupsTab(groups: groups) ? [.groups] : [])
     }
 
-    /// The list Home shows in the iPad's sidebar, where Settings is a sheet and not a tab: the
-    /// shown tab while it is in the bar, else the bar's first.
+    /// The list Home shows in the iPad's sidebar: the shown tab while it is in the bar, else the bar's first.
     public func sidebarTab(grouped: Bool, groups: [String]) -> HomeTab {
         let bar = barTabs(grouped: grouped, groups: groups)
         return bar.contains(tab) ? tab : bar[0]
@@ -244,11 +244,11 @@ public enum PhoneRoute: Hashable, Codable, Sendable {
     }
 
     /// With no group left (and the catalogs current: an empty projection at launch is not
-    /// "no group"), the Groups tab goes and a saved Groups tab falls back to Needs you.
+    /// "no group"), the Groups tab goes and a saved Groups tab falls back to All, the first.
     public func followGroups(_ groups: [String], current: Bool) {
         guard groups.isEmpty else { return }
         groupPickerOpen = false
-        if current, tab == .groups { tab = .needsYou }
+        if current, tab == .groups { tab = .all }
     }
 
     public func isExpanded(_ rowId: String) -> Bool { expanded.contains(rowId) }

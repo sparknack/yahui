@@ -7,18 +7,16 @@ import Testing
 @MainActor @Suite struct PadSidebarTests {
     @Test func theBarListsTheShownLists() {
         let nav = PhoneNavigation(storage: MemoryStorage())
-        #expect(nav.barTabs(grouped: false, groups: []) == [.needsYou, .machines])
-        #expect(nav.barTabs(grouped: true, groups: ["g"]) == [.needsYou, .projects, .machines, .groups])
+        #expect(nav.barTabs(grouped: false, groups: []) == [.all, .needsYou, .machines])
+        #expect(nav.barTabs(grouped: true, groups: ["g"]) == [.all, .needsYou, .projects, .machines, .groups])
     }
 
-    /// Settings is a sheet beside the bar, so a saved Settings tab (an iPhone unfolded) shows Needs
-    /// you; a tab no longer in the bar shows the bar's first.
+    /// A tab no longer in the bar (Projects while projects are not grouped, Groups without a group) shows the bar's
+    /// first, All.
     @Test func theSidebarShowsATabOfTheBar() {
         let nav = PhoneNavigation(storage: MemoryStorage())
-        nav.tab = .settings
-        #expect(nav.sidebarTab(grouped: false, groups: []) == .needsYou)
         nav.tab = .projects
-        #expect(nav.sidebarTab(grouped: false, groups: []) == .needsYou)
+        #expect(nav.sidebarTab(grouped: false, groups: []) == .all)
         #expect(nav.sidebarTab(grouped: true, groups: []) == .projects)
         nav.tab = .machines
         #expect(nav.sidebarTab(grouped: false, groups: []) == .machines)

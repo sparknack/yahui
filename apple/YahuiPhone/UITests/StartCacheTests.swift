@@ -34,9 +34,10 @@ final class StartCacheTests: XCTestCase {
         return Dictionary(rows.map { ($0.identifier, $0.frame) }, uniquingKeysWith: { a, _ in a })
     }
 
-    /// The sections' "… is offline" footers on screen.
+    /// The machines whose headers say "Offline" on screen.
     func offline() -> [String] {
-        app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' is offline'")).allElementsBoundByIndex.map { $0.label }
+        app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'home.section.' AND label CONTAINS 'Offline'"))
+            .allElementsBoundByIndex.map { String($0.identifier.dropFirst("home.section.".count)) }
     }
 
     /// The second start, the app left on Home's Machines tab: the kept state at once.
@@ -64,7 +65,7 @@ final class StartCacheTests: XCTestCase {
         let heldOffline = offline()
         XCTAssertLessThan(Date().timeIntervalSince(started), heldSeconds, "looked at before the hub answered")
         XCTAssertEqual(Set(held.keys), Set(before.keys), "the rows of last time")
-        XCTAssertFalse(heldOffline.contains("studio is offline") || heldOffline.contains("build-box is offline"),
+        XCTAssertFalse(heldOffline.contains("studio") || heldOffline.contains("build-box"),
                        "a machine whose first connection is under way is not offline: \(heldOffline)")
 
         // The hub answers: the live state, every row where it was.

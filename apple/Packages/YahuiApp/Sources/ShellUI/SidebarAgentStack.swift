@@ -17,36 +17,13 @@ extension EnvironmentValues {
     }
 }
 
-/// The agents a Mac sidebar row shows at its end (`SidebarRow.marks`, ordered and cut by the library): each agent's
+/// The agents a Mac sidebar row shows at its end (`AgentCoins`, the rule the touch rows share): each agent's
 /// round mark, a coin: stacked like avatars, each coin lying directly on its neighbour to the left and covering about a
 /// third of it, the first on top at the trailing edge. While the pointer is over them they spread to the left into a
 /// row, the mark under the pointer grows a little and lights (it can be clicked), and its pane is named at once (the
 /// hover tip); a click on a mark shows its pane. Working: a loading ring on the coin's edge; blocked and error: a still
 /// ring in the state's colour; done: the mark alone.
 enum SidebarAgentStack {
-    static let limit = 3
-
-    enum Look: String, Equatable, Sendable { case blocked, error, done, working }
-
-    struct Item: Equatable, Identifiable, Sendable {
-        /// The terminal's id.
-        let id: String
-        let kind: String?
-        let look: Look
-        /// The hover tip: the pane's name, Untitled without one.
-        let label: String
-    }
-
-    /// The marks a row draws from its list: a state without a mark is left out, at most `limit`.
-    static func items(_ marks: [SidebarRowAgent]) -> [Item] {
-        let all = marks.compactMap { m in
-            Look(rawValue: m.state).map {
-                Item(id: m.terminalId, kind: m.kind, look: $0, label: m.title.isEmpty ? L10n.t("common.untitled") : m.title)
-            }
-        }
-        return Array(all.prefix(limit))
-    }
-
     /// The stack's geometry from the disc's diameter.
     struct Metrics: Equatable, Sendable {
         /// The agent's disc: the row's status slot, the height of its text line.
@@ -71,7 +48,7 @@ enum SidebarAgentStack {
         func step(_ progress: CGFloat) -> CGFloat { stackStep + (spreadStep - stackStep) * progress }
         func width(_ n: Int, progress: CGFloat) -> CGFloat { n == 0 ? 0 : outer + CGFloat(n - 1) * step(progress) }
         /// Kept for the stack whatever it holds (three stacked), so the name does not move when a mark comes or goes.
-        var reserved: CGFloat { width(SidebarAgentStack.limit, progress: 0) }
+        var reserved: CGFloat { width(AgentCoins.limit, progress: 0) }
         /// The row's room for `n` marks: the reserved width, more while a spread row needs it (it grows over the name).
         func slot(_ n: Int, progress: CGFloat, reserve: Bool = true) -> CGFloat {
             max(reserve || n > 0 ? reserved : 0, width(n, progress: progress))
@@ -130,7 +107,7 @@ struct SidebarAgentStackView: View {
     }
 
     var body: some View {
-        let items = SidebarAgentStack.items(marks)
+        let items = AgentCoins.items(marks)
         let pointer = shownHover(items)
         let spread = pointer != nil && items.count > 1
         SidebarAgentStackLayout(items: items, progress: spread ? 1 : 0, hovered: pointer, reserve: reserve,
@@ -142,7 +119,7 @@ struct SidebarAgentStackView: View {
         .debugFrame("agent-stack:\(rowId)")
     }
 
-    private func shownHover(_ items: [SidebarAgentStack.Item]) -> String? {
+    private func shownHover(_ items: [AgentCoins.Item]) -> String? {
         var id = hovered
         #if DEBUG
         id = id ?? SidebarAgentStack.pinnedHover
@@ -155,7 +132,7 @@ struct SidebarAgentStackView: View {
 /// draw it, and the marks' regions (`Metrics.mark(at:)`), which follow the pointer, carry each mark's tip and take a
 /// click on a mark; the rest of the slot is the row's.
 private struct SidebarAgentStackLayout: View, Animatable {
-    let items: [SidebarAgentStack.Item]
+    let items: [AgentCoins.Item]
     var progress: CGFloat
     let hovered: String?
     let reserve: Bool
@@ -181,7 +158,7 @@ private struct SidebarAgentStackLayout: View, Animatable {
             SidebarAgentStackLayers(items: items, progress: progress, hovered: hovered, metrics: m,
                                     palette: .of(theme, dark: colorScheme == .dark, scale: displayScale),
                                     reduceMotion: reduceMotion, shown: shown)
-                .frame(width: m.width(SidebarAgentStack.limit, progress: 1), height: m.outer)
+                .frame(width: m.width(AgentCoins.limit, progress: 1), height: m.outer)
             // Each mark's tip, at its region.
             ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
                 Color.clear
@@ -243,7 +220,7 @@ struct SidebarAgentPalette: Equatable {
                                    theme: theme, dark: dark, scale: max(scale, 1))
     }
 
-    func color(_ look: SidebarAgentStack.Look) -> CGColor {
+    func color(_ look: AgentCoins.Look) -> CGColor {
         switch look {
         case .working: working
         case .blocked: blocked
@@ -267,48 +244,9 @@ struct SidebarAgentPalette: Equatable {
     @MainActor private static var discs: [String: CGImage?] = [:]
 }
 
-/// An agent's round mark: its brand mark on a disc of the canvas colour (an app icon on its own plate: the plate
-/// fills the disc, cut by its circle); an agent without one its first letter on the generic agent colour (the tab
-/// strip's monogram, round); a terminal without an agent the terminal symbol.
-struct SidebarAgentDisc: View {
-    let kind: String?
-    let diameter: CGFloat
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        ZStack {
-            if let kind, AgentBrandIcon.isPlate(kind) {
-                AgentBrandIcon(kind: kind, size: diameter)
-                    .clipShape(Circle())
-                    .overlay(Circle().strokeBorder(theme.color(.nativeSeparator), lineWidth: 0.5))
-            } else if let kind, AgentBrandIcon.hasMark(kind) {
-                plain
-                AgentBrandIcon(kind: kind, size: diameter * 0.62)
-            } else if let letter = kind.flatMap(AgentMonogram.letter) {
-                Circle().fill(theme.color(.agentGeneric))
-                    .overlay(Circle().strokeBorder(theme.color(.nativeSeparator), lineWidth: 0.5))
-                Text(letter)
-                    .font(.system(size: diameter * 0.56, weight: .bold))
-                    .foregroundStyle(theme.color(.nativeCanvas))
-            } else {
-                plain
-                Image(systemName: "terminal")
-                    .font(.system(size: diameter * 0.5))
-                    .foregroundStyle(theme.color(.nativeSecondary))
-            }
-        }
-        .frame(width: diameter, height: diameter)
-    }
-
-    private var plain: some View {
-        Circle().fill(theme.color(.nativeCanvas))
-            .overlay(Circle().strokeBorder(theme.color(.nativeSeparator), lineWidth: 0.5))
-    }
-}
-
 /// The layers of one row's stack. Updated by SwiftUI at each frame of a spread; between them nothing is evaluated.
 private struct SidebarAgentStackLayers: NSViewRepresentable {
-    let items: [SidebarAgentStack.Item]
+    let items: [AgentCoins.Item]
     let progress: CGFloat
     let hovered: String?
     let metrics: SidebarAgentStack.Metrics
@@ -346,7 +284,7 @@ final class SidebarAgentStackLayerView: NSView {
         /// Shown on the coin under the pointer: a lighter ground and a brighter edge.
         let light = CAShapeLayer()
         let ring = CAShapeLayer()
-        var look: SidebarAgentStack.Look?
+        var look: AgentCoins.Look?
         var kind: String??
 
         init() {
@@ -368,7 +306,7 @@ final class SidebarAgentStackLayerView: NSView {
 
     private(set) var discs: [String: Disc] = [:]
     private(set) var order: [String] = []
-    private var items: [SidebarAgentStack.Item] = []
+    private var items: [AgentCoins.Item] = []
     private var progress: CGFloat = 0
     /// The terminal whose coin is under the pointer.
     private(set) var hovered: String?
@@ -399,7 +337,7 @@ final class SidebarAgentStackLayerView: NSView {
         return shown
     }
 
-    func update(items: [SidebarAgentStack.Item], progress: CGFloat, hovered: String? = nil, metrics: SidebarAgentStack.Metrics,
+    func update(items: [AgentCoins.Item], progress: CGFloat, hovered: String? = nil, metrics: SidebarAgentStack.Metrics,
                 palette: SidebarAgentPalette, reduceMotion: Bool, shown: Bool) {
         let restyle = palette != self.palette || metrics != self.metrics
         let moved = items.map(\.id) != order
@@ -489,7 +427,7 @@ final class SidebarAgentStackLayerView: NSView {
         }
     }
 
-    private func style(_ disc: Disc, _ item: SidebarAgentStack.Item, palette: SidebarAgentPalette, restyle: Bool) {
+    private func style(_ disc: Disc, _ item: AgentCoins.Item, palette: SidebarAgentPalette, restyle: Bool) {
         let m = metrics
         let side = CGRect(x: 0, y: 0, width: m.outer, height: m.outer)
         let centre = CGPoint(x: side.midX, y: side.midY)

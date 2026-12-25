@@ -41,28 +41,36 @@ final class PhoneTabsTests: XCTestCase {
 
     func text(_ s: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", s)).firstMatch }
 
-    /// The five tabs, Settings detached at the trailing end, each screen in light and dark; the Projects
-    /// tab only while projects are grouped across machines (the setting set here, both ways); the
-    /// search field, from the Machines tab.
+    /// The tabs, All first, Settings the gear at the top trailing corner of the lists, each screen in light and dark;
+    /// the Projects tab only while projects are grouped across machines (the setting set here, both ways); the search
+    /// field, from the Machines tab.
     func test1EveryTab() {
         for dark in [false, true] {
             let mode = dark ? "dark" : "light"
             launch(dark: dark)
-            for name in ["Needs you", "Machines", "Groups", "Settings"] {
+            for name in ["All", "Needs you", "Machines", "Groups"] {
                 XCTAssertTrue(app.homeTabButton(name).waitForExistence(timeout: 15), "the \(name) tab")
             }
             XCTAssertFalse(app.tabBars.buttons["Search"].exists, "no search tab: each list has its field")
-            XCTAssertLessThan(app.homeTabButton("Machines").frame.maxX, app.homeTabButton("Settings").frame.minX, "Settings last")
-            // Needs you first: one section per project, each row "pane · tab".
+            XCTAssertFalse(app.tabBars.buttons["Settings"].exists, "no Settings tab")
+            XCTAssertLessThan(app.homeTabButton("All").frame.maxX, app.homeTabButton("Needs you").frame.minX, "All first")
+            // The first launch opens All: the machines with their workspaces under their headers, no agents.
+            wait(el("home.section.studio"), 15, "All: studio's header")
+            XCTAssertTrue(el("home.row.yahui").exists, "All: studio's workspaces")
+            XCTAssertFalse(el("home.row.Tab bar · review").exists, "All has no agents")
+            let gear = wait(el("home.settings"), 5, "the Settings gear above the list")
+            XCTAssertGreaterThan(gear.frame.midX, app.windows.firstMatch.frame.midX, "at the top trailing corner")
+            shot("tabs-0-all-\(mode)")
+            app.showHomeTab("Needs you")
+            // Needs you: one section per project, each row "pane · tab".
             wait(el("home.row.Tab bar · review"), 15, "the yahui agent waiting on the user")
             shot("tabs-1-needs-you-\(mode)")
             for t in ["yahui", "meadow", "carousel"] { XCTAssertTrue(text(t).exists, "the \(t) section") }
             XCTAssertTrue(el("home.row.codex · 1").exists && el("home.row.Compaction · bench").exists && el("home.row.Index build · index").exists)
             XCTAssertLessThan(el("home.row.Tab bar · review").frame.minY, el("home.row.codex · 1").frame.minY, "the worktree's agent under yahui")
             XCTAssertLessThan(el("home.row.codex · 1").frame.maxY, text("meadow").frame.minY, "yahui's rows together, before meadow")
-            // The old header: the title "Yahui", its settings button, the search field under them.
+            // The old header: the title "Yahui", the search field under it.
             XCTAssertFalse(app.navigationBars["Yahui"].exists, "no title above the list")
-            XCTAssertFalse(el("home.settings").exists, "no settings button above the list")
             XCTAssertFalse(app.searchFields.firstMatch.exists && app.searchFields.firstMatch.isHittable, "the search field hides until pulled down")
 
             // Projects not grouped: no Projects tab. The bar is read from Needs you, not from Settings.
@@ -94,6 +102,7 @@ final class PhoneTabsTests: XCTestCase {
 
             app.showHomeTab("Settings")
             wait(el("settings.machines"), 10, "Settings")
+            wait(el("settings.done"), 5, "Settings' Done")
             shot("tabs-4-settings-\(mode)")
             XCTAssertFalse(app.searchFields.firstMatch.exists && app.searchFields.firstMatch.isHittable, "no search field in Settings")
 

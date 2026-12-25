@@ -73,9 +73,9 @@ import Testing
         }
     }
 
-    /// New Workspace… ("+") in the navigation bar of the iPhone's Machines and Projects lists only.
-    @Test func newWorkspaceIsOnMachinesAndProjects() {
-        #expect(HomeTab.allCases.filter { HomeActions.offersNewWorkspace(on: $0) } == [.projects, .machines])
+    /// New Workspace… ("+") in the navigation bar of the iPhone's All, Machines and Projects lists only.
+    @Test func newWorkspaceIsOnAllMachinesAndProjects() {
+        #expect(HomeTab.allCases.filter { HomeActions.offersNewWorkspace(on: $0) } == [.all, .projects, .machines])
     }
 
     // MARK: - A workspace made from Home opens

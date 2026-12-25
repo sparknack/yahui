@@ -52,8 +52,8 @@ import Testing
         #expect(sets.map(\.title) == ["proj · machine-a"])
         #expect(sets.map { $0.rows.map(\.ref.workspaceId) } == [["p1", "p2"]])
         #expect(m.siblings(ref("m1", "p2")) == [ref("m1", "p1"), ref("m1", "p2")])
-        for t in [HomeTab.needsYou, .groups, .settings] { #expect(HomeReorder.sets(t, model: m).isEmpty, "\(t)") }
-        #expect(HomeTab.allCases.filter { HomeReorder.offers(on: $0) } == [.projects, .machines])
+        for t in [HomeTab.needsYou, .groups] { #expect(HomeReorder.sets(t, model: m).isEmpty, "\(t)") }
+        #expect(HomeTab.allCases.filter { HomeReorder.offers(on: $0) } == [.all, .projects, .machines])
     }
 
     /// Reorder in a workspace's menu: hidden on a linked worktree and where the runtime has no
@@ -108,7 +108,7 @@ import Testing
         let storage = MemoryStorage()
         let nav = PhoneNavigation(storage: storage)
         let w = ref("m1", "w1")
-        for t in [HomeTab.needsYou, .groups, .settings] {
+        for t in [HomeTab.needsYou, .groups] {
             nav.tab = t
             nav.beginReorder()
             #expect(nav.reordering == nil, "no Reorder on \(t)")

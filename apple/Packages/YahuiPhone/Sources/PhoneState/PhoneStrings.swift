@@ -11,6 +11,8 @@ public enum PL10n {
         "home.recent": "Recent",
         "home.groupUnavailable": "%@ not reachable",
         "home.groupOffline": "Offline",
+        "home.header.offline": "Offline",
+        "home.header.upgrade": "Upgrade needed",
         "home.nothingNeedsYou": "Nothing needs you",
         "home.noProjects": "No projects on more than one machine",
         "home.shell": "Shell",

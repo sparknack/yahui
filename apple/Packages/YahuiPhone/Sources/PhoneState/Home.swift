@@ -18,12 +18,13 @@ public struct HomeRow: Equatable, Sendable, Identifiable {
     public var id: String
     public var kind: Kind
     public var title: String
-    /// "3 workspaces · Claude working", "2 tabs", "Codex idle", "Shell"; a linked worktree's
-    /// branch first when it differs from the title ("Feature-X · Codex idle").
+    /// "3 workspaces", "2 tabs"; a linked worktree's branch first when it differs from the title ("Feature-X · 2
+    /// tabs"); nil: a one-line row. A row with agent coins says nothing of its agents here (the coins say it); a
+    /// terminal in no pane (no coins) says its agent's state ("Codex idle", "Shell").
     public var subtitle: String?
     /// `folder` (project or workspace), `branch` (linked worktree).
     public var icon: String
-    /// The row waits on the user (an attention dot).
+    /// The row asks for the user (drawn by its coins, else by the attention dot: `showsAttentionDot`).
     public var attention: Bool
     /// The machine cannot take it now (offline, upgrade, stale): shown dimmed.
     public var disabled: Bool
@@ -35,6 +36,15 @@ public struct HomeRow: Equatable, Sendable, Identifiable {
     public var agentKind: String? = nil
     /// A workspace's row (a linked worktree's too): its hue (`SidebarRow.hue`), nil on every other row.
     public var hue: Int? = nil
+    /// The agents at the row's end (`AgentCoins`, the Mac's stack rule): a workspace's, a project's or a group's,
+    /// rolled up as the row stands for them (a group opens a list: everything in it).
+    public var coins: [AgentCoins.Item] = []
+
+    /// The 8 pt attention dot: only while the row asks for the user and no coin says it (`AgentCoins.showsDot`).
+    public var showsAttentionDot: Bool { AgentCoins.showsDot(attention: attention, coins: coins) }
+
+    /// The row has one line: the density puts line 2 after the title (`twoLines` off), or it has no line 2.
+    public func oneLine(twoLines: Bool) -> Bool { !twoLines || subtitle == nil }
 
     /// What leads the row, by the Mac sidebar's rule (`SidebarLeading`): its project's picture when `ownIcon` (the
     /// picture of `remoteURL` is at hand), else its workspace's colour block, else its symbol (`icon`).
@@ -51,7 +61,7 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
     /// "Projects", a machine's label, (Needs you) a project's name, or (Groups) the group's name.
     public var title: String
     public var rows: [HomeRow]
-    /// A machine's line under its rows when it cannot be reached; a group's members not reachable.
+    /// A group's members not reachable (the line under its rows).
     public var footer: String?
     /// A machine's section (Machines tab): its machine, for New Workspace… on its header.
     public var machineId: String? = nil
@@ -59,6 +69,11 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
     /// and its instance, drawn with the machine's name (`title`); nil while "Show backends" is off
     /// (`AppPreferences.shownRuntime`), the section still its runtime's.
     public var detail: String? = nil
+    /// A machine's state when it cannot take work: "Offline", "Upgrade needed" (`HomeModel.headerState`).
+    public var state: String? = nil
+
+    /// What the header says after the title, on the same line: the runtime, then the state.
+    public var words: String? { HomeModel.line([detail, state]) }
 }
 
 /// Builds Home's tabs from the sidebar projection and the catalogs (the same
@@ -78,12 +93,12 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
     public static func sections(_ tab: HomeTab, model: AppModel, group: String? = nil,
                                 needs: NeedsList = .needsYou) -> [HomeSection] {
         switch tab {
+        case .all: all(model: model)
         case .needsYou where needs == .recent: recent(model: model, visited: model.recentWorkspaces)
         case .needsYou: needsYou(model: model)
         case .projects: projects(model: model)
         case .machines: machines(model: model)
         case .groups: groups(model: model, group: group)
-        case .settings: []
         }
     }
 
@@ -115,6 +130,10 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
         projects(model: model) + machines(model: model)
     }
 
+    /// All: the Mac sidebar's All (`SidebarItems`, filter All: the projects on several machines, then every machine
+    /// with its workspaces, from the same sidebar tree) without its Agents section (the Needs you list has the agents).
+    public static func all(model: AppModel) -> [HomeSection] { sections(model: model) }
+
     /// Projects on several machines (the Mac sidebar's Projects section): the
     /// sidebar lifts them out of their machines.
     public static func projects(model: AppModel) -> [HomeSection] {
@@ -128,12 +147,7 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
         var out: [HomeSection] = []
         let inProjects = model.sidebar.tree.projectWorkspaceOwners()
         for m in model.sidebar.tree.machines where m.kind == .machine {
-            let machine = m.machineId.flatMap { model.connection.machine($0) }
-            var footer: String?
-            // The row's reachability: a machine drawn as last seen while this run's first connection is
-            // under way is not offline yet (`SidebarRow.reachable`).
-            if let machine, !m.reachable { footer = L10n.t("common.offline", model.machineName(machine.id)) }
-            else if m.upgradeRequired { footer = L10n.t("common.needsUpgrade", m.title) }
+            let state = headerState(m, known: m.machineId.flatMap { model.connection.machine($0) } != nil)
             // A machine with more than one runtime (Herdr and herdr-core may both
             // have `tb-alpha`): one section per runtime, as the Mac's subheaders. The machine's own unplaced
             // terminals (in no workspace) are each runtime's Unplaced group, last in its section.
@@ -142,7 +156,7 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
             let groups = SidebarGrouping.groups(of: m, runtimes: runtimes, unplaced: loose)
             let parts: [(id: String, header: String?, runtimeId: String?, rows: [SidebarRow], unplaced: [TerminalInfo])] =
                 groups.isEmpty ? [(m.id, nil, nil, m.children, [])] : groups.map { ($0.id, $0.header, $0.runtimeId, $0.rows, $0.unplaced) }
-            for (i, g) in parts.enumerated() {
+            for g in parts {
                 var rows = g.rows.compactMap { row($0, model: model) }
                 if let m = m.machineId, let u = unplacedGroup(g.id, machineId: m, g.unplaced, disabled: false, model: model) {
                     rows.append(u)
@@ -150,12 +164,21 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
                 // A machine whose workspaces are all in Projects shows no empty section
                 // (still shown when it says why it cannot be reached).
                 let owner = [m.machineId, g.runtimeId].compactMap { $0 }.joined(separator: "#")
-                guard !rows.isEmpty || (parts.count == 1 && (footer != nil || !inProjects.contains(owner))) else { continue }
-                out.append(HomeSection(id: g.id, title: m.title, rows: rows, footer: i == parts.count - 1 ? footer : nil,
-                                       machineId: m.machineId, detail: model.preferences.shownRuntime(g.header)))
+                guard !rows.isEmpty || (parts.count == 1 && (state != nil || !inProjects.contains(owner))) else { continue }
+                out.append(HomeSection(id: g.id, title: m.title, rows: rows, footer: nil, machineId: m.machineId,
+                                       detail: model.preferences.shownRuntime(g.header), state: state))
             }
         }
         return out
+    }
+
+    /// A machine header's state words: offline (`known`: the connection knows the machine; the row's reachability:
+    /// a machine drawn as last seen while this run's first connection is under way is not offline yet,
+    /// `SidebarRow.reachable`), else an upgrade needed; nil while it takes work.
+    public static func headerState(_ m: SidebarRow, known: Bool) -> String? {
+        if known, !m.reachable { return PL10n.t("home.header.offline") }
+        if m.upgradeRequired { return PL10n.t("home.header.upgrade") }
+        return nil
     }
 
     /// A sidebar row as a Home row: workspaces open their panes; a row with
@@ -177,7 +200,7 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
             if kids.isEmpty, loose == nil, let ref {
                 return HomeRow(id: r.id, kind: .workspace(ref), title: r.title, subtitle: subtitle(r, workspace: ref, model: model),
                                icon: r.linkedWorktree ? "branch" : "folder", attention: attention, disabled: r.disabled, children: [],
-                               remoteURL: model.projectIconRemote(r), hue: hue)
+                               remoteURL: model.projectIconRemote(r), hue: hue, coins: AgentCoins.items(r.marks))
             }
             guard !kids.isEmpty || ref != nil else { return nil }
             var children = kids
@@ -187,17 +210,15 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
                 children.insert(HomeRow(id: r.id + "#self", kind: .workspace(ref), title: r.title,
                                         subtitle: subtitle(r, workspace: ref, model: model), icon: "folder",
                                         attention: Self.attention(r, expanded: true, model: model), disabled: r.disabled, children: [],
-                                        remoteURL: model.projectIconRemote(r), hue: hue), at: 0)
+                                        remoteURL: model.projectIconRemote(r), hue: hue,
+                                        coins: AgentCoins.items(r.shown(expanded: true).marks)), at: 0)
             }
-            let n = children.count
-            var parts = [L10n.count("workspaces", n)]
-            if let s = agentLine(terminals.map(\.1), model: model, machineId: r.machineId) { parts.append(s) }
             // A workspace that opens a list for its unplaced terminals alone keeps its own line.
-            let line2 = kids.isEmpty ? ref.flatMap { Self.subtitle(r, workspace: $0, model: model) } : parts.joined(separator: " · ")
+            let line2 = kids.isEmpty ? ref.flatMap { Self.subtitle(r, workspace: $0, model: model) } : L10n.count("workspaces", children.count)
             if let loose { children.append(loose) }
             return HomeRow(id: r.id, kind: .group, title: r.title, subtitle: line2, icon: "folder",
                            attention: attention, disabled: r.disabled, children: children,
-                           remoteURL: model.projectIconRemote(r), hue: hue)
+                           remoteURL: model.projectIconRemote(r), hue: hue, coins: AgentCoins.items(r.marks))
         case .machine, .agent:
             return nil
         }
@@ -236,18 +257,17 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
             let kids = c.children.compactMap { row($0, model: model) }
             guard !kids.isEmpty else { return nil }
             let terminals = terminals(of: c, model: model)
-            var parts = [L10n.count("workspaces", c.flattened.filter { $0.kind == .workspace }.count)]
-            if let s = agentLine(terminals.map(\.1), model: model, machineId: c.machineId) { parts.append(s) }
             let attention = Self.attention(c, expanded: false, model: model, placed: terminals) || kids.contains(where: \.attention)
-            return HomeRow(id: c.id, kind: .group, title: c.title, subtitle: parts.joined(separator: " · "), icon: "machine",
-                           attention: attention, disabled: c.disabled, children: kids)
+            return HomeRow(id: c.id, kind: .group, title: c.title,
+                           subtitle: L10n.count("workspaces", c.flattened.filter { $0.kind == .workspace }.count), icon: "machine",
+                           attention: attention, disabled: c.disabled, children: kids, coins: AgentCoins.items(c.marks))
         }
         guard !machines.isEmpty else { return nil }
         let n = machines.count
         return HomeRow(id: p.id, kind: .group, title: p.title,
                        subtitle: n == 1 ? PL10n.t("home.oneMachine") : PL10n.t("home.machines", n), icon: "folder",
                        attention: machines.contains(where: \.attention), disabled: machines.allSatisfy(\.disabled), children: machines,
-                       remoteURL: model.remoteURL(forProject: p))
+                       remoteURL: model.remoteURL(forProject: p), coins: AgentCoins.items(p.marks))
     }
 
     /// The home row a search hit's line is led as (`AppModel.leadingRow`: a workspace's or a project's own row), its
@@ -302,27 +322,21 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
     }
 
     /// A workspace's line: a linked worktree's branch when it differs from its title (the Mac
-    /// sidebar's rule, `SidebarCaption.branch(of:)`), then its agents' state, else its tab count.
+    /// sidebar's rule, `SidebarCaption.branch(of:)`), then its tab count from two tabs; its agents are its coins.
     static func subtitle(_ r: SidebarRow, workspace ref: WorkspaceRef, model: AppModel) -> String? {
-        line([SidebarCaption.branch(of: r), state(workspace: ref, model: model)])
+        line([SidebarCaption.branch(of: r), tabs(workspace: ref, model: model)])
     }
 
     /// The parts of a row's line 2 there are, joined as the Mac sidebar joins its captions.
-    static func line(_ parts: [String?]) -> String? {
+    nonisolated public static func line(_ parts: [String?]) -> String? {
         let shown = parts.compactMap { $0 }.filter { !$0.isEmpty }
         return shown.isEmpty ? nil : shown.joined(separator: " · ")
     }
 
-    /// A workspace's agents' state (`agentLine`: led by one not muted), else its tab count.
-    static func state(workspace ref: WorkspaceRef, model: AppModel) -> String? {
+    /// A workspace's tab count from two tabs ("3 tabs"); nil with one.
+    static func tabs(workspace ref: WorkspaceRef, model: AppModel) -> String? {
         let count = model.catalog.tabCount(ref)
-        let ts = model.catalog.placedTerminals(ref.machineId, workspaces: [ref.workspaceId])
-        let agents = ts.filter { $0.agentKind != nil }
-        if !agents.isEmpty, let s = agentLine(agents, model: model, machineId: ref.machineId) {
-            return count > 1 ? "\(L10n.count("tabs", count)) · \(s)" : s
-        }
-        if count > 1 { return L10n.count("tabs", count) }
-        return ts.isEmpty ? nil : PL10n.t("home.shell")
+        return count > 1 ? L10n.count("tabs", count) : nil
     }
 
     /// Needs you (`NeedsYou.sections`, shared with the Mac sidebar): one

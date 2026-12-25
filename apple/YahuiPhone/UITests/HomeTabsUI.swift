@@ -1,12 +1,26 @@
 import XCTest
 
-// Home's tab bar: Needs you, Projects (while projects are grouped across machines), Machines, Groups (with a group) in the capsule, and Settings
-// detached at the trailing end; each list's search field. Shared by the flows.
+// Home's tab bar: All, Needs you, Projects (while projects are grouped across machines), Machines, Groups (with a
+// group); Settings the gear at the top trailing corner of the lists (the iPad: in the sidebar's foot); each list's
+// search field. Shared by the flows.
 extension XCUIApplication {
-    /// The tab bar's button of tab `name` ("Needs you", "Projects", "Machines", "Groups", "Settings").
+    /// The tab bar's button of tab `name` ("All", "Needs you", "Projects", "Machines", "Groups"); "Settings": the lists'
+    /// gear (the iPad sidebar's).
     func homeTabButton(_ name: String) -> XCUIElement {
+        if name == "Settings" {
+            let gear = descendants(matching: .any).matching(identifier: "home.settings").firstMatch
+            return gear.exists ? gear : descendants(matching: .any).matching(identifier: "sidebar.settings").firstMatch
+        }
         let inBar = tabBars.buttons[name]
         return inBar.exists ? inBar : buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
+    }
+
+    /// Settings' sheet over Home, closed by its Done (another tab is shown from under it).
+    func closeSettings() {
+        let done = descendants(matching: .any).matching(identifier: "settings.done").firstMatch
+        guard done.exists else { return }
+        done.tap()
+        _ = done.waitForNonExistence(timeout: 5)
     }
 
     /// The number tab `name`'s button says after its name, as VoiceOver reads it (its value, else its label): the
@@ -30,6 +44,7 @@ extension XCUIApplication {
     /// that) puts its column (Needs you, Recent) up over its list, as Groups does: a tap beside it takes it
     /// down, the list unchanged.
     func showHomeTab(_ name: String, _ timeout: TimeInterval = 15) {
+        if name != "Settings" { closeSettings() }
         let end = Date().addingTimeInterval(timeout)
         while !homeTabButton(name).exists && Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.25)) }
         homeTabButton(name).tap()

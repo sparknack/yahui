@@ -183,16 +183,17 @@ struct NewWorkspaceButton: ToolbarContent {
     }
 }
 
-/// A section's header; New Workspace… on its machine on a long-press. A machine's runtime and its
-/// instance (Machines tab, a machine with several) as every list writes them (`RuntimeLabel`): in the
-/// iPad's sidebar (`stacked`) a smaller second line under the name; on iPhone Home after the name on
-/// the same line, "name · runtime · instance". The name gives way, cut at its end; the runtime stays whole.
+/// A section's header in the Mac sidebar's machine header style: the machine's name small and semibold, what it says
+/// after it on the same line (`HomeSection.words`: its runtime and instance as every list writes them, then its state,
+/// offline or upgrade needed) in the secondary colour, then a hairline to the trailing edge. The words give way first,
+/// then the name, cut at its end; with a large text size the header grows. New Workspace… on its machine on a
+/// long-press.
 struct MachineHeader: View {
     let model: AppModel
     let title: String
-    var detail: String? = nil
-    var stacked = false
+    var words: String? = nil
     let machineId: String?
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         if let machineId, !model.entry(.newWorkspace, on: MenuTarget(machineId: machineId)).availability.isHidden {
@@ -203,10 +204,21 @@ struct MachineHeader: View {
     }
 
     private var label: some View {
-        RuntimeLabelText(RuntimeLabel(machine: title, runtime: detail), stacked: stacked)
-            // While a pane is carried, a machine other than its own takes the unavailable look.
-            .opacity(machineId.map { model.carriedPaneDims(machine: $0) } == true ? 0.5 : 1)
-            .accessibilityIdentifier("home.section.\(title)")
+        HStack(spacing: 8) {
+            Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1).layoutPriority(2)
+            if let words {
+                Text(words).font(.footnote).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
+            }
+            Rectangle().fill(Color(uiColor: .separator)).frame(height: 1 / max(displayScale, 1))
+                .frame(minWidth: 0, maxWidth: .infinity)
+                .accessibilityHidden(true)
+        }
+        .textCase(nil)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        // While a pane is carried, a machine other than its own takes the unavailable look.
+        .opacity(machineId.map { model.carriedPaneDims(machine: $0) } == true ? 0.5 : 1)
+        .accessibilityIdentifier("home.section.\(title)")
     }
 }
 

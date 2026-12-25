@@ -232,6 +232,6 @@ import Testing
         nav.openWorkspace(a)
         nav.switchWorkspace(to: b)
         #expect(nav.path == [.group(rowId: "g", title: "x"), .workspace(b)])
-        #expect(nav.path(for: .needsYou) == [.workspace(b)], "another tab's stack untouched")
+        #expect(nav.path(for: .all) == [.workspace(b)], "another tab's stack untouched")
     }
 }

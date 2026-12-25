@@ -143,9 +143,10 @@ extension PadDropTests {
     }
 
     /// The same, read off the screen's picture at ＋'s rect `r` (window points) as it is drawn now, without waiting
-    /// for the app to be idle.
+    /// for the app to be idle. The picture is turned upright first: the screen's own pixels stay in the device's
+    /// portrait order whichever way it is held.
     func inkOffThePlus(at r: CGRect) -> Double {
-        let shot = XCUIScreen.main.screenshot().image
+        let shot = upright()
         guard let full = shot.cgImage else { return .nan }
         let k = CGFloat(full.width) / shot.size.width
         return full.cropping(to: CGRect(x: r.minX * k, y: r.minY * k, width: r.width * k, height: r.height * k)).map(inkOffThePlus(in:)) ?? .nan

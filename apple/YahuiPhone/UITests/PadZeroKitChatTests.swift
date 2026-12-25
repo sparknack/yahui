@@ -239,7 +239,9 @@ final class PadZeroKitChatTests: XCTestCase {
         // A tap on the other plate's conversation: that plate is focused and the keyboard goes, as a tap on the
         // conversation puts it away on the iPhone.
         cb.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
-        XCTAssertTrue(waitFor(5) { self.isFocused(b) && !self.keyboardUp }, "the tapped conversation's plate focused, the keyboard away")
+        let away = waitFor(5) { self.isFocused(b) && !self.keyboardUp }
+        if !away { shot("zk-focus-conversation-tapped") }
+        XCTAssertTrue(away, "the tapped conversation's plate focused, the keyboard away: \(b) focused \(isFocused(b)), keyboard \(keyboardUp) \(app.keyboards.firstMatch.frame), \(a)'s box \(boxHasKeyboard(ca)), \(b)'s box \(boxHasKeyboard(cb))")
         // The plate's focus and the keyboard do not fight: it stays away, the plate stays focused.
         XCTAssertFalse(waitFor(2) { self.keyboardUp || !self.isFocused(b) }, "the keyboard stays away, \(b) stays focused")
         shot("zk-focus-side-by-side")

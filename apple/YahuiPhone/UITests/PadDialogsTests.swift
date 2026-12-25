@@ -79,13 +79,20 @@ final class PadDialogsTests: XCTestCase {
         if !byEsc { commandPeriod() }
     }
 
-    /// A row's long-press menu, then its item `title`.
+    /// A row's long-press menu, then its item `title`: the element with that label that came with the menu (the window
+    /// may show a button of the same name, as the sidebar foot's New Workspace…).
     func rowMenu(_ row: String, _ title: String) {
         let r = el("home.row.\(row)")
         XCTAssertTrue(r.waitForExistence(timeout: 10), "the row \(row)")
+        let named = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", title))
+        let before = named.allElementsBoundByIndex.filter { $0.exists }.map { $0.frame }
         r.press(forDuration: 1.2)
-        let item = label(title)
-        XCTAssertTrue(item.waitForExistence(timeout: 5), "\(title) in \(row)'s menu")
+        var item: XCUIElement?
+        _ = waitFor(5) {
+            item = named.allElementsBoundByIndex.first { $0.exists && !$0.frame.isEmpty && !before.contains($0.frame) }
+            return item != nil
+        }
+        guard let item else { return XCTFail("\(title) in \(row)'s menu") }
         item.tap()
     }
 

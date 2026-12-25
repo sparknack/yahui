@@ -69,19 +69,23 @@ final class PadDropTests: XCTestCase {
     /// With `YAHUI_SHOTS`: the screen as the user sees it, its pixels upright, as `name`-<theme>.png.
     func shot(_ name: String) {
         guard let dir = env["YAHUI_SHOTS"] else { return }
+        let theme = env["YAHUI_THEME"] ?? "light"
+        try? upright().pngData()?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name)-\(theme).png"))
+    }
+
+    /// The screen's picture as the user sees it, upright: its points are the window's (the window fills the screen).
+    func upright() -> UIImage {
         let image = XCUIScreen.main.screenshot().image
         let format = UIGraphicsImageRendererFormat()
         format.scale = image.scale
         let (w, h) = (image.size.width, image.size.height)
         let turn = (w > h) != XCUIDevice.shared.orientation.isLandscape
-        let out = UIGraphicsImageRenderer(size: turn ? CGSize(width: h, height: w) : image.size, format: format).image { c in
+        return UIGraphicsImageRenderer(size: turn ? CGSize(width: h, height: w) : image.size, format: format).image { c in
             let g = c.cgContext
             if turn, XCUIDevice.shared.orientation == .landscapeRight { g.translateBy(x: h, y: 0); g.rotate(by: .pi / 2) }
             else if turn { g.translateBy(x: 0, y: w); g.rotate(by: -.pi / 2) }
             image.draw(at: .zero)
         }
-        let theme = env["YAHUI_THEME"] ?? "light"
-        try? out.pngData()?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name)-\(theme).png"))
     }
 
     /// The demo (with `demo` added to its environment) with `switches` of Settings › Dragging Panes switched on

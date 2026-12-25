@@ -117,7 +117,9 @@ final class PadWindowTests: XCTestCase {
     func sidebar(_ shown: Bool) {
         XCTAssertTrue(sidebarButton.waitForExistence(timeout: 5), "the sidebar button in the tab row")
         if (sidebarButton.label == "Hide Sidebar") != shown { sidebarButton.tap() }
-        XCTAssertTrue(waitFor(5) { (self.sidebarButton.label == "Hide Sidebar") == shown }, "the sidebar \(shown ? "shown" : "hidden")")
+        let done = waitFor(5) { (self.sidebarButton.label == "Hide Sidebar") == shown }
+        if !done { shot("window-sidebar-\(shown ? "show" : "hide")-failed") }
+        XCTAssertTrue(done, "the sidebar \(shown ? "shown" : "hidden")")
         sleep(1)
     }
 
@@ -229,13 +231,15 @@ final class PadWindowTests: XCTestCase {
         sidebar(true)
         let header = el("home.section.studio")
         XCTAssertTrue(header.waitForExistence(timeout: 5), "the first machine's header")
-        let new = el("home.newWorkspace")
-        print("PADWINDOW card=\(card.frame) header=\(header.frame) new=\(new.exists ? "\(new.frame)" : "-")")
+        // The card's top bar: the search field, then the filter chips under it.
+        let chips = el("sidebar.tab.machines")
+        XCTAssertTrue(chips.waitForExistence(timeout: 5), "the filter chips under the search field")
+        print("PADWINDOW card=\(card.frame) header=\(header.frame) chips=\(chips.frame)")
         shot("window-controls-sidebar-shown")
-        if new.exists { XCTAssertGreaterThanOrEqual(header.frame.minY, new.frame.maxY, "the first header below the top bar at rest") }
+        XCTAssertGreaterThanOrEqual(header.frame.minY, chips.frame.maxY, "the first header below the top bar at rest")
         if let c = controls {
             XCTAssertFalse(c.intersects(header.frame), "the first header below the window controls")
-            if new.exists { XCTAssertFalse(c.intersects(new.frame), "New Workspace beside the window controls") }
+            XCTAssertFalse(c.intersects(chips.frame), "the filter chips below the window controls")
         }
         resize(width: 2000)
     }
@@ -271,15 +275,15 @@ final class PadWindowTests: XCTestCase {
         sidebar(true)
         XCTAssertTrue(overCard.waitForExistence(timeout: 5))
         let f = overCard.frame
-        // Midway between the lowest row and the card's tab bar.
+        // Midway between the lowest row and the card's foot (the usage meters, or the line with Settings).
         let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'home.row.'")).allElementsBoundByIndex
             .map { $0.frame }.filter { f.intersects($0) }
-        let bar = el("sidebar.tab.machines").frame
-        guard let lowest = rows.map(\.maxY).max(), bar.minY - lowest > 24 else {
-            return XCTFail("room below the rows: rows end \(rows.map(\.maxY).max() ?? -1), the tab bar \(bar)")
+        let foot = [el("sidebar.usage"), el("sidebar.settings")].filter { $0.exists }.map { $0.frame.minY }.min() ?? f.maxY
+        guard let lowest = rows.map(\.maxY).max(), foot - lowest > 24 else {
+            return XCTFail("room below the rows: rows end \(rows.map(\.maxY).max() ?? -1), the foot at \(foot)")
         }
         let start = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: f.midX - win.minX, dy: (lowest + bar.minY) / 2 - win.minY))
+            .withOffset(CGVector(dx: f.midX - win.minX, dy: (lowest + foot) / 2 - win.minY))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -f.width * 0.8, dy: 0)), withVelocity: 600, thenHoldForDuration: 0)
         let closed = waitFor(5) { !self.overCard.exists }
         print("PADWINDOW swipe from \(f) window=\(win) closed=\(closed)")
@@ -376,7 +380,7 @@ final class PadWindowTests: XCTestCase {
         XCTAssertTrue(label("bench").waitForExistence(timeout: 10), "on the same workspace")
     }
 
-    // The software keyboard up for the sidebar's search field: the pane area keeps its size (the detail
+    // The software keyboard up for the sidebar's search field (always shown at the card's top): the pane area keeps its size (the detail
     // column ignores the keyboard; the grid fits the plates over it), the card ends above the keyboard;
     // beside the plates and over them.
     func test6KeyboardUp() throws {
@@ -389,14 +393,10 @@ final class PadWindowTests: XCTestCase {
                 sidebar(true)
             }
             let area = frames()?["pane-area"]
-            // Pull the list down for its search field, then type into it.
-            let c = card.frame
-            let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
-            origin.withOffset(CGVector(dx: c.midX - win.minX, dy: c.minY + 200 - win.minY))
-                .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: c.midX - win.minX, dy: c.minY + 420 - win.minY)),
-                       withVelocity: 400, thenHoldForDuration: 0.3)
+            // The search field always shows at the card's top.
             let field = app.searchFields.firstMatch
-            XCTAssertTrue(field.waitForExistence(timeout: 5), "\(tag): the search field pulled down")
+            XCTAssertTrue(field.waitForExistence(timeout: 5), "\(tag): the search field at the card's top")
+            XCTAssertTrue(card.frame.contains(CGPoint(x: field.frame.midX, y: field.frame.midY)), "\(tag): the search field in the card: \(field.frame)")
             field.tap()
             let up = waitFor(5) { self.app.keyboardShown }
             sleep(1)
@@ -412,9 +412,8 @@ final class PadWindowTests: XCTestCase {
                     XCTAssertEqual(bottom, card.maxY, accuracy: 1, "\(tag): the plates and the card end on one line over the keyboard")
                 }
             }
-            let cancel = app.buttons.matching(NSPredicate(format: "label == 'Cancel' OR label == 'Close'")).firstMatch
-            if cancel.exists { cancel.tap() } else if kb.exists { kb.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'hide keyboard' OR label CONTAINS[c] 'dismiss'")).firstMatch.tap() }
-            XCTAssertTrue(waitFor(5) { !self.app.keyboardShown }, "\(tag): the keyboard down")
+            // The keyboard's own dismiss key (the field has no Cancel button).
+            XCTAssertTrue(app.putKeyboardAway(), "\(tag): the keyboard down")
         }
         resize(width: 2000)
     }

@@ -369,6 +369,18 @@ struct SidebarListTests {
         #expect(tip.minY >= spread.maxY - 1, "below the mark")
     }
 
+    /// The Mac's rows show their titles only: a linked worktree's row draws no branch under its title; a group
+    /// member's machine and an agent row's line stay.
+    @Test func aMacRowShowsNoBranch() {
+        let model = AppModel(storage: MemoryStorage())
+        let worktree = SidebarRow(id: "workspace:w2", kind: .workspace, title: "feature-x", subtitle: "Feature-X", machineId: "A",
+                                  runtimeId: "rt-A", workspaceId: "w2", linkedWorktree: true)
+        #expect(SidebarLabel(model: model, row: worktree, expanded: false).caption == nil)
+        #expect(SidebarLabel(model: model, row: worktree, expanded: false, machine: "machine-a").caption == "machine-a")
+        let agent = SidebarRow(id: "agent:t1", kind: .agent, title: "Codex", subtitle: "feature-x / 1", machineId: "A", terminalId: "t1")
+        #expect(SidebarLabel(model: model, row: agent, expanded: false).caption == "feature-x / 1")
+    }
+
     /// A line takes the click that brings its window to the front (`SidebarFirstClick`): a mouse-down in a window that
     /// is not key reaches a view only when the view under the pointer accepts the first mouse, otherwise the click only
     /// activates the window. The sidebar's machine header and a plain view with a tap and the modifier accept it; the
@@ -451,6 +463,12 @@ struct SidebarListTests {
             model.sidebar.setCollapsed("machine:A", false)
             await pump(0.8)
             try save(hosting, to: "\(dir)/marks-spread-\(mode).png")
+            // One mark under the pointer.
+            SidebarAgentStack.pinnedHover = "t1"
+            model.sidebar.setCollapsed("machine:A", true)
+            model.sidebar.setCollapsed("machine:A", false)
+            await pump(0.8)
+            try save(hosting, to: "\(dir)/marks-one-\(mode).png")
         }
     }
 
@@ -470,6 +488,8 @@ struct SidebarListTests {
                                                              ("c5", "working", "omp", "Lint")])),
             Self.marked(w("c6", "A", "notes"), Self.marks([("c6", "done", "claude", "Notes"), ("c7", "working", "omp", "Docs"),
                                                            ("c8", "working", "codex", "Scan")])),
+            Self.marked(w("c11", "A", "harbor"), Self.marks([("c11", "done", "claude", "Plan"), ("c12", "done", "codex", "Check"),
+                                                             ("c13", "done", "pi", "Read")])),
         ])
         let bRows = Self.marks([("c9", "working", "codex", "Deploy"), ("c10", "working", "claude", "Migrate")])
         let b = Self.marked(SidebarRow(id: "machine:B", kind: .machine, title: "machine-b", machineId: "B",

@@ -2,8 +2,9 @@ import Foundation
 import Testing
 @testable import AppState
 
-/// A linked worktree's branch as its row's line 2 in the Mac's and the iPad's sidebar, when it
-/// differs from the row's title (docs/01-overview/01.01 §4); in a group's list after the member's machine.
+/// A linked worktree's branch as its row's line 2 in the iPad's sidebar, when it differs from the
+/// row's title (docs/01-overview/01.01 §4); in a group's list after the member's machine. The Mac's
+/// rows show their titles only (`SidebarListTests.aMacRowShowsNoBranch`).
 @Suite("Sidebar: a linked worktree's branch")
 struct SidebarBranchLineTests {
     static func ws(_ id: String, _ title: String, branch: String?, linked: Bool = false) -> SidebarRow {

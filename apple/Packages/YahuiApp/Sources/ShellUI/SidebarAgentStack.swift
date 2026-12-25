@@ -18,10 +18,11 @@ extension EnvironmentValues {
 }
 
 /// The agents a Mac sidebar row shows at its end (`SidebarRow.marks`, ordered and cut by the library): each agent's
-/// round mark, stacked like avatars with the first on top at the trailing edge, only their empty parts overlapping.
-/// While the pointer is over them they spread to the left into a row, and the pane under the pointer is named at once
-/// (the hover tip); a click on a mark shows its pane. Working: a loading ring around the mark; blocked and error: a
-/// still ring in the state's colour; done: the mark alone.
+/// round mark, a coin: stacked like avatars, each coin lying directly on its neighbour to the left and covering about a
+/// third of it, the first on top at the trailing edge. While the pointer is over them they spread to the left into a
+/// row, the mark under the pointer grows a little and lights (it can be clicked), and its pane is named at once (the
+/// hover tip); a click on a mark shows its pane. Working: a loading ring on the coin's edge; blocked and error: a still
+/// ring in the state's colour; done: the mark alone.
 enum SidebarAgentStack {
     static let limit = 3
 
@@ -50,21 +51,21 @@ enum SidebarAgentStack {
     struct Metrics: Equatable, Sendable {
         /// The agent's disc: the row's status slot, the height of its text line.
         let diameter: CGFloat
-        /// Between the disc and its ring; the ring's width.
-        static let gap: CGFloat = 1
+        /// The ring's width; its stroke is centred on the disc's edge (no gap between them).
         static let ring: CGFloat = 1.5
-        /// The circle around the ink of every mark a disc draws, as a share of the diameter: the widest decides (Pi's
-        /// square mark, to its corners).
-        static let ink: CGFloat = 0.43
-        /// Between spread discs.
+        /// Stacked, from one coin's centre to the next, as a share of the diameter: each coin covers about a third of
+        /// the one below it, logo included.
+        static let overlap: CGFloat = 0.68
+        /// Between spread coins with their rings.
         static let spacing: CGFloat = 3
+        /// The mark under the pointer, spread or alone.
+        static let grow: CGFloat = 1.15
 
-        /// A disc with its ring.
-        var outer: CGFloat { diameter + 2 * (Self.gap + Self.ring) }
-        var inkRadius: CGFloat { diameter * Self.ink }
-        /// Stacked, from one disc's centre to the next: the ring's outer edge of the one above touches the ink circle of
-        /// the one below (to the half point above). Only empty parts overlap: no disc or ring covers or crosses a logo.
-        var stackStep: CGFloat { ((outer / 2 + inkRadius) * 2).rounded(.up) / 2 }
+        /// A coin with its ring: the ring adds its own width and nothing else.
+        var outer: CGFloat { diameter + Self.ring }
+        /// Stacked, to the half point: 11 at 16.
+        var stackStep: CGFloat { (diameter * Self.overlap * 2).rounded() / 2 }
+        /// Spread, the coins a few points apart.
         var spreadStep: CGFloat { outer + Self.spacing }
         /// From one disc's centre to the next at `progress` (0 stacked, 1 spread).
         func step(_ progress: CGFloat) -> CGFloat { stackStep + (spreadStep - stackStep) * progress }
@@ -77,8 +78,8 @@ enum SidebarAgentStack {
         }
         /// Disc `i`'s centre from the trailing edge.
         func centre(_ i: Int, progress: CGFloat) -> CGFloat { outer / 2 + CGFloat(i) * step(progress) }
-        /// The middle of the ring's stroke.
-        var ringRadius: CGFloat { diameter / 2 + Self.gap + Self.ring / 2 }
+        /// The middle of the ring's stroke: the disc's edge.
+        var ringRadius: CGFloat { diameter / 2 }
         /// The mark of `n` whose region is at `x` from the trailing edge: the nearest disc's (the first on the halfway
         /// line), up to half a spread step from its centre. The pointer's tip and a click both go by it.
         func mark(at x: CGFloat, of n: Int, progress: CGFloat) -> Int? {
@@ -177,7 +178,7 @@ private struct SidebarAgentStackLayout: View, Animatable {
         let width = m.slot(items.count, progress: progress, reserve: reserve)
         let at = { (p: CGPoint) in m.mark(at: width - p.x, of: items.count, progress: progress).map { items[$0].id } }
         ZStack(alignment: .trailing) {
-            SidebarAgentStackLayers(items: items, progress: progress, metrics: m,
+            SidebarAgentStackLayers(items: items, progress: progress, hovered: hovered, metrics: m,
                                     palette: .of(theme, dark: colorScheme == .dark, scale: displayScale),
                                     reduceMotion: reduceMotion, shown: shown)
                 .frame(width: m.width(SidebarAgentStack.limit, progress: 1), height: m.outer)
@@ -219,9 +220,11 @@ private struct SidebarAgentRegions: Shape {
     }
 }
 
-/// The colours and disc images the layers draw with, for one theme and appearance.
+/// The colours and disc images the layers draw with, for one theme and appearance. `lift` and `edge`: the ground
+/// and the edge laid over the mark under the pointer.
 struct SidebarAgentPalette: Equatable {
     let working, blocked, error, done: CGColor
+    let lift, edge: CGColor
     let theme: Theme
     let dark: Bool
     let scale: CGFloat
@@ -234,6 +237,9 @@ struct SidebarAgentPalette: Equatable {
             return c
         }
         return SidebarAgentPalette(working: cg(.nativeAccent), blocked: cg(.attention), error: cg(.danger), done: cg(.attention),
+                                   // Light: the edge only (a lighter ground would wash a light disc's logo out).
+                                   lift: CGColor(gray: 1, alpha: dark ? 0.14 : 0),
+                                   edge: cg(.nativeText).copy(alpha: dark ? 0.6 : 0.4) ?? cg(.nativeText),
                                    theme: theme, dark: dark, scale: max(scale, 1))
     }
 
@@ -280,6 +286,7 @@ struct SidebarAgentDisc: View {
                 AgentBrandIcon(kind: kind, size: diameter * 0.62)
             } else if let letter = kind.flatMap(AgentMonogram.letter) {
                 Circle().fill(theme.color(.agentGeneric))
+                    .overlay(Circle().strokeBorder(theme.color(.nativeSeparator), lineWidth: 0.5))
                 Text(letter)
                     .font(.system(size: diameter * 0.56, weight: .bold))
                     .foregroundStyle(theme.color(.nativeCanvas))
@@ -303,6 +310,7 @@ struct SidebarAgentDisc: View {
 private struct SidebarAgentStackLayers: NSViewRepresentable {
     let items: [SidebarAgentStack.Item]
     let progress: CGFloat
+    let hovered: String?
     let metrics: SidebarAgentStack.Metrics
     let palette: SidebarAgentPalette
     let reduceMotion: Bool
@@ -311,16 +319,18 @@ private struct SidebarAgentStackLayers: NSViewRepresentable {
     func makeNSView(context: Context) -> SidebarAgentStackLayerView { SidebarAgentStackLayerView() }
 
     func updateNSView(_ view: SidebarAgentStackLayerView, context: Context) {
-        view.update(items: items, progress: progress, metrics: metrics, palette: palette, reduceMotion: reduceMotion, shown: shown)
+        view.update(items: items, progress: progress, hovered: hovered, metrics: metrics, palette: palette,
+                    reduceMotion: reduceMotion, shown: shown)
     }
 }
 
-/// The discs and rings of one row's stack, drawn by Core Animation. A working ring is a shape layer whose stroke
-/// end and start run on key frames in the render server: from 12 o'clock it grows clockwise to a full circle, holds,
-/// then its tail catches up clockwise, eased in and out. No view is evaluated or drawn for it per frame. It runs only
-/// while the view is in a window that shows it and the sidebar is on screen; Reduce Motion: a full ring pulsing slowly
-/// in opacity. The rings lie above every disc (a ring is never covered); the discs, the first on top, overlap only
-/// in their empty parts (`Metrics.stackStep`).
+/// The coins of one row's stack, drawn by Core Animation. Each coin is one layer holding its disc, its ring on the
+/// disc's edge and its light: a coin above covers the one below with its ring, the first on top (`Metrics.stackStep`).
+/// A working ring is a shape layer whose stroke end and start run on key frames in the render server: from 12
+/// o'clock it grows clockwise to a full circle, holds, then its tail catches up clockwise, eased in and out. No view
+/// is evaluated or drawn for it per frame. It runs only while the view is in a window that shows it and the sidebar is
+/// on screen; Reduce Motion: a full ring pulsing slowly in opacity. The coin under the pointer grows with the sidebar's
+/// spring and lights; Reduce Motion: it lights only.
 final class SidebarAgentStackLayerView: NSView {
     static let ringKey = "yahui.ring"
     static let pulseKey = "yahui.pulse"
@@ -330,36 +340,38 @@ final class SidebarAgentStackLayerView: NSView {
     static let stillEnd: CGFloat = 0.7
 
     final class Disc {
-        /// The disc.
+        /// The coin: the disc's image, the light over it, the ring on its edge.
         let container = CALayer()
         let image = CALayer()
-        /// The ring's own layer at the disc's place, above all the discs.
-        let halo = CALayer()
+        /// Shown on the coin under the pointer: a lighter ground and a brighter edge.
+        let light = CAShapeLayer()
         let ring = CAShapeLayer()
         var look: SidebarAgentStack.Look?
         var kind: String??
 
         init() {
-            for l in [container, image, halo, ring] as [CALayer] { l.actions = Self.still }
+            for l in [container, image, light, ring] as [CALayer] { l.actions = Self.still }
             container.addSublayer(image)
-            halo.addSublayer(ring)
+            container.addSublayer(light)
+            container.addSublayer(ring)
+            light.opacity = 0
             ring.fillColor = nil
             ring.lineCap = .round
         }
 
-        /// The disc's and the ring's layers: they move, arrive and leave together.
-        var layers: [CALayer] { [container, halo] }
-
         /// No implicit animation: the stack moves only as its frames and spring say.
         static var still: [String: CAAction] { ["position": NSNull(), "bounds": NSNull(), "path": NSNull(), "contents": NSNull(),
                                                 "strokeColor": NSNull(), "fillColor": NSNull(), "strokeEnd": NSNull(),
-                                                "strokeStart": NSNull(), "hidden": NSNull(), "opacity": NSNull(), "frame": NSNull()] }
+                                                "strokeStart": NSNull(), "hidden": NSNull(), "opacity": NSNull(), "frame": NSNull(),
+                                                "transform": NSNull(), "lineWidth": NSNull()] }
     }
 
     private(set) var discs: [String: Disc] = [:]
     private(set) var order: [String] = []
     private var items: [SidebarAgentStack.Item] = []
     private var progress: CGFloat = 0
+    /// The terminal whose coin is under the pointer.
+    private(set) var hovered: String?
     private var metrics = SidebarAgentStack.metrics
     private var palette: SidebarAgentPalette?
     private var reduceMotion = false
@@ -387,7 +399,7 @@ final class SidebarAgentStackLayerView: NSView {
         return shown
     }
 
-    func update(items: [SidebarAgentStack.Item], progress: CGFloat, metrics: SidebarAgentStack.Metrics,
+    func update(items: [SidebarAgentStack.Item], progress: CGFloat, hovered: String? = nil, metrics: SidebarAgentStack.Metrics,
                 palette: SidebarAgentPalette, reduceMotion: Bool, shown: Bool) {
         let restyle = palette != self.palette || metrics != self.metrics
         let moved = items.map(\.id) != order
@@ -402,6 +414,10 @@ final class SidebarAgentStackLayerView: NSView {
         self.shown = shown
         if changed || restyle { arrange(animated: moved && !reduceMotion && window != nil, restyle: restyle) }
         place(slide: [])
+        if changed || restyle || motion || hovered != self.hovered {
+            self.hovered = hovered
+            point(animated: !reduceMotion && window != nil)
+        }
         if changed || restyle || motion { refreshMotion() }
     }
 
@@ -419,21 +435,20 @@ final class SidebarAgentStackLayerView: NSView {
         let ids = items.map(\.id)
         for (id, disc) in discs where !ids.contains(id) {
             discs[id] = nil
+            let l = disc.container
             if animated {
                 CATransaction.begin()
-                nonisolated(unsafe) let gone = disc.layers
-                CATransaction.setCompletionBlock { gone.forEach { $0.removeFromSuperlayer() } }
-                for l in disc.layers {
-                    let fade = CABasicAnimation(keyPath: "opacity")
-                    fade.fromValue = l.presentation()?.opacity ?? 1
-                    fade.toValue = 0
-                    fade.duration = DesignTokens.Motion.durFast
-                    l.opacity = 0
-                    l.add(fade, forKey: "yahui.leave")
-                }
+                nonisolated(unsafe) let gone = l
+                CATransaction.setCompletionBlock { gone.removeFromSuperlayer() }
+                let fade = CABasicAnimation(keyPath: "opacity")
+                fade.fromValue = l.presentation()?.opacity ?? 1
+                fade.toValue = 0
+                fade.duration = DesignTokens.Motion.durFast
+                l.opacity = 0
+                l.add(fade, forKey: "yahui.leave")
                 CATransaction.commit()
             } else {
-                disc.layers.forEach { $0.removeFromSuperlayer() }
+                l.removeFromSuperlayer()
             }
         }
         var slide: Set<String> = []
@@ -446,19 +461,20 @@ final class SidebarAgentStackLayerView: NSView {
             } else {
                 disc = Disc()
                 discs[item.id] = disc
-                disc.layers.forEach(root.addSublayer)
+                root.addSublayer(disc.container)
                 if animated { fresh.insert(item.id) }
             }
             style(disc, item, palette: palette, restyle: restyle)
         }
-        // The first on top; every ring above every disc.
-        for (i, id) in ids.enumerated() {
-            discs[id]?.container.zPosition = CGFloat(ids.count - i)
-            discs[id]?.halo.zPosition = CGFloat(2 * ids.count - i)
+        // The first on top, with its ring: the coins' order among the sublayers, the last drawn last (on screen and
+        // in a picture alike; a picture does not honour `zPosition`).
+        let stacked = ids.reversed().compactMap { discs[$0]?.container }
+        if !(root.sublayers ?? []).filter({ l in stacked.contains { $0 === l } }).elementsEqual(stacked, by: ===) {
+            stacked.forEach(root.addSublayer)
         }
         order = ids
         place(slide: slide)
-        for c in fresh.compactMap({ discs[$0]?.layers }).joined() {
+        for c in fresh.compactMap({ discs[$0]?.container }) {
             let fade = CABasicAnimation(keyPath: "opacity")
             fade.fromValue = 0
             fade.toValue = 1
@@ -478,13 +494,18 @@ final class SidebarAgentStackLayerView: NSView {
         let side = CGRect(x: 0, y: 0, width: m.outer, height: m.outer)
         let centre = CGPoint(x: side.midX, y: side.midY)
         disc.container.bounds = side
-        disc.halo.bounds = side
         disc.image.frame = CGRect(x: centre.x - m.diameter / 2, y: centre.y - m.diameter / 2, width: m.diameter, height: m.diameter)
         disc.image.contentsScale = palette.scale
         if restyle || disc.kind != .some(item.kind) {
             disc.image.contents = palette.disc(item.kind, diameter: m.diameter)
             disc.kind = .some(item.kind)
         }
+        // The light: the ground inside the disc's edge, the edge itself one point wide.
+        disc.light.frame = side
+        disc.light.path = CGPath(ellipseIn: disc.image.frame.insetBy(dx: 0.5, dy: 0.5), transform: nil)
+        disc.light.lineWidth = 1
+        disc.light.fillColor = palette.lift
+        disc.light.strokeColor = palette.edge
         disc.ring.frame = side
         disc.ring.path = Self.ringPath(centre: centre, radius: m.ringRadius)
         disc.ring.lineWidth = SidebarAgentStack.Metrics.ring
@@ -502,23 +523,52 @@ final class SidebarAgentStackLayerView: NSView {
         return p
     }
 
-    /// Each disc and its ring at `progress` from the trailing edge. `slide`: discs that changed place, sliding there
-    /// with the sidebar's spring.
+    /// Each coin at `progress` from the trailing edge. `slide`: coins that changed place, sliding there with the
+    /// sidebar's spring.
     private func place(slide: Set<String>) {
         let m = metrics
         for (i, id) in order.enumerated() {
-            guard let disc = discs[id] else { continue }
+            guard let l = discs[id]?.container else { continue }
             let to = CGPoint(x: bounds.maxX - m.centre(i, progress: progress), y: bounds.midY)
-            for l in disc.layers {
-                let from = l.position
-                l.position = to
-                if slide.contains(id), from != to {
-                    let s = CASpringAnimation(perceptualDuration: DesignTokens.Motion.durBase, bounce: 0.15)
-                    s.keyPath = "position"
-                    s.fromValue = NSValue(point: from)
-                    s.toValue = NSValue(point: to)
-                    l.add(s, forKey: "yahui.slide")
+            let from = l.position
+            l.position = to
+            if slide.contains(id), from != to {
+                let s = CASpringAnimation(perceptualDuration: DesignTokens.Motion.durBase, bounce: 0.15)
+                s.keyPath = "position"
+                s.fromValue = NSValue(point: from)
+                s.toValue = NSValue(point: to)
+                l.add(s, forKey: "yahui.slide")
+            }
+        }
+    }
+
+    /// The coin under the pointer grows (`Metrics.grow`, the sidebar's spring) and lights; the others are at rest.
+    /// Reduce Motion: the light only.
+    private func point(animated: Bool) {
+        for (id, disc) in discs {
+            let on = id == hovered
+            let scale = on && !reduceMotion ? SidebarAgentStack.Metrics.grow : 1
+            let to = CATransform3DMakeScale(scale, scale, 1)
+            let c = disc.container
+            if !CATransform3DEqualToTransform(c.transform, to) {
+                let from = c.presentation()?.transform ?? c.transform
+                c.transform = to
+                if animated {
+                    let s = CASpringAnimation(perceptualDuration: SidebarSelectionMotion.travel.duration, bounce: 0.15)
+                    s.keyPath = "transform"
+                    s.fromValue = NSValue(caTransform3D: from)
+                    s.toValue = NSValue(caTransform3D: to)
+                    c.add(s, forKey: "yahui.grow")
                 }
+            }
+            let shown: Float = on ? 1 : 0
+            if disc.light.opacity != shown {
+                let fade = CABasicAnimation(keyPath: "opacity")
+                fade.fromValue = disc.light.presentation()?.opacity ?? disc.light.opacity
+                fade.toValue = shown
+                fade.duration = DesignTokens.Motion.durFast
+                disc.light.opacity = shown
+                if window != nil { disc.light.add(fade, forKey: "yahui.light") }
             }
         }
     }

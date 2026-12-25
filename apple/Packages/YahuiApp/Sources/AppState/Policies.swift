@@ -388,15 +388,17 @@ private extension String {
 public enum SidebarCaption {
     /// The line under a row's title (the Mac's and the iPad's sidebar). An agent row:
     /// "workspace · status", status in lower case, the status only while Show agent status is on.
-    /// A workspace row: a linked worktree's branch when it differs from the title (`branch(of:)`);
-    /// other workspace rows have none. Other rows keep the library's subtitle.
+    /// A workspace row: with `branch` (the iPad), a linked worktree's branch when it differs from the
+    /// title (`branch(of:)`); other workspace rows, and every one without `branch` (the Mac, whose
+    /// rows show their titles only), have none. Other rows keep the library's subtitle.
     /// `machine`: in a group's list, the member's machine, first on the line.
-    public static func of(_ row: SidebarRow, showAgentStatus: Bool, need: RequestNeed? = nil, machine: String? = nil) -> String? {
+    public static func of(_ row: SidebarRow, showAgentStatus: Bool, need: RequestNeed? = nil, machine: String? = nil,
+                          branch showBranch: Bool = true) -> String? {
         var parts: [String] = []
         if let machine, !machine.isEmpty { parts.append(machine) }
         switch row.kind {
         case .workspace:
-            if let b = branch(of: row) { parts.append(b) }
+            if showBranch, let b = branch(of: row) { parts.append(b) }
         case .agent:
             if let s = row.subtitle, !s.isEmpty { parts.append(s) }
             if showAgentStatus, let need {

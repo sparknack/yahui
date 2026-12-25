@@ -68,9 +68,21 @@ def add(key, isa, **f):
     objs[i] = dict(isa=isa, **f)
     return i
 
-APP, UIT = "YahuiPhone", "YahuiPhoneUITests"
+APP, UIT, WID = "YahuiPhone", "YahuiPhoneUITests", "YahuiPhoneWidget"
 app_files = sources("App")
 uit_files = sources("UITests")
+# The Home Screen widget extension (Widget/*.swift; product UsageWidget of the package), embedded in the app. The app
+# writes the usage reading into the App Group's container and the widget reads it: both carry the group
+# (YAHUI_APP_GROUP, Signing.xcconfig) in their entitlements and as YahuiAppGroup in their Info.plist.
+wid_files = sources("Widget")
+def plist(name, body):
+    with open(os.path.join(out, name), "w") as fh:
+        fh.write('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
+                 '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>' + body + '</dict></plist>\n')
+APP_GROUP_KEY = '<key>YahuiAppGroup</key><string>$(YAHUI_APP_GROUP)</string>'
+plist("WidgetInfo.plist", APP_GROUP_KEY + '<key>NSExtension</key><dict><key>NSExtensionPointIdentifier</key>'
+      '<string>com.apple.widgetkit-extension</string></dict>')
+plist("YahuiPhone.entitlements", '<key>com.apple.security.application-groups</key><array><string>$(YAHUI_APP_GROUP)</string></array>')
 
 # Files and groups
 def file_refs(folder, files):
@@ -92,7 +104,7 @@ def exported_type(identifier, description):
 with open(os.path.join(out, "BuildInfo.plist"), "w") as fh:
     fh.write('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
              '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>'
-             f'<key>YahuiCommit</key><string>{COMMIT}</string>'
+             f'<key>YahuiCommit</key><string>{COMMIT}</string>' + APP_GROUP_KEY +
              '<key>UTExportedTypeDeclarations</key><array>'
              + exported_type("dev.yahui.pane", "Yahui pane") + exported_type("dev.yahui.tab", "Yahui tab")
              + '</array>'
@@ -101,6 +113,10 @@ with open(os.path.join(out, "BuildInfo.plist"), "w") as fh:
              '<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>'
              # ZeroKit's chat draws at up to 120 Hz on ProMotion iPhones (above 60 Hz needs this key).
              '<key>CADisableMinimumFrameDurationOnPhone</key><true/>'
+             # The usage widget's background refresh (UsageWidgetRefresh: an app refresh task, its identifier the
+             # first of these).
+             '<key>BGTaskSchedulerPermittedIdentifiers</key><array><string>dev.yahui.usage-refresh</string></array>'
+             '<key>UIBackgroundModes</key><array><string>fetch</string></array>'
              '</dict></plist>\n')
 assets_ref = add("ref/AppIcons.xcassets", "PBXFileReference", lastKnownFileType="folder.assetcatalog", path="AppIcons.xcassets", sourceTree="<group>")
 # The privacy manifest App Store Connect asks for: the required-reason APIs the binary uses (stat and
@@ -108,18 +124,23 @@ assets_ref = add("ref/AppIcons.xcassets", "PBXFileReference", lastKnownFileType=
 # runtime), no tracking, nothing collected.
 privacy_ref = add("ref/PrivacyInfo.xcprivacy", "PBXFileReference", lastKnownFileType="text.xml", path="PrivacyInfo.xcprivacy", sourceTree="<group>")
 uit_refs = file_refs("UITests", uit_files)
+wid_refs = file_refs("Widget", wid_files)
 app_group = add("group/App", "PBXGroup", children=app_refs, path="App", sourceTree="<group>")
 uit_group = add("group/UITests", "PBXGroup", children=uit_refs, path="UITests", sourceTree="<group>")
+wid_group = add("group/Widget", "PBXGroup", children=wid_refs, path="Widget", sourceTree="<group>")
 app_product = add("product/app", "PBXFileReference", explicitFileType="wrapper.application", includeInIndex="0", path=f"{APP}.app", sourceTree="BUILT_PRODUCTS_DIR")
 uit_product = add("product/uit", "PBXFileReference", explicitFileType="wrapper.cfbundle", includeInIndex="0", path=f"{UIT}.xctest", sourceTree="BUILT_PRODUCTS_DIR")
-products = add("group/Products", "PBXGroup", children=[app_product, uit_product], name="Products", sourceTree="<group>")
+wid_product = add("product/wid", "PBXFileReference", explicitFileType="wrapper.app-extension", includeInIndex="0", path=f"{WID}.appex", sourceTree="BUILT_PRODUCTS_DIR")
+products = add("group/Products", "PBXGroup", children=[app_product, uit_product, wid_product], name="Products", sourceTree="<group>")
 pkg_ref = add("pkgref", "XCLocalSwiftPackageReference", relativePath=PKG)
 signing_ref = add("ref/Signing.xcconfig", "PBXFileReference", lastKnownFileType="text.xcconfig", path="Signing.xcconfig", sourceTree="<group>")
-main_group = add("group/main", "PBXGroup", children=[signing_ref, privacy_ref, assets_ref, app_group, uit_group, products], sourceTree="<group>")
+main_group = add("group/main", "PBXGroup", children=[signing_ref, privacy_ref, assets_ref, app_group, uit_group, wid_group, products], sourceTree="<group>")
 
-# Package product
+# Package products
 phone_ui = add("pkgdep/PhoneUI", "XCSwiftPackageProductDependency", package=pkg_ref, productName="PhoneUI")
 phone_ui_bf = add("bf/PhoneUI", "PBXBuildFile", productRef=phone_ui)
+usage_widget = add("pkgdep/UsageWidget", "XCSwiftPackageProductDependency", package=pkg_ref, productName="UsageWidget")
+usage_widget_bf = add("bf/UsageWidget", "PBXBuildFile", productRef=usage_widget)
 
 def phase(key, isa, files):
     return add(key, isa, buildActionMask="2147483647", files=files, runOnlyForDeploymentPostprocessing="0")
@@ -130,6 +151,12 @@ app_res = phase("phase/app/res", "PBXResourcesBuildPhase", [add("bf/app/AppIcons
                                                             add("bf/app/PrivacyInfo.xcprivacy", "PBXBuildFile", fileRef=privacy_ref)])
 uit_src = phase("phase/uit/src", "PBXSourcesBuildPhase", [add(f"bf/uit/{f}", "PBXBuildFile", fileRef=r) for f, r in zip(uit_files, uit_refs)])
 uit_fw = phase("phase/uit/fw", "PBXFrameworksBuildPhase", [])
+wid_src = phase("phase/wid/src", "PBXSourcesBuildPhase", [add(f"bf/wid/{f}", "PBXBuildFile", fileRef=r) for f, r in zip(wid_files, wid_refs)])
+wid_fw = phase("phase/wid/fw", "PBXFrameworksBuildPhase", [usage_widget_bf])
+# The extension in the app's PlugIns folder.
+app_embed = add("phase/app/embed", "PBXCopyFilesBuildPhase", buildActionMask="2147483647", dstPath="", dstSubfolderSpec="13",
+                files=[add("bf/app/embed/wid", "PBXBuildFile", fileRef=wid_product, settings={"ATTRIBUTES": ["RemoveHeadersOnCopy"]})],
+                name="Embed Foundation Extensions", runOnlyForDeploymentPostprocessing="0")
 
 # Signing: automatic with a team on a device (DEVELOPMENT_TEAM from
 # Signing.xcconfig / Signing.local.xcconfig, Xcode or the command line, never
@@ -170,6 +197,20 @@ app_settings = dict(common, **{
     "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
     "ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES": "AppIcon-monogram AppIcon-bi",
     "ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS": "YES",
+    "CODE_SIGN_ENTITLEMENTS": "YahuiPhone.entitlements",
+})
+# The widget extension: dev.yahui.ios.widget on a device (YAHUI_WIDGET_BUNDLE_ID), local.yahui.phone.widget in the
+# Simulator; its own profile on manually signed builds (YAHUI_WIDGET_PROFILE: App Store or Ad Hoc).
+wid_settings = dict(common, **{
+    "PRODUCT_NAME": "$(TARGET_NAME)", "PRODUCT_BUNDLE_IDENTIFIER": "$(YAHUI_WIDGET_BUNDLE_ID)",
+    "PRODUCT_BUNDLE_IDENTIFIER[sdk=iphonesimulator*]": "local.yahui.phone.widget",
+    "PROVISIONING_PROFILE_SPECIFIER": "$(YAHUI_WIDGET_PROFILE)",
+    "GENERATE_INFOPLIST_FILE": "YES", "MARKETING_VERSION": VERSION, "CURRENT_PROJECT_VERSION": "1",
+    "INFOPLIST_FILE": "WidgetInfo.plist",
+    "INFOPLIST_KEY_CFBundleDisplayName": "Yahui",
+    "CODE_SIGN_ENTITLEMENTS": "YahuiPhone.entitlements",
+    "LD_RUNPATH_SEARCH_PATHS": "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks",
+    "SKIP_INSTALL": "YES", "ENABLE_PREVIEWS": "NO",
 })
 uit_settings = dict(common, **{
     "PRODUCT_NAME": "$(TARGET_NAME)", "PRODUCT_BUNDLE_IDENTIFIER": "$(YAHUI_BUNDLE_ID).uitests",
@@ -193,11 +234,17 @@ def configs(key, settings, project=False):
 
 app_target = oid("target/app")
 uit_target = oid("target/uit")
+wid_target = oid("target/wid")
 proxy = add("proxy/app", "PBXContainerItemProxy", containerPortal=oid("project"), proxyType="1", remoteGlobalIDString=app_target, remoteInfo=APP)
 dep = add("dep/app", "PBXTargetDependency", target=app_target, targetProxy=proxy)
-objs[app_target] = dict(isa="PBXNativeTarget", buildConfigurationList=configs("app", app_settings), buildPhases=[app_src, app_fw, app_res],
-                        buildRules=[], dependencies=[], name=APP, packageProductDependencies=[phone_ui], productName=APP,
+wid_proxy = add("proxy/wid", "PBXContainerItemProxy", containerPortal=oid("project"), proxyType="1", remoteGlobalIDString=wid_target, remoteInfo=WID)
+wid_dep = add("dep/wid", "PBXTargetDependency", target=wid_target, targetProxy=wid_proxy)
+objs[app_target] = dict(isa="PBXNativeTarget", buildConfigurationList=configs("app", app_settings), buildPhases=[app_src, app_fw, app_res, app_embed],
+                        buildRules=[], dependencies=[wid_dep], name=APP, packageProductDependencies=[phone_ui], productName=APP,
                         productReference=app_product, productType="com.apple.product-type.application")
+objs[wid_target] = dict(isa="PBXNativeTarget", buildConfigurationList=configs("wid", wid_settings), buildPhases=[wid_src, wid_fw],
+                        buildRules=[], dependencies=[], name=WID, packageProductDependencies=[usage_widget], productName=WID,
+                        productReference=wid_product, productType="com.apple.product-type.app-extension")
 objs[uit_target] = dict(isa="PBXNativeTarget", buildConfigurationList=configs("uit", uit_settings), buildPhases=[uit_src, uit_fw],
                         buildRules=[], dependencies=[dep], name=UIT, productName=UIT,
                         productReference=uit_product, productType="com.apple.product-type.bundle.ui-testing")
@@ -206,7 +253,7 @@ objs[oid("project")] = dict(isa="PBXProject", attributes={"BuildIndependentTarge
                             buildConfigurationList=configs("project", {"SDKROOT": "iphoneos", "IPHONEOS_DEPLOYMENT_TARGET": "26.0"}, project=True),
                             compatibilityVersion="Xcode 14.0", developmentRegion="en", hasScannedForEncodings="0",
                             knownRegions=["en", "Base"], mainGroup=main_group, packageReferences=[pkg_ref],
-                            productRefGroup=products, projectDirPath="", projectRoot="", targets=[app_target, uit_target])
+                            productRefGroup=products, projectDirPath="", projectRoot="", targets=[app_target, uit_target, wid_target])
 
 proj = os.path.join(out, "YahuiPhone.xcodeproj")
 os.makedirs(os.path.join(proj, "xcshareddata", "xcschemes"), exist_ok=True)

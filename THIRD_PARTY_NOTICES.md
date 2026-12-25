@@ -508,7 +508,7 @@ The Worker has no runtime dependencies: the deployed code is `src/index.js` and 
 
 ### 7.1 Agent brand marks
 
-`apple/Packages/YahuiApp/Sources/ChatHost/Resources/Brands/` holds the marks shown next to an agent's name, and they are in the app bundle. They are trademarks of their owners. They identify the agent only and do not imply sponsorship or endorsement. Yahui's MIT License and the repository licenses listed here do not grant any trademark rights. `Brands/SOURCES.md` records each mark's source and terms, and `Brands/SHA256SUMS` records the files.
+`apple/Packages/YahuiApp/Sources/ProviderMarks/Resources/Brands/` holds the marks shown next to an agent's name, and they are in the app bundle. They are trademarks of their owners. They identify the agent only and do not imply sponsorship or endorsement. Yahui's MIT License and the repository licenses listed here do not grant any trademark rights. `Brands/SOURCES.md` records each mark's source and terms, and `Brands/SHA256SUMS` records the files.
 
 | Mark | Files | Trademark owner | Source | Terms |
 |---|---|---|---|---|
@@ -518,6 +518,7 @@ The Worker has no runtime dependencies: the deployed code is `src/index.js` and 
 | OpenCode logo | `opencode-light.png`, `opencode-dark.png`, `Sources/opencode-logo-light.svg`, `Sources/opencode-logo-dark.svg`, `Sources/opencode-logo-light.png`, `Sources/opencode-logo-dark.png` | Anomaly | OpenCode brand page, https://opencode.ai/brand | brand page terms |
 | Oh My Pi icon | `omp.png`, `Sources/omp-favicon.svg`, `Sources/omp-favicon.png` | the Oh My Pi project | site icon of https://omp.sh | repository license MIT; no brand terms stated |
 | Google Antigravity icon | `agy.png`, `Sources/antigravity-logo.png`, `Sources/antigravity-favicon.svg` | Google | site icon of https://antigravity.google | Google's site terms and brand permissions |
+| Grok mark (shown for Grok Build) | `grok.png`, `Sources/grok.svg`, `Sources/grok-favicon.svg`, `Sources/grok-android-chrome-512x512.png` | xAI | site icon of https://grok.com | xAI's site terms; no open-source license |
 
 ### 7.2 Fonts, icons and other resources
 
@@ -534,8 +535,8 @@ The Worker has no runtime dependencies: the deployed code is `src/index.js` and 
 - `apple/Packages/YahuiApp/Sources/ChatHost/Resources/Chat/vendor/katex.LICENSE.md`
 - `apple/Packages/YahuiApp/Sources/ChatHost/Resources/Chat/vendor/mermaid.LICENSE.md`
 - `apple/Packages/YahuiApp/Sources/ChatHost/Resources/Viewer/vendor/codemirror.LICENSE.md`
-- `apple/Packages/YahuiApp/Sources/ChatHost/Resources/Brands/Sources/LICENSE-Anthropic-SDK` (Apache-2.0)
-- `apple/Packages/YahuiApp/Sources/ChatHost/Resources/Brands/Sources/LICENSE-Pi` (MIT)
+- `apple/Packages/YahuiApp/Sources/ProviderMarks/Resources/Brands/Sources/LICENSE-Anthropic-SDK` (Apache-2.0)
+- `apple/Packages/YahuiApp/Sources/ProviderMarks/Resources/Brands/Sources/LICENSE-Pi` (MIT)
 
 The license texts of the Rust crates are in each crate's published package and repository, those of the Go modules in each module's download and repository; the license texts of Ghostty and its dependencies, and Sparkle's, are in their repositories.
 

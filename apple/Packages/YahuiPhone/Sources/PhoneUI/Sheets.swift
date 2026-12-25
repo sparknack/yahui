@@ -93,7 +93,9 @@ enum SettingsPage: String, CaseIterable, Identifiable, Hashable {
         case .appIcon:
             Section { PhoneAppIconPicker(preference: env.model.appIcon) } header: { Text(title) }
         case .terminal: TerminalSettingsSection(env: env)
-        case .accountUsage: AccountUsageSettingsSection(model: env.model)
+        case .accountUsage:
+            AccountUsageSettingsSection(model: env.model)
+            UsageWidgetSettingsSection(model: env.model)
         case .paneDrops: PaneDropSettingsSection(preferences: env.model.preferences)
         case .thisDevice:
             Section { DeviceNameRow(env: env) } header: { Text(title) }
@@ -110,7 +112,7 @@ struct SettingsView: View {
     let env: PhoneEnvironment
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: Binding(get: { env.settingsPath }, set: { env.settingsPath = $0 })) {
             List {
                 SettingsPage.machines.section(env: env)
                 if env.tailnet.offered { SettingsPage.tailnet.section(env: env) }
@@ -126,6 +128,8 @@ struct SettingsView: View {
             }
             .navigationTitle(PL10n.t("settings.title"))
             .navigationBarTitleDisplayMode(.inline)
+            // A page pushed by value: Account Usage on its own, where the usage widget's tap lands (`openUsage`).
+            .navigationDestination(for: SettingsPage.self) { $0.page(env: env) }
         }
     }
 }
@@ -136,7 +140,12 @@ struct SettingsView: View {
 struct PadSettingsView: View {
     let env: PhoneEnvironment
     let done: () -> Void
-    @State private var page: SettingsPage? = .machines
+    @State private var page: SettingsPage?
+
+    /// `page`: the page shown first (the usage widget opens Account Usage).
+    init(env: PhoneEnvironment, page: SettingsPage = .machines, done: @escaping () -> Void) {
+        self.env = env; self.done = done; _page = State(initialValue: page)
+    }
 
     var body: some View {
         NavigationSplitView {

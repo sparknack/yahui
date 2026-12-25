@@ -6,6 +6,7 @@ import PaneLayout
 import PhoneState
 import TerminalSession
 import UIKit
+import UsageWidget
 
 /// The UI tests' window into the shown chat page (debug builds only; the
 /// Mac's debug socket does the same for its walkthrough): with
@@ -40,6 +41,22 @@ import UIKit
                 if let line = try? String(contentsOfFile: dir + "/pref.set", encoding: .utf8) {
                     try? FileManager.default.removeItem(atPath: dir + "/pref.set")
                     setPreference(line, env.model.preferences)
+                }
+                // The usage widget's background refresh, run here as the system would (`usage-refresh`): the client
+                // ended first, as after a long time in the background; `usage-refresh.out` says whether a newer
+                // reading was written, how long it took and what asking for the next wake gave.
+                if FileManager.default.fileExists(atPath: dir + "/usage-refresh") {
+                    try? FileManager.default.removeItem(atPath: dir + "/usage-refresh")
+                    func fileReadAt() -> String {
+                        UsageSnapshotFile.url.flatMap(UsageSnapshotFile.read).flatMap(UsageWidgetRefresh.newest).map { "\($0.timeIntervalSince1970)" } ?? "none"
+                    }
+                    let before = fileReadAt()
+                    env.model.stop()
+                    let t0 = Date()
+                    let written = await env.refreshUsageWidget()
+                    let ms = Int(Date().timeIntervalSince(t0) * 1000)
+                    write("\(written ? "written" : "none") \(ms) ms; file read_at \(before) -> \(fileReadAt()); schedule: \(env.scheduleUsageRefresh() ?? "asked")",
+                          dir, name: "usage-refresh.out")
                 }
                 let req = dir + "/eval.js"
                 guard let js = try? String(contentsOfFile: req, encoding: .utf8) else { continue }

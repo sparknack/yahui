@@ -28,15 +28,29 @@ let package = Package(
     platforms: [.macOS(.v26), .iOS(.v26)],
     products: [
         .library(name: "PhoneState", targets: ["PhoneState"]),
-        .library(name: "PhoneUI", targets: ["PhoneUI"])
+        .library(name: "PhoneUI", targets: ["PhoneUI"]),
+        .library(name: "UsageWidget", targets: ["UsageWidget"])
     ],
     dependencies: [.package(path: "../YahuiApp")],
     targets: [
         .target(name: "PhoneState", dependencies: [.product(name: "AppState", package: "YahuiApp")]),
+        // The Home Screen usage widget: its file, its rules and its views, used by the app (it writes the file, Settings
+        // chooses the providers) and by the widget extension (apple/YahuiPhone/Widget). Small: AppState, DesignSystem
+        // and the provider marks, so the extension stays light; `swift test` renders its pictures on macOS.
+        .target(
+            name: "UsageWidget",
+            dependencies: [
+                .product(name: "AppState", package: "YahuiApp"),
+                .product(name: "DesignSystem", package: "YahuiApp"),
+                .product(name: "ProviderMarks", package: "YahuiApp")
+            ],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
         .target(
             name: "PhoneUI",
             dependencies: [
                 "PhoneState",
+                "UsageWidget",
                 .product(name: "AppState", package: "YahuiApp"),
                 .product(name: "DesignSystem", package: "YahuiApp"),
                 .product(name: "SharedUI", package: "YahuiApp"),
@@ -51,7 +65,9 @@ let package = Package(
                 .product(name: "ShellUI", package: "YahuiApp", condition: .when(platforms: [.iOS]))
             ]
         ),
-        .testTarget(name: "PhoneStateTests", dependencies: ["PhoneState", .product(name: "AppState", package: "YahuiApp")])
+        .testTarget(name: "PhoneStateTests", dependencies: ["PhoneState", .product(name: "AppState", package: "YahuiApp")]),
+        .testTarget(name: "UsageWidgetTests", dependencies: ["UsageWidget", .product(name: "AppState", package: "YahuiApp")],
+                    swiftSettings: [.swiftLanguageMode(.v5)])
     ]
 )
 #endif

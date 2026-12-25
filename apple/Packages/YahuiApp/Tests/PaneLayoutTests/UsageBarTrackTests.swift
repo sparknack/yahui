@@ -4,7 +4,8 @@ import DesignSystem
 import SwiftUI
 import Testing
 @testable import AppState
-@testable import ChatHost
+@testable import ProviderMarks
+import ChatHost
 
 /// A usage window's bar (`UsageBarTrack`) and the touch views that draw it: the period mark is a line the bar's
 /// height at the elapsed share of the period, kept inside the bar, not cut by the capsule's round ends, visible over

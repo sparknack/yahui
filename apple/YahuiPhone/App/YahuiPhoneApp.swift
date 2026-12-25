@@ -34,10 +34,13 @@ struct YahuiPhoneApp: App {
     }
 
     var body: some Scene {
+        let env = env
         WindowGroup {
             PhoneRoot(env: env)
         }
         // iPad with a hardware keyboard: the Mac's menu bar commands.
         .commands { PadCommands() }
+        // The usage widget's background refresh: one reading, written for the widget, within 20 s.
+        .backgroundTask(.appRefresh(PhoneEnvironment.usageRefreshTask)) { _ = await env.refreshUsageWidget() }
     }
 }

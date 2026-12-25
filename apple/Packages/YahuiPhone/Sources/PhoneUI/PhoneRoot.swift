@@ -5,6 +5,7 @@ import PhoneState
 import PaneLayout
 import SharedUI
 import SwiftUI
+import UsageWidget
 
 /// The app's root: Home's tabs, each with its navigation stack (design:
 /// Workspace window › iPhone; iPhone has no sidebar, Home is the root screen).
@@ -64,6 +65,8 @@ public struct PhoneRoot: View {
         .onChange(of: NavigationInputs(env.model), initial: true) { _, _ in env.prune() }
         // The pane modes chosen (or dropped) anywhere come back with the stack.
         .onChange(of: env.model.chats.modes) { _, m in env.nav.followModes(m) }
+        // A tap on the usage widget: Settings › Account Usage on iPhone; the window opens its Settings there (PadRoot).
+        .onOpenURL { if $0 == UsageLimitsWidget.url { env.openUsage() } }
     }
 }
 

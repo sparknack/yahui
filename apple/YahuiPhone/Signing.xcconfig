@@ -27,5 +27,12 @@ YAHUI_BUNDLE_ID = dev.yahui.ios
 YAHUI_SIGN_STYLE = Automatic
 YAHUI_SIGN_IDENTITY = Apple Development
 YAHUI_PROFILE =
+// The usage widget extension (apple/YahuiPhone/Widget): its id, and its own profile on manually signed builds
+// (the App Store profile for TestFlight, the Ad Hoc profile for a cable install), beside the app's YAHUI_PROFILE.
+YAHUI_WIDGET_BUNDLE_ID = $(YAHUI_BUNDLE_ID).widget
+YAHUI_WIDGET_PROFILE =
+// The App Group the app and the widget share (the app writes the usage reading there, the widget reads it): in both
+// entitlements and as YahuiAppGroup in both Info.plists. Registered to the team with the app's id.
+YAHUI_APP_GROUP = group.dev.yahui.ios
 
 #include? "Signing.local.xcconfig"

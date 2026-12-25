@@ -4,6 +4,7 @@ import DesignSystem
 import SwiftUI
 import Testing
 @testable import ChatHost
+@testable import ProviderMarks
 
 /// The agents' brand marks (`AgentBrandIcon`): which keep their own colours and versions, and which follow the
 /// appearance as a template.

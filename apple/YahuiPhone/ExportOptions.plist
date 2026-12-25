@@ -12,6 +12,8 @@
 	<dict>
 		<key>dev.yahui.ios</key>
 		<string></string>
+		<key>dev.yahui.ios.widget</key>
+		<string></string>
 	</dict>
 	<key>signingCertificate</key>
 	<string>Apple Distribution</string>

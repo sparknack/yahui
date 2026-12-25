@@ -7,6 +7,7 @@ import PhoneState
 import SharedUI
 import ShellUI
 import SwiftUI
+import UsageWidget
 import TerminalKit
 
 // iPad (regular width) and the iPhone Duo laid flat: the Mac's window with
@@ -35,6 +36,7 @@ extension EnvironmentValues {
 struct PadRoot: View {
     let env: PhoneEnvironment
     @State private var showSettings = false
+    @State private var settingsPage = SettingsPage.machines
     @State private var showPairing = false
     @State private var showNetworkDebug = false
     @Environment(\.scenePhase) private var phase
@@ -52,8 +54,10 @@ struct PadRoot: View {
                 .environment(\.showNetworkDebug, ShowNetworkDebug { showNetworkDebug = true })
                 // Settings: the iPhone's pages in the system Settings app's split view, over
                 // the whole window (a sheet would be too narrow for the two columns).
+                // A tap on the usage widget: Settings at Account Usage.
+                .onOpenURL { if $0 == UsageLimitsWidget.url { settingsPage = .accountUsage; showSettings = true } }
                 .fullScreenCover(isPresented: $showSettings) {
-                    PadSettingsView(env: env) { showSettings = false }
+                    PadSettingsView(env: env, page: settingsPage) { showSettings = false; settingsPage = .machines }
                         .yahuiThemeRoot()
                 }
                 .sheet(isPresented: $showPairing) { PairingView(env: env).closeKeys { showPairing = false } }

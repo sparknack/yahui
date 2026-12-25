@@ -1,5 +1,6 @@
 #if os(iOS)
 import AppState
+import BackgroundTasks
 import Foundation
 import LocalAuthentication
 import Network
@@ -8,6 +9,7 @@ import PhoneState
 import Security
 import SwiftUI
 import UIKit
+import UsageWidget
 import YahuiBridge
 
 /// PhoneState's pairing seam over the client library (YahuiBridge).
@@ -257,6 +259,53 @@ public final class KeychainVault: InviteVault {
 
     public var paired: Bool { !invites.isEmpty }
 
+    /// The usage widget's file, written with every account usage reading.
+    private let usageWidget = UsageWidgetFeed()
+
+    /// Settings' pushed pages on iPhone (a tap on the usage widget opens Account Usage).
+    var settingsPath: [SettingsPage] = []
+
+    /// A tap on the usage widget: Settings › Account Usage on iPhone (the iPad's window opens its Settings at that
+    /// page, PadRoot).
+    func openUsage() {
+        guard !showsWindow else { return }
+        nav.tab = .settings
+        settingsPath = [.accountUsage]
+    }
+
+    /// The usage widget's background refresh (`UsageWidgetRefresh`): the client starts when it had ended, else its
+    /// links are checked; the wait ends with the first reading newer than the file's (the feed writes it and reloads
+    /// the widget) or at the limit; then the next wake is asked for. True: a newer reading was written.
+    public func refreshUsageWidget() async -> Bool {
+        let before = UsageSnapshotFile.url.flatMap(UsageSnapshotFile.read).flatMap(UsageWidgetRefresh.newest)
+        let writes = usageWidget.writes()
+        if model.client == nil {
+            start()
+        } else {
+            tailnet.wake { [weak self] in self?.model.client?.recheckConnections() }
+        }
+        let got = await UsageWidgetRefresh.reading(in: writes, newerThan: before, limit: UsageWidgetRefresh.limit)
+        scheduleUsageRefresh()
+        return got != nil
+    }
+
+    /// The background refresh task's identifier (`UsageWidgetRefresh.identifier`), which the app registers.
+    public static var usageRefreshTask: String { UsageWidgetRefresh.identifier ?? "" }
+
+    /// Asks the system for the next background refresh of the usage widget; nil when asked, else why not (the
+    /// Simulator has no background tasks).
+    @discardableResult func scheduleUsageRefresh() -> String? {
+        guard let id = UsageWidgetRefresh.identifier, UsageSnapshotFile.url != nil else { return "no task or group in this build" }
+        let request = BGAppRefreshTaskRequest(identifier: id)
+        request.earliestBeginDate = Date().addingTimeInterval(UsageWidgetRefresh.interval)
+        do {
+            try BGTaskScheduler.shared.submit(request)
+            return nil
+        } catch {
+            return "\(error)"
+        }
+    }
+
     /// Debug builds with `YAHUI_CTL` (UI tests): the shown chat page answers scripts.
     public func startDebugBridge() {
         #if DEBUG
@@ -266,6 +315,7 @@ public final class KeychainVault: InviteVault {
 
     /// Starts the client from the kept invites, or shows the pairing state.
     public func start() {
+        usageWidget.watch(model)
         #if DEBUG
         // UI tests (YAHUI_UITEST_DEMO): a made-up fleet instead of a hub (DemoClient).
         if ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO"] != nil {
@@ -414,6 +464,8 @@ public final class KeychainVault: InviteVault {
         // Latency traces: the actions under way are left.
         model.traces.backgrounded()
         backgroundTime.enteredBackground()
+        // The usage widget's next background refresh.
+        scheduleUsageRefresh()
     }
 
     /// Active again: restarts a client that ended. Back from the

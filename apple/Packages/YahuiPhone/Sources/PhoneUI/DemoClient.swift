@@ -14,6 +14,8 @@ import Foundation
 /// checkouts (Open Worktree); Home's workspace commands (create, rename, close, move) change the catalog and
 /// the projection follows; other commands and views fail. All names are made up.
 final class DemoClient: ClientAPI, @unchecked Sendable {
+    /// When this client was made (its account usage reading's time, DemoAccountUsage.swift).
+    let made = Date()
     /// `chat`: the pane's terminal is bound to a demo conversation (DemoConversation: the chat page and the
     /// native message box, PhoneComposerTests); `conversation` is its id, each with its own made-up transcript.
     private struct Pane {

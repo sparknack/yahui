@@ -17,7 +17,7 @@ import {pagePath, skip, hasWebKit} from './pagekit.mjs';
 
 const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
-const brands = resolve(here, '../../Sources/ChatHost/Resources/Brands');
+const brands = resolve(here, '../../Sources/ProviderMarks/Resources/Brands');
 const swift = readFileSync(resolve(here, '../../Sources/ChatHost/ChatWebView.swift'), 'utf8');
 const data = n => 'data:image/png;base64,' + readFileSync(resolve(brands, n + '.png')).toString('base64');
 

@@ -135,6 +135,8 @@ The pane without an agent, or with an agent kind hidden on this device, has no b
 
 **Shown on this device.** Settings › Account Usage (iPhone and iPad) lists the agents the sources can read (`AccountUsageState.agents`), each with a switch. Off: that agent's account usage is shown nowhere on this device (no block, no entry in the list, also for its sessions' own readings). The switches are kept on the device and never synced; every agent is shown by default, so an agent a source starts to read shows.
 
+**The Home Screen widget (iPhone and iPad, small size).** It shows only usage limits, of up to three agents: the ones picked in Settings › Account Usage › Widget (the agents that have a reading, each with its mark; up to three, in the order picked or dragged; a fourth pick is refused, the others dim), else the first agents with a reading. The widget extension holds no connection: the app writes the projection, without the kinds and quota groups hidden on the device, as one small file into the App Group's container each time it changes, and asks WidgetKit to reload; the widget only reads it. Per agent it draws its mark and one figure, the share used of the window nearest its limit among its two shortest windows (of the account and quota group nearest its limit), and those two windows as bars, in the meters' meaning and colours (warning from 80 %, exhausted at 100 %); with one agent also its name, the windows' names and when the nearest one resets. A reading that is not `ok` is the agent dimmed with a short word (Signed out, Offline, Waiting, Unreadable). The widget's timeline has one entry per coming `resets_at`, so a bar empties at its reset without the app; a reading older than 30 minutes shows its age. While the app is not in the foreground, the system wakes it now and then (an app refresh task): it connects, waits for a reading newer than the file's, writes it and ends within 20 s. A tap opens the app on Account Usage.
+
 An agent kind whose reading has two or more quota groups also has a switch per group, named by its `group_name`: on touch right under the agent's switch while that one is on, on the Mac under the agent's row in Settings › Agents › Account Usage (usable on a read device too). Off: that group's windows are drawn nowhere on this device (meters, popovers, the block and the list, the Info tab, also its sessions' own readings with that `group`); an `ok` reading with every group off is not drawn at all; a reading that is not `ok` still shows its state. Kept on the device with the agent switches, never synced; every group is shown by default.
 
 Settings (Mac, Settings › Agents › Account Usage): per agent, the machine (Off or one machine; offered: the machines whose route speaks `account_usage`, the assigned one even when offline) and the interval; per machine, the installed tokscale version, its state or error; the latest version across machines with an Update button; Check Now (`account_usage.check` on every machine with an assignment).
@@ -159,8 +161,8 @@ How the clients use each wire field (AGENTS.md section 3). These types never rea
 | `UsageAssignment.agent` | control | matches readings and `agents` |
 | `UsageAssignment.machine_id` | display | Settings: the machine picker; the meter's popover names the machine; touch: the list names it, the block when it is not the pane's machine; control: whose reading is shown, which agents are listed |
 | `UsageAssignment.interval_s` | display | Settings: the interval |
-| `UsageAgent.kind` | control | the agent's identity, its mark; touch: matched to the pane's agent kind and to the kinds hidden on the device |
-| `UsageAgent.name` | display | Settings rows, the meter's popover; touch: the block's and the list's headings, the switches of Settings › Account Usage |
+| `UsageAgent.kind` | control | the agent's identity, its mark (also the widget's); touch: matched to the pane's agent kind and to the kinds hidden on the device |
+| `UsageAgent.name` | display | Settings rows, the meter's popover, the widget's heading with one agent and its Settings rows; touch: the block's and the list's headings, the switches of Settings › Account Usage |
 | `UsageTool.state` | display | Settings: per machine |
 | `UsageTool.version` | display | Settings: installed version per machine |
 | `UsageTool.latest` | display | Settings: latest version, offers Update when above `tool_version` |
@@ -168,9 +170,9 @@ How the clients use each wire field (AGENTS.md section 3). These types never rea
 | `ToolError.code` | control | picks the remedy text (proxy, platform) |
 | `ToolError.message` | display | Settings and the meter's popover |
 | `AgentUsageReading.agent` | control | which meter |
-| `AgentUsageReading.status` | display | the meter's state (offline, signed out, error, waiting); touch: the state in words in the block and the list; control: `ok` shows the accounts |
+| `AgentUsageReading.status` | display | the meter's state (offline, signed out, error, waiting); the widget's short word; touch: the state in words in the block and the list; control: `ok` shows the accounts |
 | `AgentUsageReading.attempted_at` | display | popover: "Tried …" when it differs from `read_at` |
-| `AgentUsageReading.read_at` | display | popover: "Updated …" |
+| `AgentUsageReading.read_at` | display | popover: "Updated …"; the widget: its age once 30 minutes old, and when its timeline adds that entry |
 | `AgentUsageReading.message` | display | popover and touch: the provider's error |
 | `UsageAccount.label` | display | popover and touch: the account |
 | `UsageAccount.plan` | display | popover and touch: the plan |

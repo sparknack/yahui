@@ -19,7 +19,9 @@ import PackageDescription
 //   session surfaces (HostedSurface, SurfaceRegistry) and the terminal theme.
 // - ChatHost: the chat page (Resources/Chat), the file viewer page
 //   (Resources/Viewer), the chat's web view controller and
-//   host, the provider marks (Resources/Brands).
+//   host.
+// - ProviderMarks: the provider marks (Resources/Brands) and the usage bar,
+//   shared with the iPhone's usage widget.
 // - PaneLayout: the tab's layout tree as glass plates, pane content
 //   (terminal surfaces, placeholders), gap dragging; re-exports ChatHost.
 // - ShellUI: the shell views (sidebar, tab strip, inspector, settings,
@@ -79,6 +81,7 @@ let package = Package(
         .library(name: "AppState", targets: ["AppState"]),
         .library(name: "YahuiBridge", targets: ["YahuiBridge"]),
         .library(name: "DesignSystem", targets: ["DesignSystem"]),
+        .library(name: "ProviderMarks", targets: ["ProviderMarks"]),
         .library(name: "ChatHost", targets: ["ChatHost"]),
         .library(name: "SharedUI", targets: ["SharedUI"]),
         .library(name: "PaneLayout", targets: ["PaneLayout"]),
@@ -109,13 +112,18 @@ let package = Package(
                 "AppState",
                 "DesignSystem",
                 "SharedUI",
+                "ProviderMarks",
                 .product(name: "ZeroKitCore", package: "ZeroKit"),
                 .product(name: "ZeroKitMac", package: "ZeroKit", condition: .when(platforms: [.macOS])),
                 .product(name: "ZeroKitIOS", package: "ZeroKit", condition: .when(platforms: [.iOS]))
             ],
-            resources: [.copy("Resources/Brands"), .copy("Resources/Chat"), .copy("Resources/Viewer")],
+            resources: [.copy("Resources/Chat"), .copy("Resources/Viewer")],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
+        // The provider marks (Resources/Brands) and the usage bar: what the app and the iPhone's usage widget draw
+        // alike; small (no web page, no renderer), so the widget extension links it.
+        .target(name: "ProviderMarks", dependencies: ["AppState", "DesignSystem"], resources: [.copy("Resources/Brands")],
+                swiftSettings: [.swiftLanguageMode(.v5)]),
         .target(name: "PaneLayout", dependencies: ["AppState", "TerminalSession", "TerminalKit", "DesignSystem", "ChatHost", "SharedUI"]),
         // SwiftUI content the design draws the same on every device (pairing
         // form, machine routes, hubs); each platform's shell wraps it.
@@ -129,9 +137,9 @@ let package = Package(
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
         ),
         .testTarget(name: "AppStateTests", dependencies: ["AppState"]),
-        .testTarget(name: "ChatHostTests", dependencies: ["ChatHost", "AppState", "DesignSystem", .product(name: "ZeroKitCore", package: "ZeroKit"), .product(name: "ZeroKitMac", package: "ZeroKit", condition: .when(platforms: [.macOS]))], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "ChatHostTests", dependencies: ["ChatHost", "ProviderMarks", "AppState", "DesignSystem", .product(name: "ZeroKitCore", package: "ZeroKit"), .product(name: "ZeroKitMac", package: "ZeroKit", condition: .when(platforms: [.macOS]))], swiftSettings: [.swiftLanguageMode(.v5)]),
         .testTarget(name: "TerminalSessionTests", dependencies: ["TerminalSession", "AppState"]),
-        .testTarget(name: "PaneLayoutTests", dependencies: ["PaneLayout", "AppState", "TerminalKit", "ChatHost"]),
+        .testTarget(name: "PaneLayoutTests", dependencies: ["PaneLayout", "AppState", "TerminalKit", "ChatHost", "ProviderMarks"]),
         .testTarget(name: "TerminalKitTests", dependencies: ["TerminalKit"]),
         // The Mac window's split view columns, hosted in a real window.
         .testTarget(name: "ShellUITests", dependencies: ["ShellUI", "DesignSystem", "AppState", "PaneLayout", "TerminalKit"]),

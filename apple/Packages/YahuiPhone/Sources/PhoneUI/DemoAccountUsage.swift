@@ -6,9 +6,10 @@ import Foundation
 /// Account Usage): Claude Code read on studio (one account), Codex on studio (two accounts), Antigravity CLI on
 /// build-box (one account, two quota groups), Grok Build read nowhere. Every window has its period. All made up. The
 /// demo client is used as `any ClientAPI`, and `accountUsage()` is a requirement of that protocol, so this method,
-/// not the protocol's default, is the one called.
+/// not the protocol's default, is the one called. The readings were taken a minute before the client was made, so a
+/// client made later (the usage widget's background refresh after the client ended) brings a newer reading.
 extension DemoClient {
-    func accountUsage() -> AccountUsageInfo { DemoAccountUsage.info }
+    func accountUsage() -> AccountUsageInfo { DemoAccountUsage.info(readAt: made.addingTimeInterval(-60)) }
 }
 
 enum DemoAccountUsage {
@@ -16,7 +17,7 @@ enum DemoAccountUsage {
     /// every run at the same moment of it.
     static let start = Date()
 
-    static let info: AccountUsageInfo = {
+    static func info(readAt: Date) -> AccountUsageInfo {
         let studio = "m-studio", build = "m-build"
         func at(_ s: TimeInterval) -> Date { DemoAccountUsage.start.addingTimeInterval(s) }
         func windows(_ five: Double, _ week: Double, group: String? = nil, name: String? = nil) -> [RateLimitWindowInfo] {
@@ -26,7 +27,7 @@ enum DemoAccountUsage {
                                  group: group, groupName: name, period: 7 * 86_400)]
         }
         func read(_ accounts: [UsageAccountInfo]) -> AgentUsageReadingInfo {
-            AgentUsageReadingInfo(status: "ok", attemptedAt: at(-60), readAt: at(-60), accounts: accounts)
+            AgentUsageReadingInfo(status: "ok", attemptedAt: readAt, readAt: readAt, accounts: accounts)
         }
         func assigned(_ kind: String, _ machine: String) -> UsageAssignmentInfo {
             UsageAssignmentInfo(agent: kind, machineId: machine, intervalS: 600)
@@ -48,6 +49,6 @@ enum DemoAccountUsage {
             ],
             machines: [MachineUsageInfo(machineId: studio, reachable: true, tool: ready),
                        MachineUsageInfo(machineId: build, reachable: true, tool: ready)])
-    }()
+    }
 }
 #endif

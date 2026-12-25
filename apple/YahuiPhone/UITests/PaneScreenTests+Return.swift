@@ -137,10 +137,10 @@ extension PaneScreenTests {
         app.launch()
         wait(el("pane.tabCapsule"), 15, "the pane screen at the start")
         shot("panescreen-18-started-on-the-pane")
-        XCTAssertFalse(el("home.row.Compaction · bench").isHittable, "started on the pane screen")
+        XCTAssertFalse(el("home.row.Compaction").isHittable, "started on the pane screen")
         let y = window.height * 0.55
         point(1, y).press(forDuration: 0.05, thenDragTo: point(window.width * 0.9, y), withVelocity: .fast, thenHoldForDuration: 0.15)
-        XCTAssertTrue(waitFor(5) { self.app.onHome && self.el("home.row.Compaction · bench").isHittable }, "swiped back to Needs you")
+        XCTAssertTrue(waitFor(5) { self.app.onHome && self.el("home.row.Compaction").isHittable }, "swiped back to Needs you")
         shot("panescreen-18-swiped-back")
     }
 }

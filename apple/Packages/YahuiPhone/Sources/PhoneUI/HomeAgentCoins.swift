@@ -1,6 +1,7 @@
 #if os(iOS)
 import AppState
 import DesignSystem
+import PhoneState
 import ShellUI
 import SwiftUI
 
@@ -40,6 +41,19 @@ struct HomeAgentCoins: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(coins.map { "\($0.label), \(SidebarCaption.statusWord($0.look.rawValue))" }.joined(separator: "; "))
         .accessibilityIdentifier("home.coins")
+    }
+}
+
+/// An agent's row's leading coin (Needs you, `HomeRow.icon` "coin"): its agent's disc at the leading marks' size, the
+/// arc turning while it works; what it waits for is said at the row's end, not by a dot.
+struct HomeAgentLeadCoin: View {
+    let row: HomeRow
+
+    var body: some View {
+        HomeAgentCoin(coin: AgentCoins.Item(id: row.id, kind: row.agentKind, look: row.working ? .working : .done, label: row.title),
+                      cuts: false)
+            .frame(width: HomeAgentCoins.diameter, height: HomeAgentCoins.diameter)
+            .accessibilityHidden(true)
     }
 }
 

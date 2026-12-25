@@ -40,8 +40,9 @@ public enum HomeSwipe: Equatable, Sendable {
     /// The row's menu. `sidebar`: the sidebar row it stands for (`sidebarRowId`); `agentPane`: a
     /// Needs-you row's pane.
     public static func menu(for row: HomeRow, sidebar: SidebarRow?, agentPane: String?) -> HomeRowMenu {
-        if HomeModel.needsAgent(row.id) != nil {
-            guard case .workspace(let ref) = row.kind, let agentPane else { return .empty }
+        // A Needs-you row of an agent in a pane: its pane's commands (an agent in no pane: its terminal's, below).
+        if HomeModel.needsAgent(row.id) != nil, case .workspace(let ref) = row.kind {
+            guard let agentPane else { return .empty }
             return .agent(rowId: sidebarRowId(row), machineId: ref.machineId, paneId: agentPane)
         }
         if case .workspace(let ref) = row.kind { return .workspace(ref) }

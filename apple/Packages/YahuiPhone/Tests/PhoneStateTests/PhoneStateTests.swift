@@ -189,8 +189,9 @@ final class StaticClient: ClientAPI, @unchecked Sendable {
                 ]),
                 SidebarRow(id: "w3", kind: .workspace, title: "meadow", machineId: "m1", runtimeId: "r1", workspaceId: "w3")
             ])],
-            agents: [SidebarRow(id: "a3", kind: .agent, title: "pi", machineId: "m1", runtimeId: "r1", terminalId: "x3",
-                                status: SidebarRowStatus(state: "blocked", attention: true, terminalId: "x3"))])
+            agents: [SidebarRow(id: "a3", kind: .agent, title: "pi", subtitle: "anchor", machineId: "m1", runtimeId: "r1", terminalId: "x3",
+                                status: SidebarRowStatus(state: "blocked", attention: true, terminalId: "x3"))],
+            agentGroups: [SidebarAgentGroupRow(kind: .active, agents: ["a3"])])
         let m = AppModel(storage: MemoryStorage())
         m.attach(StaticClient(catalogs: ["m1": c], tree: tree, machines: [MachineInfo(id: "m1", label: "mbp-studio", reachable: true)]))
         m.flushNow()
@@ -200,15 +201,15 @@ final class StaticClient: ClientAPI, @unchecked Sendable {
     @Test func needsYouAndMachinesHaveTheirOwnTabs() {
         let m = model()
         let needs = HomeModel.sections(.needsYou, model: m)
-        #expect(needs.map(\.title) == ["yahui"], "the worktree's agent under its repository's project")
-        #expect(needs[0].rows.map(\.title) == ["Pi · work"], "no pane title, no terminal label: the agent, then the tab")
-        #expect(needs[0].rows[0].subtitle == "anchor · Pi needs you")
+        #expect(needs.map(\.title) == ["Active"], "the agent in its group")
+        #expect(needs[0].rows.map(\.title) == ["pi"])
+        #expect(needs[0].rows[0].subtitle == "anchor" && needs[0].rows[0].waits == "Needs you")
         #expect(needs[0].rows[0].kind == .workspace(WorkspaceRef(machineId: "m1", workspaceId: "w2")))
         #expect(HomeModel.sections(.machines, model: m).map(\.title) == ["mbp-studio"])
         #expect(HomeModel.sections(.projects, model: m).isEmpty)
     }
 
-    // Needs you's sections, titles and focus: AppStateTests/NeedsYouTests (shared with the Mac sidebar).
+    // Needs you's groups, words, fold and focus: HomeNeedsYouTests.
 
     /// A chevron only on a row that opens in place: a repository with its worktrees, a
     /// project on several machines and its machines; never a workspace or a Needs-you row (they open panes).
@@ -254,7 +255,7 @@ final class StaticClient: ClientAPI, @unchecked Sendable {
         #expect(rows[0].children[1].icon == "branch" && rows[0].children[1].remoteURL == nil, "a worktree keeps its glyph")
         #expect(rows[1].remoteURL == "git@github.com:acme/meadow.git")
         let needs = HomeModel.needsYou(model: model2)[0].rows[0]
-        #expect(needs.icon == "agent" && needs.agentKind == "pi")
+        #expect(needs.icon == "coin" && needs.agentKind == "pi")
     }
 
     /// A project on several machines (the Mac sidebar's Projects section):

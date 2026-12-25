@@ -13,7 +13,6 @@ public enum PL10n {
         "home.groupOffline": "Offline",
         "home.header.offline": "Offline",
         "home.header.upgrade": "Upgrade needed",
-        "home.nothingNeedsYou": "Nothing needs you",
         "home.noProjects": "No projects on more than one machine",
         "home.shell": "Shell",
         "home.oneMachine": "1 machine",

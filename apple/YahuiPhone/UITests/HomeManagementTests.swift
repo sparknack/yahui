@@ -61,7 +61,7 @@ final class HomeManagementTests: XCTestCase {
         wait(el("home.row.meadow"), 15, "the Machines list")
         let plus = wait(el("home.newWorkspace"), 5, "New Workspace… in the navigation bar")
         app.showHomeTab("Needs you")
-        wait(el("home.row.Tab bar · review"), 10, "the Needs you list")
+        wait(el("home.row.Tab bar"), 10, "the Needs you list")
         XCTAssertFalse(el("home.newWorkspace").exists, "no New Workspace… over Needs you")
         app.showHomeTab("Machines")
         plus.tap()

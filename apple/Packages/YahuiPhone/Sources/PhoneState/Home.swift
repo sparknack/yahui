@@ -39,9 +39,16 @@ public struct HomeRow: Equatable, Sendable, Identifiable {
     /// The agents at the row's end (`AgentCoins`, the Mac's stack rule): a workspace's, a project's or a group's,
     /// rolled up as the row stands for them (a group opens a list: everything in it).
     public var coins: [AgentCoins.Item] = []
+    /// An agent's row (Needs you, `icon` "coin"): its agent works (its coin's arc turns).
+    public var working = false
+    /// An agent's row that waits on the user: what it waits for, at the row's end ("Needs you", "Needs approval").
+    public var waits: String? = nil
+    /// An agent's row whose status alerts are muted: the muted glyph at its end, no state words.
+    public var muted = false
 
-    /// The 8 pt attention dot: only while the row asks for the user and no coin says it (`AgentCoins.showsDot`).
-    public var showsAttentionDot: Bool { AgentCoins.showsDot(attention: attention, coins: coins) }
+    /// The 8 pt attention dot: only while the row asks for the user and neither a coin (`AgentCoins.showsDot`) nor its
+    /// waiting words say it.
+    public var showsAttentionDot: Bool { waits == nil && AgentCoins.showsDot(attention: attention, coins: coins) }
 
     /// The row has one line: the density puts line 2 after the title (`twoLines` off), or it has no line 2.
     public func oneLine(twoLines: Bool) -> Bool { !twoLines || subtitle == nil }
@@ -71,6 +78,12 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
     public var detail: String? = nil
     /// A machine's state when it cannot take work: "Offline", "Upgrade needed" (`HomeModel.headerState`).
     public var state: String? = nil
+    /// Needs you: the agent group the section is (its header folds it, `HomeModel.needsYou`); nil for every other.
+    public var agentGroup: SidebarAgentGroupKind? = nil
+    /// An agent group's agents, also while it is folded (its header says how many).
+    public var count = 0
+    /// An agent group is open: its rows are listed (a folded one has none).
+    public var open = true
 
     /// What the header says after the title, on the same line: the runtime, then the state.
     public var words: String? { HomeModel.line([detail, state]) }
@@ -339,15 +352,43 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
         return count > 1 ? L10n.count("tabs", count) : nil
     }
 
-    /// Needs you (`NeedsYou.sections`, shared with the Mac sidebar): one
-    /// section per project, each agent's row opening its workspace on its pane.
+    /// Needs you: every agent in its group, Active, Done, Idle (`SidebarAgentGroups.lists`, the Mac's Needs You list),
+    /// the agents waiting on the user first in each; a folded group (the Mac's fold store, `SidebarPreferences.collapsed`:
+    /// Idle starts folded) lists none of its rows and still says how many it holds. No agent: no section.
     public static func needsYou(model: AppModel) -> [HomeSection] {
-        NeedsYou.sections(model: model).map { s in
-            HomeSection(id: s.id, title: s.title, rows: s.entries.map { e in
-                HomeRow(id: e.id, kind: .workspace(e.workspace), title: e.title, subtitle: e.subtitle, icon: "agent",
-                        attention: true, disabled: e.disabled, children: [], agentKind: e.agentKind)
-            })
+        let groups = SidebarAgentGroups.lists(model.sidebar.tree, waiting: NeedsYou.waitingRows(model: model), pin: model.sidebar.agentPin,
+                                              flipped: Set(model.sidebar.preferences.collapsed))
+        return groups.map { g in
+            HomeSection(id: SidebarAgentGroups.id(g.kind), title: L10n.t("sidebar.agents.\(g.kind.rawValue)"),
+                        rows: g.open ? g.rows.compactMap { agent($0, model: model) } : [], agentGroup: g.kind, count: g.rows.count, open: g.open)
         }
+    }
+
+    /// An agent's row in Needs you: led by its agent's coin (its arc turning while it works), titled by its conversation
+    /// (the projection's title), line 2 its workspace then its state word as the Mac's agent rows say it ("yahui ·
+    /// working", Show agent status); one that waits on the user says what it waits for at its end instead
+    /// (`waitWords`), a muted one neither (its glyph). It opens its pane (`focusAgent`), a terminal in no pane the peek.
+    static func agent(_ r: SidebarRow, model: AppModel) -> HomeRow? {
+        guard r.kind == .agent, let m = r.machineId, let tid = r.terminalId else { return nil }
+        let c = model.catalog.catalog(m)
+        let t = c?.terminal(tid)
+        let pane = t?.paneIds.first.flatMap { c?.pane($0) }
+        let kind: HomeRow.Kind = pane.map { .workspace(WorkspaceRef(machineId: m, workspaceId: $0.workspaceId)) }
+            ?? .terminal(machineId: m, terminalId: tid)
+        let state = r.muted ? nil : model.withLiveStatus(r).status?.state
+        let waits = r.muted ? nil : waitWords(state: state, need: model.requestNeed(m, terminalId: tid))
+        let word = waits == nil && model.preferences.showAgentStatus ? state.map(statusWord) : nil
+        return HomeRow(id: "needs/" + r.id, kind: kind, title: r.title.isEmpty ? L10n.t("common.untitled") : r.title,
+                       subtitle: line([r.subtitle, word]), icon: "coin", attention: waits != nil, disabled: r.disabled, children: [],
+                       agentKind: t?.agentKind, working: state == "working", waits: waits, muted: r.muted)
+    }
+
+    /// What an agent that waits on the user waits for, at its row's end: its watched conversation's pending request
+    /// ("Needs approval"), else "Needs you" while it is blocked or has failed (the Mac's agent row's words); nil for every
+    /// other state (Done and Idle say theirs as the group).
+    public static func waitWords(state: String?, need: RequestNeed?) -> String? {
+        if let need { return need.text }
+        return state == "blocked" || state == "error" ? L10n.t("sidebar.needsYou") : nil
     }
 
     /// Recent: the Projects and Machines tabs' sections, one after the other, with only the
@@ -390,7 +431,7 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
         return ref == selectedWorkspace
     }
 
-    /// Where a Needs-you row leads (`NeedsYou.focusAgent`).
+    /// Where a Needs-you row leads: its workspace on the agent's tab and pane (`NeedsYou.focusAgent`).
     public static func focusAgent(model: AppModel, rowId: String) { NeedsYou.focusAgent(model: model, rowId: rowId) }
 
     /// The workspaces a screen may stay on (`PhoneNavigation.prune`): the catalogs', and of `open`

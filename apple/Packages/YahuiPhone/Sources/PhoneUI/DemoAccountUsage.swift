@@ -7,12 +7,16 @@ import Foundation
 /// build-box (one account, two quota groups), Grok Build read nowhere. Every window has its period. All made up. The
 /// demo client is used as `any ClientAPI`, and `accountUsage()` is a requirement of that protocol, so this method,
 /// not the protocol's default, is the one called. The readings were taken a minute before the client was made, so a
-/// client made later (the usage widget's background refresh after the client ended) brings a newer reading.
+/// client made later (the usage widget's background refresh after the client ended) brings a newer reading. With
+/// `YAHUI_UITEST_DEMO_USAGE` (a comma-separated list of agent kinds, or `none`; the sidebar foot's pictures) only those
+/// agents have a reading.
 extension DemoClient {
     func accountUsage() -> AccountUsageInfo { DemoAccountUsage.info(readAt: made.addingTimeInterval(-60)) }
 }
 
 enum DemoAccountUsage {
+    static let readKinds: Set<String>? = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_USAGE"].map { Set($0.split(separator: ",").map(String.init)) }
+
     /// The demo's clock: the first reading. The windows reset at fixed times after it, so their words are the same in
     /// every run at the same moment of it.
     static let start = Date()
@@ -46,7 +50,7 @@ enum DemoAccountUsage {
                                                                       + windows(32, 10, group: "claude-and-gpt-models",
                                                                                 name: "Claude and GPT models"))])),
                 AgentAccountUsageInfo(kind: "grok", name: "Grok Build"),
-            ],
+            ].map { a in readKinds.map { $0.contains(a.kind) } ?? true ? a : AgentAccountUsageInfo(kind: a.kind, name: a.name) },
             machines: [MachineUsageInfo(machineId: studio, reachable: true, tool: ready),
                        MachineUsageInfo(machineId: build, reachable: true, tool: ready)])
     }

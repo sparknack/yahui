@@ -32,9 +32,14 @@ import Testing
         let tree = SidebarTree(
             machines: [SidebarRow(id: "machine:m1", kind: .machine, title: "machine-a", machineId: "m1", children: [
                 SidebarRow(id: "ws:w1", kind: .workspace, title: "yahui", machineId: "m1", runtimeId: "r1", workspaceId: "w1")])],
+            // As the library projects them: a muted agent's row has no status.
             agents: ["x1", "x2a", "x2b"].map { x in
-                SidebarRow(id: "agent:\(x)", kind: .agent, title: kinds[x]!, machineId: "m1", runtimeId: "r1", terminalId: x)
-            })
+                let muted = mutedTerminals.contains(x) || mutedTabs.contains(tabOf[x]!)
+                return SidebarRow(id: "agent:\(x)", kind: .agent, title: kinds[x]!, machineId: "m1", runtimeId: "r1", terminalId: x,
+                                  status: muted ? nil : status[x].map { SidebarRowStatus(state: $0, attention: $0 == "blocked", terminalId: x) },
+                                  muted: muted)
+            },
+            agentGroups: [SidebarAgentGroupRow(kind: .active, agents: ["agent:x1", "agent:x2a", "agent:x2b"])])
         let client = client ?? MuteClient()
         client.catalog = c
         client.tree = tree
@@ -122,12 +127,14 @@ import Testing
     }
 
     /// A Needs-you row's long-press menu offers Mute Pane, then Close Pane (no swipe: it is not destructive), enabled
-    /// on its agent's pane; once the catalog carries the mute the row leaves Needs you and the tab's badge drops,
-    /// while the other agents' rows stay.
-    @Test func aMutedPaneLeavesNeedsYou() {
+    /// on its agent's pane; once the catalog carries the mute the row stays in its group without its waiting words, its
+    /// muted glyph instead, and the tab's badge drops, while the other agents still wait.
+    @Test func aMutedPaneStopsWaitingInNeedsYou() {
         func rows(_ m: AppModel) -> [String] { HomeModel.needsYou(model: m).flatMap(\.rows).map(\.id) }
+        func waiting(_ m: AppModel) -> [String] { HomeModel.needsYou(model: m).flatMap(\.rows).filter { $0.waits != nil }.map(\.id) }
         let plain = model()
-        #expect(rows(plain) == ["needs/agent:x1", "needs/agent:x2a"])
+        #expect(rows(plain) == ["needs/agent:x1", "needs/agent:x2a", "needs/agent:x2b"])
+        #expect(waiting(plain) == ["needs/agent:x1", "needs/agent:x2a"])
         let row = HomeModel.needsYou(model: plain)[0].rows[0]
         let menu = HomeActions.menu(for: row, sidebar: nil, agentPane: "p1")
         #expect(menu == .agent(rowId: "agent:x1", machineId: "m1", paneId: "p1"))
@@ -137,9 +144,10 @@ import Testing
         #expect(HomeActions.swipes(menu, close: .enabled, remove: .enabled, sidebar: true).isEmpty)
 
         let muted = model(mutedTerminals: ["x1"])
-        #expect(rows(muted) == ["needs/agent:x2a"])
+        #expect(waiting(muted) == ["needs/agent:x2a"])
+        #expect(HomeModel.needsYou(model: muted).flatMap(\.rows).first { $0.id == "needs/agent:x1" }?.muted == true, "still listed, muted")
         #expect(NeedsYou.count(model: muted) == 1, "the badge drops")
-        #expect(rows(model(mutedTabs: ["t2"])) == ["needs/agent:x1"], "the muted tab's agents leave, the other tab's stays")
+        #expect(waiting(model(mutedTabs: ["t2"])) == ["needs/agent:x1"], "the muted tab's agents stop waiting, the other tab's waits")
     }
 
     /// The Needs you tab says its badge's number after its name, as VoiceOver reads it: it drops with a mute, and

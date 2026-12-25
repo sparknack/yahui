@@ -52,7 +52,8 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
             Work(label: "tab-bar", repo: "yahui", linked: true, tabs: [("1", Pane(agent: "codex", status: "blocked"))], hue: 30),
             Work(label: "fix-sync", repo: "yahui", linked: true, tabs: [("sync", Pane(title: "Sync", agent: "agy", status: "working", chat: true))]),
             Work(label: "meadow", repo: "meadow", tabs: [("bench", Pane(title: "Compaction", agent: "claude", status: "blocked")),
-                                                         ("logs", Pane()), ("notes", Pane()), ("deploy", Pane()), ("docs", Pane())],
+                                                         ("logs", Pane()), ("notes", Pane()), ("deploy", Pane()),
+                                                         ("docs", Pane(title: "Docs", agent: "pi", status: "idle"))],
                  split: ["notes"], second: Pane(title: "Scratch", agent: "claude", status: done ? "done" : nil, chat: true), hue: 140),
             Work(label: "carousel", repo: "carousel", tabs: [("main", Pane(agent: "codex", status: "working", chat: true))], hue: 330),
         ]),
@@ -317,6 +318,20 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
         // Rule 2 only while projects are grouped across machines.
         let shared = preferences.groupProjects ? Set(on.filter { $0.value.count > 1 }.keys) : []
 
+        // The agents a workspace shows as coins (`SidebarRow.marks`), as the library orders them: waiting on the user
+        // first, then done, then working; idle and muted ones none.
+        func ordered(_ marks: [SidebarRowAgent]) -> [SidebarRowAgent] {
+            let rank = ["blocked": 0, "error": 0, "done": 1, "working": 2]
+            return marks.enumerated().sorted { (rank[$0.element.state] ?? 3, $0.offset) < (rank[$1.element.state] ?? 3, $1.offset) }.map(\.element)
+        }
+        func marks(_ m: Machine, _ i: Int) -> [SidebarRowAgent] {
+            let wid = Self.workspaceId(m, i)
+            return ordered(Self.panes(m.work[i]).compactMap { ti, _, p, x in
+                let xid = "\(wid)-t\(ti)-\(x)"
+                guard let kind = p.agent, let st = p.status, ["blocked", "error", "done", "working"].contains(st), !quiet.contains(xid) else { return nil }
+                return SidebarRowAgent(terminalId: xid, kind: kind, state: st, title: p.title ?? "")
+            })
+        }
         func node(_ m: Machine, _ i: Int) -> SidebarRow {
             let w = m.work[i]
             let wid = Self.workspaceId(m, i)
@@ -324,9 +339,12 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
             let blocked = heard.filter { $0.status == "blocked" }.count
             let lead = heard.first { $0.status == "blocked" } ?? heard.first { $0.agent != nil }
             let status = lead?.status.map { SidebarRowStatus(state: $0, attention: $0 == "blocked", terminalId: "\(wid)-t0-x") }
-            return SidebarRow(id: "ws:\(wid)", kind: .workspace, title: w.label, machineId: m.id, runtimeId: w.runtime ?? Self.runtimeId(m, i), workspaceId: wid,
-                              backend: "herdr", reachable: m.reachable, stale: !m.reachable, linkedWorktree: w.linked,
-                              attentionCount: blocked, status: status, ownStatus: status, ownAttentionCount: blocked, hue: w.hue)
+            var row = SidebarRow(id: "ws:\(wid)", kind: .workspace, title: w.label, machineId: m.id, runtimeId: w.runtime ?? Self.runtimeId(m, i), workspaceId: wid,
+                                 backend: "herdr", reachable: m.reachable, stale: !m.reachable, linkedWorktree: w.linked,
+                                 attentionCount: blocked, status: status, ownStatus: status, ownAttentionCount: blocked, hue: w.hue)
+            row.marks = marks(m, i)
+            row.ownMarks = row.marks
+            return row
         }
         // Rule 3: main workspaces with their linked worktrees as children.
         func groups(_ m: Machine, _ indices: [Int]) -> [SidebarRow] {
@@ -334,16 +352,21 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
                 var n = node(m, i)
                 n.children = indices.filter { m.work[$0].linked && m.work[$0].repo == m.work[i].repo }.map { node(m, $0) }
                 n.attentionCount += n.children.reduce(0) { $0 + $1.attentionCount }
+                n.marks = ordered(n.ownMarks + n.children.flatMap(\.ownMarks))
                 return n
             }
         }
         let sharedRows = shared.sorted { $0.lowercased() < $1.lowercased() }.map { name in
-            SidebarRow(id: "project:\(name)", kind: .project, title: name, children: machines.compactMap { m in
+            var p = SidebarRow(id: "project:\(name)", kind: .project, title: name, children: machines.compactMap { m in
                 let ws = m.work.indices.filter { !m.work[$0].home && project(m, m.work[$0]) == name }
                 guard !ws.isEmpty else { return nil }
-                return SidebarRow(id: "project:\(name)/machine:\(m.id)", kind: .machine, title: m.label, machineId: m.id,
-                                  reachable: m.reachable, stale: !m.reachable, children: groups(m, ws))
+                var r = SidebarRow(id: "project:\(name)/machine:\(m.id)", kind: .machine, title: m.label, machineId: m.id,
+                                   reachable: m.reachable, stale: !m.reachable, children: groups(m, ws))
+                r.marks = ordered(r.children.flatMap(\.marks))
+                return r
             })
+            p.marks = ordered(p.children.flatMap(\.marks))
+            return p
         }
         let machineRows = machines.map { m in
             let own = m.work.indices.filter { !m.work[$0].home && !shared.contains(project(m, m.work[$0])) }
@@ -359,18 +382,22 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
                               backend: "herdr", reachable: m.reachable, stale: !m.reachable, children: children)
         }
         var agents: [SidebarRow] = []
+        // The agent groups as the library makes them: Active (waiting on the user, then working), Done, Idle.
+        var active: [String] = [], working: [String] = [], finished: [String] = [], idle: [String] = []
         for m in machines {
             for (wi, w) in m.work.enumerated() {
-                // Each tab's pane, and a split tab's second pane after it.
-                let panes = w.tabs.enumerated().flatMap { ti, t in
-                    [(ti, t.0, t.1, "x")] + (w.split.contains(t.0) ? [(ti, t.0, w.second, "x2")] : [])
-                }
-                for (ti, label, p, x) in panes {
+                for (ti, _, p, x) in Self.panes(w) {
                     guard let kind = p.agent else { continue }
                     let xid = "\(Self.workspaceId(m, wi))-t\(ti)-\(x)"
                     // A muted agent's row: no status and no attention, the muted glyph instead.
                     let muted = quiet.contains(xid)
-                    agents.append(SidebarRow(id: "agent:\(xid)", kind: .agent, title: p.title ?? kind, subtitle: "\(w.label) / \(label)",
+                    switch p.status {
+                    case "blocked", "error": active.append("agent:\(xid)")
+                    case "working": working.append("agent:\(xid)")
+                    case "done": finished.append("agent:\(xid)")
+                    default: idle.append("agent:\(xid)")
+                    }
+                    agents.append(SidebarRow(id: "agent:\(xid)", kind: .agent, title: p.title ?? kind, subtitle: w.label,
                                              machineId: m.id, runtimeId: m.id + "-r", terminalId: xid, backend: "herdr",
                                              reachable: m.reachable, stale: !m.reachable,
                                              attentionCount: !muted && p.status == "blocked" ? 1 : 0,
@@ -392,7 +419,17 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
             SidebarGroupRow(id: "group:m-pi/grp-lab", groupId: "grp-lab", storeMachineId: "m-pi", name: "Lab", editable: false, offline: true,
                             members: [member("m-pi", "sensors"), member("m-build", "kingfish")].compactMap { $0 }),
         ]
-        return SidebarTree(sharedProjects: sharedRows, machines: machineRows, agents: agents, groups: groups, groupHome: "m-studio")
+        let agentGroups = [SidebarAgentGroupRow(kind: .active, agents: active + working), SidebarAgentGroupRow(kind: .done, agents: finished),
+                           SidebarAgentGroupRow(kind: .idle, agents: idle)].filter { !$0.agents.isEmpty }
+        return SidebarTree(sharedProjects: sharedRows, machines: machineRows, agents: agents, agentGroups: agentGroups, groups: groups,
+                           groupHome: "m-studio")
+    }
+
+    /// A workspace's panes: each tab's, and a split tab's second pane after it (tab index, tab label, pane, terminal suffix).
+    private static func panes(_ w: Work) -> [(Int, String, Pane, String)] {
+        w.tabs.enumerated().flatMap { ti, t in
+            [(ti, t.0, t.1, "x")] + (w.split.contains(t.0) ? [(ti, t.0, w.second, "x2")] : [])
+        }
     }
 
     // MARK: - ClientAPI

@@ -102,7 +102,7 @@ final class PaneSwitcherTests: XCTestCase {
     /// meadow from its Needs-you row (bench, Compaction's tab).
     func openMeadow() {
         app.showHomeTab("Needs you")
-        wait(el("home.row.Compaction · bench"), 15, "bench's Needs-you row").tap()
+        wait(el("home.row.Compaction"), 15, "bench's Needs-you row").tap()
         wait(el("pane.tabCapsule"), 10, "meadow's pane screen")
         XCTAssertTrue(waitFor(5) { self.tabTitle() == "bench" }, "bench: \(tabTitle())")
     }
@@ -194,7 +194,7 @@ final class PaneSwitcherTests: XCTestCase {
         // Back from the workspace opened in place: where the replaced one led (Needs you's list).
         el("switcher.done").tap()
         back()
-        XCTAssertTrue(el("home.row.Compaction · bench").waitForExistence(timeout: 5), "Needs you's list")
+        XCTAssertTrue(el("home.row.Compaction").waitForExistence(timeout: 5), "Needs you's list")
     }
 
     /// From the pane button, drag onto a recent capsule and let go: that workspace. The keyboard goes when the

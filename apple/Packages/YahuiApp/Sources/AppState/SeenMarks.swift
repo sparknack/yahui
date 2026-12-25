@@ -124,7 +124,7 @@ extension AppModel {
     }
 
     /// Pins the agent row of the pane the user is on (`SidebarAgentGroups.pin`), and lets the last one go when the
-    /// user is on another pane. The Mac's window only (the touch lists draw no groups yet).
+    /// user is on another pane. The Mac's window only: the touch app reads its own seen scope (`seenScopeReader`) and keeps no pin.
     func followAgentPin() {
         #if os(macOS)
         guard seenScopeReader == nil else { return }

@@ -66,7 +66,7 @@ final class PaneScreenTests: XCTestCase {
     /// meadow's pane screen at its first tab (bench, from its Needs-you row).
     @discardableResult
     func openMeadow() -> XCUIElement {
-        wait(el("home.row.Compaction · bench"), 15, "bench's Needs-you row").tap()
+        wait(el("home.row.Compaction"), 15, "bench's Needs-you row").tap()
         let capsule = wait(el("pane.tabCapsule"), 10, "the pane screen")
         XCTAssertTrue(waitFor(5) { self.tabTitle() == "bench" }, "bench: \(tabTitle())")
         return capsule
@@ -254,7 +254,7 @@ final class PaneScreenTests: XCTestCase {
         edge(to: 0.3, .slow)
         XCTAssertTrue(waitFor(3) { self.el("pane.tabCapsule").exists && !self.app.onHome }, "let go early: still the pane screen")
         edge(to: 0.9, .fast)
-        XCTAssertTrue(waitFor(5) { self.app.onHome && self.el("home.row.Compaction · bench").isHittable }, "swiped back to Needs you")
+        XCTAssertTrue(waitFor(5) { self.app.onHome && self.el("home.row.Compaction").isHittable }, "swiped back to Needs you")
         shot("panescreen-4-swiped-back")
         // Over the chat page (kingfish's agent): the web view does not take the edge.
         app.showHomeTab("Machines")
@@ -280,7 +280,7 @@ final class PaneScreenTests: XCTestCase {
         XCTAssertTrue(waitFor(2) { !(bar.exists && bar.isHittable) }, "let go short: the bar back under the pane")
         el("pane.back").tap()
         XCTAssertTrue(waitFor(5) { bar.exists && bar.isHittable }, "the back circle: the bar with Home")
-        XCTAssertTrue(el("home.row.Compaction · bench").isHittable, "Needs you")
+        XCTAssertTrue(el("home.row.Compaction").isHittable, "Needs you")
         openMeadow()
         edge(to: 0.9, .fast)
         XCTAssertTrue(waitFor(5) { bar.exists && bar.isHittable && !self.el("pane.tabCapsule").exists }, "a swipe carried through: the bar with Home")

@@ -10,7 +10,7 @@ import ShellUI
 import SwiftUI
 
 /// Home (the HIG's tab bar): All (the projects on several machines and every machine, as the Mac sidebar's All
-/// without its agents), Needs you (or Recent, chosen in its column), Projects (while projects are grouped across
+/// without its agents), Needs you (every agent in its group, Active, Done, Idle; or Recent, chosen in its column), Projects (while projects are grouped across
 /// machines), Machines and Groups (while there is a Workspace Group). Settings is the gear at the top trailing corner
 /// of the lists, presented as a sheet. Each tab keeps its own stack (a list, then a workspace's panes). Above a list
 /// only the search field, pulled down from the top as in the system's lists: one text for every tab, which searches
@@ -284,6 +284,7 @@ struct HomeList: View {
     /// Where the iPad's selection capsule moves from row to row.
     @Namespace private var selection
     @Environment(\.homeSidebarPick) private var sidebarPick
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let model = env.model
@@ -320,8 +321,15 @@ struct HomeList: View {
                         Section {
                             ForEach(s.rows) { row in HomeRowLink(env: env, row: row, listGroup: listGroup) }
                         } header: {
-                            // The Projects tab's one section: the tab already says "Projects".
-                            if tab != .projects {
+                            if let kind = s.agentGroup {
+                                // Needs you's groups fold with the list's own motion; the fold is the Mac's preference.
+                                AgentGroupHeader(kind: kind, title: s.title, count: s.count, open: s.open) {
+                                    withAnimation(reduceMotion ? nil : .snappy) {
+                                        model.sidebar.setAgentGroupOpen(kind, !model.sidebar.isAgentGroupOpen(kind))
+                                    }
+                                }
+                            } else if tab != .projects {
+                                // The Projects tab's one section: the tab already says "Projects".
                                 MachineHeader(model: model, title: s.title, words: s.words, machineId: s.machineId)
                             }
                         } footer: {
@@ -406,7 +414,7 @@ struct HomeList: View {
         switch tab {
         case _ where searching: ContentUnavailableView.search(text: search)
         case .needsYou where env.nav.needs == .recent: ContentUnavailableView(L10n.t("empty.sidebar.noWorkspaces"), systemImage: "clock")
-        case .needsYou: ContentUnavailableView(PL10n.t("home.nothingNeedsYou"), systemImage: "checkmark.circle")
+        case .needsYou: ContentUnavailableView(L10n.t("empty.sidebar.noAgents"), systemImage: "tray")
         case .projects: ContentUnavailableView(PL10n.t("home.noProjects"), systemImage: "folder")
         case .groups: EmptyView()
         default: ContentUnavailableView(PL10n.t("home.noMachines"), systemImage: "desktopcomputer")
@@ -565,6 +573,10 @@ struct HomeRowFace: View {
                 }
             }
             Spacer(minLength: 4)
+            if let w = row.waits {
+                Text(w).font(.subheadline.weight(.semibold)).foregroundStyle(theme.color(.attention)).lineLimit(1).fixedSize()
+            }
+            if row.muted { StatusMarkView(Self.mutedMark) }
             if !row.coins.isEmpty { HomeAgentCoins(coins: row.coins) }
             if row.showsAttentionDot, row.icon != "dot" {
                 Circle().fill(theme.color(.attention)).frame(width: 8, height: 8).accessibilityLabel(L10n.t("status.blocked"))
@@ -574,6 +586,9 @@ struct HomeRowFace: View {
         .contentShape(Rectangle())
         .listRowInsets(.vertical, m.rowInset)
     }
+
+    /// A muted agent's glyph, as the Mac's agent rows draw it.
+    private static let mutedMark = StatusMark(state: .idle, attention: 0, muted: true)
 }
 
 /// What leads a Home row, by the Mac sidebar's rule (`HomeRow.leading`): its project's picture, else its workspace's
@@ -611,6 +626,7 @@ struct HomeRowIcon: View {
     @ViewBuilder private var symbol: some View {
         switch row.icon {
         case "dot": Circle().fill(theme.color(.attention)).frame(width: 8, height: 8)
+        case "coin": HomeAgentLeadCoin(row: row)
         case "branch": WorktreeIcon(size: 20, color: theme.color(.link)).accessibilityIdentifier("home.icon.worktree")
         case "agent":
             if let k = row.agentKind, AgentBrandIcon.hasMark(k) {

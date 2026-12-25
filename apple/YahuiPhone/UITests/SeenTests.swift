@@ -41,7 +41,7 @@ final class SeenTests: XCTestCase {
     }
 
     /// Scratch's row in Needs you: there while its agent is `done`.
-    var scratchRow: XCUIElement { el("home.row.Scratch · notes") }
+    var scratchRow: XCUIElement { el("home.row.Scratch") }
 
     /// The rows' identifiers and labels (for a failure's message).
     func rows() -> String {
@@ -64,7 +64,7 @@ final class SeenTests: XCTestCase {
         try XCTSkipIf(pad, "iPhone only")
         app.launch()
         // Listed on Home only: both stay done.
-        wait(el("home.row.Tab bar · review"), 15, "Needs you's list")
+        wait(el("home.row.Tab bar"), 15, "Needs you's list")
         if !scratchRow.waitForExistence(timeout: 5) { print("NEEDS ROWS \(rows())") }
         wait(scratchRow, 1, "Scratch, done, in Needs you")
         app.showHomeTab("Machines")

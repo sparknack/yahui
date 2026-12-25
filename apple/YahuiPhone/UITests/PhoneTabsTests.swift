@@ -53,22 +53,24 @@ final class PhoneTabsTests: XCTestCase {
             }
             XCTAssertFalse(app.tabBars.buttons["Search"].exists, "no search tab: each list has its field")
             XCTAssertFalse(app.tabBars.buttons["Settings"].exists, "no Settings tab")
-            XCTAssertLessThan(app.homeTabButton("All").frame.maxX, app.homeTabButton("Needs you").frame.minX, "All first")
+            XCTAssertLessThan(app.homeTabButton("All").frame.midX, app.homeTabButton("Needs you").frame.midX, "All first")
             // The first launch opens All: the machines with their workspaces under their headers, no agents.
             wait(el("home.section.studio"), 15, "All: studio's header")
             XCTAssertTrue(el("home.row.yahui").exists, "All: studio's workspaces")
-            XCTAssertFalse(el("home.row.Tab bar · review").exists, "All has no agents")
+            XCTAssertFalse(el("home.row.Tab bar").exists, "All has no agents")
             let gear = wait(el("home.settings"), 5, "the Settings gear above the list")
             XCTAssertGreaterThan(gear.frame.midX, app.windows.firstMatch.frame.midX, "at the top trailing corner")
             shot("tabs-0-all-\(mode)")
             app.showHomeTab("Needs you")
-            // Needs you: one section per project, each row "pane · tab".
-            wait(el("home.row.Tab bar · review"), 15, "the yahui agent waiting on the user")
+            // Needs you: every agent in its group (Active, then Idle folded), the waiting ones first, saying so at their end.
+            wait(el("home.row.Tab bar"), 15, "the yahui agent waiting on the user")
             shot("tabs-1-needs-you-\(mode)")
-            for t in ["yahui", "meadow", "carousel"] { XCTAssertTrue(text(t).exists, "the \(t) section") }
-            XCTAssertTrue(el("home.row.codex · 1").exists && el("home.row.Compaction · bench").exists && el("home.row.Index build · index").exists)
-            XCTAssertLessThan(el("home.row.Tab bar · review").frame.minY, el("home.row.codex · 1").frame.minY, "the worktree's agent under yahui")
-            XCTAssertLessThan(el("home.row.codex · 1").frame.maxY, text("meadow").frame.minY, "yahui's rows together, before meadow")
+            let active = wait(el("needs.group.active"), 5, "the Active group's header")
+            XCTAssertEqual(el("needs.group.idle").value as? String, "collapsed", "Idle starts folded")
+            XCTAssertTrue(el("home.row.codex").exists && el("home.row.Compaction").exists && el("home.row.Index build").exists)
+            XCTAssertTrue(el("home.row.Tab bar").label.contains("Needs you"), "its words: \(el("home.row.Tab bar").label)")
+            XCTAssertLessThan(active.frame.midY, el("home.row.Tab bar").frame.midY, "the rows under their group's header")
+            XCTAssertLessThanOrEqual(el("home.row.Index build").frame.maxY, el("home.row.Sync").frame.minY, "the waiting agents before the working one")
             // The old header: the title "Yahui", the search field under it.
             XCTAssertFalse(app.navigationBars["Yahui"].exists, "no title above the list")
             XCTAssertFalse(app.searchFields.firstMatch.exists && app.searchFields.firstMatch.isHittable, "the search field hides until pulled down")
@@ -123,12 +125,12 @@ final class PhoneTabsTests: XCTestCase {
     /// A row that opens its panes goes straight to them (no chevron); the pane screen has no tab bar.
     func test2RowsOpenPanesOrInPlace() {
         launch()
-        el("home.row.Compaction · bench").tap()
+        el("home.row.Compaction").tap()
         let capsule = wait(el("pane.tabCapsule"), 10, "the pane screen")
         XCTAssertEqual(capsule.value as? String, "bench", "the agent's tab")
         XCTAssertFalse(app.homeTabButton("Machines").isHittable, "no tab bar over the pane")
         el("pane.back").tap()
-        wait(el("home.row.Compaction · bench"), 5, "back in Needs you")
+        wait(el("home.row.Compaction"), 5, "back in Needs you")
         app.terminate()
     }
 
@@ -185,7 +187,8 @@ final class PhoneTabsTests: XCTestCase {
     /// The search field over Needs you, pulled down from the top of the list: the hits from everything in place of its rows.
     func test5NeedsYouSearches() {
         launch()
-        wait(el("home.row.Tab bar · review"), 15, "Needs you")
+        app.showHomeTab("Needs you")
+        wait(el("home.row.Tab bar"), 15, "Needs you")
         sleep(1)
         XCTAssertFalse(app.searchFields.firstMatch.exists && app.searchFields.firstMatch.isHittable, "at rest after launch: the search field hidden")
         let field = app.homeSearchField()
@@ -194,7 +197,7 @@ final class PhoneTabsTests: XCTestCase {
         field.tap()
         field.typeText("bench")
         XCTAssertTrue(el("home.hit.studio/meadow/bench").waitForExistence(timeout: 5), "the tab that matches")
-        XCTAssertTrue(el("home.row.Tab bar · review").waitForNonExistence(timeout: 5), "the hits in place of the list")
+        XCTAssertTrue(el("home.row.Tab bar").waitForNonExistence(timeout: 5), "the hits in place of the list")
         shot("tabs-9-needs-you-search")
         app.terminate()
     }
@@ -229,19 +232,22 @@ final class PhoneTabsTests: XCTestCase {
         app.terminate()
     }
 
-    /// A muted tab (`YAHUI_UITEST_DEMO_MUTED`: meadow's bench, its Claude waiting): its agent is in no Needs you row
-    /// and out of the tab's badge, while the other agents stay; meadow's row in Machines has no dot and no
+    /// A muted tab (`YAHUI_UITEST_DEMO_MUTED`: meadow's bench, its Claude waiting): its agent stays in Needs you without
+    /// saying it waits and is out of the tab's badge, while the other agents still wait; meadow's row in Machines has no dot and no
     /// "needs you"; on its pane screen the capsule and the tab list's row carry the muted glyph ("Muted").
     func test7AMutedTabIsLeftOut() {
         launch()
-        wait(el("home.row.Compaction · bench"), 15, "bench's agent in Needs you")
+        app.showHomeTab("Needs you")
+        wait(el("home.row.Compaction"), 15, "bench's agent in Needs you")
         needsBadge(is: 4, "not muted: four agents wait")
         app.terminate()
 
         launch(muted: true)
-        wait(el("home.row.Tab bar · review"), 15, "Needs you")
-        XCTAssertFalse(el("home.row.Compaction · bench").exists, "the muted tab's agent is not in Needs you")
-        XCTAssertTrue(el("home.row.codex · 1").exists && el("home.row.Index build · index").exists, "the others stay")
+        app.showHomeTab("Needs you")
+        wait(el("home.row.Tab bar"), 15, "Needs you")
+        let quiet = wait(el("home.row.Compaction"), 5, "the muted tab's agent still listed")
+        XCTAssertFalse(quiet.label.contains("Needs you"), "it does not say it waits: \(quiet.label)")
+        XCTAssertTrue(el("home.row.Index build").label.contains("Needs you"), "the others still wait")
         needsBadge(is: 3, "the badge without it")
         shot("tabs-12-needs-you-muted")
         app.showHomeTab("Machines")
@@ -264,7 +270,7 @@ final class PhoneTabsTests: XCTestCase {
     /// Tab, which brings the agent back.
     func test8MuteByTouch() {
         launch()
-        let bench = wait(el("home.row.Compaction · bench"), 15, "bench's agent in Needs you")
+        let bench = wait(el("home.row.Compaction"), 15, "bench's agent in Needs you")
         needsBadge(is: 4, "four agents wait")
         bench.press(forDuration: 1.2)
         wait(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Mute Pane")).firstMatch, 5, "Mute Pane in the row's menu").tap()
@@ -272,7 +278,7 @@ final class PhoneTabsTests: XCTestCase {
         needsBadge(is: 3, "the badge drops")
         shot("tabs-14-muted-from-needs-you")
 
-        el("home.row.Index build · index").tap()
+        el("home.row.Index build").tap()
         let capsule = wait(el("pane.tabCapsule"), 10, "Index build's pane screen")
         XCTAssertFalse(capsule.label.contains("Muted"))
         wait(el("pane.map"), 5, "the pane button").tap()
@@ -287,7 +293,7 @@ final class PhoneTabsTests: XCTestCase {
         unmute.tap()
         XCTAssertTrue(waitFor(5) { !capsule.label.contains("Muted") }, "unmuted: \(capsule.label)")
         el("pane.back").tap()
-        wait(el("home.row.Index build · index"), 5, "back in Needs you, its agent there again")
+        wait(el("home.row.Index build"), 5, "back in Needs you, its agent there again")
         needsBadge(is: 3, "bench's agent still muted")
         app.terminate()
     }

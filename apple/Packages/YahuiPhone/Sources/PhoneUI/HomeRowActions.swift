@@ -222,6 +222,42 @@ struct MachineHeader: View {
     }
 }
 
+/// An agent group's header in Needs you, in the machine headers' style: its name small and semibold, how many agents it
+/// holds, a hairline, then the chevron, turned while the group is open. A tap anywhere on it folds or unfolds the group.
+struct AgentGroupHeader: View {
+    let kind: SidebarAgentGroupKind
+    let title: String
+    let count: Int
+    let open: Bool
+    let toggle: () -> Void
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 8) {
+                Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1).layoutPriority(2)
+                Text(verbatim: "\(count)").font(.footnote).monospacedDigit().foregroundStyle(.tertiary).lineLimit(1).fixedSize()
+                Rectangle().fill(Color(uiColor: .separator)).frame(height: 1 / max(displayScale, 1))
+                    .frame(minWidth: 0, maxWidth: .infinity)
+                    .accessibilityHidden(true)
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .rotationEffect(.degrees(open ? 90 : 0))
+                    .accessibilityHidden(true)
+            }
+            // A finger's target with no more height than the machine headers' gap to their rows.
+            .frame(minHeight: 36)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .textCase(nil)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityValue(open ? "expanded" : "collapsed")
+        .accessibilityIdentifier("needs.group.\(kind.rawValue)")
+    }
+}
+
 /// The dialogs Home's row actions open. A workspace's new name is asked in an alert on both
 /// devices. `phone`: iPhone Home, which presents the management dialogs itself (the touch ones the
 /// iPad's window presents, `touchDialogs`); the agent choice and the close confirmations only while

@@ -1,6 +1,6 @@
 import Foundation
 
-/// One agent that waits on the user: a line of the phone's and the iPad's Needs you list.
+/// One agent that waits on the user: an entry of the Mac control channel's `needs_you` snapshot (`NeedsYou.sections`).
 public struct NeedsYouEntry: Equatable, Hashable, Sendable, Identifiable {
     /// `needs/<agent row id>`.
     public var id: String
@@ -35,8 +35,9 @@ public struct NeedsYouSection: Equatable, Hashable, Sendable, Identifiable {
     public init(id: String, title: String, entries: [NeedsYouEntry]) { self.id = id; self.title = title; self.entries = entries }
 }
 
-/// Needs You: who waits on the user (`waitingRows`, `count`: every platform) and the touch lists' sections
-/// (`sections`). The Mac's Needs You lists the agent groups (`SidebarAgentGroups`) instead of the sections.
+/// Needs You: who waits on the user (`waitingRows`, `count`: every platform) and, by project, the agents that do
+/// (`sections`: read only by the Mac control channel's `needs_you` snapshot). Every platform's Needs You list draws the
+/// agent groups (`SidebarAgentGroups`).
 @MainActor public enum NeedsYou {
     /// The agents that wait on the user, each opening its workspace on its
     /// pane, one section per project, in the order the projects first come.

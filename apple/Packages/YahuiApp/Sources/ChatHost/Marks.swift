@@ -25,20 +25,32 @@ public struct AgentBrandIcon: View {
     /// Agents with an official mark (Brands/SOURCES.md); others show the monogram.
     enum Brand: String, CaseIterable {
         case codex, claude, pi, opencode, omp, agy
-        /// The light-appearance image; `opencode` also has a dark one.
+        /// The light-appearance image; `codex` and `opencode` also have a dark one.
         var resourceName: String {
             switch self {
-            case .codex: "openai"
+            case .codex: "codex-light"
             case .opencode: "opencode-light"
             default: rawValue
             }
         }
-        var darkResourceName: String? { self == .opencode ? "opencode-dark" : nil }
-        /// Drawn as a template in the text colour (OpenAI, Pi); Claude keeps
-        /// its orange; OpenCode its own light and dark versions (its terms: no
-        /// recolouring); oh-my-pi and Antigravity their own colours.
-        var isMonochrome: Bool { self == .codex || self == .pi }
+        var darkResourceName: String? {
+            switch self {
+            case .codex: "codex-dark"
+            case .opencode: "opencode-dark"
+            default: nil
+            }
+        }
+        /// Drawn as a template in the text colour (Pi); Claude keeps its orange;
+        /// Codex and OpenCode their own light and dark versions (OpenCode's terms:
+        /// no recolouring); oh-my-pi and Antigravity their own colours.
+        var isMonochrome: Bool { self == .pi }
+        /// The mark is an app icon on its own plate (the image trimmed to the plate):
+        /// a round mark fills its circle with the plate instead of setting the mark on a disc.
+        var isPlate: Bool { self == .codex }
     }
+
+    /// Whether the kind's mark is an app icon on its own plate (`Brand.isPlate`).
+    public static func isPlate(_ kind: String?) -> Bool { kind.flatMap(brand)?.isPlate ?? false }
 
     /// The agent kinds as Herdr and Yahui report them (yahui-agents
     /// `agents.rs`: `claude-code` → claude; `oh-my-pi` → omp; `antigravity…` → agy).
@@ -66,8 +78,8 @@ public struct AgentBrandIcon: View {
 
     /// A bundled mark as a `data:` URL, for the chat page (cached). The page's
     /// marks never name a file: WebKit fetches CSS mask images in CORS mode,
-    /// which fails for `file:` URLs, and the Codex and Pi masks drew nothing
-    /// in the empty state (a blank tile).
+    /// which fails for `file:` URLs, and a mask drew nothing in the empty
+    /// state (a blank tile).
     @MainActor public static func dataURL(_ name: String) -> String {
         if let u = dataURLs[name] { return u }
         let u = (directory?.appendingPathComponent("\(name).png")).flatMap { try? Data(contentsOf: $0) }

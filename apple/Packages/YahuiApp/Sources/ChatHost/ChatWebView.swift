@@ -1230,9 +1230,9 @@ public enum ChatMeta {
         }
         switch kind {
         case "claude": return img("claude")
-        case "codex": return mask("openai")
         case "pi": return mask("pi")
-        // OpenCode's own light and dark versions (its brand terms: never recoloured); chat.css shows the one for the theme.
+        // Codex's and OpenCode's own light and dark versions (never recoloured); chat.css shows the one for the theme.
+        case "codex": return img("codex-light", "mk-light") + img("codex-dark", "mk-dark")
         case "opencode": return img("opencode-light", "mk-light") + img("opencode-dark", "mk-dark")
         // The vendors' own icons, as published (Brands/SOURCES.md).
         case "omp": return img("omp")

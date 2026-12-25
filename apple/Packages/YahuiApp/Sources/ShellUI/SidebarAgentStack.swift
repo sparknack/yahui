@@ -261,8 +261,9 @@ struct SidebarAgentPalette: Equatable {
     @MainActor private static var discs: [String: CGImage?] = [:]
 }
 
-/// An agent's round mark: its brand mark on a disc of the canvas colour; an agent without one its first letter on
-/// the generic agent colour (the tab strip's monogram, round); a terminal without an agent the terminal symbol.
+/// An agent's round mark: its brand mark on a disc of the canvas colour (an app icon on its own plate: the plate
+/// fills the disc, cut by its circle); an agent without one its first letter on the generic agent colour (the tab
+/// strip's monogram, round); a terminal without an agent the terminal symbol.
 struct SidebarAgentDisc: View {
     let kind: String?
     let diameter: CGFloat
@@ -270,7 +271,11 @@ struct SidebarAgentDisc: View {
 
     var body: some View {
         ZStack {
-            if let kind, AgentBrandIcon.hasMark(kind) {
+            if let kind, AgentBrandIcon.isPlate(kind) {
+                AgentBrandIcon(kind: kind, size: diameter)
+                    .clipShape(Circle())
+                    .overlay(Circle().strokeBorder(theme.color(.nativeSeparator), lineWidth: 0.5))
+            } else if let kind, AgentBrandIcon.hasMark(kind) {
                 plain
                 AgentBrandIcon(kind: kind, size: diameter * 0.62)
             } else if let letter = kind.flatMap(AgentMonogram.letter) {

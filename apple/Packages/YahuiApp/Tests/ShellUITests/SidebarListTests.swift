@@ -454,6 +454,50 @@ struct SidebarListTests {
         }
     }
 
+    /// The pictures of Codex's marks in the sidebar, light and dark, when `YAHUI_SIDEBAR_SHOTS_DIR` is set: Codex alone
+    /// (working, done), on top of a stack beside Claude's and omp's and under them, a folded machine rolling them up.
+    @Test func codexMarkShots() async throws {
+        guard let dir = ProcessInfo.processInfo.environment["YAHUI_SIDEBAR_SHOTS_DIR"], !dir.isEmpty else { return }
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let runtime = try #require(Self.runtime, "a Ghostty runtime for the shell")
+        func w(_ id: String, _ m: String, _ title: String) -> SidebarRow {
+            SidebarRow(id: "workspace:\(id)", kind: .workspace, title: title, machineId: m, runtimeId: "rt-\(m)", workspaceId: id)
+        }
+        let a = SidebarRow(id: "machine:A", kind: .machine, title: "machine-a", machineId: "A", children: [
+            Self.marked(w("c1", "A", "api"), Self.marks([("c1", "working", "codex", "Refactor")])),
+            Self.marked(w("c2", "A", "web"), Self.marks([("c2", "done", "codex", "Review")])),
+            Self.marked(w("c3", "A", "support"), Self.marks([("c3", "blocked", "codex", "Fix"), ("c4", "working", "claude", "Tests"),
+                                                             ("c5", "working", "omp", "Lint")])),
+            Self.marked(w("c6", "A", "notes"), Self.marks([("c6", "done", "claude", "Notes"), ("c7", "working", "omp", "Docs"),
+                                                           ("c8", "working", "codex", "Scan")])),
+        ])
+        let bRows = Self.marks([("c9", "working", "codex", "Deploy"), ("c10", "working", "claude", "Migrate")])
+        let b = Self.marked(SidebarRow(id: "machine:B", kind: .machine, title: "machine-b", machineId: "B",
+                                       children: [Self.marked(w("b1", "B", "ops"), bRows)]), bRows, own: false)
+        for dark in [false, true] {
+            let mode = dark ? "dark" : "light"
+            let model = AppModel(storage: MemoryStorage())
+            model.attach(Stub(SidebarTree(machines: [a, b], agents: [])))
+            for _ in 0..<50 where model.sidebar.shape.machines.isEmpty { await pump(0.05) }
+            model.sidebar.setCollapsed("machine:B", true)
+            let theme = Theme.system(for: dark ? .dark : .light)
+            let shell = Shell(model: model, runtime: runtime)
+            let root = SidebarView(shell: shell, visibility: .constant(.all)).frame(width: 280, height: 480)
+                .background(theme.color(.nativeCanvas))
+                .environment(\.theme, theme)
+                .environment(\.colorScheme, theme.appearance.colorScheme)
+            let hosting = NSHostingView(rootView: root)
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 280, height: 480), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            window.contentView = hosting
+            window.orderFront(nil)
+            defer { window.close() }
+            await pump(0.8)
+            try save(hosting, to: "\(dir)/codex-sidebar-\(mode).png")
+        }
+    }
+
     private func outlineViews(_ v: NSView) -> [String] {
         (v is NSTableView ? [String(describing: type(of: v))] : []) + v.subviews.flatMap(outlineViews)
     }

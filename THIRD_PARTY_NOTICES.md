@@ -512,7 +512,7 @@ The Worker has no runtime dependencies: the deployed code is `src/index.js` and 
 
 | Mark | Files | Trademark owner | Source | Terms |
 |---|---|---|---|---|
-| OpenAI Blossom (shown for Codex) | `openai.png`, `Sources/openai.svg`, `Sources/OpenAI-Blossom-original.svg` | OpenAI | OpenAI brand guidelines, https://openai.com/brand/ | OpenAI's brand usage terms; no open-source license |
+| Codex app icon | `codex-light.png`, `codex-dark.png`, `Sources/codex-icon-light.png`, `Sources/codex-icon-dark.png` | OpenAI | the official Codex desktop app for macOS, version 26.1212.41730 | OpenAI's trademark; no open-source license |
 | Claude logo | `claude.png`, `Sources/claude.svg` | Anthropic | `.github/logo.svg` in https://github.com/anthropics/anthropic-sdk-typescript | repository license Apache-2.0, kept as `Sources/LICENSE-Anthropic-SDK` |
 | Pi badge | `pi.png`, `Sources/pi.svg` | the Pi project | Pi press kit, https://pi.dev/press-kit | repository license MIT, kept as `Sources/LICENSE-Pi` |
 | OpenCode logo | `opencode-light.png`, `opencode-dark.png`, `Sources/opencode-logo-light.svg`, `Sources/opencode-logo-dark.svg`, `Sources/opencode-logo-light.png`, `Sources/opencode-logo-dark.png` | Anomaly | OpenCode brand page, https://opencode.ai/brand | brand page terms |

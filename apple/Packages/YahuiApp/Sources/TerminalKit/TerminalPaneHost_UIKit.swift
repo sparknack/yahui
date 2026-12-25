@@ -13,6 +13,9 @@ import UIKit
 /// takes the keyboard when `claims` allows it (the keyboard follows the
 /// focus: `KeyboardHandoff.focusedPaneTakes`): when its pane becomes the
 /// focused one, when the surface is hosted and when the view enters the window.
+///
+/// A terminal gives the keyboard up and leaves this host outside SwiftUI's update, never inside it (`letGo`), and
+/// it gives the keyboard up as the app goes to the background (`watchScene`).
 public final class SurfaceHostView: UIView {
     private(set) weak var hosted: HostedSurface?
     /// Make the terminal the first responder when it is hosted (the pane
@@ -39,6 +42,7 @@ public final class SurfaceHostView: UIView {
     private let rowsShown = UIView()
     private(set) var showsRows = false
     private var lastArea: CGSize = .zero
+    private var observers: [NSObjectProtocol] = []
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -58,13 +62,13 @@ public final class SurfaceHostView: UIView {
             old.onFocusTap = nil
             old.pressFocusesOnly = nil
             old.linkOwner = nil
-            old.removeFromSuperview()
+            letGo(old)
         }
         hosted = s
         guard let s else { onKeyBar?(nil); return }
         s.host = self
-        s.view.removeFromSuperview()
-        rowsShown.addSubview(s.view)
+        // Moved, not removed first: a terminal moved within its window keeps the keyboard, a removed one gives it up.
+        if s.view.superview !== rowsShown { rowsShown.addSubview(s.view) }
         s.view.onKeyBarChange = { [weak self] state in self?.onKeyBar?(state.caption) }
         s.view.tapFocusesOnly = tapFocusesOnly
         s.view.onFocusTap = onFocusTap
@@ -78,9 +82,48 @@ public final class SurfaceHostView: UIView {
         claimSoon()
     }
 
+    /// Takes the terminal `v` out of this host. One that holds the keyboard keeps it until the next main-queue
+    /// turn, then gives it up and leaves, unless it was hosted again meanwhile (here or by another host): `host` runs
+    /// inside SwiftUI's update (`updateUIView`), and a first-responder change there has
+    /// UIKit ask SwiftUI's hosting view for the next responder in the middle of that update, which then never ends.
+    /// Until then it waits where it is.
+    private func letGo(_ v: TerminalSurfaceView) {
+        guard v.isFirstResponder, window != nil else {
+            v.removeFromSuperview()
+            return
+        }
+        let place = v.superview
+        DispatchQueue.main.async { [weak self, weak v, weak place] in
+            guard let v, let place, v.superview === place,
+                  place !== self?.rowsShown || self?.hosted?.view !== v else { return }
+            if v.isFirstResponder { _ = v.resignFirstResponder() }
+            v.removeFromSuperview()
+        }
+    }
+
     public override func didMoveToWindow() {
         super.didMoveToWindow()
+        watchScene()
         if window != nil { claimSoon() }
+    }
+
+    /// The app going to the background: the terminal gives the keyboard up then, outside any update, so that
+    /// nothing holds the keyboard when the background hides the terminal (its surface dropped from this host in
+    /// SwiftUI's update).
+    private func watchScene() {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        guard let scene = window?.windowScene else { return }
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: UIScene.didEnterBackgroundNotification, object: scene, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.giveUpForBackground() }
+        })
+    }
+
+    private func giveUpForBackground() {
+        // The hosted terminal, or one this host let go that still waits to leave.
+        guard let v = rowsShown.subviews.lazy.compactMap({ $0 as? TerminalSurfaceView }).first(where: { $0.isFirstResponder }) else { return }
+        _ = v.resignFirstResponder()
     }
 
     /// Takes the keyboard on the next turn (SwiftUI may still be inserting the view), if it should.

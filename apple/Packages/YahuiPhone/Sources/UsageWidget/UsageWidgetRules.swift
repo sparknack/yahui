@@ -131,8 +131,8 @@ public struct UsageWidgetFace: Equatable, Sendable, Identifiable {
 public enum UsageWidgetTimeline {
     /// A reading older than this has its age label drawn stronger.
     public static let staleAfter: TimeInterval = 30 * 60
-    /// The narrowest bar the widget draws, in points (the three providers' rows; the other layouts' bars are wider):
-    /// the unit of the period mark's step.
+    /// The unit of the period mark's step, in points of a bar: a little more than the narrowest bar the widget draws
+    /// (the three providers' rows, 58 pt; the other layouts' bars are wider), so the step is under a point there.
     public static let narrowestBar: Double = 62
     /// At most this many entries in one timeline. WidgetKit renders a timeline's entries ahead, in the extension's
     /// small memory, so their number stays modest; the shortest common window (five hours) steps every 290 s, so a full

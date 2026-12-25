@@ -257,7 +257,7 @@ private struct Row: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Mark(kind: face.kind, size: 16)
+            Mark(kind: face.kind, size: 20)
             if let s = face.state {
                 Text(s).font(.caption.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .trailing)

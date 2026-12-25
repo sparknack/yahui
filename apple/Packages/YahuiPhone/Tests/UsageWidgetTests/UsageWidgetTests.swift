@@ -188,7 +188,7 @@ private func provider(_ kind: String, status: String = "ok", readAt: Date? = t0,
         #expect(!UsageWidgetTimeline.stale([provider("claude", readAt: nil, [])], at: t0))
     }
 
-    /// The steps: one point of the narrowest bar (62 pt) of the window's period.
+    /// The steps: a 62nd of the window's period, under one point of the narrowest bar.
     @Test func theMarkStepIsOnePointOfItsPeriod() {
         #expect(abs(UsageWidgetTimeline.step(period: 5 * 3600) - 290.32) < 0.01, "a five-hour window: about 4.8 minutes")
         #expect(abs(UsageWidgetTimeline.step(period: 7 * 86_400) - 9754.84) < 0.01, "a seven-day window: about 2.7 hours")

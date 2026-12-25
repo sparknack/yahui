@@ -47,8 +47,8 @@ struct InspectorPlacementTests {
     }
 
     @Test func duoFlatSlidesOver() {
-        // Inner screen, flat landscape and flat portrait.
-        for w in [890.0, 626] {
+        // The inner screen held wide (951 pt, 867 beside the system's bar on the side) and held tall.
+        for w in [951.0, 867, 669] {
             #expect(opened(w, sidebar: false) == .slideOver)
             #expect(opened(w, sidebar: true) == .slideOver)
         }

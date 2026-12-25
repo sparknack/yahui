@@ -187,7 +187,7 @@ public struct PaneGrid: View {
                 // before the catalog shows it (`LayoutChange`).
                 let sizeZoom = model.sizeZoom(in: tab)
                 let sizeLayout = Self.sizeLayout(sizeZoom, ratioDrag.sizeLayout(tabId: tab.id, layout))
-                let creaseX = crease.map { $0 - gridFrame.minX }
+                let creaseX = crease.map { $0.from(x: gridFrame.minX, y: gridFrame.minY) }
                 // While a gap is held (pointer or finger) the fit stays as it was decided at rest, so the gap
                 // stays (by touch the plates that would fold say so); the release decides it again (`RatioDrag.fit`).
                 let fit = ratioDrag.fit(tabId: tab.id) {
@@ -271,7 +271,7 @@ public struct PaneGrid: View {
                             // A canvas under it draws nothing while the plate is not drawn.
                             .environment(\.canvasDrawn, !d.hidden && !landing.contains(plate.id))
                     }
-                    // A gap on the crease is Yahui's own: drawn, never dragged; none while the keyboard or a pinch moves the plates.
+                    // A gap on a screen's fold is Yahui's own: drawn, never dragged; none while the keyboard or a pinch moves the plates.
                     ForEach(moved || pinching ? [] : plates.gaps.filter { !$0.fixed }, id: \.path) { g in
                         // A gap of a line of three or more moves only the two parts beside it.
                         let line = lineGap(layout, g.path)
@@ -476,7 +476,7 @@ public struct PaneGrid: View {
 
     /// The tab's fit in a grid of `size` (`PaneFit`), from its last one. A
     /// transient size (a window or column animating in) keeps the last.
-    private func fitting(_ layout: LayoutTree, size: CGSize, focused: String?, crease: Double?,
+    private func fitting(_ layout: LayoutTree, size: CGSize, focused: String?, crease: PaneGeometry.Crease?,
                      ratio: ([SplitStep], Double) -> Double) -> PaneFit {
         let previous = model.window.paneFit(in: tab.id)
         if size.width <= 200 || size.height <= 120, let previous { return previous }
@@ -495,7 +495,7 @@ public struct PaneGrid: View {
         guard let g = plates.gaps.first(where: { $0.path == path }) else { return [:] }
         let cell = surfaces.runtime.cellSize
         let header = Double(PlateMetrics.current.header)
-        let creaseX = crease.map { $0 - gridFrame.minX }
+        let creaseX = crease.map { $0.from(x: gridFrame.minX, y: gridFrame.minY) }
         // With the focus the release leaves (`releaseFocus`), so the plates named are the ones that fold.
         let focus = releaseFocus(layout, path: path, ratio: g.ratio, line: lineGap(layout, path), size: area, focused: focused,
                                  crease: creaseX, before: model.window.paneFit(in: tab.id) ?? .none)
@@ -520,7 +520,7 @@ public struct PaneGrid: View {
     /// ratio and `before`, the fit at the drag's start): the focus moves to the side that grows when the fit
     /// would otherwise fold a pane there.
     private func releaseFocus(_ layout: LayoutTree, path: [SplitStep], ratio: Double, line: LineGap?, size: CGSize,
-                              focused: String?, crease: Double?, before: PaneFit) -> String? {
+                              focused: String?, crease: PaneGeometry.Crease?, before: PaneFit) -> String? {
         guard let from = catalogRatio(layout, path) else { return focused }
         return PaneFit.focusAfterDrag(layout, path: path, from: from, to: ratio, focused: focused,
                                       recent: model.window.recentPanes(in: tab.id), before: before) { f in
@@ -552,8 +552,8 @@ public struct PaneGrid: View {
         var size: CGSize
         var fit: PaneFit = .none
         var header: CGFloat = DesignTokens.Layout.macPlateHeaderHeight
-        /// A foldable screen's crease in the grid's space (the root columns are drawn on it).
-        var crease: Double?
+        /// A foldable screen's fold in the grid's space (a split it crosses is drawn on it).
+        var crease: PaneGeometry.Crease?
         /// Each pane's terminal (pane id → terminal id): a new terminal in a pane is sized too.
         var terminals: [String: String] = [:]
         /// The pane shown alone (`AppModel.shownAlone`).
@@ -623,7 +623,7 @@ public struct PaneGrid: View {
     /// view that sizes each terminal: a `maximized` pane's as large as the
     /// plate area, the panes hidden behind it not listed.
     static func size(_ session: TabTerminalSession, layout: LayoutTree, area: CGSize, cell: CGSize, fit: PaneFit = .none,
-                     crease: Double? = nil, terminals: [String: String] = [:], maximized: String? = nil) {
+                     crease: PaneGeometry.Crease? = nil, terminals: [String: String] = [:], maximized: String? = nil) {
         // Transient layouts (a window or column animating in) are not a size to send.
         guard area.width > 200, area.height > 120 else { return }
         let s = PaneGeometry.viewSize(layout, areaWidth: area.width, areaHeight: area.height,

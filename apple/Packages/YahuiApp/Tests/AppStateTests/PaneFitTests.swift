@@ -24,6 +24,26 @@ struct PaneFitTests {
                     threshold: threshold, focused: focused, recent: recent, pinned: pinned, previous: previous)
     }
 
+    /// A fold that divides the area left and right (a foldable screen partly open, held as a book): two columns
+    /// stay side by side, one on each side of it, though neither side has the threshold's columns; without the
+    /// fold the same area draws them one over the other. Columns inside one side still stack.
+    @Test func columnsDividedByAFoldStaySideBySide() {
+        // 951 × 600 pt, the fold's strip from 455.5 to 495.5: 447.5 pt of plate on each side, 54 columns of 8 pt
+        // less the plate's sides; with 10.5 pt cells it is 41, under the threshold's 44.
+        func fit(_ tree: LayoutTree, crease: PaneGeometry.Crease?, previous: PaneFit? = nil) -> PaneFit {
+            PaneFit.fit(tree, width: 951, height: 600, gap: 8, line: 44, inset: 6, cellWidth: 10.5, cellHeight: 16,
+                        threshold: .touch, focused: "a", previous: previous, crease: crease)
+        }
+        let fold = PaneGeometry.Crease(at: 475.5, width: 40)
+        #expect(fit(two, crease: nil) == PaneFit(stacked: [[]]), "no fold: too narrow, one over the other")
+        #expect(fit(two, crease: fold) == .none, "one on each side of the fold")
+        #expect(fit(two, crease: fold, previous: PaneFit(stacked: [[]])) == .none, "back side by side as the fold starts to divide")
+        let three: LayoutTree = .split(.horizontal, ratio: 0.5, first: .pane("a"), second: .split(.horizontal, ratio: 0.5, first: .pane("b"), second: .pane("c")))
+        #expect(fit(three, crease: fold) == PaneFit(stacked: [[.second]]), "the columns inside one side stack there")
+        // A fold across divides above and below: columns are as without it.
+        #expect(fit(two, crease: .init(axis: .vertical, at: 300, width: 40)) == PaneFit(stacked: [[]]))
+    }
+
     @Test func aLayoutThatFitsShowsAsHerdrHasIt() {
         #expect(fit(two, 1008, 616, focused: "a") == .none)
         #expect(fit(column, 600, 1000, focused: "a") == .none)

@@ -12,7 +12,7 @@ struct PlateFillTests {
 
     /// The size each shown pane gets at the reported tab size, and the cells its plate holds.
     func fill(_ tree: LayoutTree, _ width: Double, _ height: Double, side: Double? = nil, folded: Set<String> = [],
-              stacked: Set<[SplitStep]> = [], crease: Double? = nil)
+              stacked: Set<[SplitStep]> = [], crease: PaneGeometry.Crease? = nil)
         -> (tab: (cols: Int, rows: Int), panes: [String: (got: (cols: Int, rows: Int), room: (cols: Int, rows: Int))]) {
         let tab = PaneGeometry.viewSize(tree, areaWidth: width, areaHeight: height, gap: 8, header: 44, inset: 6, side: side,
                                         cellWidth: 8, cellHeight: 16, folded: folded, stacked: stacked, crease: crease)
@@ -127,7 +127,7 @@ struct PlateFillTests {
     /// plate, and the side with the larger share fills it.
     @Test func columnsOnTheCreaseNeverOverflow() {
         let skewed: LayoutTree = .split(.horizontal, ratio: 0.3, first: .pane("a"), second: .pane("b"))
-        let f = fill(skewed, 1008, 616, crease: 504)
+        let f = fill(skewed, 1008, 616, crease: .init(at: 504))
         for (id, p) in f.panes { #expect(p.got.cols <= p.room.cols, "\(id): \(p.got.cols) columns in \(p.room.cols)") }
         #expect(f.panes["b"]!.got.cols == f.panes["b"]!.room.cols)
     }

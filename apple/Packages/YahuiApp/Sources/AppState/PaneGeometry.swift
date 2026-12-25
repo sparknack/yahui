@@ -37,9 +37,31 @@ public enum PaneGeometry {
         /// The split's whole frame (for turning a drag position into a ratio).
         public var frame: Rect
         public var ratio: Double
-        /// Yahui's own display, not one of Herdr's ratios (the crease of a
+        /// Yahui's own display, not one of Herdr's ratios (the fold of a
         /// foldable screen, a left/right split drawn stacked): drawn, never dragged.
         public var fixed = false
+    }
+
+    /// A foldable screen's fold where it divides the space the plates are laid out in (the device partly open):
+    /// a strip the screen bends along, which no plate lies in when a split can be drawn on it instead.
+    public struct Crease: Equatable, Sendable {
+        /// The sides it divides: `.horizontal` left and right (the fold stands upright), `.vertical` above and below.
+        public var axis: SplitAxis
+        /// The strip's middle along that axis, and how wide the strip is.
+        public var at: Double
+        public var width: Double
+
+        public init(axis: SplitAxis = .horizontal, at: Double, width: Double = 0) {
+            self.axis = axis; self.at = at; self.width = width
+        }
+
+        /// The least share of a split each side keeps for the split to be drawn on the fold.
+        public static let least = 0.2
+
+        /// The same fold in a space whose origin is at `x`, `y` of this one.
+        public func from(x: Double, y: Double) -> Crease {
+            Crease(axis: axis, at: at - (axis == .horizontal ? x : y), width: width)
+        }
     }
 
     /// The plate area: the whole pane area less the edge inset.
@@ -68,12 +90,13 @@ public enum PaneGeometry {
     /// too). Every shown terminal can then fill its plate at one tab size
     /// (`viewSize`).
     ///
-    /// `crease`: the x of a foldable screen's crease in this space. A
-    /// left/right split at the root is drawn with its gap on the crease
-    /// (Yahui's display, not Herdr's ratio) and that gap is `fixed`.
+    /// `crease`: a foldable screen's fold where it divides this space (`Crease`). A split drawn along
+    /// it that the fold crosses, leaving each side `Crease.least` of the split or more, is drawn with its
+    /// gap on the fold, as wide as the fold's strip (Yahui's display, not Herdr's ratio), and that gap is
+    /// `fixed`. A split it crosses nearer an edge, and a pane, lie across it.
     public static func layout(_ tree: LayoutTree, width: Double, height: Double, gap: Double,
                               folded: Set<String> = [], line: Double = 0, stacked: Set<[SplitStep]> = [],
-                              crease: Double? = nil,
+                              crease: Crease? = nil,
                               ratio: ([SplitStep], Double) -> Double = { $1 }) -> (panes: [Plate], gaps: [Gap]) {
         var panes: [Plate] = []
         var gaps: [Gap] = []
@@ -176,24 +199,30 @@ public enum PaneGeometry {
                     if sides.contains(where: { isFolded($0.node) }) { foldedRun(sides, along: along, r); return }
                 }
                 let horizontal = along == .horizontal
-                let extent = max(0, (horizontal ? r.width : r.height) - gap)
+                var between = gap
+                var extent = max(0, (horizontal ? r.width : r.height) - gap)
                 let share = horizontal ? (ratio: ratio(path, catalogRatio), fixed: false) : heightShare(node, path)
                 var q = share.ratio
                 var fixed = share.fixed
-                if path.isEmpty, horizontal, let crease, extent > 0 {
-                    let a = crease - r.x - gap / 2
-                    if a > 0, a < extent { q = a / extent; fixed = true }
+                if let crease, crease.axis == along {
+                    let strip = max(gap, crease.width)
+                    let rest = (horizontal ? r.width : r.height) - strip
+                    let a = crease.at - strip / 2 - (horizontal ? r.x : r.y)
+                    if rest > 0, a >= rest * Crease.least, a <= rest * (1 - Crease.least) {
+                        q = a / rest; fixed = true
+                        between = strip; extent = rest
+                    }
                 }
                 let a = extent * q, b = extent - a
                 var fa = r, fb = r, g = r
                 if horizontal {
                     fa.width = a
-                    g.x = r.x + a; g.width = gap
-                    fb.x = r.x + a + gap; fb.width = b
+                    g.x = r.x + a; g.width = between
+                    fb.x = r.x + a + between; fb.width = b
                 } else {
                     fa.height = a
-                    g.y = r.y + a; g.height = gap
-                    fb.y = r.y + a + gap; fb.height = b
+                    g.y = r.y + a; g.height = between
+                    fb.y = r.y + a + between; fb.height = b
                 }
                 gaps.append(Gap(path: path, axis: along, rect: g, frame: r, ratio: q, fixed: fixed))
                 visit(first, fa, path + [.first])
@@ -247,7 +276,7 @@ public enum PaneGeometry {
     /// every pane (folded ones as their lines: `layout`).
     public static func visiblePlates(_ tree: LayoutTree, maximized: String?, width: Double, height: Double, gap: Double,
                                      folded: Set<String> = [], line: Double = 0, stacked: Set<[SplitStep]> = [],
-                                     crease: Double? = nil,
+                                     crease: Crease? = nil,
                                      ratio: ([SplitStep], Double) -> Double = { $1 }) -> (panes: [Plate], gaps: [Gap]) {
         guard let zoomed = effectiveMaximized(tree.paneIds, maximized) else {
             return layout(tree, width: width, height: height, gap: gap, folded: folded, line: line, stacked: stacked,
@@ -287,8 +316,8 @@ public enum PaneGeometry {
     /// fits the content of the plate the grid draws it in (the plate less its
     /// header, `side` at each side, `inset` at the bottom; `TouchLayout.cells`).
     /// The plates are drawn as the grid draws them: folded panes as lines
-    /// (they constrain nothing), `stacked` splits top/bottom, the root columns
-    /// on the `crease`. Where the grid draws the panes as Herdr has them this
+    /// (they constrain nothing), `stacked` splits top/bottom, a split the fold
+    /// crosses on the `crease`. Where the grid draws the panes as Herdr has them this
     /// is the plate area in cells less the gaps; where it draws them otherwise
     /// the size is larger, so each terminal still fills its plate (both sides
     /// of a stacked split as wide as the split, a pane beside a folded one as
@@ -298,7 +327,7 @@ public enum PaneGeometry {
     public static func viewSize(_ tree: LayoutTree?, areaWidth: Double, areaHeight: Double, gap: Double,
                                 header: Double, inset: Double = 0, side: Double? = nil, cellWidth: Double, cellHeight: Double,
                                 folded: Set<String> = [], stacked: Set<[SplitStep]> = [],
-                                crease: Double? = nil) -> (cols: Int, rows: Int) {
+                                crease: Crease? = nil) -> (cols: Int, rows: Int) {
         guard cellWidth > 0, cellHeight > 0 else { return (80, 24) }
         let area = plateArea(areaWidth, areaHeight, gap: gap)
         let whole = TouchLayout.cells(plate: area, header: header, inset: inset, side: side, cellWidth: cellWidth, cellHeight: cellHeight)
@@ -340,7 +369,7 @@ public enum PaneGeometry {
     public static func paneCells(_ tree: LayoutTree, areaWidth: Double, areaHeight: Double, gap: Double,
                                  header: Double, inset: Double = 0, side: Double? = nil, cellWidth: Double, cellHeight: Double,
                                  folded: Set<String> = [], stacked: Set<[SplitStep]> = [],
-                                 crease: Double? = nil, maximized: String? = nil) -> [String: TerminalCells] {
+                                 crease: Crease? = nil, maximized: String? = nil) -> [String: TerminalCells] {
         guard cellWidth > 0, cellHeight > 0 else { return [:] }
         var out: [String: TerminalCells] = [:]
         for p in visiblePlates(tree, maximized: maximized, width: areaWidth, height: areaHeight, gap: gap, folded: folded,

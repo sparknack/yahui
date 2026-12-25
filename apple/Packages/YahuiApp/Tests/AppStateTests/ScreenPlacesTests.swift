@@ -19,6 +19,16 @@ import Testing
         #expect(ScreenPlaces(fold: Fold(frame: strip, active: true), hinge: .partlyOpen).division == Fold(frame: strip, active: true))
     }
 
+    /// The plates' layout takes the dividing fold as a strip along one axis: left and right of an upright fold, above
+    /// and below one that lies across; none while nothing divides.
+    @Test func theDividingFoldForThePlates() {
+        let upright = Fold(frame: CGRect(x: 455.5, y: 0, width: 40, height: 669), active: true)
+        #expect(ScreenPlaces(fold: upright).crease == .init(axis: .horizontal, at: 475.5, width: 40))
+        let across = Fold(frame: CGRect(x: 0, y: 455.5, width: 669, height: 40), active: true)
+        #expect(ScreenPlaces(fold: across).crease == .init(axis: .vertical, at: 475.5, width: 40))
+        #expect(ScreenPlaces(fold: Fold(frame: upright.frame, active: false)).crease == nil)
+    }
+
     /// Held as a book the fold runs from top to bottom; turned, it runs across.
     @Test func theFoldsDirection() {
         #expect(Fold(frame: CGRect(x: 455.5, y: 0, width: 40, height: 669), active: true).upright)

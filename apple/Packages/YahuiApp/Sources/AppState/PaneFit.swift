@@ -36,10 +36,14 @@ public struct PaneFit: Equatable, Sendable {
     /// What was folded or stacked in `previous` needs the threshold plus
     /// `unfoldCols` columns and `unfoldRows` rows to come back. No cell size,
     /// no area or a single pane: only the pinned panes fold.
+    ///
+    /// `crease`: a fold that divides the area (`PaneGeometry.Crease`). Each side of it is a screen of its own, so
+    /// the threshold never asks for more than one side holds: two columns divided by the fold stay side by side,
+    /// one on each side, however narrow the sides are.
     public static func fit(_ tree: LayoutTree, width: Double, height: Double, gap: Double, line: Double, inset: Double,
                            side: Double? = nil, cellWidth: Double, cellHeight: Double, threshold: TouchLayout.FoldThreshold,
                            focused: String?, recent: [String] = [], pinned: Set<String> = [], previous: PaneFit? = nil,
-                           crease: Double? = nil, ratio: ([SplitStep], Double) -> Double = { $1 }) -> PaneFit {
+                           crease: PaneGeometry.Crease? = nil, ratio: ([SplitStep], Double) -> Double = { $1 }) -> PaneFit {
         let ids = tree.paneIds
         let focus = focused.flatMap { ids.contains($0) ? $0 : nil } ?? ids.first
         let pins = pinned.intersection(ids).subtracting([focus].compactMap { $0 })
@@ -53,6 +57,20 @@ public struct PaneFit: Equatable, Sendable {
             TouchLayout.cells(plate: r, header: line, inset: inset, side: side, cellWidth: cellWidth, cellHeight: cellHeight)
         }
 
+        // What one side of a dividing fold holds: the most the threshold asks for.
+        var most = (cols: Int.max, rows: Int.max)
+        if let crease {
+            let area = PaneGeometry.plateArea(width, height, gap: gap)
+            let strip = max(gap, crease.width), across = crease.axis == .horizontal
+            let (start, length) = across ? (area.x, area.width) : (area.y, area.height)
+            let a = crease.at - strip / 2 - start, rest = length - strip
+            if rest > 0, a >= rest * PaneGeometry.Crease.least, a <= rest * (1 - PaneGeometry.Crease.least) {
+                var side = area
+                if across { side.width = min(a, rest - a); most.cols = cells(side).cols }
+                else { side.height = min(a, rest - a); most.rows = cells(side).rows }
+            }
+        }
+
         // 1. Left/right splits too narrow for their sides, from the top: deciding one changes the widths below it.
         var stacked: Set<[SplitStep]> = []
         var decided: Set<[SplitStep]> = []
@@ -60,7 +78,7 @@ public struct PaneFit: Equatable, Sendable {
             .filter({ !decided.contains($0.path) && tree.split(at: $0.path)?.axis == .horizontal })
             .min(by: { $0.path.count < $1.path.count }) {
             decided.insert(g.path)
-            let need = threshold.cols + (previous.stacked.contains(g.path) ? unfoldCols : 0)
+            let need = min(most.cols, threshold.cols + (previous.stacked.contains(g.path) ? unfoldCols : 0))
             let first = PaneGeometry.Rect(x: g.frame.x, y: g.frame.y, width: g.rect.x - g.frame.x, height: g.frame.height)
             let second = PaneGeometry.Rect(x: g.rect.maxX, y: g.frame.y, width: g.frame.maxX - g.rect.maxX, height: g.frame.height)
             if min(cells(first).cols, cells(second).cols) < need { stacked.insert(g.path) }
@@ -72,7 +90,8 @@ public struct PaneFit: Equatable, Sendable {
         var shown: Set<String> = [order[0]]
         for id in order.dropFirst() where !pins.contains(id) {
             let reopens = previous.folded.contains(id)
-            let cols = threshold.cols + (reopens ? unfoldCols : 0), rows = threshold.rows + (reopens ? unfoldRows : 0)
+            let cols = min(most.cols, threshold.cols + (reopens ? unfoldCols : 0))
+            let rows = min(most.rows, threshold.rows + (reopens ? unfoldRows : 0))
             let next = shown.union([id])
             let fits = layout(Set(ids).subtracting(next), stacked).panes.allSatisfy { p in
                 p.folded || { let c = cells(p.rect); return c.cols >= cols && c.rows >= rows }()

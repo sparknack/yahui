@@ -82,13 +82,62 @@ struct TouchLayoutTests {
 
     @Test func rootColumnsSplitAtTheCrease() {
         let skewed: LayoutTree = .split(.horizontal, ratio: 0.3, first: .pane("a"), second: .pane("b"))
-        let l = PaneGeometry.layout(skewed, width: 1008, height: 616, gap: 8, crease: 504)
+        let l = PaneGeometry.layout(skewed, width: 1008, height: 616, gap: 8, crease: .init(at: 504))
         #expect(l.gaps[0].fixed && l.gaps[0].rect.x == 500, "the gap sits on the crease")
         #expect(l.panes[0].rect.width == 492 && l.panes[1].rect.x == 508)
         #expect(!PaneGeometry.layout(skewed, width: 1008, height: 616, gap: 8).gaps[0].fixed)
         let stacked: LayoutTree = .split(.vertical, ratio: 0.3, first: .pane("a"), second: .pane("b"))
-        #expect(!PaneGeometry.layout(stacked, width: 1008, height: 616, gap: 8, crease: 504).gaps[0].fixed, "only columns")
-        #expect(!PaneGeometry.layout(skewed, width: 1008, height: 616, gap: 8, crease: 2000).gaps[0].fixed, "a crease off the grid")
+        #expect(!PaneGeometry.layout(stacked, width: 1008, height: 616, gap: 8, crease: .init(at: 504)).gaps[0].fixed, "only columns")
+        #expect(!PaneGeometry.layout(skewed, width: 1008, height: 616, gap: 8, crease: .init(at: 2000)).gaps[0].fixed, "a crease off the grid")
+    }
+
+    /// The fold's strip is wider than the gap between plates: the gap on it is the strip, and no plate lies in it.
+    @Test func theGapOnTheFoldIsAsWideAsItsStrip() {
+        let skewed: LayoutTree = .split(.horizontal, ratio: 0.3, first: .pane("a"), second: .pane("b"))
+        // A window 951 pt wide whose fold is the strip from 455.5 to 495.5; the grid is the window.
+        let l = PaneGeometry.layout(skewed, width: 951, height: 669, gap: 8, crease: .init(at: 475.5, width: 40))
+        #expect(l.gaps[0].fixed && l.gaps[0].rect.x == 455.5 && l.gaps[0].rect.width == 40)
+        #expect(l.panes[0].rect.x == 8 && l.panes[0].rect.maxX == 455.5, "the first side ends where the strip starts")
+        #expect(l.panes[1].rect.x == 495.5 && l.panes[1].rect.maxX == 943, "the second starts where it ends")
+        // The same fold seen from a grid that starts 100 pt into the window.
+        let moved = PaneGeometry.Crease(at: 475.5, width: 40).from(x: 100, y: 50)
+        #expect(moved == .init(at: 375.5, width: 40))
+    }
+
+    /// A fold across the window (the device held with its fold lying): rows divide on it, columns do not.
+    @Test func rowsSplitAtAFoldAcross() {
+        let rows: LayoutTree = .split(.vertical, ratio: 0.7, first: .pane("a"), second: .pane("b"))
+        let fold = PaneGeometry.Crease(axis: .vertical, at: 475.5, width: 40)
+        let l = PaneGeometry.layout(rows, width: 669, height: 951, gap: 8, crease: fold)
+        #expect(l.gaps[0].fixed && l.gaps[0].rect.y == 455.5 && l.gaps[0].rect.height == 40)
+        #expect(l.panes[0].rect.maxY == 455.5 && l.panes[1].rect.y == 495.5 && l.panes[1].rect.maxY == 943)
+        let columns: LayoutTree = .split(.horizontal, ratio: 0.3, first: .pane("a"), second: .pane("b"))
+        #expect(!PaneGeometry.layout(columns, width: 669, height: 951, gap: 8, crease: fold).gaps[0].fixed, "columns lie across it")
+        #expect(fold.from(x: 0, y: 60) == .init(axis: .vertical, at: 415.5, width: 40))
+    }
+
+    /// The fold divides the split it crosses, wherever that is in the tree: both rows of columns here, and the
+    /// columns inside one side of a split it already divides stay at their own ratio.
+    @Test func everySplitTheFoldCrossesDividesOnIt() {
+        let row = { (a: String, b: String) in LayoutTree.split(.horizontal, ratio: 0.3, first: .pane(a), second: .pane(b)) }
+        let two: LayoutTree = .split(.vertical, ratio: 0.5, first: row("a", "b"), second: row("c", "d"))
+        let fold = PaneGeometry.Crease(at: 475.5, width: 40)
+        let l = PaneGeometry.layout(two, width: 951, height: 669, gap: 8, crease: fold)
+        let columns = l.gaps.filter { $0.axis == .horizontal }
+        #expect(columns.count == 2 && columns.allSatisfy { $0.fixed && $0.rect.x == 455.5 && $0.rect.width == 40 })
+        #expect(l.gaps.first { $0.axis == .vertical }?.fixed == false, "the rows keep their ratio")
+        let three: LayoutTree = .split(.horizontal, ratio: 0.3, first: .pane("a"), second: row("b", "c"))
+        let t = PaneGeometry.layout(three, width: 951, height: 669, gap: 8, crease: fold)
+        #expect(t.gaps[0].fixed && t.gaps[1].path == [.second] && !t.gaps[1].fixed && t.gaps[1].rect.width == 8)
+    }
+
+    /// A split the fold crosses near one of its edges keeps its ratio: neither side is squeezed against the fold.
+    @Test func aFoldNearASplitsEdgeLeavesItAsItIs() {
+        let skewed: LayoutTree = .split(.horizontal, ratio: 0.3, first: .pane("a"), second: .pane("b"))
+        // The grid beside a column that takes the window's first 400 pt: the strip is 55.5 pt into it.
+        let fold = PaneGeometry.Crease(at: 475.5, width: 40).from(x: 400, y: 0)
+        let l = PaneGeometry.layout(skewed, width: 551, height: 669, gap: 8, crease: fold)
+        #expect(!l.gaps[0].fixed && l.gaps[0].rect.width == 8 && l.gaps[0].ratio == 0.3)
     }
 
     // MARK: Flick

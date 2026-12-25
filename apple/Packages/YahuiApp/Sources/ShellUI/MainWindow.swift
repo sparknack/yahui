@@ -76,6 +76,8 @@ struct MainWindowContent: View {
     #if os(iOS)
     /// Touch: where the sidebar card is on screen.
     @State private var sidebarSlide = EdgePanelSlide(edge: .leading, travel: TouchSidebar.travel)
+    /// The system's fold (a foldable iPhone partly open): the plates divide at it.
+    @Environment(\.screenPlaces) private var places
     #endif
     /// Touch: the tab overview, pulled down from the tab capsule.
     @State private var tabMotion = TabMotion()
@@ -203,6 +205,7 @@ struct MainWindowContent: View {
         }
         #else
         .onChange(of: model.terminalSettings.value.fontSize) { _, _ in placeSidebar() }
+        .environment(\.paneCrease, places.crease)
         .onInteractiveResizeChange { interactiveResize($0) }
         #endif
         .animation(reduceMotion ? nil : .easeInOut(duration: DesignTokens.Motion.splitColumn), value: model.window.sidebarVisible)

@@ -57,11 +57,10 @@ public struct PlateLift: Sendable {
 extension EnvironmentValues {
     /// How a plate lifted by touch is carried (`PlateLift`); nil: it is not.
     @Entry public var plateLift: PlateLift? = nil
-    /// The x of a foldable screen's crease in the window's space, while the
-    /// tab's two columns split at it (the sidebar hidden); nil otherwise. The
-    /// grid then draws its root left/right split on the crease, a gap that is
-    /// Yahui's own and cannot be dragged.
-    @Entry public var paneCrease: Double? = nil
+    /// A foldable screen's fold in the window's space while it divides the window (the device partly open); nil
+    /// otherwise. The grid then draws a split the fold crosses on it, a gap that is Yahui's own and cannot be
+    /// dragged.
+    @Entry public var paneCrease: PaneGeometry.Crease? = nil
 }
 
 #if os(iOS)

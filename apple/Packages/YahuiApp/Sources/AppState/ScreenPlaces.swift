@@ -47,4 +47,12 @@ public struct ScreenPlaces: Equatable, Sendable {
 
     /// The fold while content divides at it (the device partly open).
     public var division: Fold? { fold.flatMap { $0.active ? $0 : nil } }
+
+    /// The dividing fold as the plates' layout takes it (`PaneGeometry.Crease`), in the window's coordinates.
+    public var crease: PaneGeometry.Crease? {
+        division.map { f in
+            f.upright ? .init(axis: .horizontal, at: f.frame.midX, width: f.frame.width)
+                      : .init(axis: .vertical, at: f.frame.midY, width: f.frame.height)
+        }
+    }
 }

@@ -152,6 +152,11 @@ final class PhoneFlowTests: XCTestCase {
         // Settings › Appearance › Chat: Show items Yahui can't display, off by default.
         app.showHomeTab("Settings")
         wait(el("settings.appearance"), 5, "Settings › Appearance").tap()
+        // The Chat section is below the theme, Renderer and Sidebar sections: the page scrolled to it (rows off the
+        // screen are not made).
+        let hooksRow = el("settings.showHooks")
+        var swipes = 0
+        while !hooksRow.waitForExistence(timeout: 2) && swipes < 4 { app.swipeUp(); swipes += 1 }
         let toggle = wait(el("settings.showUnrenderable"), 5, "Show items Yahui can't display")
         XCTAssertTrue(toggle.label.hasPrefix("Show items Yahui can't display"), toggle.label)
         XCTAssertEqual(toggle.value as? String, "0", "off by default")

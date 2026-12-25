@@ -230,6 +230,22 @@ struct ZeroKitTouchHostTests {
         #expect(c.scroll.offset == 200, "the scroll view animates, not the controller")
     }
 
+    /// A find step while the host's scroll view moves: the host is told once to end its motion where the match is
+    /// shown, also when the match is already on screen and nothing shifts. Typing the query does not end a motion.
+    @Test func aFindStepTellsTheHostToEndItsMotion() throws {
+        let (c, v, _) = try touchPane()
+        c.updateSearchQuery("Message 39 line 2", jumpToFirst: true)
+        _ = try v.captureHeadlessSnapshot(scaleOverride: 2.0)
+        #expect(c.takeExternalScrollChange()?.stopsMotion != true, "typing does not end a motion")
+        c.isExternalScrollMoving = true
+        c.setExternalOffset(c.scroll.offset - 6, byUser: true)
+        _ = c.takeExternalScrollChange()
+        c.stepSearchMatch(delta: 1)
+        let step = try #require(c.takeExternalScrollChange(), "the host is told")
+        #expect(step.stopsMotion && step.offset == c.scroll.offset, "\(step)")
+        #expect(c.takeExternalScrollChange() == nil, "once")
+    }
+
     // MARK: - Tap targets, sideways zones and boxes
 
     private static func json(_ raw: String) -> String {

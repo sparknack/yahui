@@ -108,6 +108,14 @@ public final class ZeroKitTouchChatHostView: UIView {
         accessibilityIdentifier = "pane.chat.zerokit"
         fingerWatch.onDown = { [weak textView] in textView?.fingerCameDown() }
         fingerWatch.onLift = { [weak textView] in textView?.fingersLifted() }
+        fingerWatch.onOwn = { [weak adapter] touches, phase in
+            switch phase {
+            case .began: adapter?.touchesBegan(touches, stopsMotion: false)
+            case .moved: adapter?.touchesMoved(touches)
+            case .ended: adapter?.touchesEnded(touches, cancelled: false)
+            default: adapter?.touchesEnded(touches, cancelled: true)
+            }
+        }
         addGestureRecognizer(fingerWatch)
         #if DEBUG
         probe.adapter = adapter
@@ -219,6 +227,27 @@ public final class ZeroKitTouchChatHostView: UIView {
     /// The message box and the keyboard lie over the bottom: touches there are theirs, not the conversation's.
     public override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         point.y < bounds.height - bottomInset && super.point(inside: point, with: event)
+    }
+
+    /// A finger that comes down on a control that stays over the moving conversation (the Latest pill) is this view's,
+    /// not the scroll view's: the scroll view does not see it, so its motion runs on under the finger, and the tap
+    /// starts the control's motion from there (`ZeroKitTouchChatAdapter.holdsTouch`). Its down, moves and lift come
+    /// from the finger watch (`onOwn`): a tap recognised around the chat (the iPad's plate takes taps to focus it)
+    /// takes the touch from this view at the lift, after the watch has seen the lift.
+    public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        guard hit != nil, let canvas, adapter.holdsTouch(at: convert(point, to: canvas)) else { return hit }
+        return self
+    }
+
+    public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {}
+    public override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {}
+    public override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {}
+
+    /// Taken from this view before its lift (a pinch began): the press ends without a tap. Taken at the lift, the watch
+    /// has tapped already and this finds no press.
+    public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        adapter.touchesEnded(touches.filter { $0.view === self }, cancelled: true)
     }
 
     /// The keyboard's edge is being animated.
@@ -364,7 +393,7 @@ final class ZeroKitChatScrollView: UIScrollView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        touchTarget?.touchesBegan(touches, in: self)
+        touchTarget?.touchesBegan(touches, stopsMotion: true)
         super.touchesBegan(touches, with: event)
     }
 
@@ -569,6 +598,31 @@ final class ZeroKitChatScrollView: UIScrollView {
         sendLog.append("\(Int((CACurrentMediaTime() - since) * 1000)):" + entry)
     }
 
+    /// From a lift that leaves the conversation's scroll view decelerating, for three seconds: each offset it takes (ms
+    /// since the lift, the offset, how far it is from its end, `d` decelerating, `a` an animation of its own, `t` a
+    /// finger on it, `r` at rest, and the Latest pill), a first finger's down (`D`), its lift that tapped (`T`) or
+    /// tapped nothing (`U`), the system taking it (`C`) or a selection made with it (`S`), and a find step applied (`F`).
+    private var flickLog: [String] = []
+    private var flickSince: CFTimeInterval?
+
+    private func noteFlickStart() {
+        flickSince = CACurrentMediaTime()
+        flickLog = []
+    }
+
+    private func noteFlick(_ mark: String? = nil) {
+        guard let since = flickSince, let sv = scrollView, let chat else { return }
+        let ms = Int((CACurrentMediaTime() - since) * 1000)
+        guard ms < 3000, flickLog.count < 400 else { return }
+        if let mark {
+            flickLog.append("\(ms):\(mark)")
+            return
+        }
+        let motion = sv.isTracking ? "t" : animating ? "a" : sv.isDecelerating ? "d" : "r"
+        let gap = sv.contentSize.height - sv.bounds.height - sv.contentOffset.y
+        flickLog.append(String(format: "%d:%.1f,%.0f,%@,%d", ms, sv.contentOffset.y, gap, motion, chat.showsLatestPill ? 1 : 0))
+    }
+
     /// From a change of the chat's size on (a change a second and a half after the last start starts it again), for three
     /// seconds, room for a whole pinch: each display tick (`t`) and each frame built
     /// (`f`): ms since the change, then the chat's width on screen (its layer as presented, in the window, with any
@@ -713,6 +767,14 @@ final class ZeroKitChatScrollView: UIScrollView {
             #endif
         }
         applying = false
+        // A find step: the scroll view's own motion ends where the match is shown (a finger on the conversation keeps
+        // it).
+        if change.stopsMotion {
+            #if DEBUG
+            noteFlick("F")
+            #endif
+            if conversationMoves && !sv.isTracking { stopMotion() }
+        }
         #if DEBUG
         if decelerating && change.shift != 0 {
             shiftsWhileDecelerating += 1
@@ -829,6 +891,9 @@ final class ZeroKitChatScrollView: UIScrollView {
         // the offset in range as the view or the content changes size does not (it leaves following on).
         chat.setExternalOffset(Float(sv.contentOffset.y), byUser: sv.isTracking || sv.isDecelerating || animating)
         noteMotion()
+        #if DEBUG
+        noteFlick()
+        #endif
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
@@ -840,7 +905,11 @@ final class ZeroKitChatScrollView: UIScrollView {
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
-        if scrollView === self.scrollView { noteMotion(fingerUp: true) }
+        guard scrollView === self.scrollView else { return }
+        noteMotion(fingerUp: true)
+        #if DEBUG
+        if decelerate { noteFlickStart() }
+        #endif
     }
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
@@ -868,12 +937,26 @@ final class ZeroKitChatScrollView: UIScrollView {
 
     // MARK: Taps
 
-    /// A finger came down on `view` (the conversation's scroll view; the first finger only). It stopped a moving
-    /// scroll when one moved until now (the conversation, or the zone it came down in): then it presses and taps nothing.
-    func touchesBegan(_ touches: Set<UITouch>, in view: ZeroKitChatScrollView) {
+    /// Whether the conversation's scroll view moves: decelerating, bouncing back, or in an animation of its own.
+    private var conversationMoves: Bool {
+        chat?.isExternalScrollMoving == true || animating || scrollView?.isDecelerating == true
+    }
+
+    /// Whether a finger coming down at `point` (the canvas's points) is the host's and not the scroll view's: while the
+    /// conversation moves, on a control that stays over it (`staysOverConversation`). A finger anywhere else stops the
+    /// motion, as on any scroll view; at rest the scroll view takes them all, so a drag from the control scrolls.
+    func holdsTouch(at point: CGPoint) -> Bool {
+        guard let chat, conversationMoves, let id = canvas?.lastScene?.hitTest(pointPt: point)?.id else { return false }
+        return chat.staysOverConversation(id)
+    }
+
+    /// A finger came down (the first finger only): on the conversation's scroll view (`stopsMotion`), where it stopped
+    /// a moving scroll when one moved until now (the conversation, or the zone it came down in), and then presses and
+    /// taps nothing; or on the host (`holdsTouch`), where the motion runs on and the control under it is pressed.
+    func touchesBegan(_ touches: Set<UITouch>, stopsMotion: Bool) {
         guard pressTouch == nil, let touch = touches.first, let canvas, let chat else { return }
         let zoneStopped = zones.values.contains { $0.isDecelerating && $0.bounds.contains(touch.location(in: $0)) }
-        let stopped = chat.isExternalScrollMoving || animating || view.isDecelerating || zoneStopped
+        let stopped = stopsMotion && (conversationMoves || zoneStopped)
         let p = touch.location(in: canvas)
         let hit = stopped ? nil : canvas.lastScene?.hitTest(pointPt: p)
         pressTouch = ObjectIdentifier(touch)
@@ -889,6 +972,7 @@ final class ZeroKitChatScrollView: UIScrollView {
         }
         #if DEBUG
         downs += 1
+        noteFlick("D")
         #endif
         chat.requestRender(immediateWake: true)
     }
@@ -912,17 +996,25 @@ final class ZeroKitChatScrollView: UIScrollView {
         noteMotion(fingerUp: true)
         if cancelled || selected {
             press.cancel()
+            #if DEBUG
+            noteFlick(cancelled ? "C" : "S")
+            #endif
         } else {
             let p = touch.location(in: canvas)
             if let id = press.lift(over: canvas.lastScene?.hitTest(pointPt: p)?.id, at: CACurrentMediaTime()) {
                 #if DEBUG
                 taps += 1
                 lastTap = id
+                noteFlick("T")
                 #endif
                 chat.handleAction(id: id, pointPt: p, modifiers: [], clickCount: 1)
                 apply()
                 // A control that acted ends the selection, as a tap elsewhere does.
                 if chat.touchSelection != nil, textView?.isFirstResponder == true { _ = textView?.resignFirstResponder() }
+            } else {
+                #if DEBUG
+                noteFlick("U")
+                #endif
             }
             // A message's body taps too (its region acts on none): the keyboard still goes.
             if away { canvas.window?.endEditing(true) }
@@ -993,6 +1085,7 @@ final class ZeroKitChatScrollView: UIScrollView {
             + "fdown=\(fingerDownAt == nil ? 0 : 1) dragFrames=\(dragFrames) dragHl=\(dragHighlights) dragMoves=\(dragMoves) "
             + "drag=\(dragLog.isEmpty ? "-" : dragLog.joined(separator: ";")) "
             + "pill=\(chat.showsLatestPill ? 1 : 0) copyPill=\(chat.copyPill.map { $0.markdown ? "md" : "plain" } ?? "-") send=\(sendLog.isEmpty ? "-" : sendLog.joined(separator: ";")) "
+            + "flick=\(flickLog.isEmpty ? "-" : flickLog.joined(separator: ";")) "
             + "regions=\(menuRegions) zz=\(zoneReading) "
             + "find=\(chat.searchMatches.isEmpty ? 0 : chat.currentSearchMatchIndex + 1)/\(chat.searchMatches.count) findRect=\(findRect) "
             + "top=\(chat.rowOnScreen(atY: chat.contentInsetTop + 1).map { "\(Self.oneWord($0.id))@\(f($0.top))" } ?? "-") "
@@ -1075,12 +1168,14 @@ final class ZeroKitChatScrollView: UIScrollView {
 
 /// Watches the fingers on the chat and takes part in no gesture: it never begins, prevents nothing and is prevented
 /// by nothing, and holds back no touch. It tells when the first finger came down (`onDown`) and when the last one lifted
-/// or was cancelled (`onLift`), and in DEBUG
+/// or was cancelled (`onLift`), the phases of the fingers whose view is the one it watches (`onOwn`: a recognizer sees
+/// a lift even where another recognizer takes the touch from the view at that moment), and in DEBUG
 /// notes the fingers for the UI tests' reading (`ZeroKitTouchChatAdapter.noteFingerDown`).
 final class ZeroKitTouchFingerWatch: UIGestureRecognizer {
     /// The first finger came down.
     var onDown: (() -> Void)?
     var onLift: (() -> Void)?
+    var onOwn: ((Set<UITouch>, UITouch.Phase) -> Void)?
     #if DEBUG
     weak var adapter: ZeroKitTouchChatAdapter?
     #endif
@@ -1102,16 +1197,30 @@ final class ZeroKitTouchFingerWatch: UIGestureRecognizer {
         #endif
         if down == 0 { onDown?() }
         down += touches.count
+        own(touches, .began)
     }
 
-    #if DEBUG
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        #if DEBUG
         if let t = touches.first { adapter?.noteFingerMoved(to: t.location(in: nil)) }
+        #endif
+        own(touches, .moved)
     }
-    #endif
 
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lifted(touches) }
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lifted(touches) }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        lifted(touches)
+        own(touches, .ended)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        lifted(touches)
+        own(touches, .cancelled)
+    }
+
+    private func own(_ touches: Set<UITouch>, _ phase: UITouch.Phase) {
+        let mine = touches.filter { $0.view === view }
+        if !mine.isEmpty { onOwn?(mine, phase) }
+    }
 
     private func lifted(_ touches: Set<UITouch>) {
         down -= touches.count

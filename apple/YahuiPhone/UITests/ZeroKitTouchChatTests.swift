@@ -113,20 +113,6 @@ final class ZeroKitTouchChatTests: XCTestCase {
         return last
     }
 
-    /// XCTest waits for the app to be idle before and after each gesture, and a decelerating scroll view keeps it
-    /// busy: `body` runs without that wait, so it can read and touch the chat while a fling runs.
-    func withoutIdleWait(_ body: () -> Void) {
-        let cls: AnyClass? = NSClassFromString("XCUIApplicationProcess")
-        let sel = NSSelectorFromString("waitForQuiescenceIncludingAnimationsIdle:isPreEvent:")
-        guard let cls, let m = class_getInstanceMethod(cls, sel) else {
-            XCTFail("no idle wait to skip in this XCTest")
-            return
-        }
-        let none: @convention(block) (AnyObject, Bool, Bool) -> Void = { _, _, _ in }
-        let original = method_setImplementation(m, imp_implementationWithBlock(none))
-        defer { method_setImplementation(m, original) }
-        body()
-    }
 
     /// A fast fling toward the end, then `touch`: it comes down while the scroll view moves and stops it there, far
     /// short of where the fling was going; it taps nothing (the system does not pass that touch on); the content stays
@@ -477,5 +463,22 @@ final class ZeroKitTouchChatTests: XCTestCase {
         XCTAssertEqual(num(d, "y"), num(c, "y"), accuracy: 0.5, "what is shown stayed")
         XCTAssertLessThan(num(d, "jump"), 1, "the content on screen did not jump")
         shot("zk-s2-streaming-away")
+    }
+}
+
+extension XCTestCase {
+    /// XCTest waits for the app to be idle before and after each gesture, and a decelerating scroll view keeps it
+    /// busy: `body` runs without that wait, so it can read and touch the chat while a fling runs.
+    func withoutIdleWait(_ body: () -> Void) {
+        let cls: AnyClass? = NSClassFromString("XCUIApplicationProcess")
+        let sel = NSSelectorFromString("waitForQuiescenceIncludingAnimationsIdle:isPreEvent:")
+        guard let cls, let m = class_getInstanceMethod(cls, sel) else {
+            XCTFail("no idle wait to skip in this XCTest")
+            return
+        }
+        let none: @convention(block) (AnyObject, Bool, Bool) -> Void = { _, _, _ in }
+        let original = method_setImplementation(m, imp_implementationWithBlock(none))
+        defer { method_setImplementation(m, original) }
+        body()
     }
 }

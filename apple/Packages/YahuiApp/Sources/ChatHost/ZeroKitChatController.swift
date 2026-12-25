@@ -2108,11 +2108,13 @@ import simd
     }
 
     /// What the host's scroll view is to do: show `offset` (it moved by `shift` with the content since the host last
-    /// set or took it), with a content of `contentHeight`, and then go to `animateTo` by its own animation.
+    /// set or took it), with a content of `contentHeight`, end its own motion there (`stopsMotion`), and then go to
+    /// `animateTo` by its own animation.
     public struct ExternalScrollChange: Equatable, Sendable {
         public let contentHeight: Float
         public let offset: Float
         public let shift: Float
+        public let stopsMotion: Bool
         public let animateTo: Float?
     }
 
@@ -2122,6 +2124,9 @@ import simd
     private var externalContentHeight: Float = -1
     /// Where the host's scroll view is to go by its own animation (the Latest pill, or the end while following).
     var externalTarget: Float?
+    /// The host's scroll view is to end its motion (a deceleration, a bounce, an animation) where it is: a find step
+    /// shows its match, and a motion running on would carry the match away.
+    private var externalStopsMotion = false
     /// The end (`scroll.maxOffset`) before the last layout: how far the end moved, for `holdBottom`.
     private var endBeforeLayout: Float = 0
     /// The bottom inset the last layout had: following, the end stays on screen as it changes (the keyboard moving).
@@ -2154,11 +2159,13 @@ import simd
     /// What the host's scroll view is to do since the host last asked; nil: nothing. Asked after each frame.
     public func takeExternalScrollChange() -> ExternalScrollChange? {
         let shift = scroll.offset - externalOffset
-        guard shift != 0 || scroll.contentExtent != externalContentHeight || externalTarget != nil else { return nil }
-        let change = ExternalScrollChange(contentHeight: scroll.contentExtent, offset: scroll.offset, shift: shift, animateTo: externalTarget)
+        guard shift != 0 || scroll.contentExtent != externalContentHeight || externalTarget != nil || externalStopsMotion else { return nil }
+        let change = ExternalScrollChange(contentHeight: scroll.contentExtent, offset: scroll.offset, shift: shift,
+                                          stopsMotion: externalStopsMotion, animateTo: externalTarget)
         externalOffset = scroll.offset
         externalContentHeight = scroll.contentExtent
         externalTarget = nil
+        externalStopsMotion = false
         return change
     }
 
@@ -2167,6 +2174,7 @@ import simd
         externalOffset = y
         externalContentHeight = -1
         externalTarget = nil
+        externalStopsMotion = false
     }
 
     /// The row at `y` on screen and its top on screen (nil: nothing laid out).
@@ -2483,9 +2491,12 @@ import simd
         requestRender(immediateWake: true)
     }
 
+    /// The next or previous match (they wrap), shown. On touch the host's scroll view ends its motion first: a
+    /// deceleration running on from the match would carry it off the screen.
     public func stepSearchMatch(delta: Int) {
         guard !searchMatches.isEmpty else { return }
         currentSearchMatchIndex = (currentSearchMatchIndex + delta + searchMatches.count * 4) % searchMatches.count
+        if isOffsetExternal { externalStopsMotion = true }
         revealCurrentSearchMatch(immediate: true)
         onSearchStateChanged?(currentSearchMatchIndex + 1, searchMatches.count)
         requestRender(immediateWake: true)
@@ -8566,6 +8577,11 @@ import simd
 
     /// Whether the Latest pill is drawn: the conversation is read away from its end.
     var showsLatestPill: Bool { !isDocument && !isAutoFollow && (scroll.maxOffset - scroll.offset) > 24 }
+
+    /// Whether the region `id` is a control drawn over the conversation that stays in place as it scrolls (the Latest
+    /// pill, the live rows' actions): on touch, a finger on it while the conversation moves is the control's, not a
+    /// catch of the motion.
+    func staysOverConversation(_ id: String) -> Bool { id == "latest-pill" || liveActions[id] != nil }
 
     /// The top of the Latest pill: 28 tall, 10 above the bottom inset and the live rows.
     func latestPillMinY(_ vpRect: CGRect) -> CGFloat {

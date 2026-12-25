@@ -17,6 +17,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 use yahui_protocol::agent::*;
 
 pub const KIND: &str = "pi";
@@ -45,6 +46,95 @@ pub struct Pi {
     agent_dir: Option<PathBuf>,
     /// The model the window was last looked up for.
     window_of: Option<String>,
+    /// omp's side-question files read so far.
+    side: SideFiles,
+    /// Side questions whose file is not read whole yet: missing, or not
+    /// `complete`; looked for again after every read.
+    asides: Vec<OpenAside>,
+    /// Side files a side question took (two asked at the same entry).
+    side_taken: HashSet<String>,
+}
+
+/// omp's side questions (observed, 19.8.12): a `model_usage` line with
+/// `purpose: "btw"` holds only the answer (`completion.reply`); the question
+/// is in a file beside the session, `<session>/btw-history/entry-<id>.json`
+/// (`question`, `answer`, `status`, `createdAt` in ms, `id`, `leafId`: the
+/// entry the line continues, its `parentId`).
+#[derive(Default)]
+struct SideFiles {
+    /// The folder's modification time when it was last listed.
+    listed: Option<SystemTime>,
+    /// Each file read: its modification time then, and what it holds
+    /// (`None`: unreadable).
+    files: HashMap<PathBuf, (Option<SystemTime>, Option<SideEntry>)>,
+}
+
+#[derive(Clone)]
+struct SideEntry {
+    id: String,
+    leaf: Option<String>,
+    question: Option<String>,
+    answer: Option<String>,
+    status: Option<String>,
+    created_ms: Option<i64>,
+}
+
+struct OpenAside {
+    item: ItemId,
+    leaf: Option<String>,
+    reply: Option<String>,
+    /// Its side file, once found.
+    file: Option<PathBuf>,
+}
+
+fn modified(p: &Path) -> Option<SystemTime> {
+    std::fs::metadata(p).and_then(|m| m.modified()).ok()
+}
+
+impl SideFiles {
+    /// Lists `dir` again when it changed and reads the files that changed,
+    /// and `also` (files already found that are not complete) when they did.
+    fn refresh(&mut self, dir: &Path, also: &[PathBuf]) {
+        let now = modified(dir);
+        if now.is_some() && now != self.listed {
+            self.listed = now;
+            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                let name = e.file_name();
+                let name = name.to_string_lossy();
+                if name.starts_with("entry-") && name.ends_with(".json") {
+                    self.read(e.path());
+                }
+            }
+        }
+        for p in also {
+            self.read(p.clone());
+        }
+    }
+
+    fn read(&mut self, p: PathBuf) {
+        let m = modified(&p);
+        if self.files.get(&p).is_some_and(|(t, _)| *t == m) {
+            return;
+        }
+        let entry = std::fs::read(&p).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).and_then(|v| {
+            let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_owned);
+            Some(SideEntry { id: s("id")?, leaf: s("leafId"), question: s("question"), answer: s("answer"), status: s("status"), created_ms: v.get("createdAt").and_then(Value::as_i64) })
+        });
+        self.files.insert(p, (m, entry));
+    }
+
+    /// The file of the question asked at entry `leaf` that no other question
+    /// took: the one whose answer is `reply` first, then the earliest asked.
+    fn find(&self, leaf: Option<&str>, reply: Option<&str>, taken: &HashSet<String>) -> Option<PathBuf> {
+        let mut c: Vec<(&PathBuf, &SideEntry)> = self
+            .files
+            .iter()
+            .filter_map(|(p, (_, e))| e.as_ref().map(|e| (p, e)))
+            .filter(|(_, e)| leaf.is_some() && e.leaf.as_deref() == leaf && !taken.contains(&e.id))
+            .collect();
+        c.sort_by_key(|(p, e)| (reply.is_none() || e.answer.as_deref() != reply, e.created_ms, (*p).clone()));
+        c.first().map(|(p, _)| (*p).clone())
+    }
 }
 
 /// Reads `(id, parentId, activeLeafId)` of every entry and returns the
@@ -179,7 +269,63 @@ impl Pi {
             children: BTreeMap::new(),
             agent_dir: crate::window::above(path, "sessions"),
             window_of: None,
+            side: SideFiles::default(),
+            asides: Vec::new(),
+            side_taken: HashSet::new(),
         }
+    }
+
+    /// A side question (`model_usage` with `purpose: "btw"`): an item in no
+    /// turn where the line is, the answer from the line, the question from
+    /// its side file when there is one (else none; never an error).
+    fn side_question(&mut self, p: &mut Projection, rec: &Rec, id: &str) {
+        let answer = p.body(rec, "/completion/reply", Render::Text);
+        // The line is written once the answer is: `stop` as observed.
+        let state = match rec.str("/stopReason") {
+            Some("stop") => SideQuestionState::Completed,
+            Some("error") => SideQuestionState::Failed,
+            _ => SideQuestionState::Indeterminate,
+        };
+        let item = ItemId::from(format!("btw:{id}"));
+        p.upsert_outside_turn(item.clone(), rec.pos(), rec.str("/timestamp"), ItemBody::SideQuestion(SideQuestion { state, question: None, answer, asked_at: None }));
+        self.asides.push(OpenAside { item, leaf: rec.str("/parentId").map(str::to_owned), reply: rec.str("/completion/reply").map(str::to_owned), file: None });
+        self.complete_asides(p);
+    }
+
+    /// Fills the open side questions from their side files as they are now:
+    /// the question, when it was asked, and the file's `status` (`complete`
+    /// as observed; another word: `unknown`). One stays open until its file
+    /// says `complete`, so a file written or rewritten after its line
+    /// completes it.
+    fn complete_asides(&mut self, p: &mut Projection) {
+        if self.asides.is_empty() {
+            return;
+        }
+        let also: Vec<PathBuf> = self.asides.iter().filter_map(|a| a.file.clone()).collect();
+        self.side.refresh(&self.dir.join("btw-history"), &also);
+        let (side, taken) = (&self.side, &mut self.side_taken);
+        self.asides.retain_mut(|a| {
+            if a.file.is_none() {
+                a.file = side.find(a.leaf.as_deref(), a.reply.as_deref(), taken);
+            }
+            let Some(e) = a.file.as_ref().and_then(|f| side.files.get(f)).and_then(|(_, e)| e.as_ref()) else { return true };
+            taken.insert(e.id.clone());
+            let text = |s: &Option<String>| s.as_deref().filter(|t| !t.trim().is_empty()).map(crate::content::bounded);
+            let complete = e.status.as_deref() == Some("complete");
+            p.update(&a.item, |b| {
+                if let ItemBody::SideQuestion(q) = b {
+                    q.question = text(&e.question);
+                    q.asked_at = e.created_ms.map(crate::agents::rfc3339_from_unix_ms);
+                    if q.answer.is_none() {
+                        q.answer = text(&e.answer);
+                    }
+                    if e.status.is_some() {
+                        q.state = if complete { SideQuestionState::Completed } else { SideQuestionState::Indeterminate };
+                    }
+                }
+            });
+            !complete
+        });
     }
 
     fn setting(p: &mut Projection, rec: &Rec, category: SettingCategory, value: &str, by: Option<ChangedBy>) {
@@ -643,6 +789,7 @@ impl Format for Pi {
     /// whenever the model changes, absent for a model the file does not
     /// list.
     fn settle(&mut self, p: &mut Projection) {
+        self.complete_asides(p);
         let model = p.info().setting(&SettingCategory::Model).map(|s| s.value.clone());
         if model == self.window_of {
             return;
@@ -759,11 +906,16 @@ impl Format for Pi {
                 Outcome::Mapped
             }
             // Tokens spent outside the answers (a cache kept warm, a side
-            // model's call): the session's totals only, every counter as an
-            // answer's.
+            // model's call, a side question): the session's totals only,
+            // every counter as an answer's. omp's side question is also an
+            // item of its own; its other purposes (`title`, `title-fork`)
+            // are not.
             "usage" | "model_usage" => {
                 if let Some(u) = rec.get("/usage").as_object() {
                     p.set_info(|i| add_usage(i.usage.get_or_insert_with(Usage::default), u));
+                }
+                if t == "model_usage" && rec.str("/purpose") == Some("btw") {
+                    self.side_question(p, rec, &id);
                 }
                 Outcome::Mapped
             }

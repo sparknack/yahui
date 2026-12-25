@@ -1175,6 +1175,28 @@ mod view_tests {
         assert_eq!(TimelineView::from(ConversationView::Surface), TimelineView::Surface);
         assert_eq!(TimelineView::from(ConversationView::Full), TimelineView::Full);
     }
+
+    /// A side question crosses as any item: its kind, no turn, its fields in the JSON the views read.
+    #[test]
+    fn a_side_question_crosses_in_no_turn() {
+        use yahui_protocol::agent::{Body, Item, ItemBody, SideQuestion, SideQuestionState};
+        let it = Item {
+            id: "btw:b1".to_owned().into(),
+            position: yahui_protocol::Position::from(512),
+            revision: Revision::from(1),
+            turn_id: None,
+            created_at: Some("2026-01-01T00:00:20Z".into()),
+            head: false,
+            body: ItemBody::SideQuestion(SideQuestion { state: SideQuestionState::Completed, question: Some(Body::inline("Why?")), answer: Some(Body::inline("**Because.**")), asked_at: Some("2026-01-01T00:00:15Z".into()) }),
+        };
+        let r = item_record(&it);
+        assert_eq!((r.kind.as_str(), r.turn_id.as_deref()), ("side_question", None));
+        let v: serde_json::Value = serde_json::from_str(&r.json).unwrap();
+        assert_eq!(v["question"]["text"], "Why?");
+        assert_eq!(v["answer"]["text"], "**Because.**");
+        assert_eq!(v["state"], "completed");
+        assert_eq!(v["asked_at"], "2026-01-01T00:00:15Z");
+    }
 }
 
 #[cfg(test)]

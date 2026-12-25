@@ -299,6 +299,11 @@
       "kind": "recap", "body": {"text": "You were adding a page cache; tests pass."}
     },
     {
+      "id": "i22a", "position": "22500", "revision": "1", "created_at": "2026-07-01T10:20:05Z",
+      "kind": "side_question", "state": "completed", "question": {"text": "Which file holds the cache?"},
+      "answer": {"text": "`gateway/cache.go`."}, "asked_at": "2026-07-01T10:20:00Z"
+    },
+    {
       "id": "i23", "position": "23000", "revision": "1", "turn_id": "t3",
       "kind": "user_message", "blocks": [{"type": "command", "name": "/review", "args": "gateway/reader"}]
     },

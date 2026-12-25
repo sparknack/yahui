@@ -103,6 +103,12 @@ pub fn text_line(it: &Item) -> String {
         ItemBody::ConfigChange(c) => format!("config {} = {}", c.category, c.value),
         ItemBody::Notice(n) => format!("notice: {}", one_line(&n.text, 160)),
         ItemBody::Recap(r) => format!("recap: {}", one_line(&body(&r.body), 160)),
+        ItemBody::SideQuestion(q) => format!(
+            "side question {}: {} → {}",
+            q.state,
+            q.question.as_ref().map(|b| one_line(&body(b), 80)).unwrap_or_default(),
+            q.answer.as_ref().map(|b| one_line(&body(b), 120)).unwrap_or_default()
+        ),
         ItemBody::PeerMessage(p) => format!("peer {}: {}", p.from.clone().unwrap_or_default(), p.body.as_ref().map(|b| one_line(&body(b), 120)).unwrap_or_default()),
         ItemBody::TaskNotice(t) => format!("task {} {}", t.task_id, t.state),
         ItemBody::RequestRecord(r) => format!("request {} {}", r.request_kind, r.decision.outcome),

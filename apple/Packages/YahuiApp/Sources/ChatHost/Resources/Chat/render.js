@@ -1563,6 +1563,17 @@
         const more = `<span class="rc-more" hidden> · <a class="lnk" data-act="ev" data-target="${esc(it.id)}" role="button" tabindex="0" aria-expanded="${open}">${open ? 'Show less' : 'Show more'}</a></span>`;
         return `<div class="recap${open ? ' open' : ''}" role="note"><div class="rc-t"><b>Recap</b> · ${esc(t.trim())}</div><span class="src">${src}${when}${more}</span></div>`;
       }
+      case 'side_question': {
+        // A question the user asked beside the conversation, and its answer (03.03 §3): in no turn, never the
+        // user's bubble nor the agent's answer, so a quiet block set apart by its rule: "Aside", the question in
+        // the user's words, the answer as Markdown; selected and copied like other text, nothing else to do.
+        const q = it.question ? bodyText(it.question, ctx) : null;
+        const word = { running: 'Answering…', failed: 'No answer' }[it.state] || '';
+        const st = word ? `<span class="sq-st">${it.state === 'running' ? '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}${word}</span>` : '';
+        const qh = !it.question ? '' : q != null ? `<div class="sq-q">${esc(q.trim())}</div>` : bodySection('question', it.question, ctx, it.id + ':q');
+        const ah = it.answer ? `<div class="sq-a assistant-markdown">${answerBlocksHtml({ id: it.id, kind: 'side_question', blocks: [{ type: 'text', body: it.answer }] }, ctx)}</div>` : '';
+        return `<div class="side-q${it.state === 'failed' ? ' bad' : ''}" role="note" aria-label="Aside"><div class="sq-h"><b>Aside</b>${st}<span class="sp"></span><span class="t">${esc(fmtTime(it.asked_at || it.created_at))}</span></div>${qh}${ah}</div>`;
+      }
       case 'peer_message': return `<div class="wk-b">${peerRow(it, ctx)}</div>`;
       case 'task_notice': {
         // Notices of one task drawn next to each other (projection.js noticeRows): the latest, how many there are and

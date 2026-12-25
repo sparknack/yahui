@@ -88,6 +88,7 @@ pub enum ItemBody {
     ConfigChange(ConfigChange),
     Notice(Notice),
     Recap(Recap),
+    SideQuestion(SideQuestion),
     PeerMessage(PeerMessage),
     TaskNotice(TaskNotice),
     /// The ending of a request that has no tool call of its own.
@@ -113,6 +114,7 @@ impl ItemBody {
             ItemBody::ConfigChange(_) => "config_change",
             ItemBody::Notice(_) => "notice",
             ItemBody::Recap(_) => "recap",
+            ItemBody::SideQuestion(_) => "side_question",
             ItemBody::PeerMessage(_) => "peer_message",
             ItemBody::TaskNotice(_) => "task_notice",
             ItemBody::RequestRecord(_) => "request_record",
@@ -356,6 +358,37 @@ pub struct Notice {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Recap {
     pub body: Body,
+}
+
+open_enum! {
+    pub enum SideQuestionState {
+        /// Asked, the answer still being written.
+        Running => "running",
+        Completed => "completed",
+        Failed => "failed",
+        /// The source cannot tell how it ended.
+        Indeterminate => "unknown",
+    }
+}
+
+/// A side question: one the user asked beside the conversation (`/btw`, an
+/// aside typed while a form waits) and its answer. It is in no turn: it does
+/// not start, end or change one, is never a turn's reply, and a request
+/// waiting when it was asked stays waiting. Its `position` places it after
+/// the item that was last when it was asked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SideQuestion {
+    pub state: SideQuestionState,
+    /// The user's words; absent when the source does not have them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub question: Option<Body>,
+    /// Absent until it is written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<Body>,
+    /// When it was asked, when the source says (`created_at` is when it was
+    /// recorded).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_at: Option<Timestamp>,
 }
 
 open_enum! {

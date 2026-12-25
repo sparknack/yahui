@@ -716,6 +716,23 @@ html[data-input="touch"] #pane.drop-no::after { content: attr(data-drop-reason);
 /* Recap (design P1-06): the away summary as small grey text, clamped to three lines until Show more. */
 .recap .rc-t { white-space: pre-line; overflow-wrap: anywhere; }
 .recap:not(.open) .rc-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+/* Side question (03.03 §3 `side_question`): beside the turn, set apart by a rule on its left; the label and the time
+   small and grey, the question in the user's words, the answer as Markdown in the secondary colour. */
+.side-q { margin: 2px 0; padding: 4px 0 4px 12px; border-left: 2px solid var(--line); font-size: 13px; line-height: 1.55; color: var(--text); }
+.side-q .sq-h { display: flex; align-items: baseline; gap: 8px; font-size: 11px; color: var(--secondary); }
+.side-q .sq-h b { font-weight: 600; }
+.side-q .sq-h .sp { flex: 1; }
+.side-q .sq-st { display: inline-flex; align-items: center; gap: 5px; }
+.side-q .sq-st .dots { display: inline-flex; gap: 3px; }
+.side-q .sq-st .dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--secondary); opacity: .45; animation: yx-dot 1.2s infinite; }
+.side-q .sq-st .dots i:nth-child(2) { animation-delay: .2s; }
+.side-q .sq-st .dots i:nth-child(3) { animation-delay: .4s; }
+.side-q.bad .sq-st { color: var(--danger); }
+.side-q .sq-q { margin-top: 2px; white-space: pre-line; overflow-wrap: anywhere; font-weight: 500; }
+.side-q .sq-a { margin-top: 3px; color: var(--secondary); overflow-wrap: anywhere; }
+.side-q .sq-a > [data-assistant-block]:first-child > :first-child { margin-top: 0; }
+.side-q .sq-a > [data-assistant-block]:last-child > :last-child { margin-bottom: 0; }
+@media (prefers-reduced-motion: reduce) { .side-q .sq-st .dots i { animation: none; } }
 
 /* The context ring is a button. Without the agent's breakdown it looks like the design's ring and nothing
  * else: no pointer, no hover fill. With one (`aria-haspopup`, chat.js) it opens the breakdown: the pointer,

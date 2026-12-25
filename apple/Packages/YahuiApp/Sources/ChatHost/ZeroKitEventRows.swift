@@ -1,6 +1,6 @@
 import Foundation
 
-/// Event rows (commands, hooks, notices, recaps, peer messages, task notices, gaps, …): one line in the conversation,
+/// Event rows (commands, hooks, notices, recaps, side questions, peer messages, task notices, gaps, …): one line in the conversation,
 /// and what each opens to as the cards of a tool row's opened view (`ToolView`), drawn by the controller
 /// (`drawEventRow`), the same rows on every platform.
 extension ZeroKitChatTimeline {
@@ -20,6 +20,8 @@ extension ZeroKitChatTimeline {
         public var opened: [ToolView] = []
         /// A recap's text, cut to `recapLines` lines until opened.
         public var recap: Recap? = nil
+        /// A side question and its answer, drawn whole as a block of its own.
+        public var aside: Aside? = nil
         public var gap: Gap? = nil
         /// A task notice's task: notices of one task next to each other are one row (`DisplayRow.earlier`).
         public var taskId: String? = nil
@@ -31,8 +33,8 @@ extension ZeroKitChatTimeline {
             self.isError = isError
         }
 
-        /// A card of its own (an error, a gap, a recap) rather than a line.
-        public var isCard: Bool { isError || gap != nil || recap != nil }
+        /// A card of its own (an error, a gap, a recap, a side question) rather than a line.
+        public var isCard: Bool { isError || gap != nil || recap != nil || aside != nil }
         public var opens: Bool { !opened.isEmpty }
     }
 
@@ -40,6 +42,21 @@ extension ZeroKitChatTimeline {
         /// The text as carried, or a body's preview until it is read.
         public let text: String
         public let content: ContentBody?
+    }
+
+    /// A side question (`side_question`, in no turn): the user's words and the answer as Markdown, each carried or
+    /// held by reference (a reference read whole when drawn), and its state's word ("Answering…" while it runs, "No
+    /// answer" when it failed, none otherwise).
+    public struct Aside: Equatable, Hashable, Sendable {
+        /// The question as carried, or its body's preview until it is read.
+        public let question: String?
+        public let questionContent: ContentBody?
+        /// The answer drawn as a plan's document is (`ToolView.plan`: carried Markdown or a body read whole).
+        public let answer: ToolView?
+        public let state: String
+        public let askedAt: String?
+
+        public var stateWord: String? { state == "running" ? "Answering…" : state == "failed" ? "No answer" : nil }
     }
 
     /// A history gap: whether reading the record again can help (`retryable`), and what the gap is in words.
@@ -51,9 +68,10 @@ extension ZeroKitChatTimeline {
     /// A recap shows this many lines until "Show more".
     public static let recapLines = 3
 
-    /// The bodies an event row draws held by reference: its opened cards' and its recap's.
+    /// The bodies an event row draws held by reference: its opened cards', its recap's and its side question's.
     static func referencedBodies(_ ev: StatusEvent, opened: Bool) -> [ContentBody] {
         (opened ? ev.opened.compactMap(\.content) : []) + (ev.recap?.content.map { [$0] } ?? [])
+            + [ev.aside?.questionContent, ev.aside?.answer?.content].compactMap { $0 }
     }
 
     /// The earlier notices of a run of one task's notices, as the row opens to them.
@@ -126,6 +144,20 @@ extension ZeroKitChatTimeline {
         let text = (bodyText(obj["body"]) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         var ev = StatusEvent(badge: "Recap", title: text, detail: nil, isError: false)
         ev.recap = Recap(text: text, content: body)
+        return ev
+    }
+
+    static func sideQuestionEvent(_ obj: [String: Any]) -> StatusEvent {
+        let q = bodyText(obj["question"])?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let answer: ToolView? = if let body = contentBody(obj["answer"]) {
+            ToolView(kind: .plan, rows: [], content: body)
+        } else if let md = bodyText(obj["answer"]), !md.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            ToolView(kind: .plan, rows: [], markdown: md)
+        } else { nil }
+        let aside = Aside(question: q.flatMap { $0.isEmpty ? nil : $0 }, questionContent: contentBody(obj["question"]), answer: answer,
+                          state: obj["state"] as? String ?? "completed", askedAt: obj["asked_at"] as? String)
+        var ev = StatusEvent(badge: "Aside", title: aside.question ?? "", detail: aside.stateWord, isError: aside.state == "failed")
+        ev.aside = aside
         return ev
     }
 

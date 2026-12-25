@@ -1006,6 +1006,8 @@ import simd
             built = RowSelectionText(lines: row.isExpanded && itemDetailWait(row) == nil ? lines : [])
         case .turnChanges(let chg):
             built = RowSelectionText(lines: row.isExpanded ? openTurnChangeFiles(chg).flatMap(turnChangeDiffLines) : [])
+        case .statusEvent(let ev) where ev.aside != nil:
+            built = RowSelectionText(lines: ev.aside.map(asideSelectionLines) ?? [])
         default:
             built = RowSelectionText(lines: [])
         }
@@ -2834,7 +2836,7 @@ import simd
         case .workRun, .workingStatus:
             return true
         case .statusEvent(let ev):
-            return ev.recap == nil && !row.isExpanded
+            return ev.recap == nil && ev.aside == nil && !row.isExpanded
         case .toolCall, .reasoning, .turnChanges:
             return !row.isExpanded
         case .turnStatus(let line):
@@ -5517,8 +5519,48 @@ import simd
         return readWaitLineH
     }
 
+    /// A side question's words as far as its body held by reference is read (its preview before).
+    private func asideQuestion(_ a: ZeroKitChatTimeline.Aside) -> String? {
+        guard let body = a.questionContent, let loaded = timeline.loadedContent[body.content.key] else { return a.question }
+        let t = loaded.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? nil : t
+    }
+
+    /// A side question's selectable text: the question's lines, then the answer's Markdown as its blocks read.
+    private func asideSelectionLines(_ a: ZeroKitChatTimeline.Aside) -> [String] {
+        var out = asideQuestion(a)?.components(separatedBy: "\n") ?? []
+        if let answer = a.answer, case let blocks = planBlocks(answer, nil), !blocks.isEmpty {
+            out += ZeroKitMarkdown.SelectionText(blocks: blocks).text.components(separatedBy: "\n")
+        }
+        return out
+    }
+
+    private func asideQuestionLines(_ row: ZeroKitChatTimeline.DisplayRow, _ a: ZeroKitChatTimeline.Aside, widthPt: Float, zoom: Float,
+                                    atlas: GlyphAtlas?) -> [String] {
+        guard let q = asideQuestion(a) else { return [] }
+        let w = max(60, widthPt - 20)
+        return wrappedToolLines(cacheKey: "aside:\(row.id)#\(q.count)#\(q.hashValue)#\(Int(w.rounded()))#\(zoomPercent)",
+                                rawLines: q.components(separatedBy: "\n"), widthPt: w, role: .medium, sizePt: CGFloat(12 * zoom), atlas: atlas)
+    }
+
+    /// A side question's block: "Aside" (and its state's word) on the first line, the question's lines, the answer's
+    /// Markdown blocks 6 pt under them, a read's tail line under a body held by reference until it is read whole.
+    private func asideHeight(_ row: ZeroKitChatTimeline.DisplayRow, _ a: ZeroKitChatTimeline.Aside, widthPt: Float, zoom: Float,
+                             palette: ResolvedColors, atlas: GlyphAtlas?) -> Float {
+        let lines = asideQuestionLines(row, a, widthPt: widthPt, zoom: zoom, atlas: atlas)
+        let tails = [a.questionContent, a.answer?.content].compactMap { $0 }.filter { timeline.contentTail($0.content) != nil }
+        var h: Float = 24 + Float(lines.count) * 17 * zoom + Float(tails.count) * readWaitLineH
+        let blocks = a.answer.map { planBlocks($0, nil) } ?? []
+        for (i, b) in blocks.enumerated() {
+            h += (i > 0 || !lines.isEmpty ? 6 : 0) + measureMarkdownBlock(b, blockKey: "\(row.id):aside:\(i)", revision: row.entry.revision,
+                                                                          widthPt: max(40, widthPt - 20), zoom: zoom, palette: palette, atlas: atlas)
+        }
+        return h + 8
+    }
+
     private func eventRowHeight(_ row: ZeroKitChatTimeline.DisplayRow, _ ev: ZeroKitChatTimeline.StatusEvent, widthPt: Float, zoom: Float,
                                 palette: ResolvedColors, atlas: GlyphAtlas?) -> Float {
+        if let aside = ev.aside { return asideHeight(row, aside, widthPt: widthPt, zoom: zoom, palette: palette, atlas: atlas) }
         if let recap = ev.recap {
             let lines = recapLines(row, recap, widthPt: widthPt, zoom: zoom, atlas: atlas)
             let cut = lines.count > ZeroKitChatTimeline.recapLines
@@ -5565,9 +5607,9 @@ import simd
         return pw
     }
 
-    /// An event row: a recap's card cut to its first lines, a gap's card with Retry, an error's card, a line that
-    /// opens to its cards (a command's output, a peer message's fields and payload, a run's earlier notices), or a
-    /// plain line.
+    /// An event row: a recap's card cut to its first lines, a side question's block, a gap's card with Retry, an
+    /// error's card, a line that opens to its cards (a command's output, a peer message's fields and payload, a run's
+    /// earlier notices), or a plain line.
     private func drawEventRow(_ row: ZeroKitChatTimeline.DisplayRow, _ ev: ZeroKitChatTimeline.StatusEvent, index: Int, rect: CGRect, alpha: Float,
                               ctx: RenderContext, clip: CGRect, palette: ResolvedColors, zoom: Float, hoveredID: String?) {
         let entry = row.entry
@@ -5608,6 +5650,54 @@ import simd
             if let body = recap.content {
                 drawContentTail(body, whole: true, what: "the recap", retryId: "content-retry:\(row.id):recap", xPt: Float(rect.minX) + 10,
                                 yPt: y, alpha: alpha, ctx: ctx, clip: rowClip, palette: palette, hoveredID: hoveredID)
+            }
+            return
+        }
+
+        if let aside = ev.aside {
+            // Beside the turn: a quiet card in the recap's style, never a bubble or an answer, nothing to press.
+            ctx.addRect(rect, radiusPt: 8, fill: palette.codeBg.withAlpha(0.5), border: palette.line, borderWidthPt: 0.5,
+                        opacity: alpha, clipPt: rowClip, layer: .cards)
+            let x = Float(rect.minX) + 10
+            let lw = ctx.drawText("Aside", xPt: x, yPt: Float(rect.minY) + 6, role: .semibold, sizePt: CGFloat(11 * zoom),
+                                  color: palette.textSecondary, opacity: alpha, clipPt: rowClip, layer: .cards)
+            if let word = aside.stateWord {
+                ctx.drawText(word, xPt: x + lw + 8, yPt: Float(rect.minY) + 6, role: .regular, sizePt: CGFloat(11 * zoom),
+                             color: aside.state == "failed" ? palette.danger : palette.textSecondary, opacity: alpha, clipPt: rowClip, layer: .cards)
+            }
+            for body in [aside.questionContent, aside.answer?.content].compactMap({ $0 }) { wantContent(body.content, whole: true, atEnd: true) }
+            let lineH = 17 * zoom
+            var y = Float(rect.minY) + 24
+            let lines = asideQuestionLines(row, aside, widthPt: Float(rect.width), zoom: zoom, atlas: ctx.atlas)
+            for (k, line) in lines.enumerated() {
+                let w = ctx.drawText(line, xPt: x, lineTopPt: y, role: .medium, sizePt: CGFloat(12 * zoom),
+                                     color: palette.textPrimary, opacity: alpha, clipPt: rowClip, layer: .cards)
+                registerSelectableLine(SelectableLine(blockID: row.id, blockIndex: index, lineOrdinal: k, text: line,
+                                                      rectPt: CGRect(x: CGFloat(x), y: CGFloat(y), width: CGFloat(w), height: CGFloat(lineH)),
+                                                      role: .medium, sizePt: CGFloat(12 * zoom)))
+                y += lineH
+            }
+            if let body = aside.questionContent, timeline.contentTail(body.content) != nil {
+                drawContentTail(body, whole: true, what: "the question", retryId: "content-retry:\(row.id):aside-q", xPt: x, yPt: y,
+                                alpha: alpha, ctx: ctx, clip: rowClip, palette: palette, hoveredID: hoveredID)
+                y += readWaitLineH
+            }
+            let textW = max(40, Float(rect.width) - 20)
+            for (i, b) in (aside.answer.map { planBlocks($0, nil) } ?? []).enumerated() {
+                if i > 0 || !lines.isEmpty { y += 6 }
+                let sub = "\(row.id):aside:\(i)"
+                let bh = measureMarkdownBlock(b, blockKey: sub, revision: entry.revision, widthPt: textW, zoom: zoom, palette: palette, atlas: ctx.atlas)
+                if y + bh >= Float(clip.minY) - 80 && y <= Float(clip.maxY) + 80 {
+                    var ord = (i + 1) << 20
+                    _ = drawMarkdownBlock(b, blockID: row.id, blockSubKey: sub, revision: entry.revision, blockIndex: index, lineOrd: &ord,
+                                          xPt: x, yPt: y, widthPt: textW, alpha: alpha, ctx: ctx, clip: rowClip, palette: palette,
+                                          zoom: zoom, hoveredID: hoveredID)
+                }
+                y += bh
+            }
+            if let body = aside.answer?.content {
+                drawContentTail(body, whole: true, what: "the answer", retryId: "content-retry:\(row.id):aside-a", xPt: x, yPt: y,
+                                alpha: alpha, ctx: ctx, clip: rowClip, palette: palette, hoveredID: hoveredID)
             }
             return
         }

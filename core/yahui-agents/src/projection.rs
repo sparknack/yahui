@@ -258,6 +258,14 @@ impl Projection {
         self.current_turn = saved;
     }
 
+    /// Creates an item in no turn while a turn runs: a record beside the
+    /// conversation (a side question) that does not belong to the turn.
+    pub fn upsert_outside_turn(&mut self, id: impl Into<ItemId>, pos: u64, created_at: Option<&str>, body: ItemBody) {
+        let saved = self.current_turn.take();
+        self.upsert(id, pos, created_at, body);
+        self.current_turn = saved;
+    }
+
     /// Changes an item in place; marks it changed only when it changed.
     pub fn update(&mut self, id: &(impl Borrow<str> + ?Sized), f: impl FnOnce(&mut ItemBody)) -> bool {
         let Some((_, it)) = self.items.get_mut(id.borrow()) else {

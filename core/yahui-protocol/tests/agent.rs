@@ -59,6 +59,7 @@ fn snapshot_round_trips_and_covers_every_family() {
         "config_change",
         "notice",
         "recap",
+        "side_question",
         "peer_message",
         "task_notice",
         "request_record",
@@ -119,6 +120,37 @@ fn session_rate_limits_keep_their_period() {
         wire,
         json!({"window": "seven_day", "period_s": 604_800, "used_percent": 31.5})
     );
+}
+
+/// A side question is in no turn; what the source does not have stays out
+/// on the wire, and a state word this version does not know is kept.
+#[test]
+fn a_side_question_serializes_in_no_turn() {
+    let s = snapshot();
+    let it = s.items.iter().find(|i| i.kind() == "side_question").unwrap();
+    assert!(it.turn_id.is_none());
+    let ItemBody::SideQuestion(q) = &it.body else { panic!("not a side question") };
+    assert_eq!(q.state, SideQuestionState::Completed);
+    assert_eq!(q.question.as_ref().and_then(|b| b.text.as_deref()), Some("Which file holds the cache?"));
+    assert_eq!(q.asked_at.as_deref(), Some("2026-07-01T10:20:00Z"));
+
+    let running = Item {
+        id: ItemId::from("btw:1"),
+        position: yahui_protocol::ids::Position::from(1024),
+        revision: Revision::from(0),
+        turn_id: None,
+        created_at: None,
+        head: false,
+        body: ItemBody::SideQuestion(SideQuestion { state: SideQuestionState::Running, question: Some(Body::inline("Why?")), answer: None, asked_at: None }),
+    };
+    assert_eq!(
+        serde_json::to_value(&running).unwrap(),
+        json!({"id": "btw:1", "position": "1024", "revision": "0", "kind": "side_question", "state": "running", "question": {"text": "Why?"}})
+    );
+    let odd: Item = exact(&json!({"id": "b2", "position": "1", "revision": "1", "kind": "side_question", "state": "abandoned"}));
+    let ItemBody::SideQuestion(q) = &odd.body else { panic!("not a side question") };
+    assert_eq!(q.state, SideQuestionState::Unknown("abandoned".into()));
+    assert_eq!(SideQuestionState::Indeterminate.as_str(), "unknown");
 }
 
 #[test]

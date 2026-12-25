@@ -302,7 +302,7 @@ public final class ZeroKitChatTimeline {
     /// The item kinds this renderer knows; any other kind is unrenderable.
     static let knownKinds: Set<String> = [
         "user_message", "assistant_message", "reasoning", "tool_call", "compaction", "command", "hook", "config_change",
-        "notice", "recap", "peer_message", "task_notice", "request_record", "boundary", "gap", "unsupported", "work"
+        "notice", "recap", "side_question", "peer_message", "task_notice", "request_record", "boundary", "gap", "unsupported", "work"
     ]
 
     /// The display class of an item of protocol kind `kind` (`visibility`: a reasoning item's).
@@ -2422,6 +2422,9 @@ public final class ZeroKitChatTimeline {
 
         case "recap":
             bodyKind = .statusEvent(Self.recapEvent(obj))
+
+        case "side_question":
+            bodyKind = .statusEvent(Self.sideQuestionEvent(obj))
 
         case "peer_message":
             let fromObj = obj["from"] as? [String: Any]

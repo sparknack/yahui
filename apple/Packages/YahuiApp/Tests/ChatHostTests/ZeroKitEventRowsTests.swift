@@ -234,6 +234,80 @@ struct ZeroKitEventRowsTests {
         }
     }
 
+    // MARK: Side questions
+
+    static func raw(_ id: String, _ pos: Int, _ fields: String) -> (String, String) {
+        (id, #"{"id":"\#(id)","position":"\#(pos)","revision":"2",\#(fields)}"#)
+    }
+    static func text(_ s: String) -> String { #"[{"type":"text","body":{"text":\#(F.json(s))}}]"# }
+    static let asideLong = (1...8).map { "Point \($0): the cache is keyed by the runtime epoch, so a restart drops it." }.joined(separator: " ")
+        + "\n\n- `pages.go` reads it\n- `cache.go` holds it"
+    static let asideRefText = "The keys move with the epoch."
+    /// Asides between two answers of a turn, after its reply, after the next prompt and last: with question and answer,
+    /// the answer only, running without an answer, a long answer, an answer held by reference.
+    static let asides: [(String, String)] = [
+        raw("u1", 100, #""turn_id":"t1","kind":"user_message","blocks":\#(text("Tidy the cache."))"#),
+        raw("a1", 110, #""turn_id":"t1","kind":"assistant_message","phase":"answer","blocks":\#(text("One choice first."))"#),
+        raw("q1", 120, #""kind":"side_question","state":"completed","question":{"text":"Where does the cache live?"},"answer":{"text":"In `cache.go`, behind **one** lock."}"#),
+        raw("a2", 130, #""turn_id":"t1","kind":"assistant_message","phase":"answer","final":true,"blocks":\#(text("Kept one lock."))"#),
+        raw("q2", 140, #""kind":"side_question","state":"completed","answer":{"text":"It runs on the main branch."}"#),
+        raw("u2", 150, #""turn_id":"t2","kind":"user_message","blocks":\#(text("Now the keys."))"#),
+        raw("q3", 160, #""kind":"side_question","state":"running","question":{"text":"And the old keys?"}"#),
+        raw("q4", 170, #""kind":"side_question","state":"completed","question":{"text":"Why one lock?"},"answer":{"text":\#(F.json(asideLong))}"#),
+        raw("q5", 180, #""kind":"side_question","state":"completed","question":{"text":"Where do the keys go?"},"answer":{"content":\#(B.ref("aside-1", size: asideRefText.utf8.count, mime: "text/markdown")),"preview":"The keys"}"#),
+    ]
+
+    /// The words of a side question's state: "Answering…" while it runs, "No answer" when it failed, none otherwise;
+    /// the answer a Markdown document. Before: an unknown kind, drawn as an "Item" line.
+    @Test func aSideQuestionReadsItsFields() {
+        let ev = ZeroKitChatTimeline.sideQuestionEvent(["state": "running", "question": ["text": " Why? "]])
+        #expect(ev.badge == "Aside" && ev.aside?.question == "Why?" && ev.aside?.answer == nil && ev.aside?.stateWord == "Answering…")
+        #expect(ZeroKitChatTimeline.sideQuestionEvent(["state": "failed"]).aside?.stateWord == "No answer")
+        let done = ZeroKitChatTimeline.sideQuestionEvent(["state": "unknown", "answer": ["text": "**Yes**"]])
+        #expect(done.aside?.stateWord == nil && done.aside?.answer?.markdown == "**Yes**" && done.aside?.question == nil && done.isCard)
+        #expect(ZeroKitChatTimeline.displayClass(kind: "side_question", visibility: nil) == .plain)
+    }
+
+    /// A side question is a block of its own where it sits (between two answers of a turn, after the reply, after
+    /// the next prompt, last): the question's words, the answer's Markdown wrapped in the pane and drawn whole, an
+    /// answer held by reference read when drawn; nothing to press; its words selectable and copied as they read.
+    /// Before: one "Item" line with the kind's name.
+    @Test func aSideQuestionIsABlockOfItsOwn() async throws {
+        for mode in F.modes {
+            let reads = EventReader()
+            let f = try F.Fixture(items: Self.asides, light: mode.light, width: mode.width, height: 1800, prompts: false)
+            f.controller.contentReader = reads.reader
+            let hits = try f.settle(shot: "event-aside-\(mode.name)")
+            let ids = f.controller.rowsOnScreenForTesting().map(\.id)
+            for (a, b) in [("u1", "q1"), ("q1", "a2"), ("a2", "q2"), ("q2", "u2"), ("u2", "q3"), ("q3", "q4"), ("q4", "q5")] {
+                #expect((ids.firstIndex(of: a) ?? .max) < (ids.firstIndex(of: b) ?? -1), "\(mode.name): \(a) before \(b) in \(ids)")
+            }
+            #expect(f.lines("q1").first?.text == "Where does the cache live?", "\(mode.name)")
+            #expect(f.lines("q1").dropFirst().map(\.text).joined(separator: " ").contains("cache.go"), "\(mode.name): the answer's words")
+            #expect(f.lines("q2").map(\.text) == ["It runs on the main branch."], "\(mode.name): the answer only")
+            #expect(f.lines("q3").map(\.text) == ["And the old keys?"], "\(mode.name): running, no answer yet")
+            #expect((f.height("q4") ?? 0) > (f.height("q1") ?? 0) + 60, "\(mode.name): the long answer drawn whole")
+            for l in ["q1", "q4"].flatMap({ f.lines($0) }) { #expect(l.rectPt.maxX <= mode.width, "\(mode.name): \(l.text) inside the pane") }
+            #expect(!hits.contains { h in ["q1", "q2", "q3", "q4"].contains { h.id.hasSuffix($0) } }, "\(mode.name): nothing to press")
+            f.expectLaidOut("\(mode.name) drawn")
+            let q4 = f.lines("q4")
+            if let first = q4.first, let last = q4.last {
+                let copied = try f.copy(from: first, to: last)
+                // The drag ends where the last line measures in one font; its code span is wider, so its last word stays out.
+                #expect(copied?.hasPrefix("Why one lock?\nPoint 1:") == true && copied?.contains("pages.go reads it\ncache.go holds") == true,
+                        "\(mode.name): \(copied ?? "nil")")
+            }
+
+            await B.spin()
+            #expect(reads.calls == ["aside-1"], "\(mode.name): an answer held by reference is read when drawn")
+            reads.answer("aside-1", Self.asideRefText)
+            await B.spin()
+            _ = try f.settle(shot: "event-aside-read-\(mode.name)")
+            #expect(f.lines("q5").map(\.text) == ["Where do the keys go?", Self.asideRefText], "\(mode.name)")
+            f.expectLaidOut("\(mode.name) read")
+        }
+    }
+
     // MARK: Peer messages
 
     /// A peer message's row shows its route, type and state and opens to its fields and its payload: Markdown drawn

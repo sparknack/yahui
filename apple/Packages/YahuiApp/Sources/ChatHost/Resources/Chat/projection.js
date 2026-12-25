@@ -74,7 +74,7 @@
   // store keeps them, so the setting takes effect at once. Requests, errors,
   // notices, outcomes and "answer in the terminal" states are never covered.
   const KINDS = new Set(['user_message', 'assistant_message', 'reasoning', 'tool_call', 'compaction', 'command', 'hook', 'config_change',
-    'notice', 'recap', 'peer_message', 'task_notice', 'request_record', 'boundary', 'gap', 'unsupported', 'work']);
+    'notice', 'recap', 'side_question', 'peer_message', 'task_notice', 'request_record', 'boundary', 'gap', 'unsupported', 'work']);
   function isUnrenderable(it) {
     return it.kind === 'unsupported' || it.kind === 'gap' || !KINDS.has(it.kind)
       || (it.kind === 'reasoning' && it.visibility === 'encrypted');
@@ -283,6 +283,9 @@
         if (cur && t !== null && cur.turnId === t) cur.quiet.push(it);
         continue;
       }
+      // A side question is in no turn, yet drawn where it was asked: inside a turn's group it stays in the group
+      // (the turn is not cut in two), a row of its own like a notice.
+      if (cur && it.kind === 'side_question') { cur.items.push(it); continue; }
       if (!cur || cur.turnId !== t || t === null) {
         cur = { turnId: t, items: [], quiet: [], start: i, compaction: null, memo: null };
         groups.push(cur);
@@ -582,7 +585,7 @@
           else if (!toolRunning && !compacting && !thinkingStep) {
             const writing = last && last.kind === 'assistant_message' && last.phase !== 'commentary';
             // From every item of the turn: hidden thinking is still thinking.
-            const onlyPrompt = gi.every(x => x.kind === 'user_message') && (!hidden || all.filter(x => x.turn_id === g.turnId).every(x => x.kind === 'user_message'));
+            const onlyPrompt = gi.every(x => x.kind === 'user_message' || x.kind === 'side_question') && (!hidden || all.filter(x => x.turn_id === g.turnId).every(x => x.kind === 'user_message'));
             const label = writing ? 'Writing…' : onlyPrompt ? 'Waiting for ' + (state.agentName || 'the agent') + '…' : said || 'Thinking…';
             push({ key: 'working:' + g.turnId, type: 'working', ver: (writing ? 'w' : onlyPrompt ? 'p' : 't') + (turn.started_at || '') + label, label,
                    writing, waiting: onlyPrompt, since: activity.since || turn.started_at || null });
@@ -681,9 +684,10 @@
     return { key, type: 'working', ver: 'k' + (since || ''), label: 'Compacting context…', compacting: true, writing: false, waiting: false, since: since || null };
   }
 
-  /** The last item that is not a run's `work` item (a run's `work` item sorts beside its first member). */
+  /** The last item that is not a run's `work` item (a run's `work` item sorts beside its first member) nor a side
+   *  question (beside the turn: what the turn does is what came before it). */
   function lastMember(items) {
-    for (let i = items.length - 1; i >= 0; i--) if (items[i].kind !== 'work') return items[i];
+    for (let i = items.length - 1; i >= 0; i--) if (items[i].kind !== 'work' && items[i].kind !== 'side_question') return items[i];
     return items[items.length - 1];
   }
 

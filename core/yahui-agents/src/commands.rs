@@ -234,7 +234,8 @@ pub static OMP: Table = Table {
         ("resume", "[session id|@claude|@codex]", "Resume a different session", S, true),
         ("pin", "[session id]", "Pin or unpin a session at the top of the resume list", P, true),
         ("unpin", "[session id]", "Unpin a session from the top of the resume list", P, true),
-        ("btw", "[question]", "Ask a side question, or browse this session's BTW history", T, true),
+        // The answer is kept: a side question in the record (`side_question`), not only in the terminal.
+        ("btw", "[question]", "Ask a side question, or browse this session's BTW history", P, true),
         ("tan", "<work>", "Run a full background agent on tangential work", P, true),
         ("omfg", "<complaint>", "Forge a TTSR rule from a complaint to stop a recurring behavior", P, true),
         ("cleanse", "[request] [--all]", "Detect and fix project diagnostics with weighted parallel subagents", P, true),
@@ -1691,9 +1692,9 @@ mod tests {
         }
         assert_eq!(class_of(&CODEX, "/new"), Some(Class::Session));
         assert_eq!(class_of(&PI, "/model x"), Some(Class::Picker));
-        // Side questions answered only in the terminal: Codex's and omp's `/btw`.
+        // Side questions answered only in the terminal: Codex's `/btw`. omp keeps its answer in the record.
         assert_eq!(class_of(&CODEX, "/btw why?"), Some(Class::TerminalAnswer));
-        assert_eq!(class_of(&OMP, "/btw why?"), Some(Class::TerminalAnswer));
+        assert_eq!(class_of(&OMP, "/btw why?"), Some(Class::Plain));
     }
 
     #[test]

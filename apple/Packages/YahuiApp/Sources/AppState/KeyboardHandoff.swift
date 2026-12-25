@@ -73,7 +73,7 @@ import Foundation
 // iPad: from nothing only with a hardware keyboard; the software keyboard is never raised by a focus change,
 // only kept up for the pane the focus moved to.
 
-/// A view that holds a pane's keyboard: its terminal or its chat page.
+/// A view that holds a pane's keyboard: its terminal, its chat page, or its native chat's message box or conversation.
 @MainActor public protocol PaneKeyboardView: AnyObject {}
 
 extension KeyboardHandoff {

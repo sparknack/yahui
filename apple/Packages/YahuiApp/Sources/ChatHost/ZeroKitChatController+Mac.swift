@@ -100,6 +100,9 @@ import ZeroKitMac
 
 extension ZeroKitChatController: ZeroKitPageController {}
 
+/// The conversation holds a pane's keyboard (a click in its text, a selection), as its message box does.
+extension ZeroKitCanvasView: PaneKeyboardView {}
+
 // The Mac's pointer, trackpad and wheel, keyboard, context menu and window focus.
 extension ZeroKitChatController {
     /// The Mac canvas this controller draws in.
@@ -139,6 +142,11 @@ extension ZeroKitChatController {
     /// (its keys: SwiftUI holds them on the view that hosts the whole pane).
     func holdsKeyboard(_ w: NSWindow) -> Bool {
         guard let fr = w.firstResponder as? NSView, fr.window === w else { return cardHoldsKeyboard }
+        return owns(fr)
+    }
+
+    /// `fr`, its window's first responder, is something of this pane (`holdsKeyboard`).
+    public func owns(_ fr: NSView) -> Bool {
         if let web = ChatViewRegistry.shared.existing(machineId: machineId, paneId: paneId, model: model)?.webView,
            fr === web || fr.isDescendant(of: web) {
             return true

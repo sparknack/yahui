@@ -2007,7 +2007,8 @@ struct ZeroKitComposerTextView: NSViewRepresentable {
         }
     }
 
-    final class ZeroKitInputTextView: NSTextView {
+    /// The message box: a pane's keyboard view (the focus moved to another pane takes the keyboard from it).
+    final class ZeroKitInputTextView: NSTextView, PaneKeyboardView {
         var placeholderColor: NSColor = .secondaryLabelColor
         /// The text colour last applied to the text.
         var appliedTextColor: NSColor?

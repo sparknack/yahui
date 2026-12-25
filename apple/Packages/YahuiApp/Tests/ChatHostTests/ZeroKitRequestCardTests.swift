@@ -442,6 +442,20 @@ struct ZeroKitRequestCardTests {
         c.canvasView = nil
     }
 
+    /// The message box and the conversation are a pane's keyboard views: another pane the focus moved to (a terminal, a
+    /// chat page) takes the keyboard from them, as from another pane's terminal.
+    @Test func theBoxAndTheConversationHoldAPanesKeyboard() throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        let canvas = try ZeroKitCanvasView(frame: NSRect(x: 0, y: 100, width: 400, height: 400))
+        let box = ZeroKitComposerTextView.ZeroKitInputTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 80))
+        let other = Plate(frame: NSRect(x: 450, y: 0, width: 450, height: 500))
+        for v: NSView in [canvas, box, other] { window.contentView?.addSubview(v) }
+        for v: NSView in [box, canvas] {
+            #expect(window.makeFirstResponder(v))
+            #expect(KeyboardHandoff.holder(of: window, for: other) == .otherPane, "\(type(of: v))")
+        }
+    }
+
     // MARK: E. The message box while an input method composes
 
     @MainActor @Observable final class Box {

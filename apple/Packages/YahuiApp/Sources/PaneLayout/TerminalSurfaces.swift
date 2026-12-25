@@ -141,6 +141,24 @@ struct TerminalPaneContent: NSViewRepresentable {
         view.host(nil)
     }
 }
+
+/// Mac: whether the focused pane takes its window's keyboard when the focus moved to it
+/// (`KeyboardHandoff.focusedPaneTakes`), from what holds it now, seen from the pane's own views. A pane whose
+/// views are not in a window takes nothing: they claim the keyboard as they enter.
+@MainActor public enum PaneKeyboard {
+    /// The pane's terminal or chat page `own`.
+    public static func takes(own: NSView, explicit: Bool = false) -> Bool {
+        guard let w = own.window else { return false }
+        return KeyboardHandoff.focusedPaneTakes(from: KeyboardHandoff.holder(of: w, for: own), explicit: explicit)
+    }
+
+    /// The pane's native chat: what of it holds the keyboard keeps it (`ZeroKitChatController.owns`: its box, its
+    /// conversation, a field or card drawn in it).
+    public static func takes(zeroKit zk: ZeroKitChatController, explicit: Bool = false) -> Bool {
+        guard let w = zk.composerTextView?.window ?? zk.canvasView?.window else { return false }
+        return KeyboardHandoff.focusedPaneTakes(from: KeyboardHandoff.holder(of: w, owns: zk.owns), explicit: explicit)
+    }
+}
 #else
 import AppState
 import ChatHost

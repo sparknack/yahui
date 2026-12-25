@@ -296,10 +296,10 @@ import TerminalSession
     /// Herdr focuses its pane and draws the tab's cursor there.
     func syncFocusedTerminal() {
         sessions.current(for: self)?.focusTerminal(focusKey.terminal)
-        #if os(iOS)
         // A chat pane the focus moved to takes the keyboard if it was in use (a terminal's view claims it
         // itself: `TerminalPaneContent`).
         keyboardFollowsFocus(explicit: false, chatOnly: true)
+        #if os(iOS)
         // A passing panel (the tab overview) let a pane's keyboard go: the focused pane's view takes it.
         if keyboardPassedOn == nil {
             keyboardPassedOn = NotificationCenter.default.addObserver(forName: KeyboardHandoff.passedOn, object: nil, queue: .main) { [weak self] _ in
@@ -313,48 +313,51 @@ import TerminalSession
     @ObservationIgnored private var keyboardPassedOn: NSObjectProtocol?
     #endif
 
-    /// Gives the keyboard to the displayed tab's focused pane: its chat page
-    /// or its terminal (a workspace switched to with a click on its row; the
+    /// Gives the keyboard to the displayed tab's focused pane (a workspace switched to with a click on its row; the
     /// list kept the keyboard otherwise).
     func focusDisplayedPane() {
-        #if os(macOS)
-        guard model.focusArea == .panes, let tab = model.displayedTab, let paneId = model.window.focusedPane(in: tab),
-              let m = model.window.selectedWorkspace?.machineId else { return }
-        if model.paneMode(m, paneId) == .chat, let c = ChatViewRegistry.shared.existing(machineId: m, paneId: paneId, model: model),
-           let w = c.webView.window {
-            if w.firstResponder !== c.webView { w.makeFirstResponder(c.webView) }
-        } else if let tid = model.displayedCatalog?.pane(paneId)?.terminalId, let s = surfaces.surface(tid), let w = s.view.window {
-            if w.firstResponder !== s.view { w.makeFirstResponder(s.view) }
-        }
-        #else
         keyboardFollowsFocus(explicit: true)
-        #endif
     }
 
-    #if os(iOS)
-    /// iPad: the displayed tab's focused pane takes the keyboard when the focus moved there without a tap
-    /// in it (`PaneKeyboard`): from another pane's view always, from nothing only with a hardware keyboard
-    /// (the software keyboard is never raised by it), from a text field or the sidebar only when the user
-    /// moved the focus on purpose (`explicit`: Back / Forward). A terminal not in the window yet claims it as
-    /// it enters (`TerminalPaneContent`); a chat page still loading gives it to its composer once ready.
+    /// The displayed tab's focused pane takes the keyboard when the focus moved there without a click or tap in it
+    /// (⌥⌘arrows, Back / Forward, a closed neighbour, a workspace row), by one rule for its terminal, its chat page
+    /// and its native chat (`PaneKeyboard`): from another pane's view always; from nothing on the Mac, and on the
+    /// iPad only with a hardware keyboard (the software keyboard is never raised by it); from a text field, the
+    /// sidebar or the search panel only when the user moved the focus on purpose (`explicit`: Back / Forward). A
+    /// terminal takes it into its view, a chat page into its composer, a native chat into its message box unless
+    /// something of that pane holds it. A view not in the window yet claims it as it enters
+    /// (`TerminalPaneContent`, `ChatPaneContent.claim`); a chat page still loading gives it to its composer once
+    /// ready. `chatOnly`: a terminal's view claims it itself.
     func keyboardFollowsFocus(explicit: Bool, chatOnly: Bool = false) {
         guard shown, model.focusArea == .panes, let tab = model.displayedTab, let paneId = model.window.focusedPane(in: tab),
               let m = model.window.selectedWorkspace?.machineId else { return }
         if model.paneMode(m, paneId) == .chat, model.chatRenderer(m, paneId) == .zerokit {
-            // Its native box holds the keyboard as a chat page's does (`KeyboardHandoff.chatFocus`).
-            guard let zk = ZeroKitChatRegistry.shared.existing(machineId: m, paneId: paneId, model: model),
-                  PaneKeyboard.takes(own: nil, paneKey: "\(m)/\(paneId)", explicit: explicit) else { return }
+            guard let zk = ZeroKitChatRegistry.shared.existing(machineId: m, paneId: paneId, model: model) else { return }
+            #if os(macOS)
+            guard PaneKeyboard.takes(zeroKit: zk, explicit: explicit) else { return }
+            #else
+            // Its native box says when it holds the keyboard, as a chat page does (`KeyboardHandoff.chatFocus`).
+            guard PaneKeyboard.takes(own: nil, paneKey: "\(m)/\(paneId)", explicit: explicit) else { return }
+            #endif
             zk.focusComposer()
         } else if model.paneMode(m, paneId) == .chat {
-            guard let c = ChatViewRegistry.shared.existing(machineId: m, paneId: paneId, model: model),
-                  PaneKeyboard.takes(own: c.webView, paneKey: "\(m)/\(paneId)", explicit: explicit) else { return }
+            guard let c = ChatViewRegistry.shared.existing(machineId: m, paneId: paneId, model: model) else { return }
+            #if os(macOS)
+            guard PaneKeyboard.takes(own: c.webView, explicit: explicit) else { return }
+            c.webView.window?.makeFirstResponder(c.webView)
+            #else
+            guard PaneKeyboard.takes(own: c.webView, paneKey: "\(m)/\(paneId)", explicit: explicit) else { return }
+            #endif
             c.focusComposer()
         } else if !chatOnly, let tid = model.displayedCatalog?.pane(paneId)?.terminalId, let s = surfaces.surface(tid),
                   s.view.window != nil, PaneKeyboard.takes(own: s.view, explicit: explicit) {
+            #if os(macOS)
+            s.view.window?.makeFirstResponder(s.view)
+            #else
             s.view.becomeFirstResponder()
+            #endif
         }
     }
-    #endif
 
     /// Back / Forward: the keyboard goes with the pane shown, wherever it was in the main window (the
     /// sidebar included). The pane's view takes it now if it is in the window, else when it enters it

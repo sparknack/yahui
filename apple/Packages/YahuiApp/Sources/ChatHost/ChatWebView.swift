@@ -1159,9 +1159,16 @@ public final class ChatWKWebView: WKWebView, PaneKeyboardView {
 extension KeyboardHandoff {
     /// What holds `w`'s keyboard, seen from the focused pane's `view` (its terminal or its chat page).
     public static func holder(of w: NSWindow, for view: NSView) -> Holder {
+        holder(of: w) { $0 === view || $0.isDescendant(of: view) }
+    }
+
+    /// The same, seen from a pane whose own views `owns` tells (a native chat: `ZeroKitChatController.owns`).
+    /// Another pane's is a pane's keyboard view (`PaneKeyboardView`: a terminal, a chat page, a native chat's
+    /// message box or conversation) or a view inside one.
+    public static func holder(of w: NSWindow, owns: (NSView) -> Bool) -> Holder {
         guard let r = w.firstResponder, r !== w else { return .nothing }
         guard let v = r as? NSView else { return .elsewhere }
-        if v === view || v.isDescendant(of: view) { return .thisPane }
+        if owns(v) { return .thisPane }
         // A chat page's keyboard may be a view inside its web view.
         var x: NSView? = v
         while let c = x {

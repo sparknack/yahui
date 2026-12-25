@@ -237,8 +237,11 @@ final class HomeSearchUITests: XCTestCase {
             guard waitFor(1.5, { self.litId().map { $0 != before } ?? false }), let next = litId() else { break }
             XCTAssertFalse(ids.contains(next), "↓: a hit not lit before, lit \(next) after \(ids)")
             ids.append(next)
-            // Hits that all fit: a highlight in view moves nothing, no hit goes under the field.
-            if ids.count == 3 { XCTAssertTrue(el(ids[0]).isHittable, "↓ ↓ with hits that all fit: the first still in view") }
+            // Hits that all fit: a highlight in view moves nothing, no hit goes under the field. With the software
+            // keyboard up (the Simulator shows it when it takes the keys for no hardware keyboard) they do not all fit.
+            if ids.count == 3, !app.keyboards.firstMatch.exists {
+                XCTAssertTrue(el(ids[0]).isHittable, "↓ ↓ with hits that all fit: the first still in view")
+            }
         }
         let n = ids.count
         XCTAssertGreaterThanOrEqual(n, 3, "several hits walked: \(ids)")

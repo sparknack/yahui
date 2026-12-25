@@ -77,6 +77,19 @@ final class FakeClient: ClientAPI, @unchecked Sendable {
         lock.withLock { shownElsewhere.union(own.filter { WorkspaceVisits.fresh($0.value, at: now) }.keys) }
     }
     func workspaceShown(_ workspace: WorkspaceRef) { lock.withLock { shownCalls.append(workspace) } }
+    /// What `search` answers, and each query asked with its limit.
+    var searchHits: [SearchHit] = []
+    var searches: [(query: String, limit: Int?)] = []
+    func search(_ query: String, preferences: SidebarPreferences, own: [WorkspaceRef: Date], limit: Int?) -> [SearchHit] {
+        lock.withLock { searches.append((query, limit)); return searchHits }
+    }
+    /// What `places` answers per list, and each list asked with the current place.
+    var placeLists: [SearchList: SearchPlaces] = [:]
+    var placeCalls: [(list: SearchList, current: WorkspaceRef?)] = []
+    func places(_ list: SearchList, preferences: SidebarPreferences, own: [WorkspaceRef: Date], now: Date,
+                current: WorkspaceRef?) -> SearchPlaces {
+        lock.withLock { placeCalls.append((list, current)); return placeLists[list] ?? SearchPlaces() }
+    }
     func unwatchCatalog(machineId: String) { lock.withLock { watched.remove(machineId); calls.append("unwatch \(machineId)") } }
 
     func sidebar(preferences: SidebarPreferences) -> SidebarTree {

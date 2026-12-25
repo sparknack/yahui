@@ -22,7 +22,7 @@ struct SidebarFilterTests {
         return t
     }()
 
-    static func flat(_ filter: SidebarFilter, search: String = "", tree: SidebarTree = tree, collapsed: Set<String> = [],
+    static func flat(_ filter: SidebarFilter, search: SidebarSearch? = nil, tree: SidebarTree = tree, collapsed: Set<String> = [],
                      needsYou: [NeedsYouSection] = [], runtimes: [String: [RuntimeInfo]] = [:],
                      unplaced: [String: [String?: [TerminalInfo]]] = [:]) -> [SidebarItem] {
         SidebarItems.flatten(tree, filter: filter, search: search, collapsed: collapsed, expandedUnplaced: [],
@@ -91,42 +91,48 @@ struct SidebarFilterTests {
         #expect(SidebarFilter.needsYou.resolved(in: SidebarTree()) == .needsYou)
     }
 
-    @Test func searchKeepsMatchesAndTheLinesThatLeadToThem() {
-        let items = Self.flat(.all, search: "WT1", collapsed: ["machine:A", "workspace:r1"])
-        #expect(Self.ids(items) == ["section:machines", "machine:A", "workspace:r1", "workspace:r1-wt1"],
-                "case ignored; collapsed rows opened for the search")
-        let agents = Self.flat(.all, search: "l1 /")
-        #expect(Self.ids(agents) == ["section:agents", "agent:t2"], "a subtitle matches")
-        let empty = Self.flat(.all, search: "nothing like it")
+    /// A search's lines: the hits (the client's, `SidebarSearch`) and the lines that lead to them; collapsed rows
+    /// opened for it; no hit: one line saying so.
+    @Test func searchKeepsHitsAndTheLinesThatLeadToThem() {
+        let items = Self.flat(.all, search: SidebarSearch(rows: ["workspace:r1-wt1"]), collapsed: ["machine:A", "workspace:r1"])
+        #expect(Self.ids(items) == ["section:machines", "machine:A", "workspace:r1", "workspace:r1-wt1"])
+        #expect(Self.ids(Self.flat(.all, search: SidebarSearch(rows: ["agent:t2"]))) == ["section:agents", "agent:t2"])
+        let empty = Self.flat(.all, search: SidebarSearch())
         #expect(empty.map(\.kind) == [.noResults])
+        // A machine that is a hit: its header, not its workspaces.
+        #expect(Self.ids(Self.flat(.all, search: SidebarSearch(rows: ["machine:B"]))) == ["section:machines", "machine:B"])
     }
 
-    @Test func searchUnderEachFilter() {
-        #expect(Self.ids(Self.flat(.projects, search: "b1")) == ["section:projects", "project:alpha", "project:alpha/machine:B", "workspace:b1"])
-        #expect(Self.ids(Self.flat(.machines, search: "h1")) == ["section:machines", "machine:A", "machine:A/home/rt-a", "workspace:h1"])
-        #expect(Self.ids(Self.flat(.group("group:A/g1"), search: "b")) == ["workspace:b1"], "a member by its title or machine")
-        #expect(Self.ids(Self.flat(.group("group:A/g1"), search: "  ")) == Self.ids(Self.flat(.group("group:A/g1"))), "blank is no search")
-        let sections = [NeedsYouSection(id: "needs/p", title: "p", entries: [
-            NeedsYouEntry(id: "needs/agent:t1", agentRowId: "agent:t1", workspace: WorkspaceRef(machineId: "A", workspaceId: "r1"),
-                          tabId: "t", paneId: "p", title: "build · 2", subtitle: "Codex needs you"),
-            NeedsYouEntry(id: "needs/agent:t2", agentRowId: "agent:t2", workspace: WorkspaceRef(machineId: "A", workspaceId: "l1"),
-                          tabId: "t", paneId: "p", title: "review", subtitle: "Claude needs you"),
-        ])]
-        #expect(Self.ids(Self.flat(.needsYou, search: "codex", needsYou: sections)) == ["needs/p", "needs/agent:t1"])
+    /// With text in the field the list is from everything, whatever the filter: a workspace that Needs You,
+    /// Projects, a group or Recent does not list is found. Before: the search narrowed the filter's own lines.
+    @Test func searchListsFromEverythingWhateverTheFilter() {
+        let h1 = SidebarSearch(rows: ["workspace:h1"])
+        let expected = ["section:machines", "machine:A", "machine:A/home/rt-a", "workspace:h1"]
+        for f in [SidebarFilter.needsYou, .projects, .group("group:A/g1"), .recent, .machines] {
+            #expect(Self.ids(Self.flat(f, search: h1)) == expected, "\(f.key)")
+        }
+        // A hit inside a workspace (a tab, a pane, an agent) keeps that workspace's line.
+        let tab = SearchHit(kind: .tab, segments: [SearchSegment(role: .tab, text: "logs")],
+                            target: SearchTarget(machineId: "B", workspaceId: "b1", tabId: "t"), rows: ["workspace:b1"])
+        #expect(Self.ids(Self.flat(.needsYou, search: SidebarSearch(hits: [tab]))) ==
+                ["section:projects", "project:alpha", "project:alpha/machine:B", "workspace:b1"])
     }
 
-    @Test func searchKeepsTheRuntimesRowAndUnplacedGroupAboveAMatch() {
+    @Test func searchKeepsTheRuntimesRowAndUnplacedGroupAboveAHit() {
         let rts = [RuntimeInfo(id: "rt-a", backend: "herdr", sessionName: "default", epoch: "e", live: true, capabilities: []),
                    RuntimeInfo(id: "rt-b", backend: "herdr-core", sessionName: "default", epoch: "e", live: true, capabilities: [])]
         var t = Self.tree
         t.machines[0].children.append(T.ws("core1", "A", rt: "rt-b"))
-        let headed = Self.flat(.machines, search: "core1", tree: t, runtimes: ["A": rts])
+        let headed = Self.flat(.machines, search: SidebarSearch(rows: ["workspace:core1"]), tree: t, runtimes: ["A": rts])
         #expect(Self.ids(headed) == ["section:machines", "machine:A#rt-b", "workspace:core1"])
-        let l1 = Self.flat(.machines, search: "l1", tree: t, runtimes: ["A": rts])
+        let l1 = Self.flat(.machines, search: SidebarSearch(rows: ["workspace:l1"]), tree: t, runtimes: ["A": rts])
         #expect(Self.ids(l1) == ["section:machines", "machine:A#rt-a", "workspace:l1"], "not the next runtime's row")
+        // A machine that is a hit keeps each of its runtimes' headers.
+        let machine = Self.flat(.machines, search: SidebarSearch(rows: ["machine:A"]), tree: t, runtimes: ["A": rts])
+        #expect(Self.ids(machine) == ["section:machines", "machine:A#rt-a", "machine:A#rt-b"])
 
         let loose: [String: [String?: [TerminalInfo]]] = ["A": [nil: [TerminalInfo(id: "x9", runtimeId: "rt-a", label: "watcher")]]]
-        let found = Self.flat(.machines, search: "watch", unplaced: loose)
+        let found = Self.flat(.machines, search: SidebarSearch(terminals: ["A/x9"]), unplaced: loose)
         #expect(Self.ids(found) == ["section:machines", "machine:A", "machine:A#unplaced", "terminal:A:x9"], "a closed Unplaced group opens")
     }
 
@@ -135,11 +141,11 @@ struct SidebarFilterTests {
     @Test func recentIsAllWithOnlyTheVisitedWorkspaces() {
         let ref = { (w: String, m: String) in WorkspaceRef(machineId: m, workspaceId: w) }
         let visited: Set<WorkspaceRef> = [ref("b1", "B"), ref("l1", "A"), ref("r1-wt2", "A"), ref("gone", "A")]
-        let flat = { (search: String, collapsed: Set<String>) in
+        let flat = { (search: SidebarSearch?, collapsed: Set<String>) in
             SidebarItems.flatten(Self.tree, filter: .recent, search: search, collapsed: collapsed, expandedUnplaced: [],
                                  runtimes: { _ in [] }, unplaced: { _ in [:] }, recent: visited)
         }
-        let items = flat("", [])
+        let items = flat(nil, [])
         #expect(Self.ids(items) == ["section:projects", "project:alpha", "project:alpha/machine:B", "workspace:b1",
                                     "section:machines", "machine:A", "workspace:r1", "workspace:r1-wt2", "workspace:l1"])
         // The same depths, chevrons and order as under All.
@@ -150,14 +156,13 @@ struct SidebarFilterTests {
         let allOrder = Self.ids(Self.flat(.all))
         #expect(Self.ids(items) == allOrder.filter(Set(Self.ids(items)).contains), "All's order")
         #expect(!items.contains { $0.section == .agents }, "no Agents section")
-        // A collapsed row and the search work as under All.
-        #expect(!Self.ids(flat("", ["workspace:r1"])).contains("workspace:r1-wt2"))
-        #expect(Self.ids(flat("l1", [])) == ["section:machines", "machine:A", "workspace:l1"])
+        // A collapsed row works as under All.
+        #expect(!Self.ids(flat(nil, ["workspace:r1"])).contains("workspace:r1-wt2"))
 
         // A machine's own Unplaced terminals are no workspace; a visited workspace's are kept.
         let loose: [String: [String?: [TerminalInfo]]] = ["A": [nil: [TerminalInfo(id: "x9", runtimeId: "rt-a", label: "w")],
                                                                 "l1": [TerminalInfo(id: "x8", runtimeId: "rt-a", label: "v")]]]
-        let withLoose = SidebarItems.flatten(Self.tree, filter: .recent, search: "", collapsed: [], expandedUnplaced: [],
+        let withLoose = SidebarItems.flatten(Self.tree, filter: .recent, search: nil, collapsed: [], expandedUnplaced: [],
                                              runtimes: { _ in [] }, unplaced: { loose[$0] ?? [:] }, recent: visited)
         #expect(Self.ids(withLoose).contains("workspace:l1#unplaced") && !Self.ids(withLoose).contains("machine:A#unplaced"))
 

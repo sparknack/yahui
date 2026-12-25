@@ -669,6 +669,11 @@ void uniffi_yahui_ffi_fn_method_yahuiclient_network_changed(uint64_t ptr, RustCa
 uint64_t uniffi_yahui_ffi_fn_method_yahuiclient_open_view(uint64_t ptr, RustBuffer machine_id, RustBuffer target, uint16_t cols, uint16_t rows, uint32_t timeout_ms, RustBuffer terminals, RustBuffer trace
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_PLACES
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_PLACES
+RustBuffer uniffi_yahui_ffi_fn_method_yahuiclient_places(uint64_t ptr, RustBuffer list, RustBuffer prefs, RustBuffer own, int64_t now_ms, RustBuffer current, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_RECENT_WORKSPACES
 #define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_RECENT_WORKSPACES
 RustBuffer uniffi_yahui_ffi_fn_method_yahuiclient_recent_workspaces(uint64_t ptr, RustBuffer own, int64_t now_ms, RustCallStatus *_Nonnull out_status
@@ -682,6 +687,11 @@ uint64_t uniffi_yahui_ffi_fn_method_yahuiclient_rename_this_device(uint64_t ptr,
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_RESOLVE_MACHINE
 #define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_RESOLVE_MACHINE
 RustBuffer uniffi_yahui_ffi_fn_method_yahuiclient_resolve_machine(uint64_t ptr, RustBuffer id_or_label, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_SEARCH
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_SEARCH
+RustBuffer uniffi_yahui_ffi_fn_method_yahuiclient_search(uint64_t ptr, RustBuffer query, RustBuffer prefs, RustBuffer own, RustBuffer limit, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_SHUTDOWN
@@ -2164,6 +2174,12 @@ uint16_t uniffi_yahui_ffi_checksum_method_yahuiclient_open_view(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_PLACES
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_PLACES
+uint16_t uniffi_yahui_ffi_checksum_method_yahuiclient_places(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_RECENT_WORKSPACES
 #define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_RECENT_WORKSPACES
 uint16_t uniffi_yahui_ffi_checksum_method_yahuiclient_recent_workspaces(void
@@ -2179,6 +2195,12 @@ uint16_t uniffi_yahui_ffi_checksum_method_yahuiclient_rename_this_device(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_RESOLVE_MACHINE
 #define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_RESOLVE_MACHINE
 uint16_t uniffi_yahui_ffi_checksum_method_yahuiclient_resolve_machine(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_SEARCH
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_SEARCH
+uint16_t uniffi_yahui_ffi_checksum_method_yahuiclient_search(void
     
 );
 #endif

@@ -277,6 +277,9 @@ public enum SidebarRead {
     /// from the selection: selecting a line that is not a tree row would clear the workspace. Return
     /// shows its terminal (`AppModel.showPeekAtCursor`); a selected row clears it.
     public var terminalCursor: SidebarTerminalCursor?
+    /// A row the window's list scrolls to once (a search hit shown in the sidebar, `AppModel.reveal`); the list
+    /// clears it.
+    public var reveal: String?
 
     public func setCollapsed(_ id: String, _ collapsed: Bool) {
         guard collapsed != isCollapsed(id) else { return }

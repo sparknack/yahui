@@ -186,7 +186,7 @@ public enum ShortcutCommand: String, CaseIterable, Codable, Sendable {
     case focusLeft, focusRight, focusUp, focusDown, swapLeft, swapRight, swapUp, swapDown
     case copyWorkingDirectory, toggleChatTerminal, toggleComposer, toggleMutePane
     // View
-    case toggleSidebar, toggleInspector, goBack, goForward
+    case search, toggleSidebar, toggleInspector, goBack, goForward
     case increasePaneTextSize, decreasePaneTextSize, resetPaneTextSize
     // Window
     case nextTab, previousTab, nextWorkspace, previousWorkspace
@@ -204,7 +204,7 @@ public enum ShortcutCommand: String, CaseIterable, Codable, Sendable {
         case .splitRight, .splitDown, .renamePane, .toggleMaximize, .focusLeft, .focusRight, .focusUp, .focusDown,
              .swapLeft, .swapRight, .swapUp, .swapDown, .copyWorkingDirectory, .toggleChatTerminal, .toggleComposer,
              .toggleMutePane: .pane
-        case .toggleSidebar, .toggleInspector, .goBack, .goForward,
+        case .search, .toggleSidebar, .toggleInspector, .goBack, .goForward,
              .increasePaneTextSize, .decreasePaneTextSize, .resetPaneTextSize: .view
         case .settings: .app
         default: .window
@@ -254,6 +254,7 @@ public enum ShortcutCommand: String, CaseIterable, Codable, Sendable {
         case .previousTab: KeyChord("[", [.shift, .command])
         case .nextWorkspace: KeyChord("]", [.option, .command])
         case .previousWorkspace: KeyChord("[", [.option, .command])
+        case .search: KeyChord("f", [.shift, .command])
         case .toggleSidebar: KeyChord("s", [.control, .command])
         case .toggleInspector: KeyChord("i", [.control, .command])
         case .toggleChatTerminal: KeyChord("t", [.control, .command])
@@ -438,6 +439,8 @@ extension ShortcutCommand {
     /// command (which moves the keyboard to another pane) and also went on to a view that does
     /// not take it, and macOS played its alert sound.
     public static let runFromKeyMonitor: Set<ShortcutCommand> = [
-        .goBack, .goForward, .increasePaneTextSize, .decreasePaneTextSize, .resetPaneTextSize
+        .goBack, .goForward, .increasePaneTextSize, .decreasePaneTextSize, .resetPaneTextSize,
+        // Search opens and closes wherever the keyboard is, its own field included.
+        .search
     ]
 }

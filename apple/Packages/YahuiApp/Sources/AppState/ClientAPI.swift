@@ -70,6 +70,13 @@ public protocol ClientAPI: AnyObject, Sendable {
     /// kept catalog's `shown_at` (an unreachable machine's last known times too) and `own` (this device's
     /// visits), the later of the two. On a machine whose source keeps no times only `own` counts.
     func recentWorkspaces(own: [WorkspaceRef: Date], now: Date) -> Set<WorkspaceRef>
+    /// The search over everything (yahui-client `search`; `SearchHit`): `query`'s hits, ranked, at most `limit` (nil:
+    /// all); an empty query finds nothing. `preferences`: the sidebar's; `own`: this device's visits.
+    func search(_ query: String, preferences: SidebarPreferences, own: [WorkspaceRef: Date], limit: Int?) -> [SearchHit]
+    /// One of the empty search field's lists (yahui-client `places`): Recent without `current`, or Nearby with the
+    /// index of `current`'s line. `current`: the workspace the window shows; `own`: this device's visits at `now`.
+    func places(_ list: SearchList, preferences: SidebarPreferences, own: [WorkspaceRef: Date], now: Date,
+                current: WorkspaceRef?) -> SearchPlaces
     /// This device shows the workspace now (`workspace.shown`): the library sends it in the background,
     /// only to a runtime that lists it and at most once a minute per workspace. Called where a visit is
     /// recorded, never for a preload, a peek or a background refresh.
@@ -175,6 +182,10 @@ extension ClientAPI {
         Set(own.filter { WorkspaceVisits.fresh($0.value, at: now) }.keys)
     }
     public func workspaceShown(_ workspace: WorkspaceRef) {}
+    /// A client without the library's search finds nothing.
+    public func search(_ query: String, preferences: SidebarPreferences, own: [WorkspaceRef: Date], limit: Int?) -> [SearchHit] { [] }
+    public func places(_ list: SearchList, preferences: SidebarPreferences, own: [WorkspaceRef: Date], now: Date,
+                       current: WorkspaceRef?) -> SearchPlaces { SearchPlaces() }
     public func makeCatalogReader(machineId: String) -> CatalogReader? { nil }
     public func makeSidebarReader() -> SidebarReader? { nil }
     public func machineResources(machineId: String) async throws -> MachineResourceSample? { nil }

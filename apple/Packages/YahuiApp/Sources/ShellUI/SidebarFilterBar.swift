@@ -134,7 +134,8 @@ struct SidebarHeader: View {
     }
 }
 
-/// The search field: it narrows the list under whatever filter is selected; Escape clears it.
+/// The search field: with text in it the list holds the hits of a search over everything, whatever filter is
+/// selected (`AppModel.sidebarItems`); ↓ moves into the list, Return opens its first line, Escape clears it.
 struct SidebarSearchField: View {
     let shell: Shell
     @FocusState private var focused: Bool
@@ -152,6 +153,8 @@ struct SidebarSearchField: View {
                 .font(.yahui(.macBody))
                 .focused($focused)
                 .onEscape { shell.sidebarSearch = "" }
+                .onKeyPress(.downArrow) { shell.sidebarListRequest = .first; return .handled }
+                .onSubmit { shell.sidebarListRequest = .openFirst }
                 .onChange(of: focused) { _, f in
                     // The keyboard is in the sidebar while the field has it (not the panes').
                     if f { shell.model.focusArea = .sidebar }

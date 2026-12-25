@@ -4905,6 +4905,14 @@ public protocol YahuiClientProtocol: AnyObject, Sendable {
     func openView(machineId: String, target: ViewTarget, cols: UInt16, rows: UInt16, timeoutMs: UInt32, terminals: [TerminalSize], trace: String?) async throws  -> TerminalView
     
     /**
+     * One of the empty search field's lists (`yahui_client::search::places`):
+     * Recent without the place the window shows, or Nearby with the index
+     * of its line. `current`: the workspace the window shows; `own`: this
+     * device's visits, at `now_ms`.
+     */
+    func places(list: PlaceList, prefs: SidebarPrefs, own: [WorkspaceVisit], nowMs: Int64, current: PlaceRef?)  -> Places
+    
+    /**
      * Recent: the workspaces shown in the last 24 hours on any device, from
      * every kept catalog's `shown_at` (an unreachable machine's last known
      * times too) and `own` (this device's visits), each with the later of
@@ -4923,6 +4931,14 @@ public protocol YahuiClientProtocol: AnyObject, Sendable {
      * that only one machine has.
      */
     func resolveMachine(idOrLabel: String)  -> String?
+    
+    /**
+     * The search over every machine this client knows (`yahui_client::search`):
+     * `query`'s hits, ranked, at most `limit` (none: all); an empty query
+     * finds nothing (the field shows `places`). `prefs`: the sidebar's
+     * (which projects are shared); `own`: this device's visits.
+     */
+    func search(query: String, prefs: SidebarPrefs, own: [WorkspaceVisit], limit: UInt32?)  -> [SearchHit]
     
     /**
      * Closes every connection and stops reconnecting; pending `next…`
@@ -5732,6 +5748,26 @@ open func openView(machineId: String, target: ViewTarget, cols: UInt16, rows: UI
 }
     
     /**
+     * One of the empty search field's lists (`yahui_client::search::places`):
+     * Recent without the place the window shows, or Nearby with the index
+     * of its line. `current`: the workspace the window shows; `own`: this
+     * device's visits, at `now_ms`.
+     */
+open func places(list: PlaceList, prefs: SidebarPrefs, own: [WorkspaceVisit], nowMs: Int64, current: PlaceRef?) -> Places  {
+    return try!  FfiConverterTypePlaces_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_yahui_ffi_fn_method_yahuiclient_places(
+            self.uniffiCloneHandle(),
+        FfiConverterTypePlaceList_lower(list),
+        FfiConverterTypeSidebarPrefs_lower(prefs),
+        FfiConverterSequenceTypeWorkspaceVisit.lower(own),
+        FfiConverterInt64.lower(nowMs),
+        FfiConverterOptionTypePlaceRef.lower(current),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Recent: the workspaces shown in the last 24 hours on any device, from
      * every kept catalog's `shown_at` (an unreachable machine's last known
      * times too) and `own` (this device's visits), each with the later of
@@ -5778,6 +5814,25 @@ open func resolveMachine(idOrLabel: String) -> String?  {
     uniffi_yahui_ffi_fn_method_yahuiclient_resolve_machine(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(idOrLabel),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The search over every machine this client knows (`yahui_client::search`):
+     * `query`'s hits, ranked, at most `limit` (none: all); an empty query
+     * finds nothing (the field shows `places`). `prefs`: the sidebar's
+     * (which projects are shared); `own`: this device's visits.
+     */
+open func search(query: String, prefs: SidebarPrefs, own: [WorkspaceVisit], limit: UInt32?) -> [SearchHit]  {
+    return try!  FfiConverterSequenceTypeSearchHit.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_yahui_ffi_fn_method_yahuiclient_search(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(query),
+        FfiConverterTypeSidebarPrefs_lower(prefs),
+        FfiConverterSequenceTypeWorkspaceVisit.lower(own),
+        FfiConverterOptionUInt32.lower(limit),uniffiCallStatus
     )
 })
 }
@@ -11498,6 +11553,182 @@ public func FfiConverterTypePane_lower(_ value: Pane) -> RustBuffer {
 }
 
 
+/**
+ * A line of a list. Display: the hit as a path, set in by `depth` levels.
+ */
+public struct PlaceLine: Equatable, Hashable {
+    public var hit: SearchHit
+    public var depth: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(hit: SearchHit, depth: UInt32) {
+        self.hit = hit
+        self.depth = depth
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlaceLine: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaceLine: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaceLine {
+        return
+            try PlaceLine(
+                hit: FfiConverterTypeSearchHit.read(from: &buf), 
+                depth: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlaceLine, into buf: inout [UInt8]) {
+        FfiConverterTypeSearchHit.write(value.hit, into: &buf)
+        FfiConverterUInt32.write(value.depth, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaceLine_lift(_ buf: RustBuffer) throws -> PlaceLine {
+    return try FfiConverterTypePlaceLine.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaceLine_lower(_ value: PlaceLine) -> RustBuffer {
+    return FfiConverterTypePlaceLine.lower(value)
+}
+
+
+/**
+ * A workspace: the one the window shows.
+ */
+public struct PlaceRef: Equatable, Hashable {
+    public var machineId: String
+    public var workspaceId: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(machineId: String, workspaceId: String) {
+        self.machineId = machineId
+        self.workspaceId = workspaceId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PlaceRef: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaceRef: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaceRef {
+        return
+            try PlaceRef(
+                machineId: FfiConverterString.read(from: &buf), 
+                workspaceId: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PlaceRef, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.machineId, into: &buf)
+        FfiConverterString.write(value.workspaceId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaceRef_lift(_ buf: RustBuffer) throws -> PlaceRef {
+    return try FfiConverterTypePlaceRef.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaceRef_lower(_ value: PlaceRef) -> RustBuffer {
+    return FfiConverterTypePlaceRef.lower(value)
+}
+
+
+public struct Places: Equatable, Hashable {
+    public var lines: [PlaceLine]
+    /**
+     * Control: the line of the place the window shows (Nearby's starting
+     * highlight).
+     */
+    public var current: UInt32?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(lines: [PlaceLine], 
+        /**
+         * Control: the line of the place the window shows (Nearby's starting
+         * highlight).
+         */current: UInt32?) {
+        self.lines = lines
+        self.current = current
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Places: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaces: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Places {
+        return
+            try Places(
+                lines: FfiConverterSequenceTypePlaceLine.read(from: &buf), 
+                current: FfiConverterOptionUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Places, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypePlaceLine.write(value.lines, into: &buf)
+        FfiConverterOptionUInt32.write(value.current, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaces_lift(_ buf: RustBuffer) throws -> Places {
+    return try FfiConverterTypePlaces.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaces_lower(_ value: Places) -> RustBuffer {
+    return FfiConverterTypePlaces.lower(value)
+}
+
+
 public struct ProtocolVersion: Equatable, Hashable {
     public var name: String
     public var version: UInt32
@@ -12290,6 +12521,407 @@ public func FfiConverterTypeScreenDiagnosisRecord_lift(_ buf: RustBuffer) throws
 #endif
 public func FfiConverterTypeScreenDiagnosisRecord_lower(_ value: ScreenDiagnosisRecord) -> RustBuffer {
     return FfiConverterTypeScreenDiagnosisRecord.lower(value)
+}
+
+
+/**
+ * A hidden field a word was found in (a branch, a folder, an agent's kind):
+ * display, dim after the segment's text, `matched` emphasised.
+ */
+public struct SearchExtra: Equatable, Hashable {
+    public var text: String
+    public var matched: [SearchRange]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(text: String, matched: [SearchRange]) {
+        self.text = text
+        self.matched = matched
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SearchExtra: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSearchExtra: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SearchExtra {
+        return
+            try SearchExtra(
+                text: FfiConverterString.read(from: &buf), 
+                matched: FfiConverterSequenceTypeSearchRange.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SearchExtra, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterSequenceTypeSearchRange.write(value.matched, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSearchExtra_lift(_ buf: RustBuffer) throws -> SearchExtra {
+    return try FfiConverterTypeSearchExtra.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSearchExtra_lower(_ value: SearchExtra) -> RustBuffer {
+    return FfiConverterTypeSearchExtra.lower(value)
+}
+
+
+public struct SearchHit: Equatable, Hashable {
+    public var kind: SearchKind
+    /**
+     * Outermost first; the last is the item's own.
+     */
+    public var segments: [SearchSegment]
+    public var mark: SearchMark?
+    public var target: SearchTarget
+    /**
+     * Control: the rows a narrowed sidebar keeps for it (its own row, the
+     * workspace row it is in).
+     */
+    public var rows: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: SearchKind, 
+        /**
+         * Outermost first; the last is the item's own.
+         */segments: [SearchSegment], mark: SearchMark?, target: SearchTarget, 
+        /**
+         * Control: the rows a narrowed sidebar keeps for it (its own row, the
+         * workspace row it is in).
+         */rows: [String]) {
+        self.kind = kind
+        self.segments = segments
+        self.mark = mark
+        self.target = target
+        self.rows = rows
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SearchHit: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSearchHit: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SearchHit {
+        return
+            try SearchHit(
+                kind: FfiConverterTypeSearchKind.read(from: &buf), 
+                segments: FfiConverterSequenceTypeSearchSegment.read(from: &buf), 
+                mark: FfiConverterOptionTypeSearchMark.read(from: &buf), 
+                target: FfiConverterTypeSearchTarget.read(from: &buf), 
+                rows: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SearchHit, into buf: inout [UInt8]) {
+        FfiConverterTypeSearchKind.write(value.kind, into: &buf)
+        FfiConverterSequenceTypeSearchSegment.write(value.segments, into: &buf)
+        FfiConverterOptionTypeSearchMark.write(value.mark, into: &buf)
+        FfiConverterTypeSearchTarget.write(value.target, into: &buf)
+        FfiConverterSequenceString.write(value.rows, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSearchHit_lift(_ buf: RustBuffer) throws -> SearchHit {
+    return try FfiConverterTypeSearchHit.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSearchHit_lower(_ value: SearchHit) -> RustBuffer {
+    return FfiConverterTypeSearchHit.lower(value)
+}
+
+
+/**
+ * An agent's mark: its brand key and its state word (none: muted or none).
+ */
+public struct SearchMark: Equatable, Hashable {
+    public var kind: String?
+    public var state: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: String?, state: String?) {
+        self.kind = kind
+        self.state = state
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SearchMark: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSearchMark: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SearchMark {
+        return
+            try SearchMark(
+                kind: FfiConverterOptionString.read(from: &buf), 
+                state: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SearchMark, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.kind, into: &buf)
+        FfiConverterOptionString.write(value.state, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSearchMark_lift(_ buf: RustBuffer) throws -> SearchMark {
+    return try FfiConverterTypeSearchMark.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSearchMark_lower(_ value: SearchMark) -> RustBuffer {
+    return FfiConverterTypeSearchMark.lower(value)
+}
+
+
+/**
+ * A part of a text in UTF-16 code units (an `NSRange`).
+ */
+public struct SearchRange: Equatable, Hashable {
+    public var start: UInt32
+    public var len: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(start: UInt32, len: UInt32) {
+        self.start = start
+        self.len = len
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SearchRange: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSearchRange: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SearchRange {
+        return
+            try SearchRange(
+                start: FfiConverterUInt32.read(from: &buf), 
+                len: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SearchRange, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.start, into: &buf)
+        FfiConverterUInt32.write(value.len, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSearchRange_lift(_ buf: RustBuffer) throws -> SearchRange {
+    return try FfiConverterTypeSearchRange.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSearchRange_lower(_ value: SearchRange) -> RustBuffer {
+    return FfiConverterTypeSearchRange.lower(value)
+}
+
+
+/**
+ * One level of a hit's path. Display: `text` with `matched` emphasised,
+ * then `extra`.
+ */
+public struct SearchSegment: Equatable, Hashable {
+    public var role: SearchKind
+    public var text: String
+    public var matched: [SearchRange]
+    public var extra: SearchExtra?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(role: SearchKind, text: String, matched: [SearchRange], extra: SearchExtra?) {
+        self.role = role
+        self.text = text
+        self.matched = matched
+        self.extra = extra
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SearchSegment: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSearchSegment: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SearchSegment {
+        return
+            try SearchSegment(
+                role: FfiConverterTypeSearchKind.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf), 
+                matched: FfiConverterSequenceTypeSearchRange.read(from: &buf), 
+                extra: FfiConverterOptionTypeSearchExtra.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SearchSegment, into buf: inout [UInt8]) {
+        FfiConverterTypeSearchKind.write(value.role, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterSequenceTypeSearchRange.write(value.matched, into: &buf)
+        FfiConverterOptionTypeSearchExtra.write(value.extra, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSearchSegment_lift(_ buf: RustBuffer) throws -> SearchSegment {
+    return try FfiConverterTypeSearchSegment.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSearchSegment_lower(_ value: SearchSegment) -> RustBuffer {
+    return FfiConverterTypeSearchSegment.lower(value)
+}
+
+
+/**
+ * Where a hit leads. Control: the app's jump.
+ */
+public struct SearchTarget: Equatable, Hashable {
+    public var machineId: String?
+    public var workspaceId: String?
+    public var tabId: String?
+    public var paneId: String?
+    public var terminalId: String?
+    /**
+     * The sidebar row of the item itself (a project, machine, workspace or
+     * agent row; a group's filter id); none for a tab, a pane, a terminal
+     * in no pane.
+     */
+    public var rowId: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(machineId: String?, workspaceId: String?, tabId: String?, paneId: String?, terminalId: String?, 
+        /**
+         * The sidebar row of the item itself (a project, machine, workspace or
+         * agent row; a group's filter id); none for a tab, a pane, a terminal
+         * in no pane.
+         */rowId: String?) {
+        self.machineId = machineId
+        self.workspaceId = workspaceId
+        self.tabId = tabId
+        self.paneId = paneId
+        self.terminalId = terminalId
+        self.rowId = rowId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SearchTarget: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSearchTarget: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SearchTarget {
+        return
+            try SearchTarget(
+                machineId: FfiConverterOptionString.read(from: &buf), 
+                workspaceId: FfiConverterOptionString.read(from: &buf), 
+                tabId: FfiConverterOptionString.read(from: &buf), 
+                paneId: FfiConverterOptionString.read(from: &buf), 
+                terminalId: FfiConverterOptionString.read(from: &buf), 
+                rowId: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SearchTarget, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.machineId, into: &buf)
+        FfiConverterOptionString.write(value.workspaceId, into: &buf)
+        FfiConverterOptionString.write(value.tabId, into: &buf)
+        FfiConverterOptionString.write(value.paneId, into: &buf)
+        FfiConverterOptionString.write(value.terminalId, into: &buf)
+        FfiConverterOptionString.write(value.rowId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSearchTarget_lift(_ buf: RustBuffer) throws -> SearchTarget {
+    return try FfiConverterTypeSearchTarget.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSearchTarget_lower(_ value: SearchTarget) -> RustBuffer {
+    return FfiConverterTypeSearchTarget.lower(value)
 }
 
 
@@ -19631,6 +20263,75 @@ public func FfiConverterTypePaneContent_lower(_ value: PaneContent) -> RustBuffe
 
 
 /**
+ * The empty field's two lists.
+ */
+
+public enum PlaceList: Equatable, Hashable {
+    
+    case recent
+    case nearby
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PlaceList: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaceList: FfiConverterRustBuffer {
+    typealias SwiftType = PlaceList
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PlaceList {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .recent
+        
+        case 2: return .nearby
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PlaceList, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .recent:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .nearby:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaceList_lift(_ buf: RustBuffer) throws -> PlaceList {
+    return try FfiConverterTypePlaceList.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaceList_lower(_ value: PlaceList) -> RustBuffer {
+    return FfiConverterTypePlaceList.lower(value)
+}
+
+
+
+/**
  * Which runtime a submitted command goes to.
  */
 
@@ -19707,6 +20408,120 @@ public func FfiConverterTypeRuntimeSelection_lift(_ buf: RustBuffer) throws -> R
 #endif
 public func FfiConverterTypeRuntimeSelection_lower(_ value: RuntimeSelection) -> RustBuffer {
     return FfiConverterTypeRuntimeSelection.lower(value)
+}
+
+
+
+/**
+ * What a hit, or one segment of its path, is.
+ */
+
+public enum SearchKind: Equatable, Hashable {
+    
+    case project
+    case machine
+    case group
+    case workspace
+    case tab
+    case pane
+    /**
+     * A terminal in no pane.
+     */
+    case terminal
+    case agent
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SearchKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSearchKind: FfiConverterRustBuffer {
+    typealias SwiftType = SearchKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SearchKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .project
+        
+        case 2: return .machine
+        
+        case 3: return .group
+        
+        case 4: return .workspace
+        
+        case 5: return .tab
+        
+        case 6: return .pane
+        
+        case 7: return .terminal
+        
+        case 8: return .agent
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SearchKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .project:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .machine:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .group:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .workspace:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .tab:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .pane:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .terminal:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .agent:
+            writeInt(&buf, Int32(8))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSearchKind_lift(_ buf: RustBuffer) throws -> SearchKind {
+    return try FfiConverterTypeSearchKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSearchKind_lower(_ value: SearchKind) -> RustBuffer {
+    return FfiConverterTypeSearchKind.lower(value)
 }
 
 
@@ -21514,6 +22329,30 @@ fileprivate struct FfiConverterOptionTypeMachine: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypePlaceRef: FfiConverterRustBuffer {
+    typealias SwiftType = PlaceRef?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePlaceRef.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePlaceRef.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeRatioRange: FfiConverterRustBuffer {
     typealias SwiftType = RatioRange?
 
@@ -21554,6 +22393,54 @@ fileprivate struct FfiConverterOptionTypeScreenDiagnosisRecord: FfiConverterRust
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeScreenDiagnosisRecord.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeSearchExtra: FfiConverterRustBuffer {
+    typealias SwiftType = SearchExtra?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeSearchExtra.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeSearchExtra.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeSearchMark: FfiConverterRustBuffer {
+    typealias SwiftType = SearchMark?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeSearchMark.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeSearchMark.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -22614,6 +23501,31 @@ fileprivate struct FfiConverterSequenceTypePane: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypePlaceLine: FfiConverterRustBuffer {
+    typealias SwiftType = [PlaceLine]
+
+    public static func write(_ value: [PlaceLine], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePlaceLine.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PlaceLine] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PlaceLine]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePlaceLine.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeProtocolVersion: FfiConverterRustBuffer {
     typealias SwiftType = [ProtocolVersion]
 
@@ -22731,6 +23643,81 @@ fileprivate struct FfiConverterSequenceTypeRuntime: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeRuntime.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSearchHit: FfiConverterRustBuffer {
+    typealias SwiftType = [SearchHit]
+
+    public static func write(_ value: [SearchHit], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSearchHit.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SearchHit] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SearchHit]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSearchHit.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSearchRange: FfiConverterRustBuffer {
+    typealias SwiftType = [SearchRange]
+
+    public static func write(_ value: [SearchRange], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSearchRange.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SearchRange] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SearchRange]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSearchRange.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSearchSegment: FfiConverterRustBuffer {
+    typealias SwiftType = [SearchSegment]
+
+    public static func write(_ value: [SearchSegment], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSearchSegment.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SearchSegment] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SearchSegment]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSearchSegment.read(from: &buf))
         }
         return seq
     }
@@ -23763,6 +24750,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_yahui_ffi_checksum_method_yahuiclient_open_view() != 15990) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_yahui_ffi_checksum_method_yahuiclient_places() != 203) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_yahui_ffi_checksum_method_yahuiclient_recent_workspaces() != 11442) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -23770,6 +24760,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_yahui_ffi_checksum_method_yahuiclient_resolve_machine() != 49064) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_yahui_ffi_checksum_method_yahuiclient_search() != 21900) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_yahui_ffi_checksum_method_yahuiclient_shutdown() != 24101) {

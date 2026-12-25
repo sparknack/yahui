@@ -187,6 +187,8 @@ struct MainWindowContent: View {
         .overlay(alignment: .topLeading) {
             SidebarPeekPanel(shell: shell, visibility: toggle, width: sidebarColumn.width.map { CGFloat($0) } ?? Layout.macSidebarIdeal)
         }
+        // Search (⇧⌘F): its palette over everything else of the window's content.
+        .overlay { SearchPaletteOverlay(shell: shell) }
         #endif
         // A narrow window (at the 760 pt minimum): the columns keep the widths they had, and the
         // right panel ran past the window's right edge. Below `narrowBelow` both side columns take

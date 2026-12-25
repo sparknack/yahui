@@ -122,6 +122,7 @@ public struct ShellCommands: Commands {
             }
         }
         CommandGroup(after: .sidebar) {
+            item(.search)
             item(.toggleSidebar, title: L10n.t(model.window.sidebarVisible ? "menu.hideSidebar" : "menu.showSidebar"))
             item(.toggleInspector, title: L10n.t(model.window.inspectorVisible ? "menu.hideInspector" : "menu.showInspector"))
             // The file viewer over the pane area and back (its own button does the same).
@@ -220,6 +221,14 @@ extension Shell {
             return CommandEntry(.enabled) { open(id: NetworkDebugView.windowId) }
             #else
             // iPad: Settings › Debug opens it.
+            return CommandEntry(.hidden)
+            #endif
+        case .search:
+            #if os(macOS)
+            // Over the window: not under one of its sheets.
+            if window?.attachedSheet != nil { return CommandEntry(.disabled(L10n.t("availability.noSelection"))) }
+            return CommandEntry(.enabled) { [weak self] in self?.toggleSearch() }
+            #else
             return CommandEntry(.hidden)
             #endif
         case .settings:

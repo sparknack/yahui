@@ -32,6 +32,9 @@
 //! - [`recent`]: Recent: the workspaces shown in the last 24 hours on any
 //!   device (each machine's times and this device's visits), and the send of
 //!   `workspace.shown`.
+//! - [`search`]: one search over everything the client knows (projects,
+//!   machines, groups, workspaces, tabs, panes, terminals, agents): ranked
+//!   hits, each drawn as its path.
 //! - [`runtime`]: which runtime a command or a runtime spec means.
 //! - [`screen`]: a per-terminal screen on a VT parser, and stream-mode input
 //!   encoding.
@@ -58,6 +61,7 @@ pub mod recent;
 pub mod route;
 pub mod runtime;
 pub mod screen;
+pub mod search;
 pub mod sidebar;
 pub mod tailnet;
 pub mod terminal;

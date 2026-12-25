@@ -84,6 +84,15 @@ final class FaultClient: ClientAPI, @unchecked Sendable {
     func hubs() -> [HubInfo] { base.hubs() }
     func machines() -> [MachineInfo] { base.machines() }
     func unresolvedMachines() -> [UnresolvedMachineInfo] { base.unresolvedMachines() }
+    func recentWorkspaces(own: [WorkspaceRef: Date], now: Date) -> Set<WorkspaceRef> { base.recentWorkspaces(own: own, now: now) }
+    func workspaceShown(_ workspace: WorkspaceRef) { base.workspaceShown(workspace) }
+    func search(_ query: String, preferences: SidebarPreferences, own: [WorkspaceRef: Date], limit: Int?) -> [SearchHit] {
+        base.search(query, preferences: preferences, own: own, limit: limit)
+    }
+    func places(_ list: SearchList, preferences: SidebarPreferences, own: [WorkspaceRef: Date], now: Date,
+                current: WorkspaceRef?) -> SearchPlaces {
+        base.places(list, preferences: preferences, own: own, now: now, current: current)
+    }
     func discoverySettled() -> Bool { base.discoverySettled() }
     func usage() -> [ProviderUsageInfo] { lock.withLock { fakeUsage } ?? base.usage() }
     private var fakeUsage: [ProviderUsageInfo]?

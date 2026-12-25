@@ -26,6 +26,8 @@
 //!   it, wrapped lines joined) and `close`.
 //! - Sidebar: [`YahuiClient::sidebar`] and [`SidebarModel`] (the projection
 //!   of `yahui_client::sidebar`, plus what changed since the last update).
+//! - Search: [`YahuiClient::search`] (`yahui_client::search`: one search
+//!   over everything, hits drawn as their paths).
 //! - [`ClientEvents`] / [`CatalogEvents`]: pull-based event streams.
 //! - Agent conversations: `Terminal.chat_binding`,
 //!   [`YahuiClient::watch_conversation`] and [`ConversationWatch`] (`state`,
@@ -135,6 +137,7 @@ mod network;
 mod resources;
 pub mod records;
 mod rt;
+pub mod search;
 pub mod sidebar;
 mod tailnet;
 mod trace;
@@ -174,6 +177,7 @@ pub use forward::{
 pub use groups::{GroupMemberRecord, GroupsWriteError};
 pub use network::NetworkDebugFeed;
 pub use records::*;
+pub use search::{SearchExtra, SearchHit, SearchKind, SearchMark, SearchRange, SearchSegment, SearchTarget};
 pub use sidebar::{
     Sidebar, SidebarAction, SidebarChanges, SidebarCounts, SidebarGroup, SidebarKind, SidebarModel,
     SidebarNode, SidebarPrefs, SidebarStatus, SidebarUpdate,

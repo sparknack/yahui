@@ -30,7 +30,7 @@ struct SidebarBranchLineTests {
     }()
 
     static func flat(_ filter: SidebarFilter) -> [SidebarItem] {
-        SidebarItems.flatten(tree, filter: filter, search: "", collapsed: [], expandedUnplaced: [],
+        SidebarItems.flatten(tree, filter: filter, search: nil, collapsed: [], expandedUnplaced: [],
                              runtimes: { _ in [] }, unplaced: { _ in [:] })
     }
 

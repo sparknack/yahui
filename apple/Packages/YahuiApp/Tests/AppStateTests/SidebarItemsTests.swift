@@ -202,8 +202,8 @@ struct SidebarItemsTests {
         #expect(Self.twoRuntimeTree.row("machine:A#rt-b") == rt?.row)
         #expect(Self.twoRuntimeTree.row("machine:A#rt-b#unplaced") == nil)
 
-        // A search keeps a match's runtime row and Unplaced group above it.
-        let found = SidebarItems.flatten(Self.twoRuntimeTree, filter: .all, search: "x2", collapsed: [], expandedUnplaced: [],
+        // A search keeps a hit's runtime row and Unplaced group above it.
+        let found = SidebarItems.flatten(Self.twoRuntimeTree, filter: .all, search: SidebarSearch(terminals: ["A/x2"]), collapsed: [], expandedUnplaced: [],
                                          runtimes: { $0 == "A" ? Self.twoRuntimes : [] }, unplaced: { Self.twoRuntimeLoose[$0] ?? [:] })
         #expect(found.map(\.id) == ["section:machines", "machine:A#rt-b", "machine:A#rt-b#unplaced", "terminal:A:x2"])
     }
@@ -382,7 +382,7 @@ struct SidebarItemsTests {
 
     /// Recent: only the runtimes' rows that lead to a kept workspace.
     @Test func recentKeepsOnlyTheRuntimesRowsWithAKeptWorkspace() {
-        let items = SidebarItems.flatten(Self.twoRuntimeTree, filter: .recent, search: "", collapsed: [], expandedUnplaced: [],
+        let items = SidebarItems.flatten(Self.twoRuntimeTree, filter: .recent, search: nil, collapsed: [], expandedUnplaced: [],
                                          runtimes: { $0 == "A" ? Self.twoRuntimes : [] }, unplaced: { _ in [:] },
                                          recent: [WorkspaceRef(machineId: "A", workspaceId: "core1")])
         #expect(items.map(\.id) == ["section:machines", "machine:A#rt-b", "workspace:core1"])

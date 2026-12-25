@@ -69,6 +69,14 @@ import TerminalSession
     public var fullScreenTopInset: CGFloat = 0
     /// The sidebar's search text (this window's; not saved): it narrows the list under any filter.
     public var sidebarSearch = ""
+    /// Search's palette shows (⇧⌘F; `SearchPaletteOverlay`).
+    public var searchOpen = false
+    /// The palette's list for an empty field (Tab switches), kept while the app runs.
+    public var searchList: SearchList = .recent
+    /// Where the keyboard was when the palette opened (it goes back there when the palette closes unused).
+    @ObservationIgnored var searchReturnArea: FocusArea?
+    /// What the sidebar's list does next with the keyboard: its field's ↓ and Return, a row shown from Search.
+    var sidebarListRequest: SidebarListRequest?
     public private(set) var terminalTheme: TerminalThemeValue?
     #if os(macOS)
     @ObservationIgnored let aliases = ShortcutAliases()
@@ -77,6 +85,7 @@ import TerminalSession
     /// The toast panel (the state dump converts toast frames with it).
     public var toastWindow: NSWindow? { toastPanel.panel }
     @ObservationIgnored public weak var window: NSWindow?
+    @ObservationIgnored weak var searchReturn: NSResponder?
     /// The window's Open Window and Open Settings (from its environment): commands the menu bar
     /// and the key monitor run (`Shell.entry`).
     @ObservationIgnored var openWindowAction: OpenWindowAction?

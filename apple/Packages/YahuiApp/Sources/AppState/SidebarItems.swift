@@ -99,11 +99,11 @@ public enum SidebarItems {
     public static func flatten(_ tree: SidebarTree, collapsed: Set<String>, expandedUnplaced: Set<String>,
                                runtimes: (String) -> [RuntimeInfo], unplaced: (String) -> [String?: [TerminalInfo]],
                                backends: Bool = true) -> [SidebarItem] {
-        flatten(tree, filter: .all, search: "", collapsed: collapsed, expandedUnplaced: expandedUnplaced,
+        flatten(tree, filter: .all, search: nil, collapsed: collapsed, expandedUnplaced: expandedUnplaced,
                 runtimes: runtimes, unplaced: unplaced, backends: backends)
     }
 
-    /// The lines of one filter (`SidebarFilter`), narrowed by `search`.
+    /// The lines of one filter (`SidebarFilter`), or of a search (`search`: the client's hits).
     /// - All: Projects (shared), Machines, Agents. Projects, Machines: that section alone.
     /// - Recent: All's Projects and Machines with only the workspaces in `recent` and the rows that
     ///   lead to them (`SidebarTree.keeping`); no Agents section, no machine's own Unplaced group.
@@ -111,11 +111,12 @@ public enum SidebarItems {
     /// - Needs You: `needsYou`'s sections, a header per project and a line per agent.
     /// - A group: its members flat (each with its machine as `text`), then how many are not reachable.
     ///   A group not in the tree is All.
-    /// - search: the lines whose title or subtitle contains it (ignoring case), with the lines
-    ///   that lead to them; collapsed rows, Agents groups and Unplaced groups are opened for it.
+    /// - search: All's lines whatever the filter, only those that are hits (`SidebarSearch`: a line stays when it
+    ///   or something inside it, a tab, a pane, an agent, is a hit) and the lines that lead to them; collapsed
+    ///   rows, Agents groups and Unplaced groups are opened for it. No hit: one "No results" line.
     /// - agentGroups (the Mac): the Agents section in its groups (`SidebarAgentGroups`), `agentPin`'s row kept in its
     ///   group and place, each row titled by its conversation; off, one flat list in the tree's order.
-    public static func flatten(_ tree: SidebarTree, filter: SidebarFilter, search: String, collapsed: Set<String>,
+    public static func flatten(_ tree: SidebarTree, filter: SidebarFilter, search: SidebarSearch?, collapsed: Set<String>,
                                expandedUnplaced: Set<String>, runtimes: (String) -> [RuntimeInfo],
                                unplaced: (String) -> [String?: [TerminalInfo]], needsYou: [NeedsYouSection] = [],
                                recent: Set<WorkspaceRef> = [], backends: Bool = true, agentGroups: Bool = false,
@@ -131,18 +132,17 @@ public enum SidebarItems {
         }
     }
 
-    private static func build(_ tree: SidebarTree, filter: SidebarFilter, search: String, collapsed: Set<String>,
+    private static func build(_ tree: SidebarTree, filter: SidebarFilter, search: SidebarSearch?, collapsed: Set<String>,
                               expandedUnplaced: Set<String>, runtimes: @escaping (String) -> [RuntimeInfo],
                               unplaced: @escaping (String) -> [String?: [TerminalInfo]], needsYou: [NeedsYouSection],
                               recent: Set<WorkspaceRef>, backends: Bool, agentGroups: AgentsLayout) -> [SidebarItem] {
-        let query = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let searching = !query.isEmpty
+        let searching = search != nil
         let isOpen: (String) -> Bool = { searching || !collapsed.contains($0) }
         let isUnplacedOpen: (String) -> Bool = { searching || expandedUnplaced.contains($0) }
         let inProjects = tree.projectWorkspaceOwners()
         var b = Builder(isOpen: isOpen, isUnplacedOpen: isUnplacedOpen, runtimes: runtimes, unplaced: unplaced,
                         backends: backends, everyRuntime: true, inProjects: inProjects)
-        switch filter.resolved(in: tree) {
+        switch searching ? .all : filter.resolved(in: tree) {
         case .all:
             b.projects(tree, always: false)
             b.machines(tree)
@@ -170,8 +170,8 @@ public enum SidebarItems {
         case .group(let id):
             if let g = tree.group(id) { b.group(g, tree: tree) }
         }
-        guard searching else { return b.out }
-        let found = matching(b.out, query)
+        guard let search else { return b.out }
+        let found = matching(b.out, search)
         return found.isEmpty ? [SidebarItem(id: "empty:search", kind: .noResults, section: b.out.first?.section ?? .machines, depth: 0)] : found
     }
 
@@ -344,9 +344,9 @@ public enum SidebarItems {
         }
     }
 
-    /// The lines `query` (lowercased) matches and every line that leads to one: its section or
-    /// project header, its Unplaced group, its parent rows. Empty lines go.
-    static func matching(_ items: [SidebarItem], _ query: String) -> [SidebarItem] {
+    /// The lines `search` keeps and every line that leads to one: its section or project header, its Unplaced
+    /// group, its parent rows. Empty lines go.
+    static func matching(_ items: [SidebarItem], _ search: SidebarSearch) -> [SidebarItem] {
         /// How deep a line sits: a header is above the lines after it until the next header of its level.
         func level(_ i: SidebarItem) -> Double? {
             switch i.kind {
@@ -359,22 +359,12 @@ public enum SidebarItems {
             case .noWorkspaces, .noMachines, .noAgents, .noProjects, .nothingNeedsYou, .groupUnavailable, .noMembers, .noResults: return nil
             }
         }
-        func matches(_ i: SidebarItem) -> Bool {
-            let texts: [String?]
-            switch i.kind {
-            case .row, .machine: texts = [i.row?.title, i.row?.subtitle, i.text, i.runtime]
-            case .terminal: texts = [i.terminal?.label, i.terminal?.title]
-            case .needsYou: texts = [i.needs?.title, i.needs?.subtitle]
-            default: texts = []
-            }
-            return texts.contains { $0?.lowercased().contains(query) ?? false }
-        }
         var keep = Set<Int>()
         var path: [(index: Int, level: Double)] = []
         for (n, item) in items.enumerated() {
             guard let l = level(item) else { continue }
             while let last = path.last, last.level >= l { path.removeLast() }
-            if matches(item) {
+            if search.keeps(item) {
                 keep.insert(n)
                 for p in path { keep.insert(p.index) }
             }
@@ -446,13 +436,18 @@ extension AppModel {
     /// The sidebar's lines now (All, no search).
     public var sidebarItems: [SidebarItem] { sidebarItems(filter: .all, search: "") }
 
+    /// The sidebar's search: every hit of `text` (none when it is blank).
+    public func sidebarSearch(_ text: String) -> SidebarSearch? {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : SidebarSearch(hits: search(text, limit: nil))
+    }
+
     /// The Agents section's motion key (`SidebarAgentGroups.motionKey`): the Mac's sidebar animates the changes
     /// that come with a change of it.
     public var agentsMotionKey: [String] {
         SidebarAgentGroups.motionKey(sidebar.shape.agentGroups, pin: sidebar.agentPin, flipped: Set(sidebar.preferences.collapsed))
     }
 
-    /// The sidebar's lines under a filter and a search. Reads the tree's shape (no statuses), the
+    /// The sidebar's lines under a filter, or of a search (`search` not blank: from everything, `sidebarSearch`). Reads the tree's shape (no statuses), the
     /// collapsed rows, the open Unplaced groups, "Show backends" and each machine's runtimes and unplaced terminals:
     /// an agent's status change does not recompute it (each row reads its own status), except
     /// under Needs You, whose lines are the agents waiting. Under Recent it reads
@@ -460,7 +455,7 @@ extension AppModel {
     /// at the next recompute for any reason (no timer).
     public func sidebarItems(filter: SidebarFilter, search: String) -> [SidebarItem] {
         let filter = filter.resolved(in: sidebar.shape, projects: sidebar.preferences.groupProjects)
-        return SidebarItems.flatten(sidebar.shape, filter: filter, search: search, collapsed: Set(sidebar.preferences.collapsed),
+        return SidebarItems.flatten(sidebar.shape, filter: filter, search: sidebarSearch(search), collapsed: Set(sidebar.preferences.collapsed),
                                     expandedUnplaced: sidebar.expandedUnplaced,
                                     runtimes: { catalog.runtimes($0) }, unplaced: { catalog.unplacedTerminals($0) },
                                     needsYou: filter == .needsYou ? NeedsYou.sections(model: self) : [],

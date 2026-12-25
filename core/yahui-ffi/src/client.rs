@@ -461,6 +461,44 @@ impl YahuiClient {
         self.client.recent(&own, now_ms).into_iter().map(Into::into).collect()
     }
 
+    /// The search over every machine this client knows (`yahui_client::search`):
+    /// `query`'s hits, ranked, at most `limit` (none: all); an empty query
+    /// finds nothing (the field shows `places`). `prefs`: the sidebar's
+    /// (which projects are shared); `own`: this device's visits.
+    pub fn search(
+        &self,
+        query: String,
+        prefs: crate::sidebar::SidebarPrefs,
+        own: Vec<WorkspaceVisit>,
+        limit: Option<u32>,
+    ) -> Vec<crate::search::SearchHit> {
+        let own: Vec<yahui_client::recent::Shown> = own.into_iter().map(Into::into).collect();
+        self.client
+            .search(&query, &prefs.into(), &own, limit.map(|l| l as usize))
+            .into_iter()
+            .map(Into::into)
+            .collect()
+    }
+
+    /// One of the empty search field's lists (`yahui_client::search::places`):
+    /// Recent without the place the window shows, or Nearby with the index
+    /// of its line. `current`: the workspace the window shows; `own`: this
+    /// device's visits, at `now_ms`.
+    pub fn places(
+        &self,
+        list: crate::search::PlaceList,
+        prefs: crate::sidebar::SidebarPrefs,
+        own: Vec<WorkspaceVisit>,
+        now_ms: i64,
+        current: Option<crate::search::PlaceRef>,
+    ) -> crate::search::Places {
+        let own: Vec<yahui_client::recent::Shown> = own.into_iter().map(Into::into).collect();
+        let current = current.map(|c| (MachineId::from(c.machine_id), WorkspaceId::from(c.workspace_id)));
+        self.client
+            .places(list.into(), &prefs.into(), &own, now_ms, current.as_ref().map(|(m, w)| (m, w)))
+            .into()
+    }
+
     /// This device shows the workspace now (`workspace.shown`), sent in the
     /// background only to a runtime that lists it and at most once a minute
     /// per workspace; never retried. Called where a visit is recorded (the

@@ -231,6 +231,19 @@ private struct SidebarContent: View {
                         proxy.scrollTo(id)
                     }
                 }
+                // A row shown from Search: scrolled to.
+                .onChange(of: model.sidebar.reveal) { _, id in
+                    guard let id else { return }
+                    model.sidebar.reveal = nil
+                    withAnimation(reduceMotion ? nil : .timingCurve(DesignTokens.Easing.easeStandard, duration: DesignTokens.Motion.durBase)) {
+                        proxy.scrollTo(id, anchor: .center)
+                    }
+                }
+                .onChange(of: shell.sidebarListRequest) { _, r in
+                    guard let r, !floating else { return }
+                    shell.sidebarListRequest = nil
+                    listRequest(r, items)
+                }
                 .debugFrame("sidebar-list")
             }
             // The rows end above the footer, never under it; a hairline marks
@@ -287,6 +300,26 @@ private struct SidebarContent: View {
         return .handled
     }
 
+    /// The field's ↓ (the first line, the list takes the keyboard), its Return (the first line opened) and a row
+    /// shown from Search (the list takes the keyboard).
+    private func listRequest(_ r: SidebarListRequest, _ items: [SidebarItem]) {
+        switch r {
+        case .focus:
+            listFocused = true
+        case .first:
+            listFocused = true
+            guard let first = SidebarItems.selectable(items).first else { return }
+            if let cursor = SidebarPick.cursor(first) { model.sidebar.terminalCursor = cursor } else if let row = SidebarPick.row(first) { pick(row, clicked: false) }
+        case .openFirst:
+            guard let first = SidebarItems.selectable(items).first else { return }
+            if let cursor = SidebarPick.cursor(first) {
+                model.showPeek(terminalId: cursor.terminal.terminalId, machineId: cursor.terminal.machineId)
+            } else if let row = SidebarPick.row(first) {
+                pick(row, clicked: true)
+            }
+        }
+    }
+
     /// ← closes the selected row, → opens it.
     private func open(_ items: [SidebarItem], _ open: Bool) -> KeyPress.Result {
         guard let line = SidebarPick.line(items, selectedRowId: model.window.selectedRowId),
@@ -296,6 +329,9 @@ private struct SidebarContent: View {
         return .handled
     }
 }
+
+/// What the list does next with the keyboard (`Shell.sidebarListRequest`).
+enum SidebarListRequest: Equatable { case focus, first, openFirst }
 
 enum SidebarMetrics {
     /// The list's inset inside the glass, on each side.

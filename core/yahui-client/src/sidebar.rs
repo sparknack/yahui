@@ -131,6 +131,9 @@ pub struct SidebarSource<'a> {
     pub id: &'a MachineId,
     /// The machine's name ([`MachineView::name`]): its rows' title.
     pub name: &'a str,
+    /// Its other names, as the search matches them: its label and its
+    /// Herdr name ([`MachineView::label`], [`MachineView::herdr_name`]).
+    pub names: [Option<&'a str>; 2],
     /// Some hub reaches it now.
     pub reachable: bool,
     pub upgrade_required: bool,
@@ -1495,6 +1498,7 @@ fn source<'a>(m: &'a MachineView, catalog: Option<(&'a CatalogState, bool, bool)
     SidebarSource {
         id: &m.id,
         name: &m.name,
+        names: [Some(&m.label), m.herdr_name.as_deref()],
         reachable: m.reachable || held,
         upgrade_required: !m.upgrade_required().is_empty(),
         catalog: catalog.map(|(c, _, _)| c),
@@ -1520,6 +1524,13 @@ impl Client {
     /// catalog is not kept is a machine row only), with the Workspace
     /// Groups it keeps ([`Client::watch_groups`]).
     pub fn sidebar(&self, prefs: &SidebarPrefs) -> Sidebar {
+        self.with_sidebar_sources(|sources, stores| project_with_groups(sources, stores, prefs))
+    }
+
+    /// `f` over the projection's inputs: every machine with its kept
+    /// catalog and the conversation titles this client knows, and the
+    /// Workspace Groups it keeps (the sidebar's and the search's).
+    pub(crate) fn with_sidebar_sources<R>(&self, f: impl FnOnce(&[SidebarSource], &[GroupStore]) -> R) -> R {
         let machines = self.machines();
         // Shared, not copied: the projection only reads them.
         let catalogs: Vec<Option<crate::client::SharedCatalog>> =
@@ -1533,7 +1544,7 @@ impl Client {
                 ..source(m, c.as_ref().map(|c| (&*c.state, c.stale, c.held)))
             })
             .collect();
-        project_with_groups(&sources, &self.groups(), prefs)
+        f(&sources, &self.groups())
     }
 
     /// The titles of the conversations this client knows, by machine and
@@ -1632,6 +1643,7 @@ mod tests {
         SidebarSource {
             id,
             name,
+            names: [None, None],
             reachable: true,
             upgrade_required: false,
             catalog: c,

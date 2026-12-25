@@ -48,6 +48,7 @@ extension ShortcutCommand {
         case .workspace1, .workspace2, .workspace3, .workspace4, .workspace5, .workspace6, .workspace7, .workspace8, .workspace9:
             "\(number ?? 1).circle"
         case .networkDebug: "network"
+        case .search: "magnifyingglass"
         case .settings: "gear"
         }
     }

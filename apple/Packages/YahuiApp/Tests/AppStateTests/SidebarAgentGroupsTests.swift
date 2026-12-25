@@ -21,7 +21,7 @@ struct SidebarAgentGroupsTests {
                  agent("i1", "idle"), agent("i2", nil)],
         agentGroups: groups([(.active, ["a1"]), (.done, ["d1", "d2"]), (.idle, ["i1", "i2"])]))
 
-    static func flat(_ tree: SidebarTree = tree, grouped: Bool = true, collapsed: Set<String> = [], search: String = "",
+    static func flat(_ tree: SidebarTree = tree, grouped: Bool = true, collapsed: Set<String> = [], search: SidebarSearch? = nil,
                      pin: SidebarAgentPin? = nil) -> [SidebarItem] {
         SidebarItems.flatten(tree, filter: .all, search: search, collapsed: collapsed, expandedUnplaced: [],
                              runtimes: { _ in [] }, unplaced: { _ in [:] }, agentGroups: grouped, agentPin: pin)
@@ -109,9 +109,9 @@ struct SidebarAgentGroupsTests {
     }
 
     @Test func aSearchOpensTheGroupsAndKeepsTheHeadersOfWhatItFinds() {
-        #expect(Self.agentLines(Self.flat(search: "parser")) == ["section:agents", "agents:active", "agent:a1"])
-        // Folded Idle is opened for the search; every row there matches its caption.
-        #expect(Self.agentLines(Self.flat(search: "ws /")).contains("agent:i2"))
+        #expect(Self.agentLines(Self.flat(search: SidebarSearch(rows: ["agent:a1"]))) == ["section:agents", "agents:active", "agent:a1"])
+        // Folded Idle is opened for the search.
+        #expect(Self.agentLines(Self.flat(search: SidebarSearch(rows: ["agent:i2"]))) == ["section:agents", "agents:idle", "agent:i2"])
     }
 
     @Test func theCaptionSaysWhereAndOnlyWhatABlockedAgentWaitsFor() {

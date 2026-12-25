@@ -225,6 +225,55 @@ public final class LiveClient: ClientAPI, @unchecked Sendable {
         return Set(client.recentWorkspaces(own: visits, nowMs: ms(now)).map { WorkspaceRef(machineId: $0.machineId, workspaceId: $0.workspaceId) })
     }
 
+    public func search(_ query: String, preferences: SidebarPreferences, own: [WorkspaceRef: Date],
+                       limit: Int?) -> [AppState.SearchHit] {
+        client.search(query: query, prefs: Self.prefs(preferences), own: Self.visits(own),
+                      limit: limit.map { UInt32(clamping: $0) }).map(Self.hit)
+    }
+
+    public func places(_ list: SearchList, preferences: SidebarPreferences, own: [WorkspaceRef: Date], now: Date,
+                       current: WorkspaceRef?) -> SearchPlaces {
+        let p = client.places(list: list == .recent ? .recent : .nearby, prefs: Self.prefs(preferences), own: Self.visits(own),
+                              nowMs: Self.ms(now),
+                              current: current.map { PlaceRef(machineId: $0.machineId, workspaceId: $0.workspaceId) })
+        return SearchPlaces(lines: p.lines.map { SearchPlaceLine(hit: Self.hit($0.hit), depth: Int($0.depth)) },
+                            current: p.current.map(Int.init))
+    }
+
+    static func ms(_ d: Date) -> Int64 { Int64((d.timeIntervalSince1970 * 1000).rounded()) }
+
+    static func visits(_ own: [WorkspaceRef: Date]) -> [WorkspaceVisit] {
+        own.map { WorkspaceVisit(machineId: $0.key.machineId, workspaceId: $0.key.workspaceId, atMs: ms($0.value)) }
+    }
+
+    static func hit(_ h: YahuiKit.SearchHit) -> AppState.SearchHit {
+        let ranges = { (r: [YahuiKit.SearchRange]) in r.map { AppState.SearchRange(start: Int($0.start), length: Int($0.len)) } }
+        let t = h.target
+        return AppState.SearchHit(
+            kind: kind(h.kind),
+            segments: h.segments.map {
+                SearchSegment(role: kind($0.role), text: $0.text, matched: ranges($0.matched),
+                              extra: $0.extra.map { SearchExtra(text: $0.text, matched: ranges($0.matched)) })
+            },
+            markKind: h.mark?.kind, markState: h.mark?.state,
+            target: SearchTarget(machineId: t.machineId, workspaceId: t.workspaceId, tabId: t.tabId, paneId: t.paneId,
+                                 terminalId: t.terminalId, rowId: t.rowId),
+            rows: h.rows)
+    }
+
+    static func kind(_ k: YahuiKit.SearchKind) -> AppState.SearchKind {
+        switch k {
+        case .project: .project
+        case .machine: .machine
+        case .group: .group
+        case .workspace: .workspace
+        case .tab: .tab
+        case .pane: .pane
+        case .terminal: .terminal
+        case .agent: .agent
+        }
+    }
+
     public func workspaceShown(_ workspace: WorkspaceRef) {
         client.workspaceShown(machineId: workspace.machineId, workspaceId: workspace.workspaceId)
     }

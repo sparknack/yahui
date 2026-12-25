@@ -218,8 +218,10 @@ struct SidebarAgentStackTests {
         #expect(widest >= m.inkRadius - 0.3, "the widest decides: \(widest)")
     }
 
-    /// How far from the disc's centre its picture differs from the disc's own ground (read at 12 o'clock near its
-    /// edge), inside its edge's stroke, in points.
+    /// How far from the disc's centre its picture differs from the disc's own ground, inside its edge's stroke, in
+    /// points. The ground is read on each line at the line's edge just inside the stroke, outside the measured
+    /// circle: an app icon's plate that fills the disc shades from top to bottom, and the plate is the ground its
+    /// logo sits on.
     static func inkRadius(_ image: CGImage, scale: CGFloat) throws -> CGFloat {
         let w = image.width, h = image.height
         var px = [UInt8](repeating: 0, count: w * h * 4)
@@ -228,11 +230,14 @@ struct SidebarAgentStackTests {
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
         func at(_ x: Int, _ y: Int) -> ArraySlice<UInt8> { px[((y * w + x) * 4)..<((y * w + x) * 4 + 4)] }
         let c = CGFloat(w) / 2
-        let ground = at(Int(c), Int(c * 0.2))
+        let edge = c - 0.75 * scale
         var most: CGFloat = 0
         for y in 0..<h {
+            let dy = CGFloat(y) + 0.5 - c
+            guard abs(dy) < c - scale else { continue }
+            let ground = at(Int(c - (edge * edge - dy * dy).squareRoot()), y)
             for x in 0..<w {
-                let d = hypot(CGFloat(x) + 0.5 - c, CGFloat(y) + 0.5 - c)
+                let d = hypot(CGFloat(x) + 0.5 - c, dy)
                 guard d < c - scale, zip(at(x, y), ground).contains(where: { abs(Int($0) - Int($1)) > 24 }) else { continue }
                 most = max(most, d + 0.5)
             }

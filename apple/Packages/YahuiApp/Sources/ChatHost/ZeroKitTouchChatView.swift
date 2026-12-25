@@ -109,14 +109,7 @@ public final class ZeroKitTouchChatHostView: UIView {
         accessibilityIdentifier = "pane.chat.zerokit"
         fingerWatch.onDown = { [weak textView] in textView?.fingerCameDown() }
         fingerWatch.onLift = { [weak textView] in textView?.fingersLifted() }
-        fingerWatch.onOwn = { [weak adapter] touches, phase in
-            switch phase {
-            case .began: adapter?.touchesBegan(touches, stopsMotion: false)
-            case .moved: adapter?.touchesMoved(touches)
-            case .ended: adapter?.touchesEnded(touches, cancelled: false)
-            default: adapter?.touchesEnded(touches, cancelled: true)
-            }
-        }
+        fingerWatch.onEnd = { [weak adapter] touches in adapter?.liftSeen(touches) }
         addGestureRecognizer(fingerWatch)
         #if DEBUG
         probe.adapter = adapter
@@ -232,21 +225,26 @@ public final class ZeroKitTouchChatHostView: UIView {
 
     /// A finger that comes down on a control that stays over the moving conversation (the Latest pill) is this view's,
     /// not the scroll view's: the scroll view does not see it, so its motion runs on under the finger, and the tap
-    /// starts the control's motion from there (`ZeroKitTouchChatAdapter.holdsTouch`). Its down, moves and lift come
-    /// from the finger watch (`onOwn`): a tap recognised around the chat (the iPad's plate takes taps to focus it)
-    /// takes the touch from this view at the lift, after the watch has seen the lift.
+    /// starts the control's motion from there (`ZeroKitTouchChatAdapter.holdsTouch`).
     public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
         guard hit != nil, let canvas, adapter.holdsTouch(at: convert(point, to: canvas)) else { return hit }
         return self
     }
 
-    public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {}
-    public override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {}
-    public override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {}
+    public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        let own = touches.filter { $0.view === self }
+        if !own.isEmpty { adapter.touchesBegan(own, stopsMotion: false) }
+    }
 
-    /// Taken from this view before its lift (a pinch began): the press ends without a tap. Taken at the lift, the watch
-    /// has tapped already and this finds no press.
+    public override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        adapter.touchesMoved(touches.filter { $0.view === self })
+    }
+
+    public override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        adapter.touchesEnded(touches.filter { $0.view === self }, cancelled: false)
+    }
+
     public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         adapter.touchesEnded(touches.filter { $0.view === self }, cancelled: true)
     }
@@ -447,6 +445,8 @@ final class ZeroKitChatScrollView: UIScrollView {
         return t.phase == .ended || t.phase == .cancelled
     }
     private var putsKeyboardAway = false
+    /// The finger watch saw the first finger lift (`liftSeen`).
+    private var lifted = false
     #if DEBUG
     /// The UI tests' reading (`ZeroKitTouchStateProbe`): touches down, taps acted on and
     /// the last one's region, frames built and the canvas's suspension, the largest jump of the content on screen
@@ -962,6 +962,7 @@ final class ZeroKitChatScrollView: UIScrollView {
         let hit = stopped ? nil : canvas.lastScene?.hitTest(pointPt: p)
         pressTouch = ObjectIdentifier(touch)
         pressing = touch
+        lifted = false
         // The reader's touch stops a rise to the end where it is.
         chat.stopEndRise()
         selectionAtDown = chat.touchSelectionGeneration
@@ -984,11 +985,31 @@ final class ZeroKitChatScrollView: UIScrollView {
         press.over(canvas.lastScene?.hitTest(pointPt: touch.location(in: canvas))?.id)
     }
 
+    /// The finger watch saw these fingers lift: it sees a lift before any view does, also where a gesture recognised
+    /// at that lift takes the touch from the view.
+    func liftSeen(_ touches: Set<UITouch>) {
+        if touches.contains(where: { ObjectIdentifier($0) == pressTouch }) { lifted = true }
+    }
+
+    /// Whether the touch the view was given up on was taken at its lift by a tap recognised around the chat (the iPad's
+    /// plate takes the taps on its content to focus it) and by none of the chat's own gestures (a scroll, the system's
+    /// selection, a zone's scroll): the lift is still the chat's tap. A touch taken before its lift (a scroll, a pinch)
+    /// is not.
+    private func takenAtLift(_ touch: UITouch) -> Bool {
+        guard lifted, let host = canvas?.superview else { return false }
+        let ownTook = touch.gestureRecognizers?.contains { g in
+            g.view?.isDescendant(of: host) == true && [.began, .changed, .ended].contains(g.state)
+        } ?? false
+        return !ownTook
+    }
+
     /// The first finger lifted (or the system took it, as when a scroll begins): lifted over the region it pressed,
     /// it taps that; lifted on a region that acts on no tap (or none), the keyboard goes. A touch that selected text
-    /// (the system's long press or double tap) does neither.
+    /// (the system's long press or double tap) does neither. Taken at its lift by a tap around the chat
+    /// (`takenAtLift`), it is a lift.
     func touchesEnded(_ touches: Set<UITouch>, cancelled: Bool) {
         guard let touch = touches.first(where: { ObjectIdentifier($0) == pressTouch }), let canvas, let chat else { return }
+        let cancelled = cancelled && !takenAtLift(touch)
         pressTouch = nil
         pressing = nil
         let selected = chat.touchSelectionGeneration != selectionAtDown && chat.touchSelection != nil
@@ -1168,15 +1189,15 @@ final class ZeroKitChatScrollView: UIScrollView {
 }
 
 /// Watches the fingers on the chat and takes part in no gesture: it never begins, prevents nothing and is prevented
-/// by nothing, and holds back no touch. It tells when the first finger came down (`onDown`) and when the last one lifted
-/// or was cancelled (`onLift`), the phases of the fingers whose view is the one it watches (`onOwn`: a recognizer sees
-/// a lift even where another recognizer takes the touch from the view at that moment), and in DEBUG
+/// by nothing, and holds back no touch. It tells when the first finger came down (`onDown`), when the last one lifted
+/// or was cancelled (`onLift`), each finger's lift (`onEnd`: a recognizer sees a lift even where another recognizer
+/// takes the touch from the view at that moment), and in DEBUG
 /// notes the fingers for the UI tests' reading (`ZeroKitTouchChatAdapter.noteFingerDown`).
 final class ZeroKitTouchFingerWatch: UIGestureRecognizer {
     /// The first finger came down.
     var onDown: (() -> Void)?
     var onLift: (() -> Void)?
-    var onOwn: ((Set<UITouch>, UITouch.Phase) -> Void)?
+    var onEnd: ((Set<UITouch>) -> Void)?
     #if DEBUG
     weak var adapter: ZeroKitTouchChatAdapter?
     #endif
@@ -1198,29 +1219,21 @@ final class ZeroKitTouchFingerWatch: UIGestureRecognizer {
         #endif
         if down == 0 { onDown?() }
         down += touches.count
-        own(touches, .began)
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
         #if DEBUG
         if let t = touches.first { adapter?.noteFingerMoved(to: t.location(in: nil)) }
         #endif
-        own(touches, .moved)
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        onEnd?(touches)
         lifted(touches)
-        own(touches, .ended)
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
         lifted(touches)
-        own(touches, .cancelled)
-    }
-
-    private func own(_ touches: Set<UITouch>, _ phase: UITouch.Phase) {
-        let mine = touches.filter { $0.view === view }
-        if !mine.isEmpty { onOwn?(mine, phase) }
     }
 
     private func lifted(_ touches: Set<UITouch>) {

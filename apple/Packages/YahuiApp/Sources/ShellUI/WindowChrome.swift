@@ -109,11 +109,11 @@ final class WindowConfigurationView: NSView {
         observe()
     }
 
-    /// A theme change (the app's appearance, which the window inherits): the full-screen
-    /// titlebar's block behind the traffic lights is painted again (`FullScreenTitlebarBackstop`).
+    /// A theme change: the full-screen titlebar's block behind the traffic lights is made clear
+    /// again, should AppKit have painted it anew (`FullScreenTitlebarBackstop`).
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        if let window { FullScreenTitlebarBackstop.repaint(window) }
+        if let window { FullScreenTitlebarBackstop.clear(window) }
     }
 
     func configure() {
@@ -197,7 +197,10 @@ final class WindowConfigurationView: NSView {
                 self.applyFullScreen(w, on)
                 self.shell?.windowFullScreen = on
                 self.watchReveal(on && name == NSWindow.didEnterFullScreenNotification)
-                if !on { self.shell?.fullScreenTopInset = 0 }
+                if !on {
+                    self.shell?.fullScreenTopInset = 0
+                    self.shell?.fullScreenLights = nil
+                }
             }
         }
         for name in [NSWindow.willEnterFullScreenNotification, NSWindow.didEnterFullScreenNotification,
@@ -205,15 +208,15 @@ final class WindowConfigurationView: NSView {
             observers.append(nc.addObserver(forName: name, object: window, queue: .main, using: full))
         }
         // Full screen entered: AppKit made the titlebar's window and its block behind the traffic
-        // lights in whatever appearance it took then (`FullScreenTitlebarBackstop`).
+        // lights (`FullScreenTitlebarBackstop`).
         observers.append(nc.addObserver(forName: NSWindow.didEnterFullScreenNotification, object: window, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { if let w = self?.window { FullScreenTitlebarBackstop.repaint(w) } }
+            MainActor.assumeIsolated { if let w = self?.window { FullScreenTitlebarBackstop.clear(w) } }
         })
         shell?.windowFullScreen = window.styleMask.contains(.fullScreen)
         watchReveal(window.styleMask.contains(.fullScreen))
     }
 
-    /// While in full screen: every 0.15 s, how far the revealed menu bar and titlebar reach over the window
+    /// While in full screen: every 0.15 s, whether the menu bar and the traffic lights are revealed
     /// (no notification exists for the reveal).
     private func watchReveal(_ on: Bool) {
         revealTimer?.invalidate()
@@ -224,38 +227,76 @@ final class WindowConfigurationView: NSView {
         }
     }
 
+    /// The shell changes only when the reveal does (the menu bar's height and the lights' place are
+    /// the same through a reveal's slide): the layout moves once per reveal, not per poll.
     private func refreshReveal() {
         guard let window, let shell, shell.windowFullScreen else { return }
-        let inset = Self.revealedInset(window)
-        // Revealed: the block behind the traffic lights in the window's appearance, should AppKit
-        // have made the titlebar's window only now (`FullScreenTitlebarBackstop`).
-        if inset > 0, shell.fullScreenTopInset == 0 { FullScreenTitlebarBackstop.repaint(window) }
-        if abs(inset - shell.fullScreenTopInset) >= 1 { shell.fullScreenTopInset = inset }
+        let reveal = FullScreenReveal(window)
+        // Revealed: the block behind the traffic lights is made clear, should AppKit have made the
+        // titlebar's window only now (`FullScreenTitlebarBackstop`).
+        if reveal.lights != nil, shell.fullScreenLights == nil { FullScreenTitlebarBackstop.clear(window) }
+        if abs(reveal.topInset - shell.fullScreenTopInset) >= 1 { shell.fullScreenTopInset = reveal.topInset }
+        if !FullScreenReveal.same(reveal.lights, shell.fullScreenLights) { shell.fullScreenLights = reveal.lights }
+    }
+}
+
+/// Full screen with the menu bar revealed (by the pointer at the screen's top, or kept by the system's
+/// setting). The menu bar covers the window's top only where the window reaches under it (on a
+/// display with a camera housing the full-screen window starts below the menu bar's band, and nothing
+/// of it is covered); the content moves down by that much and starts right under the menu bar.
+/// AppKit moves the titlebar into a window of its own that slides down below the menu bar: its
+/// traffic lights then lie over the content's top row, which keeps their place free (`TopRow`);
+/// the titlebar's window draws nothing else (`FullScreenTitlebarBackstop`).
+struct FullScreenReveal: Equatable {
+    /// How far the content moves down: the part of the menu bar over the window.
+    var topInset: CGFloat = 0
+    /// The traffic lights while they are shown over the window, in the window content's coordinates
+    /// (top-left origin, as SwiftUI's global frames).
+    var lights: CGRect?
+
+    init(topInset: CGFloat = 0, lights: CGRect? = nil) {
+        self.topInset = topInset
+        self.lights = lights
+    }
+
+    /// `screenTop`, `windowTop`: the screen's and the window's top edges (AppKit's screen coordinates,
+    /// y up); `lights`: the three buttons' union in screen coordinates and their window's alpha (a
+    /// hidden titlebar's window stays ordered in, transparent).
+    init(fullScreen: Bool, keyWindow: Bool, appActive: Bool, menuBarVisible: Bool, menuBarHeight: CGFloat,
+         screenTop: CGFloat, window: CGRect, lights: CGRect?, lightsAlpha: CGFloat) {
+        // Menu visibility is global. Another app or window can own the visible menu bar.
+        guard fullScreen, keyWindow, appActive, menuBarVisible else { return }
+        topInset = max(0, min(menuBarHeight, window.maxY - (screenTop - menuBarHeight))).rounded()
+        if let l = lights, lightsAlpha > 0.01, l.intersects(window) {
+            self.lights = CGRect(x: l.minX - window.minX, y: window.maxY - l.maxY, width: l.width, height: l.height)
+        }
+    }
+
+    init(_ window: NSWindow) {
+        let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
+        let titlebar = buttons.first?.window
+        let lights = titlebar.flatMap { tw in
+            tw === window || !tw.isVisible ? nil
+                : buttons.map { tw.convertToScreen($0.convert($0.bounds, to: nil)) }.reduce(CGRect.null) { $0.union($1) }
+        }
+        self.init(fullScreen: window.styleMask.contains(.fullScreen), keyWindow: window.isKeyWindow, appActive: NSApp.isActive,
+                  menuBarVisible: NSMenu.menuBarVisible(), menuBarHeight: NSApp.mainMenu?.menuBarHeight ?? 0,
+                  screenTop: window.screen?.frame.maxY ?? window.frame.maxY,
+                  window: window.contentView.map { window.convertToScreen($0.convert($0.bounds, to: nil)) } ?? window.frame,
+                  lights: lights, lightsAlpha: titlebar?.alphaValue ?? 0)
+    }
+
+    /// The lights' place changed by a point or more (or they came or went).
+    static func same(_ a: CGRect?, _ b: CGRect?) -> Bool {
+        switch (a, b) {
+        case (nil, nil): true
+        case let (a?, b?): abs(a.minX - b.minX) < 1 && abs(a.minY - b.minY) < 1 && abs(a.maxX - b.maxX) < 1 && abs(a.maxY - b.maxY) < 1
+        default: false
+        }
     }
 }
 
 extension WindowConfigurationView {
-    /// In full screen, the height of the screen's top that the menu bar and the window's titlebar cover now:
-    /// AppKit moves the titlebar (with the traffic lights) into a window of its own that slides down with
-    /// the menu bar; hidden, it sits above the screen.
-    static func revealedInset(_ window: NSWindow) -> CGFloat {
-        revealedInset(fullScreen: window.styleMask.contains(.fullScreen), keyWindow: window.isKeyWindow,
-                      appActive: NSApp.isActive, menuBarVisible: NSMenu.menuBarVisible()) {
-            guard let screen = window.screen else { return 0 }
-            let bar = NSApp.mainMenu?.menuBarHeight ?? 0
-            if let tw = window.standardWindowButton(.closeButton)?.window, tw !== window, tw.isVisible {
-                return max(bar, min(160, (screen.frame.maxY - tw.frame.minY).rounded()))
-            }
-            return bar
-        }
-    }
-
-    static func revealedInset(fullScreen: Bool, keyWindow: Bool, appActive: Bool,
-                              menuBarVisible: @autoclosure () -> Bool, measure: () -> CGFloat) -> CGFloat {
-        // Menu visibility is global. Another app or window can own the visible menu bar.
-        guard fullScreen, keyWindow, appActive, menuBarVisible() else { return 0 }
-        return measure()
-    }
 
     /// Full screen: the window's empty toolbar would move into the full-screen titlebar that
     /// slides down with the menu bar, drawn as an opaque dark band over the tab strip and the sidebar's top;
@@ -327,3 +368,26 @@ extension View {
     func windowDragArea(_ shell: Shell) -> some View { self }
 }
 #endif
+
+/// The leading room the window's top rows keep for the traffic lights, where they lie over the row:
+/// the same in full screen while the lights are revealed as in a window.
+enum TopRow {
+    /// The tab strip's leading inset: with the sidebar hidden the strip starts at the window-controls
+    /// clearance (Toggle Sidebar just before it, after the traffic lights) while the lights are there,
+    /// windowed always, in full screen while they are revealed. `detailX`: the strip's leading edge in
+    /// the window.
+    static func tabStripLeading(lightsShown: Bool, detailX: CGFloat, toggleShown: Bool) -> CGFloat {
+        typealias Layout = DesignTokens.Layout
+        guard lightsShown else { return Layout.macSidebarInset }
+        let toggleRoom = toggleShown ? Layout.macSidebarToggle + Layout.macTabbarSpacing : 0
+        return max(Layout.macSidebarInset, Layout.macWindowControlsClearance - detailX - toggleRoom)
+    }
+
+    /// How far a row's leading content moves in for the traffic lights: past their trailing edge by
+    /// their own margin from the window's edge, when they lie over the row; else 0. Both in the window
+    /// content's coordinates.
+    static func leadingRoom(row: CGRect, lights: CGRect?) -> CGFloat {
+        guard let lights, lights.minY < row.maxY, lights.maxY > row.minY, lights.minX < row.maxX else { return 0 }
+        return max(0, lights.maxX + max(DesignTokens.Layout.macTabbarSpacing, lights.minX) - row.minX)
+    }
+}

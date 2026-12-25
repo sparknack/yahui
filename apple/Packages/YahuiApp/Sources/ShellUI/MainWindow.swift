@@ -211,9 +211,11 @@ struct MainWindowContent: View {
         .onChange(of: model.window.inspectorVisible) { _, _ in
             if Platform.isMac, !reduceMotion { LayoutRest.shared.hold(.inspector, for: .seconds(Self.columnSlide)) }
         }
-        // Full screen with the menu bar revealed: below it and the titlebar, with them.
+        // Full screen with the menu bar revealed: right below it, with it (the traffic lights lie over the
+        // top row, which makes room for them: `TopRow`).
         .padding(.top, shell.fullScreenTopInset)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: shell.fullScreenTopInset)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: shell.fullScreenLights != nil)
         .onChange(of: shell.fullScreenTopInset) { _, _ in
             if !reduceMotion { LayoutRest.shared.hold(.topInset, for: .milliseconds(200)) }
         }

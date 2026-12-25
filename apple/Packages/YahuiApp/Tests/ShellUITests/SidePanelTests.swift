@@ -19,15 +19,71 @@ struct SidePanelTests {
     /// The tab row's middle line below the window content's top.
     private let rowMid = Layout.macSidebarInset + Layout.macTabCapsuleHeight / 2
 
-    @Test func fullScreenReserveOnlyFollowsTheKeyWindowsMenu() {
-        func inset(key: Bool = true, active: Bool = true, menuVisible: Bool = true) -> CGFloat {
-            WindowConfigurationView.revealedInset(fullScreen: true, keyWindow: key, appActive: active,
-                                                   menuBarVisible: menuVisible) { 33 }
+    /// Full screen: the content moves down by the part of the menu bar over the window only, not by the
+    /// titlebar below it (none where the full-screen window starts below the menu bar's band); the
+    /// traffic lights count while their window shows them over this one, in the window content's
+    /// coordinates. The menu bar of another app or window counts for nothing.
+    @Test func theRevealMovesTheContentByTheMenuBarOverTheWindow() {
+        func reveal(window: CGRect = CGRect(x: 0, y: 0, width: 1512, height: 982), key: Bool = true, active: Bool = true,
+                    menuVisible: Bool = true, lights: CGRect? = nil, alpha: CGFloat = 1) -> FullScreenReveal {
+            FullScreenReveal(fullScreen: true, keyWindow: key, appActive: active, menuBarVisible: menuVisible, menuBarHeight: 24,
+                             screenTop: 982, window: window, lights: lights, lightsAlpha: alpha)
         }
-        #expect(inset() == 33)
-        #expect(inset(key: false) == 0)
-        #expect(inset(active: false) == 0)
-        #expect(inset(menuVisible: false) == 0)
+        #expect(reveal().topInset == 24)
+        #expect(reveal(window: CGRect(x: 0, y: 0, width: 1512, height: 958)).topInset == 0)
+        #expect(reveal(key: false) == FullScreenReveal())
+        #expect(reveal(active: false) == FullScreenReveal())
+        #expect(reveal(menuVisible: false) == FullScreenReveal())
+        // The lights 9 pt below the menu bar and in from the screen's edge (AppKit's coordinates, y up).
+        let lights = CGRect(x: 9, y: 982 - 24 - 9 - 14, width: 60, height: 14)
+        #expect(reveal(lights: lights).lights == CGRect(x: 9, y: 33, width: 60, height: 14))
+        // Their window is ordered in but transparent (hidden), or they lie above this window.
+        #expect(reveal(lights: lights, alpha: 0).lights == nil)
+        #expect(reveal(window: CGRect(x: 0, y: 0, width: 1512, height: 900), lights: lights).lights == nil)
+    }
+
+    /// The top rows keep the traffic lights' place: the tab strip with the sidebar hidden, windowed and in
+    /// full screen while they are revealed; a sidebar's first row only where they lie over it.
+    @Test func theTopRowsKeepTheLightsPlace() {
+        let clearance = Layout.macWindowControlsClearance - Layout.macSidebarToggle - Layout.macTabbarSpacing
+        #expect(TopRow.tabStripLeading(lightsShown: true, detailX: 0, toggleShown: true) == clearance)
+        #expect(TopRow.tabStripLeading(lightsShown: false, detailX: 0, toggleShown: true) == Layout.macSidebarInset)
+        // The sidebar open: the strip starts past it, nothing to clear.
+        #expect(TopRow.tabStripLeading(lightsShown: true, detailX: 228, toggleShown: false) == Layout.macSidebarInset)
+        let lights = CGRect(x: 9, y: 9, width: 60, height: 14)
+        // Under the lights the row's content starts their own margin past them.
+        #expect(TopRow.leadingRoom(row: CGRect(x: 16, y: 6, width: 204, height: 28), lights: lights) == CGFloat(9 + 60 + 9 - 16))
+        // The row below them (the panel starts lower), right of them, or no lights.
+        #expect(TopRow.leadingRoom(row: CGRect(x: 16, y: 38, width: 204, height: 28), lights: lights) == 0)
+        #expect(TopRow.leadingRoom(row: CGRect(x: 236, y: 8, width: 900, height: 40), lights: lights) == 0)
+        #expect(TopRow.leadingRoom(row: CGRect(x: 16, y: 6, width: 204, height: 28), lights: nil) == 0)
+    }
+
+    /// Full screen (no titlebar over the panel): Toggle Sidebar ends the search field's row, beside the
+    /// field and not over it, and no strip lies over the field to take its clicks. With the traffic lights
+    /// revealed over the row the field starts after them; its end and the filter row stay.
+    @Test func inFullScreenTheToggleSitsBesideTheSearchField() throws {
+        let (window, _, _, shell) = try host(titlebar: false)
+        defer { window.close() }
+        func settle() { RunLoop.main.run(until: Date().addingTimeInterval(1.0)) }
+        shell.windowFullScreen = true
+        settle()
+        var f = DebugFrames.shared.frames
+        let field = try #require(f["sidebar-search"]), toggle = try #require(f["sidebar-toggle"])
+        let filters = try #require(f["sidebar-filters"]), sidebar = try #require(f["sidebar"])
+        #expect(!field.intersects(toggle) && field.maxX <= toggle.minX, "field \(field), toggle \(toggle)")
+        #expect(near(field.midY, toggle.midY) && near(toggle.maxX, sidebar.maxX - Layout.macSidebarInset), "field \(field), toggle \(toggle)")
+        #expect(f["sidebar-drag-strip"].map { !$0.intersects(field) } ?? true, "strip \(String(describing: f["sidebar-drag-strip"])), field \(field)")
+        let lights = CGRect(x: 9, y: field.minY, width: 60, height: 14)
+        shell.fullScreenLights = lights
+        settle()
+        f = DebugFrames.shared.frames
+        let given = try #require(f["sidebar-search"])
+        #expect(near(given.minX, lights.maxX + 9) && near(given.maxX, field.maxX) && near(given.midY, field.midY), "field \(given), lights \(lights)")
+        #expect(f["sidebar-filters"] == filters, "filters \(String(describing: f["sidebar-filters"])), before \(filters)")
+        shell.fullScreenLights = nil
+        shell.windowFullScreen = false
+        settle()
     }
 
     @Test func theToggleRowFollowsThePanelsInset() {
@@ -42,7 +98,8 @@ struct SidePanelTests {
 
     /// The main window with both side panels; its frames (window coordinates, top-left origin) and
     /// the system's glass panels.
-    private func host() throws -> (NSWindow, [CGRect], AppModel) {
+    /// `titlebar`: false stands in for full screen's window content (no titlebar over it, no safe area).
+    private func host(titlebar: Bool = true) throws -> (NSWindow, [CGRect], AppModel, Shell) {
         let runtime = try #require(SidebarListTests.runtime, "a Ghostty runtime for the shell")
         DebugFrames.recordsAll = true
         let model = AppModel(storage: MemoryStorage())
@@ -52,7 +109,8 @@ struct SidePanelTests {
         model.window.inspectorVisible = true
         let shell = Shell(model: model, runtime: runtime)
         let window = NSWindow(contentRect: NSRect(x: 60, y: 60, width: 1200, height: 700),
-                              styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
+                              styleMask: titlebar ? [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView] : [.borderless, .resizable],
+                              backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let host = NSHostingController(rootView: MainWindow(shell: shell))
         host.sceneBridgingOptions = [.toolbars, .title]
@@ -70,13 +128,13 @@ struct SidePanelTests {
             let r = v.convert(v.bounds, to: nil)
             return CGRect(x: r.minX, y: frame.bounds.height - r.maxY, width: r.width, height: r.height)
         }
-        return (window, panels, model)
+        return (window, panels, model, shell)
     }
 
     private func near(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) <= 1 }
 
     @Test func theContentFillsTheSystemPanels() throws {
-        let (window, panels, _) = try host()
+        let (window, panels, _, _) = try host()
         defer { window.close() }
         let f = DebugFrames.shared.frames
         let sidebar = try #require(f["sidebar-glass"], "the sidebar's panel")
@@ -99,7 +157,7 @@ struct SidePanelTests {
     }
 
     @Test func theTogglesSitOnTheTabRow() throws {
-        let (window, _, _) = try host()
+        let (window, _, _, _) = try host()
         defer { window.close() }
         let f = DebugFrames.shared.frames
         let sidebarToggle = try #require(f["sidebar-toggle"])
@@ -133,7 +191,7 @@ struct SidePanelTests {
     /// has one: the hidden inspector column keeps its views (nothing disappears), so its frames are
     /// taken away as it hides and come back as it shows.
     @Test func onlyTheShownToggleHasAFrame() throws {
-        let (window, _, model) = try host()
+        let (window, _, model, _) = try host()
         defer { window.close() }
         func settle() { RunLoop.main.run(until: Date().addingTimeInterval(1.0)) }
         var f = DebugFrames.shared.frames

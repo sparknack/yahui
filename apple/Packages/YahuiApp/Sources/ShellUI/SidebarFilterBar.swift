@@ -117,18 +117,46 @@ struct SidebarFlowLayout: Layout {
 
 /// The sidebar's header: the search field (not in the peek, whose list never takes the keyboard)
 /// and the filter row.
+///
+/// Full screen (the Mac): the panel has no titlebar strip above its content, so Toggle Sidebar ends
+/// the header's first row, after the search field (in the peek, after nothing), where it lies over
+/// nothing; while the menu bar is revealed and the traffic lights lie over that row, the field
+/// starts after them (`TopRow.leadingRoom`), shorter by as much: nothing below the row moves, and
+/// with the menu bar kept shown the field stays usable.
 struct SidebarHeader: View {
     let shell: Shell
     let floating: Bool
+    /// The first row's frame in the window, in full screen (for the traffic lights' room).
+    @State private var row = CGRect.zero
 
     var body: some View {
         let _ = PerfProbe.count("SidebarHeader")
+        let topRow = Platform.isMac && shell.windowFullScreen
         VStack(alignment: .leading, spacing: 8) {
-            if !floating { SidebarSearchField(shell: shell) }
+            if !floating || topRow {
+                HStack(spacing: DesignTokens.Layout.macTabbarSpacing) {
+                    if !floating {
+                        SidebarSearchField(shell: shell)
+                            .padding(.leading, topRow ? TopRow.leadingRoom(row: row, lights: shell.fullScreenLights) : 0)
+                    } else {
+                        Spacer(minLength: 0)
+                    }
+                    if topRow {
+                        SidebarToggle(placement: .sidebar,
+                                      visibility: Binding(get: { shell.model.window.sidebarVisible ? .all : .detailOnly },
+                                                          set: { shell.model.window.sidebarVisible = $0 != .detailOnly }),
+                                      chord: shell.model.shortcuts.chord(.toggleSidebar)?.display)
+                    }
+                }
+                .onGeometryChange(for: CGRect.self) { topRow && !floating ? $0.frame(in: .global) : .zero } action: { row = $0 }
+            }
             SidebarFilterBar(model: shell.model)
         }
         .padding(.horizontal, SidebarMetrics.listInset)
-        .padding(.top, 4)
+        // Full screen: the row on the line the toggle had in the strip (centred in the tab row's height),
+        // in the peek below its glass's top inset (its content starts at the window's top).
+        .padding(.top, topRow ? (DesignTokens.Layout.macTabCapsuleHeight - DesignTokens.Layout.macSidebarToggle) / 2
+                 + (floating ? DesignTokens.Layout.macSidebarInset : 0) : 4)
         .padding(.bottom, 6)
         .debugFrame(floating ? "peek-sidebar-header" : "sidebar-header")
     }

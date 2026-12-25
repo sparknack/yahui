@@ -29,12 +29,9 @@ struct TabStrip: View {
             let detailX = geometry.frame(in: .named(MainWindow.space)).minX
             // Touch: always (the sidebar has no button of its own; no navigation bar above the row).
             let toggleShown = !Platform.isMac || sidebarVisibility == .detailOnly
-            // With the sidebar hidden the capsule starts at the window-controls
-            // clearance; Toggle Sidebar sits just before it, after the traffic lights.
-            let toggleRoom = toggleShown ? Layout.macSidebarToggle + Layout.macTabbarSpacing : 0
-            // Full screen: no traffic lights, nothing to clear.
-            let leading = shell.windowFullScreen || !Platform.isMac ? Layout.macSidebarInset
-                : max(Layout.macSidebarInset, Layout.macWindowControlsClearance - detailX - toggleRoom)
+            // The traffic lights: in a window always, in full screen while the menu bar is revealed.
+            let leading = TopRow.tabStripLeading(lightsShown: Platform.isMac && (!shell.windowFullScreen || shell.fullScreenLights != nil),
+                                                 detailX: detailX, toggleShown: toggleShown)
             GlassEffectContainer(spacing: Layout.macTabbarSpacing) {
                 HStack(spacing: Layout.macTabbarSpacing) {
                     if toggleShown {

@@ -5,15 +5,11 @@ import Testing
 @testable import ShellUI
 
 /// Full screen: the titlebar's opaque block behind the traffic lights is AppKit's layer named
-/// `NSOpaqueBackstop`, painted once by AppKit; it takes the window background colour of the
-/// window's appearance whenever the app repaints it. The layers here are made by the test, in
-/// the shape AppKit gives them; the real layer exists only in full screen, which the walkthrough
-/// checks on the screen.
+/// `NSOpaqueBackstop`, painted once by AppKit with the window background colour; the app clears it,
+/// so the traffic lights sit on the app's own top row. The layers here are made by the test, in the
+/// shape AppKit gives them; the real layer exists only in full screen, which is checked on the screen.
 @Suite("Full-screen titlebar backstop") @MainActor
 struct FullScreenTitlebarBackstopTests {
-    private let light = NSAppearance(named: .aqua)!
-    private let dark = NSAppearance(named: .darkAqua)!
-
     private func windowBackground(_ appearance: NSAppearance) -> CGColor {
         var color: CGColor?
         appearance.performAsCurrentDrawingAppearance { color = NSColor.windowBackgroundColor.cgColor }
@@ -34,23 +30,25 @@ struct FullScreenTitlebarBackstopTests {
         return (root, backstop, shadow)
     }
 
-    @Test func theBackstopTakesTheWindowBackgroundOfTheNewTheme() {
-        #expect(windowBackground(light) != windowBackground(dark), "the two themes differ")
-        // Made in a light launch, then the theme turns dark, and light again.
-        let layers = titlebarLayers(backstop: windowBackground(light))
-        #expect(FullScreenTitlebarBackstop.repaint(in: layers.root, appearance: dark))
-        #expect(layers.backstop.backgroundColor == windowBackground(dark))
-        #expect(FullScreenTitlebarBackstop.repaint(in: layers.root, appearance: light))
-        #expect(layers.backstop.backgroundColor == windowBackground(light))
-        #expect(layers.shadow.backgroundColor == CGColor(gray: 0.5, alpha: 1), "no other layer is touched")
+    @Test func theBackstopIsMadeClearInEitherTheme() {
+        for appearance in [NSAppearance(named: .aqua)!, NSAppearance(named: .darkAqua)!] {
+            let layers = titlebarLayers(backstop: windowBackground(appearance))
+            #expect(FullScreenTitlebarBackstop.clear(in: layers.root))
+            #expect(layers.backstop.backgroundColor == nil, "\(appearance.name.rawValue)")
+            // Again (the next reveal): still found, still clear.
+            #expect(FullScreenTitlebarBackstop.clear(in: layers.root))
+            #expect(layers.backstop.backgroundColor == nil)
+            #expect(layers.shadow.backgroundColor == CGColor(gray: 0.5, alpha: 1), "no other layer is touched")
+        }
     }
 
     @Test func withoutTheNamedLayerNothingIsTouched() {
+        let light = windowBackground(NSAppearance(named: .aqua)!)
         // AppKit renamed the layer: nothing is found and nothing changes.
-        let renamed = titlebarLayers(backstop: windowBackground(light))
+        let renamed = titlebarLayers(backstop: light)
         renamed.backstop.name = "SomethingElse"
-        #expect(!FullScreenTitlebarBackstop.repaint(in: renamed.root, appearance: dark))
-        #expect(renamed.backstop.backgroundColor == windowBackground(light))
+        #expect(!FullScreenTitlebarBackstop.clear(in: renamed.root))
+        #expect(renamed.backstop.backgroundColor == light)
         #expect(renamed.shadow.backgroundColor == CGColor(gray: 0.5, alpha: 1))
 
         // Moved deeper than the search goes.
@@ -63,13 +61,13 @@ struct FullScreenTitlebarBackstopTests {
         }
         let deep = CALayer()
         deep.name = FullScreenTitlebarBackstop.layerName
-        deep.backgroundColor = windowBackground(light)
+        deep.backgroundColor = light
         parent.addSublayer(deep)
-        #expect(!FullScreenTitlebarBackstop.repaint(in: root, appearance: dark))
-        #expect(deep.backgroundColor == windowBackground(light))
+        #expect(!FullScreenTitlebarBackstop.clear(in: root))
+        #expect(deep.backgroundColor == light)
 
         // No layers at all.
-        #expect(!FullScreenTitlebarBackstop.repaint(in: CALayer(), appearance: dark))
+        #expect(!FullScreenTitlebarBackstop.clear(in: CALayer()))
     }
 
     @Test func aWindowOutOfFullScreenIsLeftAlone() {
@@ -77,7 +75,7 @@ struct FullScreenTitlebarBackstopTests {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 200),
                               styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        #expect(!FullScreenTitlebarBackstop.repaint(window))
+        #expect(!FullScreenTitlebarBackstop.clear(window))
     }
 }
 #endif

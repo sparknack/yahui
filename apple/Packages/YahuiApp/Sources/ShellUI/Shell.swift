@@ -63,10 +63,12 @@ import TerminalSession
     /// The main window is in full screen: no traffic lights to clear, no toolbar (a toolbar drew a black band
     /// over the top when the menu bar slid down).
     public var windowFullScreen = false
-    /// In full screen, how far the menu bar and the window's titlebar reach over the window while the pointer
-    /// revealed them: the content moves down by it (animated), so nothing of ours is under them and every
-    /// control of the top strip takes clicks.
+    /// In full screen, how far the revealed menu bar reaches over the window: the content moves down by it
+    /// (animated), so it starts right under the menu bar (`FullScreenReveal`).
     public var fullScreenTopInset: CGFloat = 0
+    /// In full screen, the traffic lights while they are revealed over the content's top row (window content
+    /// coordinates, top-left origin); the rows under them keep their place free (`TopRow`).
+    public var fullScreenLights: CGRect?
     /// The sidebar's search text (this window's; not saved): it narrows the list under any filter.
     public var sidebarSearch = ""
     /// Search's palette shows (⇧⌘F; `SearchPaletteOverlay`).

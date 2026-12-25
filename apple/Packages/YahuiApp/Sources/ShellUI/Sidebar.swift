@@ -1657,7 +1657,9 @@ private struct SidebarGlass: ViewModifier {
                     .ignoresSafeArea(.container, edges: Platform.titleBarEdges)
             }
         }
-        .modifier(PanelTopStrip(shell: shell, id: "sidebar-drag-strip", alignment: .topTrailing) {
+        // Full screen: no titlebar strip (the window does not move); Toggle Sidebar ends the header's
+        // first row (`SidebarHeader`), where the strip lay over the search field and took its clicks.
+        .modifier(PanelTopStrip(shell: shell, id: "sidebar-drag-strip", alignment: .topTrailing, shown: !shell.windowFullScreen) {
             SidebarToggle(placement: .sidebar, visibility: $visibility,
                           chord: shell.model.shortcuts.chord(.toggleSidebar)?.display)
         })
@@ -1694,12 +1696,14 @@ struct PanelTopStrip<Toggle: View>: ViewModifier {
     let id: String
     /// The corner the toggle sits in: the panel's inner corner on the tab row's line.
     let alignment: Alignment
+    /// The strip is there (the sidebar's only while the window has a titlebar).
+    var shown = true
     @ViewBuilder let toggle: Toggle
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .top) {
             // The content's top is the title bar's bottom (a reader under the title bar is told no inset).
-            GeometryReader { safe in
+            if shown { GeometryReader { safe in
                 let titleBarBottom = safe.frame(in: .global).minY
                 GeometryReader { panel in
                     let top = panel.frame(in: .global).minY
@@ -1718,7 +1722,7 @@ struct PanelTopStrip<Toggle: View>: ViewModifier {
                     .frame(maxWidth: .infinity, alignment: alignment)
                 }
                 .ignoresSafeArea(.container, edges: Platform.titleBarEdges)
-            }
+            } }
         }
     }
 }

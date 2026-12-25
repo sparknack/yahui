@@ -915,6 +915,7 @@ import TerminalSession
             out["window"] = ["frame": viewRect(window.contentView!) ?? [], "key": window.isKeyWindow,
                              "visible": window.isVisible, "zoomed": window.isZoomed, "occluded": shell.windowOccluded, "hidden": shell.appHidden,
                              "full_screen": shell.windowFullScreen, "top_inset": shell.fullScreenTopInset,
+                             "lights": shell.fullScreenLights.map { [$0.minX, $0.minY, $0.width, $0.height] } ?? [],
                              "appearance": window.effectiveAppearance.name.rawValue,
                              "content": [window.contentView!.bounds.width, window.contentView!.bounds.height]] as [String: Any]
         }

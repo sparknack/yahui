@@ -94,6 +94,21 @@ import UsageWidget
         SubagentSheets.shared.stack.last.flatMap { ChatViewRegistry.shared.existing(machineId: $0.machineId, paneId: $0.paneKey) }
     }
 
+    /// The tab bar controller under `vc` (Home's `TabView`).
+    static func tabController(in vc: UIViewController?) -> UITabBarController? {
+        guard let vc else { return nil }
+        if let t = vc as? UITabBarController { return t }
+        for c in vc.children { if let t = tabController(in: c) { return t } }
+        return vc.presentedViewController.flatMap(tabController(in:))
+    }
+
+    /// The navigation controller under `vc` (a tab's stack).
+    static func navigation(in vc: UIViewController) -> UINavigationController? {
+        if let n = vc as? UINavigationController { return n }
+        for c in vc.children { if let n = navigation(in: c) { return n } }
+        return nil
+    }
+
     nonisolated static func write(_ text: String, _ dir: String, name: String = "eval.out") {
         let part = dir + "/" + name + ".part"
         try? text.write(toFile: part, atomically: false, encoding: .utf8)
@@ -112,6 +127,18 @@ import UsageWidget
             out["safe_area"] = [i.top, i.left, i.bottom, i.right]
             out["size_class"] = [w.traitCollection.horizontalSizeClass == .compact ? "compact" : "regular",
                                  w.traitCollection.verticalSizeClass == .compact ? "compact" : "regular"]
+        }
+        // Home's tab bar as the system lays it out (along the bottom, or on the side as a vertical control), and what
+        // the shown screen adds to its own safe area.
+        if let w = win, let tabs = tabController(in: w.rootViewController) {
+            let f = tabs.tabBar.convert(tabs.tabBar.bounds, to: nil)
+            out["tab_bar"] = ["frame": [f.minX, f.minY, f.width, f.height], "hidden": tabs.isTabBarHidden || tabs.tabBar.isHidden,
+                              "alpha": tabs.tabBar.alpha] as [String: Any]
+            if let nav = tabs.selectedViewController.flatMap(navigation(in:)), let top = nav.topViewController {
+                let a = top.additionalSafeAreaInsets, i = top.view.safeAreaInsets
+                out["screen"] = ["added": [a.top, a.left, a.bottom, a.right], "safe_area": [i.top, i.left, i.bottom, i.right],
+                                 "bar_hidden": nav.isNavigationBarHidden, "depth": nav.viewControllers.count] as [String: Any]
+            }
         }
         if let r = env.terminals.lastReport {
             out["reported"] = ["area": [r.area.width, r.area.height], "cell": [r.cell.width, r.cell.height], "cols": r.cols, "rows": r.rows]

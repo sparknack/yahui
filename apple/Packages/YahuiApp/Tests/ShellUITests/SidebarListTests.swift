@@ -123,7 +123,8 @@ struct SidebarListTests {
         return (window, model)
     }
 
-    /// The rows shown, in order: the tree depth first, without the rows below a collapsed one.
+    /// The rows All shows, in order: the tree depth first, without the rows below a collapsed one. No agent's row:
+    /// those are Needs You's.
     private func visibleRows(_ model: AppModel) -> [String] {
         let collapsed = Set(model.sidebar.preferences.collapsed)
         var out: [String] = []
@@ -134,7 +135,6 @@ struct SidebarListTests {
         let t = model.sidebar.shape
         t.sharedProjects.forEach(walk)
         t.machines.forEach(walk)
-        t.agents.forEach(walk)
         return out
     }
 
@@ -331,11 +331,13 @@ struct SidebarListTests {
         let pa = marked(SidebarRow(id: "project:meadow/machine:A", kind: .machine, title: "machine-a", machineId: "A",
                                    children: [marked(w("m1", "A", "meadow"), pm)]), pm, own: false)
         let project = marked(SidebarRow(id: "project:meadow", kind: .project, title: "meadow", children: [pa]), pm, own: false)
-        return SidebarTree(sharedProjects: [project], machines: [a, b], agents: [agent("t1", "working")])
+        var tree = SidebarTree(sharedProjects: [project], machines: [a, b], agents: [agent("t1", "working"), agent("t4", "blocked")])
+        tree.agentGroups = [SidebarAgentGroupRow(kind: .active, agents: ["agent:t4", "agent:t1"])]
+        return tree
     }
 
-    /// The Mac's rows draw their agents' marks where the status dot was, in the room kept for three stacked; an Agents
-    /// row keeps its dot. A folded header shows its rows' marks; an open one (none of its own) gives the room to its
+    /// The Mac's rows draw their agents' marks where the status dot was, in the room kept for three stacked; an agent's
+    /// row (under Needs You) has no stack and draws its mark only when the agent waits for the user. A folded header shows its rows' marks; an open one (none of its own) gives the room to its
     /// hairline. The mark under the pointer spreads the stack (three take room from the name) and names its pane.
     @Test func theMacRowsShowTheirAgentsMarks() async throws {
         let stub = Stub(Self.markedTree())
@@ -351,11 +353,19 @@ struct SidebarListTests {
             #expect(abs(stack.width - m.reserved) < 0.5, "\(id): \(stack.width)")
             #expect(f("row-mark:workspace:\(id)") == nil, "\(id): no status dot")
         }
-        #expect(f("row-mark:agent:t1") != nil, "an Agents row keeps its mark")
-        #expect(f("agent-stack:agent:t1") == nil)
         #expect(abs((f("agent-stack:machine:B")?.width ?? 0) - m.reserved) < 0.5, "a folded header")
         #expect(f("agent-stack:machine:A")?.width == 0, "an open header")
         #expect(abs((f("agent-stack:project:meadow")?.width ?? 0) - m.reserved) < 0.5, "a folded project")
+        #expect(f("row:agent:t1") == nil, "All lists no agent")
+        model.window.setSidebarFilter(.needsYou)
+        await pump()
+        #expect(f("row:agent:t1") != nil, "Needs You lists every agent")
+        #expect(f("row-mark:agent:t4") != nil, "an agent waiting on the user keeps its mark")
+        #expect(f("row-mark:agent:t1") == nil, "the group says a working agent's state")
+        #expect(f("agent-stack:agent:t1") == nil)
+        #expect(f("agent-stack:agent:t4") == nil)
+        model.window.setSidebarFilter(.all)
+        await pump()
 
         let name = try #require(f("row:workspace:long"))
         SidebarAgentStack.pinnedHover = "t8"
@@ -472,7 +482,7 @@ struct SidebarListTests {
         }
     }
 
-    /// The pictures of the Mac's Agents groups, light and dark, when `YAHUI_SIDEBAR_SHOTS_DIR` is set: all three with
+    /// The pictures of Needs You's agent groups, light and dark, when `YAHUI_SIDEBAR_SHOTS_DIR` is set: all three with
     /// rows (a blocked one, long titles cut), Idle folded (its default) and open, and only Idle.
     @Test func agentGroupShots() async throws {
         guard let dir = ProcessInfo.processInfo.environment["YAHUI_SIDEBAR_SHOTS_DIR"], !dir.isEmpty else { return }
@@ -503,6 +513,7 @@ struct SidebarListTests {
             let mode = dark ? "dark" : "light"
             let model = AppModel(storage: MemoryStorage())
             model.sidebar.setCollapsed("machine:A", true)
+            model.window.setSidebarFilter(.needsYou)
             let stub = Stub(all)
             model.attach(stub)
             for _ in 0..<50 where model.sidebar.shape.machines.isEmpty { await pump(0.05) }
@@ -784,22 +795,28 @@ struct SidebarListTests {
         #expect(DebugFrames.shared.frames["agents-header"] == nil, "Machines alone: no Agents section")
     }
 
-    /// Needs You lists the agent waiting as "pane · tab"; its line selects the agent's row, which
-    /// opens its workspace on the agent's tab and pane, and the selection shows on that line.
-    @Test func aNeedsYouLineOpensTheAgentsWorkspaceTabAndPane() async throws {
-        let stub = Stub(Self.tree(agents: [Self.agent("t1"), Self.agent("t2", "blocked")]))
+    /// Needs You lists the agents in their groups, without a section title; All lists none. An agent's row selects
+    /// it, which opens its workspace on the agent's tab and pane, and the selection shows on that row.
+    @Test func aNeedsYouRowOpensTheAgentsWorkspaceTabAndPane() async throws {
+        var tree = Self.tree(agents: [Self.agent("t1"), Self.agent("t2", "blocked")])
+        tree.agentGroups = [SidebarAgentGroupRow(kind: .active, agents: ["agent:t2"]), SidebarAgentGroupRow(kind: .idle, agents: ["agent:t1"])]
+        let stub = Stub(tree)
         stub.catalogs = ["A": Self.catalogA()]
         let (window, model) = try await host(stub)
         defer { window.close() }
         model.select(rowId: "workspace:b1")
+        await pump()
+        #expect(DebugFrames.shared.frames["agent-group:active"] == nil && DebugFrames.shared.frames["row:agent:t2"] == nil,
+                "All lists no agent")
         SidebarFilterRow.choose(.needsYou, model: model)
         await pump()
 
         let items = model.sidebarItems(filter: model.sidebarFilter, search: "")
-        let line = try #require(items.first { $0.kind == .needsYou })
-        #expect(items.filter { $0.kind == .needsYou }.count == 1, "only the blocked agent waits")
-        #expect(line.needs?.title == "Fix tests · review")
-        #expect(DebugFrames.shared.frames["needs:agent:t2"] != nil, "the Needs You line is drawn")
+        #expect(items.map(\.id) == ["agents:active", "agent:t2", "agents:idle"])
+        let line = try #require(items.first { $0.id == "agent:t2" })
+        #expect(DebugFrames.shared.frames["agent-group:active"] != nil && DebugFrames.shared.frames["row:agent:t2"] != nil,
+                "the group and its row are drawn")
+        #expect(DebugFrames.shared.frames["agents-header"] == nil, "no section title")
 
         // What a click on the line does (`SidebarContent.pick`): the line's row is selected.
         let row = try #require(SidebarPick.row(line))
@@ -857,7 +874,7 @@ struct SidebarListTests {
     }
 
     /// A muted agent's Agents row (the library gives it no status) draws the muted glyph with its
-    /// terminal's state in the glyph's words only; line 2 has no state, and no Needs You line waits.
+    /// terminal's state in the glyph's words only; line 2 has no state, and it does not count as waiting.
     @Test func aMutedAgentsRowShowsTheGlyphAndNoState() async throws {
         let muted = SidebarRow(id: "agent:t2", kind: .agent, title: "agent t2", subtitle: "ws / 1", machineId: "A", terminalId: "t2",
                                muted: true)
@@ -876,7 +893,7 @@ struct SidebarListTests {
         #expect(label.mark == StatusMark(state: .blocked, attention: 0, muted: true), "\(String(describing: label.mark))")
         #expect(label.mark?.text == "Needs you", "the glyph's words")
         #expect(label.caption == "ws / 1", "line 2 without the state")
-        #expect(!model.sidebarItems(filter: .needsYou, search: "").contains { $0.kind == .needsYou }, "no Needs You line")
+        #expect(!NeedsYou.waitingRows(model: model).contains("agent:t2") && NeedsYou.count(model: model) == 0, "it does not wait")
     }
 }
 }

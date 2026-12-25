@@ -88,21 +88,19 @@ struct SidebarFilterBarTests {
 
     // MARK: Which row a line selects
 
-    @Test func aNeedsYouLineSelectsItsAgentsRow() {
+    @Test func anAgentGroupsRowSelectsItsAgent() {
         let agent = SidebarRow(id: "agent:t2", kind: .agent, title: "claude", machineId: "A", terminalId: "t2")
         let ws = SidebarRow(id: "workspace:w1", kind: .workspace, title: "w1", machineId: "A", workspaceId: "w1")
-        let entry = NeedsYouEntry(id: "needs/agent:t2", agentRowId: "agent:t2", workspace: WorkspaceRef(machineId: "A", workspaceId: "w1"),
-                                  tabId: "tab2", paneId: "p3", title: "Fix tests · review", subtitle: "Claude needs you")
         let items = [
-            SidebarItem(id: "needs/workspace:w1", kind: .needsYouHeader, section: .needsYou, depth: 0, text: "w1"),
-            SidebarItem(id: "needs/agent:t2", kind: .needsYou, section: .needsYou, depth: 0, row: agent, needs: entry),
+            SidebarItem(id: "agents:active", kind: .agentGroup, section: .agents, depth: 0, expanded: true, count: 1, agentGroup: .active),
+            SidebarItem(id: "agent:t2", kind: .row, section: .agents, depth: 0, row: agent),
             SidebarItem(id: "workspace:w1", kind: .row, section: .group, depth: 0, row: ws, text: "Mac A"),
             SidebarItem(id: "unavailable:g", kind: .groupUnavailable, section: .group, depth: 0, count: 2),
         ]
         #expect(SidebarPick.row(items[1])?.id == "agent:t2", "the agent's row opens its workspace, tab and pane")
         #expect(SidebarPick.row(items[2])?.id == "workspace:w1")
         #expect(SidebarPick.row(items[0]) == nil && SidebarPick.row(items[3]) == nil, "headers and notes select nothing")
-        #expect(SidebarPick.line(items, selectedRowId: "agent:t2") == "needs/agent:t2", "the selected agent shows on its Needs You line")
+        #expect(SidebarPick.line(items, selectedRowId: "agent:t2") == "agent:t2", "the selected agent shows on its row")
         #expect(SidebarPick.line(items, selectedRowId: "workspace:w1") == "workspace:w1")
         #expect(SidebarPick.line(items, selectedRowId: "workspace:other") == nil)
         #expect(SidebarPick.line(items, selectedRowId: nil) == nil)

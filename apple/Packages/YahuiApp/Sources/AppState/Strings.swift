@@ -377,7 +377,6 @@ public enum L10n {
         "empty.sidebar.connectionSettings": "Connection Settings…",
         "empty.sidebar.noAgents": "No agents",
         "empty.sidebar.noProjects": "No project is on more than one machine",
-        "empty.sidebar.nothingNeedsYou": "Nothing needs you",
         "empty.sidebar.noResults": "No results",
         "empty.detail.noTabs": "No tabs",
         "empty.detail.selectWorkspace": "Select a workspace",
@@ -442,7 +441,6 @@ public enum L10n {
         // Sidebar
         "sidebar.section.projects": "Projects",
         "sidebar.section.machines": "Machines",
-        "sidebar.section.agents": "Agents",
         "sidebar.agents.active": "Active",
         "sidebar.agents.done": "Done",
         "sidebar.agents.idle": "Idle",

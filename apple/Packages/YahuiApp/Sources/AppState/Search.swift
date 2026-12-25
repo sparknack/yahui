@@ -312,12 +312,17 @@ extension AppModel {
         }
     }
 
-    /// A row shown in the sidebar: the filter switched to All unless the current one lists it, the rows above it
-    /// and the row itself unfolded, the row selected and scrolled to (`SidebarStore.reveal`).
+    /// A row shown in the sidebar: the filter switched, unless the current one lists it, to the one that does (an
+    /// agent's row: Needs You; any other: All), the rows above it and the row itself unfolded (an agent's: its group),
+    /// the row selected and scrolled to (`SidebarStore.reveal`).
     func reveal(rowId: String) {
         window.sidebarVisible = true
+        let agent = sidebar.shape.agents.contains { $0.id == rowId }
         let listed = sidebarItems(filter: sidebarFilter, search: "").contains { $0.row?.id == rowId }
-        if !listed { window.setSidebarFilter(.all) }
+        if !listed { window.setSidebarFilter(agent ? .needsYou : .all) }
+        if agent, let g = SidebarAgentGroups.pinned(sidebar.shape.agentGroups, sidebar.agentPin).first(where: { $0.agents.contains(rowId) }) {
+            sidebar.setAgentGroupOpen(g.kind, true)
+        }
         for id in sidebar.shape.path(to: rowId) where sidebar.preferences.collapsed.contains(id) {
             sidebar.setCollapsed(id, false)
         }

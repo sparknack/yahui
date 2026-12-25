@@ -123,12 +123,18 @@ extension AppModel {
         return sidebar.shape.agents.first { $0.machineId == ref.machineId && $0.terminalId == t }?.id
     }
 
-    /// Pins the Agents row of the pane the user is on (`SidebarAgentGroups.pin`), and lets the last one go when the
-    /// user is on another pane. The Mac's window only (the phone's lists have no groups).
+    /// Pins the agent row of the pane the user is on (`SidebarAgentGroups.pin`), and lets the last one go when the
+    /// user is on another pane. The Mac's window only (the touch lists draw no groups yet).
     func followAgentPin() {
-        guard SidebarAgentGroups.onThisPlatform, seenScopeReader == nil else { return }
-        let pin = SidebarAgentGroups.pin(sidebar.agentPin, shownRow: shownAgentRow(), groups: sidebar.shape.agentGroups)
+        #if os(macOS)
+        guard seenScopeReader == nil else { return }
+        let shown = shownAgentRow()
+        // A new pin takes its row's place as drawn (`waitingFirst`); who waits is read only then.
+        let new = shown != nil && sidebar.agentPin?.rowId != shown
+        let groups = new ? SidebarAgentGroups.waitingFirst(sidebar.shape.agentGroups, NeedsYou.waitingRows(model: self)) : sidebar.shape.agentGroups
+        let pin = SidebarAgentGroups.pin(sidebar.agentPin, shownRow: shown, groups: groups)
         if pin != sidebar.agentPin { sidebar.agentPin = pin }
+        #endif
     }
 }
 

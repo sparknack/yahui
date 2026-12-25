@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import AppState
 
-/// Needs You, shared by the Mac sidebar, the iPad and the phone (moved here from the phone's Home tests).
+/// Needs You's sections (the phone's and the iPad's list) and count (every platform).
 @Suite("Needs You") @MainActor
 struct NeedsYouTests {
     static func model(catalogs: [String: CatalogSnapshot], tree: SidebarTree, machines: [MachineInfo]) -> AppModel {
@@ -75,10 +75,7 @@ struct NeedsYouTests {
         #expect(s[0].entries[1].tabId == "t2" && s[0].entries[1].paneId == "p2" && s[0].entries[1].agentRowId == "axp2")
         #expect(s[0].entries[1].agentKind == "pi")
         #expect(NeedsYou.count(model: m) == 6)
-        // The Mac's Needs You list is the same sections.
-        let items = m.sidebarItems(filter: .needsYou, search: "")
-        #expect(items.filter { $0.kind == .needsYouHeader }.map(\.text) == ["yahui", "meadow", "carousel", "mbp-studio · Home"])
-        #expect(items.compactMap(\.needs) == s.flatMap(\.entries))
+        #expect(NeedsYou.waitingRows(model: m) == Set(s.flatMap(\.entries).map(\.agentRowId)), "the same agents")
     }
 
     @Test func needsTitleIsPaneThenTab() {

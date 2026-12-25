@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import AppState
 
-/// The Mac's Agents section in groups: Active, Done, Idle from the client library, Idle folded by
-/// default, the row of the pane the user is on pinned to its group and place until the user leaves.
+/// Needs You's agent groups: Active, Done, Idle from the client library, Idle folded by default, the agents waiting
+/// on the user first in each, the row of the pane the user is on pinned to its group and place until the user leaves.
 @Suite("Sidebar agent groups")
 struct SidebarAgentGroupsTests {
     static func agent(_ t: String, _ state: String?, conversation: String? = nil) -> SidebarRow {
@@ -21,10 +21,10 @@ struct SidebarAgentGroupsTests {
                  agent("i1", "idle"), agent("i2", nil)],
         agentGroups: groups([(.active, ["a1"]), (.done, ["d1", "d2"]), (.idle, ["i1", "i2"])]))
 
-    static func flat(_ tree: SidebarTree = tree, grouped: Bool = true, collapsed: Set<String> = [], search: SidebarSearch? = nil,
-                     pin: SidebarAgentPin? = nil) -> [SidebarItem] {
-        SidebarItems.flatten(tree, filter: .all, search: search, collapsed: collapsed, expandedUnplaced: [],
-                             runtimes: { _ in [] }, unplaced: { _ in [:] }, agentGroups: grouped, agentPin: pin)
+    static func flat(_ tree: SidebarTree = tree, collapsed: Set<String> = [], search: SidebarSearch? = nil,
+                     waiting: Set<String> = [], pin: SidebarAgentPin? = nil) -> [SidebarItem] {
+        SidebarItems.flatten(tree, filter: .needsYou, search: search, collapsed: collapsed, expandedUnplaced: [],
+                             runtimes: { _ in [] }, unplaced: { _ in [:] }, waiting: waiting, agentPin: pin)
     }
 
     static func agentLines(_ items: [SidebarItem]) -> [String] {
@@ -35,7 +35,6 @@ struct SidebarAgentGroupsTests {
 
     @Test func theGroupsInOrderIdleFoldedByDefault() {
         #expect(Self.agentLines(Self.flat()) == [
-            "section:agents",
             "agents:active", "agent:a1",
             "agents:done", "agent:d1", "agent:d2",
             "agents:idle folded 2",
@@ -43,15 +42,38 @@ struct SidebarAgentGroupsTests {
         // A group without agents is not drawn.
         var t = Self.tree
         t.agentGroups = Self.groups([(.idle, ["a1", "d1", "d2", "i1", "i2"])])
-        #expect(Self.agentLines(Self.flat(t)) == ["section:agents", "agents:idle folded 5"])
+        #expect(Self.agentLines(Self.flat(t)) == ["agents:idle folded 5"])
         // No agents: the empty row.
-        #expect(Self.agentLines(Self.flat(SidebarTree())) == ["section:agents", "empty:agents"])
+        #expect(Self.agentLines(Self.flat(SidebarTree())) == ["empty:agents"])
     }
 
-    @Test func theIPadsAndIPhonesListStaysFlat() {
-        let items = Self.flat(grouped: false)
-        #expect(Self.agentLines(items) == ["section:agents", "agent:a1", "agent:d1", "agent:d2", "agent:i1", "agent:i2"])
-        #expect(items.compactMap(\.row).allSatisfy { $0.title == "codex" }, "the flat list keeps the agent's name")
+    /// The projection the lists draw (`lists`): each group's fold and all its rows, also folded, titled and without
+    /// children.
+    @Test func theListsGiveEachGroupsFoldAndRows() {
+        let l = SidebarAgentGroups.lists(Self.tree, waiting: ["agent:d2"], pin: nil, flipped: [])
+        #expect(l.map(\.kind) == [.active, .done, .idle] && l.map(\.open) == [true, true, false])
+        #expect(l.map { $0.rows.map(\.id) } == [["agent:a1"], ["agent:d2", "agent:d1"], ["agent:i1", "agent:i2"]])
+        #expect(l[0].rows[0].title == "Fix the parser" && l[1].rows[0].title == "codex", "a blank conversation title: the name")
+    }
+
+    /// In each group the agents waiting on the user first, the others after them in the client's order; the pinned
+    /// row keeps its place (taken as drawn), so a wait never moves it from under the pointer.
+    @Test func theWaitingAgentsComeFirstInEachGroupButThePinnedRowStays() {
+        let g = Self.groups([(.active, ["a1", "a2", "a3"]), (.idle, ["i1", "i2"])])
+        let w: Set<String> = ["agent:a3", "agent:i2"]
+        #expect(SidebarAgentGroups.waitingFirst(g, w) == Self.groups([(.active, ["a3", "a1", "a2"]), (.idle, ["i2", "i1"])]))
+        #expect(SidebarAgentGroups.waitingFirst(g, []) == g)
+        // The user is on a1, drawn second; a2 then waits too: the waiting a2 and a3 go first, in the client's order,
+        // and the pinned a1 stays second, between them.
+        let pin = SidebarAgentGroups.pin(nil, shownRow: "agent:a1", groups: SidebarAgentGroups.waitingFirst(g, w))
+        #expect(pin == SidebarAgentPin(rowId: "agent:a1", kind: .active, index: 1))
+        #expect(SidebarAgentGroups.drawn(g, waiting: w.union(["agent:a2"]), pin: pin)[0].agents == ["agent:a2", "agent:a1", "agent:a3"])
+        // Through the list's lines.
+        var t = Self.tree
+        t.agentGroups = Self.groups([(.done, ["d1", "d2"])])
+        #expect(Self.agentLines(Self.flat(t, waiting: ["agent:d2"])) == ["agents:done", "agent:d2", "agent:d1"])
+        // A row's wait moves it: the motion key says so.
+        #expect(SidebarAgentGroups.motionKey(g, pin: nil, flipped: [], waiting: w) != SidebarAgentGroups.motionKey(g, pin: nil, flipped: []))
     }
 
     @Test func aRowIsTitledByItsConversationElseItsName() {
@@ -65,7 +87,7 @@ struct SidebarAgentGroupsTests {
         #expect(SidebarAgentGroups.isOpen(.idle, flipped: ["agents:idle"]))
         #expect(!SidebarAgentGroups.isOpen(.done, flipped: ["agents:done"]))
         #expect(Self.agentLines(Self.flat(collapsed: ["agents:idle", "agents:done"])) == [
-            "section:agents", "agents:active", "agent:a1", "agents:done folded 2", "agents:idle", "agent:i1", "agent:i2",
+            "agents:active", "agent:a1", "agents:done folded 2", "agents:idle", "agent:i1", "agent:i2",
         ])
 
         let storage = MemoryStorage()
@@ -80,7 +102,7 @@ struct SidebarAgentGroupsTests {
         #expect(!again.preferences.collapsed.contains("agents:idle"), "back to its default, nothing is stored")
     }
 
-    /// The section's motion key (what the Mac's list animates by) changes when a row changes group, a group comes
+    /// The groups' motion key (what the Mac's list animates by) changes when a row changes group, a group comes
     /// or goes, or a fold flips; not while the user's row is pinned (it is made of the groups only, not what rows draw).
     /// Before: a row that changed group took its new place in one frame.
     @Test func theSectionMovesWhenARowChangesGroupOrAFoldFlips() {
@@ -184,7 +206,7 @@ struct SidebarAgentGroupsTests {
         let t = SidebarTree(agents: Self.tree.agents, agentGroups: after)
         let pin = SidebarAgentGroups.pin(nil, shownRow: "agent:i2", groups: Self.before)
         #expect(Self.agentLines(Self.flat(t, pin: pin)) == [
-            "section:agents", "agents:active", "agent:a1", "agents:done", "agent:d1", "agent:d2", "agents:idle folded 2",
+            "agents:active", "agent:a1", "agents:done", "agent:d1", "agent:d2", "agents:idle folded 2",
         ])
     }
 

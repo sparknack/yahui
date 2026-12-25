@@ -13,7 +13,7 @@ struct SidebarItemsTests {
 
     /// A shared project on A and B; A with Home (one runtime's, as the client library gives it), a
     /// repository with two worktrees and a plain workspace; B reachable, its one workspace in the
-    /// project; C unreachable and empty; two agents.
+    /// project; C unreachable and empty; two agents (Active, Idle).
     static let tree: SidebarTree = {
         let project = SidebarRow(id: "project:alpha", kind: .project, title: "alpha", children: [
             SidebarRow(id: "project:alpha/machine:A", kind: .machine, title: "A", machineId: "A",
@@ -29,7 +29,9 @@ struct SidebarItemsTests {
         let c = SidebarRow(id: "machine:C", kind: .machine, title: "C", machineId: "C", reachable: false)
         let agents = [SidebarRow(id: "agent:t1", kind: .agent, title: "claude", subtitle: "r1 / 1", machineId: "A", terminalId: "t1"),
                       SidebarRow(id: "agent:t2", kind: .agent, title: "codex", subtitle: "l1 / 1", machineId: "A", terminalId: "t2")]
-        return SidebarTree(sharedProjects: [project], machines: [a, b, c], agents: agents)
+        return SidebarTree(sharedProjects: [project], machines: [a, b, c], agents: agents,
+                           agentGroups: [SidebarAgentGroupRow(kind: .active, agents: ["agent:t1"]),
+                                         SidebarAgentGroupRow(kind: .idle, agents: ["agent:t2"])])
     }()
 
     static func flat(_ tree: SidebarTree = tree, collapsed: Set<String> = [], open: Set<String> = [],
@@ -58,15 +60,12 @@ struct SidebarItemsTests {
             "0 workspace:l1",
             "0 machine:B",
             "0 machine:C",
-            "0 section:agents",
-            "0 agent:t1", "0 agent:t2",
         ])
         #expect(Set(items.map(\.id)).count == items.count, "ids are unique")
         // Chevrons: machines always; rows with children; leaves none.
         let expanded = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0.expanded) })
         #expect(expanded["machine:C"] == .some(true) && expanded["machine:B"] == .some(true))
         #expect(expanded["workspace:r1"] == .some(true) && expanded["workspace:l1"] == .some(nil))
-        #expect(expanded["agent:t1"] == .some(nil))
         // A line carries its row without children (cheap to compare), ids the tree's own.
         #expect(items.compactMap(\.row).allSatisfy { $0.children.isEmpty })
         #expect(items.filter { $0.kind == .row || $0.kind == .machine }.allSatisfy { $0.row?.id == $0.id })
@@ -137,7 +136,7 @@ struct SidebarItemsTests {
         #expect(items.first { $0.id == "project:alpha/machine:B" }?.expanded == false)
         // Its neighbours keep their places.
         #expect(ids.firstIndex(of: "machine:A")! + 1 == ids.firstIndex(of: "machine:B")!)
-        #expect(ids.contains("workspace:a1") && ids.contains("agent:t2"))
+        #expect(ids.contains("workspace:a1") && ids.contains("machine:C"))
 
         let nested = Self.flat(collapsed: ["workspace:r1"]).map(\.id)
         #expect(!nested.contains("workspace:r1-wt1") && !nested.contains("workspace:r1-wt2"))
@@ -420,24 +419,24 @@ struct SidebarItemsTests {
 
     @Test func emptyStates() {
         let none = Self.flat(SidebarTree())
-        #expect(none.map(\.id) == ["section:machines", "empty:machines", "section:agents", "empty:agents"])
+        #expect(none.map(\.id) == ["section:machines", "empty:machines"])
         #expect(!none.contains { $0.section == .projects }, "no Projects section without shared projects")
     }
 
     @Test func aRepeatedIdStillGetsLinesOfItsOwn() {
         var t = Self.tree
-        t.agents.append(t.agents[0])
+        t.machines[0].children.append(Self.ws("l1", "A"))
         let items = Self.flat(t)
         #expect(Set(items.map(\.id)).count == items.count)
-        #expect(items.filter { $0.row?.id == "agent:t1" }.count == 2)
+        #expect(items.filter { $0.row?.id == "workspace:l1" }.count == 2)
     }
 
     @Test func arrowKeysStepThroughRowsOnly() {
         let items = Self.flat(collapsed: ["machine:A"])
         #expect(SidebarItems.step(items, from: nil, by: 1)?.id == "project:alpha")
-        #expect(SidebarItems.step(items, from: nil, by: -1)?.id == "agent:t2")
-        #expect(SidebarItems.step(items, from: "workspace:b1", by: 1)?.id == "agent:t1", "past the headers and the collapsed rows")
-        #expect(SidebarItems.step(items, from: "agent:t2", by: 1)?.id == "agent:t2", "stays at the end")
+        #expect(SidebarItems.step(items, from: nil, by: -1)?.id == "workspace:b1")
+        #expect(SidebarItems.step(items, from: "workspace:a1-wt", by: 1)?.id == "workspace:b1", "past the headers")
+        #expect(SidebarItems.step(items, from: "workspace:b1", by: 1)?.id == "workspace:b1", "stays at the end, past the collapsed rows")
         #expect(SidebarItems.step(items, from: "workspace:h1", by: 1)?.id == "project:alpha", "a hidden selection starts over")
     }
 }

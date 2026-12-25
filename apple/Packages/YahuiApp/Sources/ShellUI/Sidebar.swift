@@ -11,11 +11,12 @@ import UniformTypeIdentifiers
 /// The floating Liquid Glass sidebar: shared projects, machines with their workspaces and
 /// worktrees (a machine is a quiet header at its rows' level; one running more than one runtime: a
 /// header per runtime), unplaced terminals,
-/// and the agents list; status, pending and attention marks; inline rename (Return or ⇧F2),
+/// and, under Needs You, the agents in their groups; status, pending and attention marks; inline rename (Return or ⇧F2),
 /// context menus per object, drag to reorder, empty states and the footer.
 ///
 /// Above the list: the search field and the filter row (`SidebarHeader`); the window's filter
-/// and search choose the lines (docs/01-overview/01.08 › Mac sidebar). The iPad draws the same view.
+/// and search choose the lines (docs/01-overview/01.08 › Mac sidebar). The Mac's only: the iPad's sidebar is
+/// the touch Home's lists.
 ///
 /// One flat list: the model gives the lines shown (`AppModel.sidebarItems(filter:search:)`, a
 /// collapsed row's children are not among them), and a `ScrollView` + `LazyVStack` draws them with
@@ -156,11 +157,10 @@ private struct SidebarContent: View {
                                 .modifier(SidebarFirstClick())
                         }
                     }
-                    // A row that changes Agents group, a group that comes or goes, a fold: the lines slide to their
-                    // new places, the ones that come or go fade (only the section's own changes, not a filter's).
-                    .animation(reduceMotion || !SidebarAgentGroups.onThisPlatform ? nil
-                               : .timingCurve(DesignTokens.Easing.easeStandard, duration: DesignTokens.Motion.durBase),
-                               value: model.agentsMotionKey)
+                    // A row that changes agent group or place, a group that comes or goes, a fold: the lines slide to
+                    // their new places, the ones that come or go fade (only the groups' own changes, not a filter's).
+                    .animation(reduceMotion ? nil : .timingCurve(DesignTokens.Easing.easeStandard, duration: DesignTokens.Motion.durBase),
+                               value: model.agentsMotionKey(filter: filter, search: search))
                     .padding(.horizontal, SidebarMetrics.listInset)
                     // The selection capsule: one glass view under the rows, at the selected row
                     // (its anchor), in the scroll content so it scrolls with the row.
@@ -338,7 +338,7 @@ enum SidebarMetrics {
     static let listInset: CGFloat = 8
     /// One level of nesting.
     static let indent: CGFloat = 14
-    /// The chevron's column (Projects and Machines; the Agents section has none).
+    /// The chevron's column (Projects and Machines; the agent groups have none).
     static let chevron: CGFloat = 16
     static let rowHeight: CGFloat = 28
     /// A machine's header line (`SidebarLine.machineHeader`), below its room above.
@@ -392,17 +392,13 @@ extension Shell {
 
 /// Which row a line selects, and which line shows the selection (pure; tested).
 enum SidebarPick {
-    /// The row a click (or an arrow key) on the line selects: a tree row itself; a Needs You line
-    /// its agent's row, which opens the agent's workspace on its tab and pane (`AppModel.select`).
+    /// The row a click (or an arrow key) on the line selects: a tree row itself (an agent's opens the agent's
+    /// workspace on its tab and pane, `AppModel.select`).
     static func row(_ item: SidebarItem) -> SidebarRow? {
-        switch item.kind {
-        case .row, .needsYou: item.row
-        default: nil
-        }
+        item.kind == .row ? item.row : nil
     }
 
-    /// The line of the selected row in this list: the row's own line, or the Needs You line of the
-    /// selected agent; nil when the list does not show it.
+    /// The line of the selected row in this list; nil when the list does not show it.
     static func line(_ items: [SidebarItem], selectedRowId: String?) -> String? {
         guard let selectedRowId else { return nil }
         return items.first { row($0)?.id == selectedRowId }?.id
@@ -454,16 +450,12 @@ private struct SidebarLine: View {
         switch item.kind {
         case .section:
             sectionHeader
-        case .needsYouHeader:
-            header(item.text ?? "", id: "needs-header:\(item.id)")
         case .row:
             if let row = item.row { rowLine(row) }
         case .machine:
             if let row = item.row { machineHeader(row) }
         case .agentGroup:
             if let kind = item.agentGroup { agentGroupHeader(kind) }
-        case .needsYou:
-            if let entry = item.needs { needsLine(entry, row: item.row) }
         case .noWorkspaces:
             indented {
                 VStack(alignment: .leading, spacing: 4) {
@@ -484,8 +476,6 @@ private struct SidebarLine: View {
             if let t = item.terminal, let m = item.machineId { terminalLine(t, machineId: m) }
         case .noProjects:
             indented { SidebarEmptyRow(text: L10n.t("empty.sidebar.noProjects")) }
-        case .nothingNeedsYou:
-            indented { SidebarEmptyRow(text: L10n.t("empty.sidebar.nothingNeedsYou")) }
         case .noMembers:
             indented { SidebarEmptyRow(text: L10n.t("empty.sidebar.noWorkspaces")) }
         case .noResults:
@@ -507,15 +497,15 @@ private struct SidebarLine: View {
         let title = switch item.section {
         case .projects: L10n.t("sidebar.section.projects")
         case .machines: L10n.t("sidebar.section.machines")
-        case .agents: L10n.t("sidebar.section.agents")
-        // Their lists have no section line (Needs You: a header per project; a group: its members).
-        case .needsYou: L10n.t("sidebar.filter.needsYou")
+        // Only a search's: over the agents, the filter that lists them (Needs You's own list has no section line).
+        case .agents: L10n.t("sidebar.filter.needsYou")
+        // A group's list has no section line.
         case .group: ""
         }
         return header(title, id: item.section == .agents ? (floating ? "peek-agents-header" : "agents-header") : "section:\(item.section.rawValue)")
     }
 
-    /// A header line: a section's name, or a project's under Needs You.
+    /// A section's header line.
     private func header(_ title: String, id: String) -> some View {
         Text(title)
             .font(.yahui(.macCaption)).fontWeight(.semibold)
@@ -530,7 +520,7 @@ private struct SidebarLine: View {
     }
 
     /// The line's leading part: its indent and, in Projects and Machines, the chevron's column
-    /// (the flat lists, Agents, Needs You and a group's, have none).
+    /// (the agent groups and a group's list have none).
     private func indented<C: View>(chevron: Bool? = nil, toggle: (() -> Void)? = nil, height: CGFloat = SidebarMetrics.rowHeight,
                                    @ViewBuilder _ content: () -> C) -> some View {
         HStack(spacing: 0) {
@@ -603,7 +593,7 @@ private struct SidebarLine: View {
     /// A machine's header: the machine's name (and a runtime's) in the section labels' style, then a hairline,
     /// at the level of the lines below it. A click opens and closes them; it is never selected (no capsule, no
     /// hover capsule). The chevron shows while the pointer is over it or its lines are closed.
-    /// An Agents group's header, in the machine header's style: its name, how many agents it holds while folded,
+    /// An agent group's header, in the machine header's style: its name, how many agents it holds while folded,
     /// a hairline; the chevron at its end while the pointer is over it. A click opens or closes it.
     private func agentGroupHeader(_ kind: SidebarAgentGroupKind) -> some View {
         let open = item.expanded ?? true
@@ -680,38 +670,6 @@ private struct SidebarLine: View {
         #else
         dropBefore
         #endif
-    }
-
-    /// A Needs You line: "pane · tab", then the workspace (when it is not the project's own) and
-    /// what the agent waits for. A click opens the agent's workspace on its tab and pane.
-    private func needsLine(_ e: NeedsYouEntry, row: SidebarRow?) -> some View {
-        let selected = cursorLine.map { $0 == item.id } ?? model.window[selected: row?.id]
-        return indented {
-            HStack(spacing: 8) {
-                AgentMark(kind: e.agentKind, size: 15)
-                VStack(alignment: .leading, spacing: DesignTokens.Layout.macSidebarStatusSpacing) {
-                    Text(e.title).font(.yahui(.macBody)).lineLimit(1)
-                        .foregroundStyle(theme.color(e.disabled ? .nativeSecondary : .nativeText))
-                    Text(e.subtitle).font(.yahui(.macCaption)).lineLimit(1)
-                        .foregroundStyle(theme.color(.nativeSecondary))
-                }
-                Spacer(minLength: 0)
-            }
-            .opacity(e.disabled ? 0.55 : 1)
-            .padding(.vertical, 4)
-        }
-        .anchorPreference(key: SidebarSelectionAnchorKey.self, value: .bounds) { bounds in
-            guard selected, let row else { return nil }
-            return SidebarSelectionAnchor(rowId: row.id, bounds: bounds)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { if let row { pick(row) } }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { if let row { pick(row) } }
-        .contextMenu { if let row { AgentMenu(model: model, row: row) } }
-        .modifier(SidebarRowHover(lineId: item.id, selected: selected))
-        .debugFrame("needs:\(e.agentRowId)")
     }
 
     private var unplacedLine: some View {
@@ -1105,8 +1063,7 @@ struct AddToGroupMenu: View {
     }
 }
 
-/// An agent row and a Needs You line: Show, Rename, Mute Pane (Unmute Pane while its terminal is muted by its
-/// own flag), Close Pane. Muting from a Needs You line takes the line away.
+/// An agent row: Show, Rename, Mute Pane (Unmute Pane while its terminal is muted by its own flag), Close Pane.
 private struct AgentMenu: View {
     let model: AppModel
     let row: SidebarRow
@@ -1203,7 +1160,7 @@ struct SidebarLabel: View {
     /// a linked worktree's branch (the iPad only), a group member's machine (`SidebarCaption.of`).
     var caption: String? {
         SidebarCaption.of(model.withLiveStatus(live), showAgentStatus: model.preferences.showAgentStatus && !row.muted, need: need,
-                          machine: machine, branch: Self.showsBranch, everyState: !SidebarAgentGroups.onThisPlatform)
+                          machine: machine, branch: Self.showsBranch, everyState: false)
     }
 
     /// The Mac's rows show their titles only: no branch under a linked worktree's.

@@ -1,6 +1,6 @@
 import Foundation
 
-/// One agent that waits on the user: the Mac sidebar's Needs You list and the phone's Needs you tab.
+/// One agent that waits on the user: a line of the phone's and the iPad's Needs you list.
 public struct NeedsYouEntry: Equatable, Hashable, Sendable, Identifiable {
     /// `needs/<agent row id>`.
     public var id: String
@@ -35,7 +35,8 @@ public struct NeedsYouSection: Equatable, Hashable, Sendable, Identifiable {
     public init(id: String, title: String, entries: [NeedsYouEntry]) { self.id = id; self.title = title; self.entries = entries }
 }
 
-/// Needs You, shared by the Mac sidebar, the iPad and the phone.
+/// Needs You: who waits on the user (`waitingRows`, `count`: every platform) and the touch lists' sections
+/// (`sections`). The Mac's Needs You lists the agent groups (`SidebarAgentGroups`) instead of the sections.
 @MainActor public enum NeedsYou {
     /// The agents that wait on the user, each opening its workspace on its
     /// pane, one section per project, in the order the projects first come.
@@ -68,21 +69,25 @@ public struct NeedsYouSection: Equatable, Hashable, Sendable, Identifiable {
     }
 
     /// How many agents wait on the user (the Needs You button's count, the phone's badge).
-    public static func count(model: AppModel) -> Int {
-        // Badges need neither project grouping nor formatted labels. Follow the same
-        // agent rows as sections, including nested agents and disconnected machines.
-        var total = 0
+    public static func count(model: AppModel) -> Int { waitingRows(model: model).count }
+
+    /// The agent rows (`SidebarTree.agents`) whose agents wait on the user: the ones `count` counts, and the ones the
+    /// agent groups put first (`SidebarAgentGroups.waitingFirst`).
+    public static func waitingRows(model: AppModel) -> Set<String> {
+        // Neither project grouping nor formatted labels. Follow the same agent rows as
+        // sections, including nested agents and disconnected machines.
+        var out: Set<String> = []
         func visit(_ rows: [SidebarRow]) {
             for row in rows {
                 if row.kind == .agent, let m = row.machineId, let tid = row.terminalId,
                    let value = model.catalog.attention(m, tid), model.withRequests(value, machineId: m).needed {
-                    total += 1
+                    out.insert(row.id)
                 }
                 if !row.children.isEmpty { visit(row.children) }
             }
         }
         visit(model.sidebar.shape.agents)
-        return total
+        return out
     }
 
     /// The Mac's Dock badge: `count`, the same number as the Needs You button's; nil for none.
@@ -119,7 +124,7 @@ public struct NeedsYouSection: Equatable, Hashable, Sendable, Identifiable {
         return out
     }
 
-    /// Where a Needs-you row leads: its workspace, with the agent's tab and pane selected.
+    /// Where a touch Needs-you row leads: its workspace, with the agent's tab and pane selected.
     /// `rowId`: the entry's id (`needs/…`) or the agent's row id.
     public static func focusAgent(model: AppModel, rowId: String) {
         let id = rowId.hasPrefix("needs/") ? String(rowId.dropFirst(6)) : rowId

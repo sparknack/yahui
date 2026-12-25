@@ -1,8 +1,27 @@
 import Foundation
 
-/// Where a tab's column (PhoneUI `TabColumn`) stands over its tab bar item, along the bar: over the item's centre,
-/// moved in only as far as it must to stay inside the screen (the iPad's sidebar) by the bar's own margin.
+/// Where a tab's column (PhoneUI `TabColumn`) stands at its tab bar item. A bar along the bottom: over the item's
+/// centre, moved in only as far as it must to stay inside the screen by the bar's own margin. A bar the system
+/// stands on a side of the screen: beside the item, in the content, at the item's height, moved up or down only
+/// as far as it must to stay inside the content (`Item`, `center` along the bar either way).
 public enum TabColumnPlace {
+    /// A tab bar item as the bar has it: its frame and its bar's, in the window.
+    public struct Item: Equatable, Sendable {
+        public var frame: CGRect
+        public var bar: CGRect
+
+        public init(frame: CGRect, bar: CGRect) {
+            self.frame = frame
+            self.bar = bar
+        }
+
+        /// The bar stands on a side of the screen (taller than wide), its items one over the other.
+        public var onSide: Bool { bar.height > bar.width }
+    }
+
+    /// The room a column keeps to the content's top and bottom beside a bar on a side.
+    public static let sideMargin = 8.0
+
     /// iOS 26's floating tab bar: its capsule's margin from the screen's edges, the detached Settings circle and
     /// the gap before it.
     public static let barMargin = 21.0

@@ -18,10 +18,10 @@ import SwiftUI
 struct HomeTabs: View {
     let env: PhoneEnvironment
     @State private var showConnection = false
-    /// The Groups item's centre in the tab bar, window coordinates (`TabItemCenter`).
-    @State private var groupsTabX: CGFloat?
-    /// The Needs you item's centre in the tab bar, window coordinates.
-    @State private var needsTabX: CGFloat?
+    /// The Groups item in the tab bar, window coordinates (`TabItemCenter`).
+    @State private var groupsItem: TabColumnPlace.Item?
+    /// The Needs you item in the tab bar, window coordinates.
+    @State private var needsItem: TabColumnPlace.Item?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -42,7 +42,7 @@ struct HomeTabs: View {
             // The item shows what the tab lists: Needs you or Recent.
             Tab(nav.needs.title, systemImage: nav.needs.symbol, value: HomeTab.needsYou) {
                 stack(.needsYou, status: status)
-                    .background(TabItemCenter(item: nav.needs.title) { needsTabX = $0 }
+                    .background(TabItemCenter(item: nav.needs.title) { needsItem = $0 }
                         .frame(width: 0, height: 0).accessibilityHidden(true))
             }
             .badge(needs)
@@ -60,24 +60,25 @@ struct HomeTabs: View {
                 Tab(HomeTab.groups.title, systemImage: HomeTab.groups.symbol, value: HomeTab.groups) {
                     stack(.groups, status: status)
                         // Where the Groups item is in the bar: the column stands over it.
-                        .background(TabItemCenter(item: HomeTab.groups.title) { groupsTabX = $0 }
+                        .background(TabItemCenter(item: HomeTab.groups.title) { groupsItem = $0 }
                             .frame(width: 0, height: 0).accessibilityHidden(true))
                 }
             }
         }
         // Not over a workspace's panes: the pane screen shows its machine's state itself.
         .statusAccessory(status.shows && nav.showsHomeStatus) { status }
-        // The Groups and Needs you tabs' columns, from the tab bar up.
+        // The Groups and Needs you tabs' columns, from the tab bar up (a bar on a side of the screen: from it
+        // into the content).
         .overlay {
             ZStack {
                 if nav.groupPickerOpen, !groups.isEmpty {
                     TabColumn.groups(env: env, groups: groups, current: HomeModel.chosenGroup(model: model, group: nav.group)?.id,
-                                     lifted: status.shows && nav.showsHomeStatus, anchor: groupsTabX)
-                        .transition(popupTransition(.bottom, reduceMotion: reduceMotion))
+                                     lifted: status.shows && nav.showsHomeStatus, anchor: groupsItem)
+                        .transition(popupTransition(columnEdge(groupsItem), reduceMotion: reduceMotion))
                 }
                 if nav.needsPickerOpen {
-                    TabColumn.needs(env: env, lifted: status.shows && nav.showsHomeStatus, anchor: needsTabX)
-                        .transition(popupTransition(.bottom, reduceMotion: reduceMotion))
+                    TabColumn.needs(env: env, lifted: status.shows && nav.showsHomeStatus, anchor: needsItem)
+                        .transition(popupTransition(columnEdge(needsItem), reduceMotion: reduceMotion))
                 }
             }
             .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.3), value: nav.groupPickerOpen)
@@ -92,6 +93,9 @@ struct HomeTabs: View {
         // A workspace made or opened from Home (or a notice's Show) opens, as the iPad's window follows it.
         .onChange(of: model.window.openRequest) { _, r in if let r { nav.followWindow(r.workspace, sidebarTab: env.sidebarTab) } }
     }
+
+    /// The edge a tab's column comes from: the bar's (the bottom; a bar on a side: the trailing edge).
+    private func columnEdge(_ item: TabColumnPlace.Item?) -> UnitPoint { TabColumn.onSide(item) ? .trailing : .bottom }
 
     private func stack(_ tab: HomeTab, status: StatusSlot) -> some View {
         HomeStack(env: env, tab: tab, path: Binding(get: { env.nav.path(for: tab) }, set: { env.nav.setPath($0, for: tab) }),

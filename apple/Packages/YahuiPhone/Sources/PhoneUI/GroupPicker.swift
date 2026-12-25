@@ -7,7 +7,8 @@ import UIKit
 
 /// A tab's column (docs/01-overview/01.08 › Phone): one Liquid Glass capsule per choice, risen
 /// above the tab bar at the tab's item, inside the bar's margins (`TabColumnPlace`); the shown
-/// choice highlighted. The Groups tab's lists the
+/// choice highlighted. Where the system stands the tab bar on a side of the screen, the column
+/// stands beside the item instead, in the content, at the item's height. The Groups tab's lists the
 /// groups in the projection's order (an offline store's marked); the Needs you tab's, Needs you and
 /// Recent. A capsule shows its choice; a tap beside the column (the tab bar aside) takes it down.
 /// Reduce Motion: it fades (HomeTabs, `popupTransition`).
@@ -27,8 +28,8 @@ struct TabColumn: View {
     let prefix: String
     /// The status slot rides above the tab bar: the column rises above it too.
     let lifted: Bool
-    /// The tab's item centre in window coordinates, read from the tab bar (`TabItemCenter`).
-    let anchor: CGFloat?
+    /// The tab's item in window coordinates, read from the tab bar (`TabItemCenter`).
+    let anchor: TabColumnPlace.Item?
     /// Until the tab bar is read: the item's centre as a part of the bar's capsule (`tabCenter`).
     let slot: CGFloat
     /// The bar under the column: iOS 26's floating tab bar; 0 in the iPad's sidebar, where the
@@ -38,8 +39,8 @@ struct TabColumn: View {
     var margin: CGFloat = TabColumnPlace.barMargin
     let pick: (String) -> Void
     let close: () -> Void
-    /// The capsules' width, read from the column.
-    @State private var width: CGFloat = 0
+    /// The capsules' size, read from the column.
+    @State private var size: CGSize = .zero
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -56,28 +57,58 @@ struct TabColumn: View {
     static let groupsSlot: CGFloat = 3.5 / 4
     static let needsSlot: CGFloat = 0.5 / 4
 
+    /// The bar is on a side of the screen: the column stands beside its item.
+    static func onSide(_ anchor: TabColumnPlace.Item?) -> Bool { anchor?.onSide == true }
+
     var body: some View {
         GeometryReader { geo in
-            ZStack(alignment: .bottom) {
-                // Beside the column, not over the tab bar: a tap on another tab goes to the bar.
-                Color.clear.contentShape(Rectangle())
-                    .onTapGesture { animate(close) }
-                    .padding(.bottom, barHeight)
-                    .accessibilityHidden(true)
-                    .accessibilityIdentifier("\(prefix).outside")
-                column
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-                    .offset(x: center(in: geo) - geo.size.width / 2)
-                    .padding(.bottom, barHeight + Self.spacing + (lifted ? Self.accessory : 0))
+            let frame = geo.frame(in: .global)
+            if let anchor, anchor.onSide {
+                // The bar's side of the content, and the room the bar takes of this container there (none where the
+                // bar is in the safe area's inset, beside the container).
+                let right = anchor.bar.midX > frame.midX
+                let room = max(0, right ? frame.maxX - anchor.bar.minX : anchor.bar.maxX - frame.minX)
+                ZStack(alignment: right ? .topTrailing : .topLeading) {
+                    // Beside the column, not over the tab bar: a tap on another tab goes to the bar.
+                    Color.clear.contentShape(Rectangle())
+                        .onTapGesture { animate(close) }
+                        .padding(right ? .trailing : .leading, room)
+                        .accessibilityHidden(true)
+                        .accessibilityIdentifier("\(prefix).outside")
+                    column
+                        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+                        .offset(y: middle(beside: anchor, in: frame) - size.height / 2)
+                        .padding(right ? .trailing : .leading, room + Self.spacing)
+                }
+            } else {
+                ZStack(alignment: .bottom) {
+                    // Beside the column, not over the tab bar: a tap on another tab goes to the bar.
+                    Color.clear.contentShape(Rectangle())
+                        .onTapGesture { animate(close) }
+                        .padding(.bottom, barHeight)
+                        .accessibilityHidden(true)
+                        .accessibilityIdentifier("\(prefix).outside")
+                    column
+                        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+                        .offset(x: center(in: geo) - geo.size.width / 2)
+                        .padding(.bottom, barHeight + Self.spacing + (lifted ? Self.accessory : 0))
+                }
             }
         }
     }
 
     /// The column's centre from the container's leading edge: over the item, inside the edges by `margin`.
     private func center(in geo: GeometryProxy) -> CGFloat {
-        let item = anchor.map { $0 - geo.frame(in: .global).minX }
+        let item = anchor.map { $0.frame.midX - geo.frame(in: .global).minX }
             ?? TabColumnPlace.tabCenter(width: geo.size.width, slot: slot)
-        return TabColumnPlace.center(item: item, width: width, container: geo.size.width, margin: margin)
+        return TabColumnPlace.center(item: item, width: size.width, container: geo.size.width, margin: margin)
+    }
+
+    /// Beside a bar on a side: the column's middle from the container's top, at the item's height, inside the
+    /// container's top and bottom.
+    private func middle(beside item: TabColumnPlace.Item, in frame: CGRect) -> CGFloat {
+        TabColumnPlace.center(item: item.frame.midY - frame.minY, width: size.height, container: frame.height,
+                              margin: TabColumnPlace.sideMargin)
     }
 
     private var column: some View {
@@ -145,7 +176,7 @@ struct TabColumn: View {
 
 extension TabColumn {
     /// The Groups tab's column: the groups, the shown one `current`.
-    static func groups(env: PhoneEnvironment, groups: [SidebarGroupRow], current: String?, lifted: Bool, anchor: CGFloat?,
+    static func groups(env: PhoneEnvironment, groups: [SidebarGroupRow], current: String?, lifted: Bool, anchor: TabColumnPlace.Item?,
                        barHeight: CGFloat = TabColumn.bar, margin: CGFloat = TabColumnPlace.barMargin) -> TabColumn {
         TabColumn(items: groups.map { Item(id: $0.id, name: $0.name, key: $0.name, offline: $0.offline) }, current: current,
                   prefix: "groups", lifted: lifted, anchor: anchor, slot: groupsSlot, barHeight: barHeight, margin: margin,
@@ -153,7 +184,7 @@ extension TabColumn {
     }
 
     /// The Needs you tab's column: Needs you and Recent, the listed one current.
-    static func needs(env: PhoneEnvironment, lifted: Bool, anchor: CGFloat?, barHeight: CGFloat = TabColumn.bar,
+    static func needs(env: PhoneEnvironment, lifted: Bool, anchor: TabColumnPlace.Item?, barHeight: CGFloat = TabColumn.bar,
                       margin: CGFloat = TabColumnPlace.barMargin) -> TabColumn {
         TabColumn(items: NeedsList.allCases.map { Item(id: $0.rawValue, name: $0.title, key: $0.rawValue) },
                   current: env.nav.needs.rawValue, prefix: "needs", lifted: lifted, anchor: anchor, slot: needsSlot,
@@ -162,13 +193,13 @@ extension TabColumn {
     }
 }
 
-/// The centre of the tab bar item titled `item`, in window coordinates, from the UIKit tab bar
+/// The tab bar item titled `item` and its bar, in window coordinates, from the UIKit tab bar
 /// controller the TabView runs on (reached as `TabBarAlongsideBack` reaches it): the item's own
 /// view, found by its accessibility label; nil when the bar has none (GroupPicker's estimate).
 /// Placed in the Groups and Needs you tabs, so each column stands over its real item.
 struct TabItemCenter: UIViewControllerRepresentable {
     let item: String
-    let report: (CGFloat?) -> Void
+    let report: (TabColumnPlace.Item?) -> Void
 
     func makeUIViewController(context: Context) -> Probe { Probe() }
     func updateUIViewController(_ probe: Probe, context: Context) {
@@ -177,13 +208,23 @@ struct TabItemCenter: UIViewControllerRepresentable {
         probe.measure()
     }
 
-    /// The first visible view under `v` (depth first) that reads as `label`.
-    static func view(labelled label: String, in v: UIView) -> UIView? {
+    /// The first visible view under `v` (depth first) that reads as `label`; `control`: a control only (a button,
+    /// not a title that says the same).
+    static func view(labelled label: String, in v: UIView, control: Bool = false) -> UIView? {
         for s in v.subviews where !s.isHidden && s.alpha > 0 {
-            if s.accessibilityLabel == label, s.bounds.width > 0 { return s }
-            if let found = view(labelled: label, in: s) { return found }
+            if s.accessibilityLabel == label, s.bounds.width > 0, !control || s is UIControl { return s }
+            if let found = view(labelled: label, in: s, control: control) { return found }
         }
         return nil
+    }
+
+    /// The item's view: in the bar, or, where the system stands the bar on a side of the screen and draws its
+    /// items outside the bar's own view, the window's button so labelled, where it lies in the bar's frame.
+    static func item(labelled label: String, bar: UITabBar, window: UIWindow) -> UIView? {
+        if let inBar = view(labelled: label, in: bar) { return inBar }
+        guard bar.bounds.height > bar.bounds.width, let button = view(labelled: label, in: window, control: true) else { return nil }
+        let frame = button.convert(button.bounds, to: window)
+        return bar.convert(bar.bounds, to: window).insetBy(dx: -frame.width, dy: 0).intersects(frame) ? button : nil
     }
 
     private static func tabBar(in vc: UIViewController?) -> UITabBar? {
@@ -195,8 +236,8 @@ struct TabItemCenter: UIViewControllerRepresentable {
 
     final class Probe: UIViewController {
         var item = ""
-        var report: (CGFloat?) -> Void = { _ in }
-        private var last: CGFloat??
+        var report: (TabColumnPlace.Item?) -> Void = { _ in }
+        private var last: TabColumnPlace.Item??
 
         override func viewDidLayoutSubviews() {
             super.viewDidLayoutSubviews()
@@ -212,11 +253,13 @@ struct TabItemCenter: UIViewControllerRepresentable {
             guard let window = view.window,
                   let bar = tabBarController?.tabBar ?? TabItemCenter.tabBar(in: window.rootViewController)
             else { return }
-            let x = TabItemCenter.view(labelled: item, in: bar).map { $0.convert(CGPoint(x: $0.bounds.midX, y: 0), to: window).x }
-            guard last != .some(x) else { return }
-            last = .some(x)
+            let place = TabItemCenter.item(labelled: item, bar: bar, window: window).map {
+                TabColumnPlace.Item(frame: $0.convert($0.bounds, to: window), bar: bar.convert(bar.bounds, to: window))
+            }
+            guard last != .some(place) else { return }
+            last = .some(place)
             // Not inside SwiftUI's update: the picker reads it on the next one.
-            DispatchQueue.main.async { [report] in report(x) }
+            DispatchQueue.main.async { [report] in report(place) }
         }
     }
 }

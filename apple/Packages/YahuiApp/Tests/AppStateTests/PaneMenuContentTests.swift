@@ -12,7 +12,7 @@ struct PaneMenuContentTests {
         startAgent: .enabled, named: true,
         swap: .enabled, otherPanes: [Named(id: "p2", name: "logs"), Named(id: "p3", name: "Review")],
         move: .enabled, otherTabs: [Named(id: "t2", name: "deploy"), Named(id: "t3", name: "docs", availability: .disabled("Zoomed"))],
-        showsChat: true, remedyCommand: "herdr agent attach", herdrAddress: "herdr://machine-a/p1", hide: .enabled)
+        showsChat: true, remedyCommand: "herdr agent attach", hide: .enabled)
 
     static func ids(_ s: [[PaneMenuEntry]]) -> [[String]] { s.map { $0.map(\.id) } }
     static func find(_ s: [[PaneMenuEntry]], _ id: String) -> PaneMenuEntry? { s.joined().first { $0.id == id } }
@@ -30,7 +30,7 @@ struct PaneMenuContentTests {
         #expect(Self.find(s, "renamePane")?.command == .renamePane)
         #expect(Self.find(s, "splitRight")?.symbol == ShortcutCommand.splitRight.symbol)
         #expect(Self.find(s, "copyRemedyCommand")?.kind == .action(.copy("herdr agent attach")))
-        #expect(Self.find(s, "copyHerdrAddress")?.kind == .action(.copy("herdr://machine-a/p1")))
+        #expect(Self.find(s, "copyHerdrAddress")?.command == .copyHerdrAddress, "the registry's command (⇧⌘C)")
     }
 
     @Test func hiddenEntriesAreLeftOut() {

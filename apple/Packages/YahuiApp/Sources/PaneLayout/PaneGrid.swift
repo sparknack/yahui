@@ -1001,6 +1001,10 @@ struct PanePlate: View {
                     .opacity(badge == .folds ? DesignTokens.Opacity.foldPreview : 1)
                     .overlay { if let badge { BadgeView(badge: badge, terminal: isTerminal) } }
                     .overlay { if let linkHover { LinkPill(hover: linkHover, model: model, machineId: machineId, maxWidth: width * 0.6) } }
+                    .overlay { if let copies { TerminalCopyPill(copies: copies) } }
+                    .onChange(of: model.paneCopy) { _, copy in
+                        if let copy, copy.machineId == machineId, copy.paneId == paneId { showCopy(copy.text) }
+                    }
                     .contentShape(Rectangle())
                     .simultaneousGesture(TapGesture().onEnded { tapped() })
             }
@@ -1031,6 +1035,24 @@ struct PanePlate: View {
     /// The link under the pointer in the plate's terminal (its pill), while the plate shows one.
     private var linkHover: TerminalLinkHover? {
         if case .terminal(let tid) = content { surfaces.surface(tid)?.linkHover } else { nil }
+    }
+
+    /// A command's copy for this pane (`AppModel.paneCopy`) in the copy pill of what the plate draws: the chat's when
+    /// ZeroKit draws its chat, the terminal's; none for other content.
+    private func showCopy(_ text: String) {
+        switch content {
+        case .chat:
+            ZeroKitChatRegistry.shared.existing(machineId: machineId, paneId: paneId, model: model)?.announceCopy(text: text)
+        case .terminal(let tid):
+            surfaces.surface(tid)?.copies.announce(text)
+        default:
+            break
+        }
+    }
+
+    /// The user's copies of the plate's terminal's selection (its copy pill).
+    private var copies: TerminalCopies? {
+        if case .terminal(let tid) = content { surfaces.surface(tid)?.copies } else { nil }
     }
 
     /// The room under the header for the content, its bottom inset included. Nil on the Mac: no keyboard

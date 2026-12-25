@@ -137,7 +137,7 @@ let package = Package(
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
         ),
         .testTarget(name: "AppStateTests", dependencies: ["AppState"]),
-        .testTarget(name: "ChatHostTests", dependencies: ["ChatHost", "ProviderMarks", "AppState", "DesignSystem", .product(name: "ZeroKitCore", package: "ZeroKit"), .product(name: "ZeroKitMac", package: "ZeroKit", condition: .when(platforms: [.macOS]))], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .testTarget(name: "ChatHostTests", dependencies: ["ChatHost", "ProviderMarks", "AppState", "DesignSystem", "SharedUI", .product(name: "ZeroKitCore", package: "ZeroKit"), .product(name: "ZeroKitMac", package: "ZeroKit", condition: .when(platforms: [.macOS]))], swiftSettings: [.swiftLanguageMode(.v5)]),
         .testTarget(name: "TerminalSessionTests", dependencies: ["TerminalSession", "AppState"]),
         .testTarget(name: "PaneLayoutTests", dependencies: ["PaneLayout", "AppState", "TerminalKit", "ChatHost", "ProviderMarks"]),
         .testTarget(name: "TerminalKitTests", dependencies: ["TerminalKit"]),

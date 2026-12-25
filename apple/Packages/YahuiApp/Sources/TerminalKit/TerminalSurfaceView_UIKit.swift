@@ -495,7 +495,9 @@ public final class TerminalSurfaceView: UIView, TerminalSurfaceHosting {
 
     private func copySelectionText() {
         if copySelection?() == true { return }
-        if let t = selectionText() { UIPasteboard.general.string = t }
+        guard let t = selectionText() else { return }
+        YahuiPasteboard.copy(t)
+        core.noteUserCopy(t)
     }
 
     private func cell(at p: CGPoint) -> (col: UInt16, row: UInt16)? {

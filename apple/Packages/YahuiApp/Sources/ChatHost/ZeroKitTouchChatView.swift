@@ -2,6 +2,7 @@
 import AppState
 import DesignSystem
 import QuartzCore
+import SharedUI
 import SwiftUI
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
@@ -1084,7 +1085,7 @@ final class ZeroKitChatScrollView: UIScrollView {
             + "jumped=\(chat.lastLiveJump.map { j in "\(j)@\(chat.screenTop(ofRow: j).map { f($0) } ?? "none")" } ?? "-") "
             + "fdown=\(fingerDownAt == nil ? 0 : 1) dragFrames=\(dragFrames) dragHl=\(dragHighlights) dragMoves=\(dragMoves) "
             + "drag=\(dragLog.isEmpty ? "-" : dragLog.joined(separator: ";")) "
-            + "pill=\(chat.showsLatestPill ? 1 : 0) copyPill=\(chat.copyPill.map { $0.markdown ? "md" : "plain" } ?? "-") send=\(sendLog.isEmpty ? "-" : sendLog.joined(separator: ";")) "
+            + "pill=\(chat.showsLatestPill ? 1 : 0) copyPill=\(chat.copyPill.map { $0.text == ZeroKitCopyCycle.text(markdown: true) ? "md" : "plain" } ?? "-") send=\(sendLog.isEmpty ? "-" : sendLog.joined(separator: ";")) "
             + "flick=\(flickLog.isEmpty ? "-" : flickLog.joined(separator: ";")) "
             + "regions=\(menuRegions) zz=\(zoneReading) "
             + "find=\(chat.searchMatches.isEmpty ? 0 : chat.currentSearchMatchIndex + 1)/\(chat.searchMatches.count) findRect=\(findRect) "

@@ -184,7 +184,7 @@ public enum ShortcutCommand: String, CaseIterable, Codable, Sendable {
     // Pane
     case splitRight, splitDown, renamePane, toggleMaximize
     case focusLeft, focusRight, focusUp, focusDown, swapLeft, swapRight, swapUp, swapDown
-    case copyWorkingDirectory, toggleChatTerminal, toggleComposer, toggleMutePane
+    case copyHerdrAddress, copyWorkingDirectory, toggleChatTerminal, toggleComposer, toggleMutePane
     // View
     case search, toggleSidebar, toggleInspector, goBack, goForward
     case increasePaneTextSize, decreasePaneTextSize, resetPaneTextSize
@@ -202,7 +202,7 @@ public enum ShortcutCommand: String, CaseIterable, Codable, Sendable {
         case .renameWorkspace, .moveWorkspaceUp, .moveWorkspaceDown, .copyPath, .revealInFinder, .removeWorktree, .closeWorkspace: .workspace
         case .renameTab, .moveTabLeft, .moveTabRight, .toggleMuteTab, .closeOtherTabs: .tab
         case .splitRight, .splitDown, .renamePane, .toggleMaximize, .focusLeft, .focusRight, .focusUp, .focusDown,
-             .swapLeft, .swapRight, .swapUp, .swapDown, .copyWorkingDirectory, .toggleChatTerminal, .toggleComposer,
+             .swapLeft, .swapRight, .swapUp, .swapDown, .copyHerdrAddress, .copyWorkingDirectory, .toggleChatTerminal, .toggleComposer,
              .toggleMutePane: .pane
         case .search, .toggleSidebar, .toggleInspector, .goBack, .goForward,
              .increasePaneTextSize, .decreasePaneTextSize, .resetPaneTextSize: .view
@@ -263,6 +263,8 @@ public enum ShortcutCommand: String, CaseIterable, Codable, Sendable {
         // M for mute; ⇧ widens it from the pane to the tab.
         case .toggleMutePane: KeyChord("m", [.control, .command])
         case .toggleMuteTab: KeyChord("m", [.control, .shift, .command])
+        // ⌘C copies a selection; ⇧ copies where the pane is instead.
+        case .copyHerdrAddress: KeyChord("c", [.shift, .command])
         case .goBack: KeyChord(.leftArrow, [.control, .command])
         case .goForward: KeyChord(.rightArrow, [.control, .command])
         case .increasePaneTextSize: KeyChord("=", [.command])

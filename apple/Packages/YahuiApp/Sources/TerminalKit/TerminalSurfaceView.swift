@@ -265,10 +265,10 @@ public final class TerminalSurfaceView: NSView, NSTextInputClient, TerminalSurfa
         if let text = Self.eventText(text) {
             return text.withCString { p in
                 k.text = p
-                return ghostty_surface_key(s, k)
+                return core.userInput { ghostty_surface_key(s, k) }
             }
         }
-        return ghostty_surface_key(s, k)
+        return core.userInput { ghostty_surface_key(s, k) }
     }
 
     /// Committed input-method text with no key behind it.
@@ -340,7 +340,7 @@ public final class TerminalSurfaceView: NSView, NSTextInputClient, TerminalSurfa
         if copySelection?() == true { return }
         guard let s = surface else { return }
         let action = "copy_to_clipboard"
-        _ = ghostty_surface_binding_action(s, action, UInt(action.utf8.count))
+        _ = core.userInput { ghostty_surface_binding_action(s, action, UInt(action.utf8.count)) }
     }
 
     /// Edit › Paste and ⌘V use the same route as the iOS terminal.
@@ -639,7 +639,7 @@ public final class TerminalSurfaceView: NSView, NSTextInputClient, TerminalSurfa
         }
         guard let s = surface else { return }
         mousePos(event)
-        _ = ghostty_surface_mouse_button(s, state, b, Self.mods(event.modifierFlags))
+        _ = core.userInput { ghostty_surface_mouse_button(s, state, b, Self.mods(event.modifierFlags)) }
         if state == GHOSTTY_MOUSE_RELEASE, b == GHOSTTY_MOUSE_LEFT, hasLocalSelection { onSelectionMade?() }
     }
 

@@ -15,6 +15,7 @@ extension ShortcutCommand {
         case .moveWorkspaceUp: "arrow.up"
         case .moveWorkspaceDown: "arrow.down"
         case .copyPath, .copyWorkingDirectory: "doc.on.doc"
+        case .copyHerdrAddress: MenuSymbol.copyHerdrAddress
         case .revealInFinder: "folder"
         case .removeWorktree: "trash"
         case .closeWorkspace: "xmark.circle"

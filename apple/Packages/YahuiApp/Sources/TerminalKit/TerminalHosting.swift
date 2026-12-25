@@ -24,6 +24,32 @@ import TerminalSession
     public init() {}
 }
 
+/// The copies its plate's copy pill says, how many so far and the last: the user's copies of the surface's local
+/// selection (`GhosttySurfaceCore.onUserCopy`) with what they put on the pasteboard, and copies a command made for the
+/// pane with what the pill says for them (`label`). A program's clipboard write is not one.
+@MainActor @Observable public final class TerminalCopies {
+    public private(set) var count = 0
+    public private(set) var text = ""
+    /// The pill's own text for the last copy (a command's); nil: the last was of the selection.
+    public private(set) var label: String?
+
+    public init() {}
+
+    /// A selection of blank cells copies no characters and is not counted.
+    func note(_ copied: String) {
+        guard !copied.isEmpty else { return }
+        text = copied
+        label = nil
+        count += 1
+    }
+
+    /// A command copied something for the pane: the pill says `label`.
+    public func announce(_ label: String) {
+        self.label = label
+        count += 1
+    }
+}
+
 /// A `TerminalSurfaceView` as a session's surface, wired by mode
 /// (architecture §11.5): stream views let Ghostty encode keys and send its
 /// INPUT bytes as `bytes` and its REPLY bytes as `automatic`; rendered views
@@ -70,6 +96,8 @@ import TerminalSession
     public private(set) var lastCopy: String?
     /// The link the pointer is over with ⌘ held, while the surface is shown and bound (its plate's pill).
     public let linkHover = TerminalLinkHover()
+    /// The user's copies of the local selection (its plate's copy pill).
+    public let copies = TerminalCopies()
 
     init(terminalId: String, mode: ViewMode, runtime: GhosttyRuntime) {
         self.terminalId = terminalId
@@ -86,6 +114,9 @@ import TerminalSession
         }
         view.onLinkHover = { [weak self] text in
             MainActor.assumeIsolated { self?.linkHovered(text) }
+        }
+        view.core.onUserCopy = { [weak self] text in
+            MainActor.assumeIsolated { self?.copies.note(text) }
         }
     }
 
@@ -306,25 +337,18 @@ import TerminalSession
         switch plan {
         case .drawn(let text):
             lastCopy = "drawn"
-            Self.writePasteboard(text)
+            YahuiPasteboard.copy(text)
+            copies.note(text)
         case .ask(let request, let fallback):
             Task { @MainActor [weak self] in
                 let text = await reader(request)
                 guard let self, self.copyGeneration == gen else { return }
                 self.lastCopy = text == nil ? "fallback" : "asked"
-                Self.writePasteboard(text ?? fallback)
+                YahuiPasteboard.copy(text ?? fallback)
+                self.copies.note(text ?? fallback)
             }
         }
         return true
-    }
-
-    static func writePasteboard(_ text: String) {
-        #if os(macOS)
-        NSPasteboard.yahui.clearContents()
-        NSPasteboard.yahui.setString(text, forType: .string)
-        #else
-        UIPasteboard.general.string = text
-        #endif
     }
 
     /// Rendered views: clicks select locally unless the program reports the mouse.

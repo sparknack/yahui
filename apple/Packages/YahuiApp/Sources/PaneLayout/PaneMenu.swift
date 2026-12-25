@@ -30,7 +30,6 @@ extension AppModel {
             composerHidden: chats.composerHidden(machineId: machineId, paneId: paneId),
             muted: isPaneMuted(machineId, paneId),
             remedyCommand: chatRemedyCommand(machineId, paneId),
-            herdrAddress: herdrAddress(machineId, paneId),
             hide: covered ?? canHidePane(machineId, paneId)))
     }
 

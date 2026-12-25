@@ -40,8 +40,9 @@ public struct PaneMenuLink {
             out.append(.separator())
         }
         let address = model.herdrAddress(machineId, paneId)
-        out.append(item(L10n.t("menu.copyHerdrAddress"), address == nil ? .disabled(L10n.t("menu.noHerdrAddress")) : .enabled, nil, "copy-herdr-address") {
-            if let address { Platform.copy(address) }
+        out.append(item(L10n.t("menu.copyHerdrAddress"), address == nil ? .disabled(L10n.t("menu.noHerdrAddress")) : .enabled,
+                        s.chord(.copyHerdrAddress), "copy-herdr-address") {
+            model.copyHerdrAddress(machineId, paneId)
         })
         // Copy Session ID: only while a session id is known for the pane's agent.
         if let sid = model.agentSessionId(machineId, paneId) {

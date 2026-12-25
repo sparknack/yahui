@@ -94,23 +94,22 @@ public enum PaneMenuContent {
         public var muted: Bool
         /// The command that gives an agent pane its chat, for the user to run.
         public var remedyCommand: String?
-        public var herdrAddress: String?
         public var hide: Availability
 
         public init(commands: [ShortcutCommand: Availability], startAgent: Availability = .hidden, named: Bool = false,
                     swap: Availability = .hidden, otherPanes: [Named] = [], move: Availability = .hidden, otherTabs: [Named] = [],
                     workspaces: [Named] = [], maximized: Bool = false, showsChat: Bool = false, composerHidden: Bool = false, muted: Bool = false,
-                    remedyCommand: String? = nil, herdrAddress: String? = nil, hide: Availability = .hidden) {
+                    remedyCommand: String? = nil, hide: Availability = .hidden) {
             self.commands = commands; self.startAgent = startAgent; self.named = named; self.swap = swap
             self.otherPanes = otherPanes; self.move = move; self.otherTabs = otherTabs; self.workspaces = workspaces; self.maximized = maximized
             self.showsChat = showsChat; self.composerHidden = composerHidden; self.muted = muted; self.remedyCommand = remedyCommand
-            self.herdrAddress = herdrAddress; self.hide = hide
+            self.hide = hide
         }
     }
 
     /// The registry commands the pane menu offers.
     public static let commands: [ShortcutCommand] = [.splitRight, .splitDown, .renamePane, .toggleMaximize, .toggleChatTerminal,
-                                                     .toggleComposer, .toggleMutePane, .copyWorkingDirectory, .closePane]
+                                                     .toggleComposer, .toggleMutePane, .copyHerdrAddress, .copyWorkingDirectory, .closePane]
 
     /// The menu's sections, in order; empty sections and hidden entries left out.
     public static func sections(_ i: Input) -> [[PaneMenuEntry]] {
@@ -164,7 +163,7 @@ public enum PaneMenuContent {
                     toggleChat.isHidden ? nil : entry("copyRemedyCommand", L10n.t("menu.copyRemedyCommand", cmd), MenuSymbol.copyRemedyCommand,
                                                       .enabled, .action(.copy(cmd)))
                 },
-                copyHerdrAddress(i.herdrAddress),
+                command(.copyHerdrAddress),
                 command(.copyWorkingDirectory),
                 entry("hidePane", L10n.t("menu.hidePane"), MenuSymbol.hidePane, i.hide, .action(.hide))
             ],

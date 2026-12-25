@@ -29,6 +29,8 @@ import Observation
     public let pendingPanes = PendingPaneStore()
     /// Maximize and Restore through Herdr's zoom on their way (LayoutChange.swift).
     public let zoomChanges = ZoomChanges()
+    /// The last copy a command made for a pane (Copy Herdr Address): the pane's copy pill says it.
+    public internal(set) var paneCopy: PaneCopy?
     /// This platform draws the agent choice (New Tab, Split, Start Agent… and the
     /// Agent row of New Workspace / New Worktree). Without it every create opens a shell.
     @ObservationIgnored public var offersAgentPick = false

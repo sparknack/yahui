@@ -2,7 +2,10 @@
 import AppKit
 import AppState
 import CoreGraphics
+import DesignSystem
 import Foundation
+import SharedUI
+import SwiftUI
 import Testing
 @testable import ChatHost
 import ZeroKitCore
@@ -35,10 +38,10 @@ struct ZeroKitCopyCycleTests {
 
     @Test func thePillIsAsWideAsItsWiderText() {
         let wide: [String: CGFloat] = ["Copied as Markdown": 120, "Copied as Plain Text": 131.5]
-        let plainWider: CGFloat = ZeroKitCopyPill.width { wide[$0] ?? 0 }
+        let plainWider: CGFloat = ZeroKitCopyCycle.pillWidth { wide[$0] ?? 0 }
         #expect(plainWider == 156)
         let other: [String: CGFloat] = ["Copied as Markdown": 140, "Copied as Plain Text": 90]
-        let markdownWider: CGFloat = ZeroKitCopyPill.width { other[$0] ?? 0 }
+        let markdownWider: CGFloat = ZeroKitCopyCycle.pillWidth { other[$0] ?? 0 }
         #expect(markdownWider == 164)
     }
 
@@ -107,12 +110,12 @@ struct ZeroKitCopyCycleTests {
 
         // Fully shown, an idle chat asks no frames; its fade out does.
         #expect(!f.controller.step(dt: 1.0 / 60.0, viewportPt: f.viewport, now: 500))
-        f.t += ZeroKitCopyPill.hold - 0.3 + ZeroKitCopyPill.fade / 2
+        f.t += CopyPill.hold - 0.3 + CopyPill.fade / 2
         try f.frame()
         let fading = try #require(f.controller.drawnCopyPill)
         #expect(fading.opacity > 0 && fading.opacity < 1)
         #expect(f.controller.step(dt: 1.0 / 60.0, viewportPt: f.viewport, now: 501))
-        f.t += ZeroKitCopyPill.fade
+        f.t += CopyPill.fade
         try f.frame()
         #expect(f.controller.copyPill == nil && f.controller.drawnCopyPill == nil, "gone after its time")
 
@@ -158,7 +161,7 @@ struct ZeroKitCopyCycleTests {
         #expect(press() == Self.plain)
         f.controller.setTouchSelection(from: a, to: ZeroKitTextLocation(row: l.blockID, offset: start + 3))
         #expect(press() == "Run", "a shrunk selection starts again")
-        #expect(f.controller.copyPill?.markdown == false, "the pill stays as the last announcing press left it")
+        #expect(f.controller.copyPill?.text == "Copied as Plain Text", "the pill stays as the last announcing press left it")
         f.controller.clearTouchSelection()
         f.controller.setTouchSelection(from: a, to: b)
         #expect(press() == Self.markdown, "cleared and selected again: starts again")
@@ -209,6 +212,52 @@ struct ZeroKitCopyCycleTests {
         try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
     }
 
+    /// The chat's pill and the one a terminal's plate draws natively (`CopyPillLabel`) with the same text, side by side
+    /// at the same scale on the same ground: the same height, and as wide as their text makes them.
+    @Test(arguments: [true, false])
+    func theNativePillMatchesTheChats(light: Bool) throws {
+        let f = try Fixture(items: Self.items, light: light)
+        try select(f, try line(f, "Run"))
+        _ = shortcut(f)
+        _ = shortcut(f)
+        f.t += 0.3
+        try f.frame()
+        let chat = try #require(f.controller.drawnCopyPill)
+        let scale: CGFloat = 2
+        // Room around it for its shadow.
+        let room: CGFloat = 16
+        let renderer = ImageRenderer(content: CopyPillLabel(text: chat.text)
+            .padding(room)
+            .environment(\.theme, f.controller.theme)
+            .environment(\.colorScheme, light ? .light : .dark))
+        renderer.scale = scale
+        let native = try #require(renderer.cgImage)
+        #expect(CGFloat(native.height) == (CopyPill.height + 2 * room) * scale, "the same height")
+        let textOnly = CopyPill.width([chat.text]) { s in
+            (s as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: CopyPill.fontSize, weight: .semibold)]).width
+        }
+        #expect(abs(CGFloat(native.width) / scale - 2 * room - textOnly) <= 1.5, "its text and the padding")
+        #expect(chat.rectPt.height == CopyPill.height)
+
+        guard let dir = ProcessInfo.processInfo.environment["YAHUI_HOVERTIP_SHOTS_DIR"], !dir.isEmpty else { return }
+        let crop = chat.rectPt.insetBy(dx: -30, dy: -16)
+        let r = CGRect(x: crop.minX * scale, y: crop.minY * scale, width: crop.width * scale, height: crop.height * scale).integral
+        let shot = try f.canvas.captureHeadlessSnapshot(scaleOverride: Float(scale)).image
+        guard let left = shot.cropping(to: r),
+              let ctx = CGContext(data: nil, width: left.width * 2, height: left.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        ctx.setFillColor(light ? CGColor(red: 1, green: 1, blue: 1, alpha: 1) : CGColor(red: 0.11, green: 0.11, blue: 0.12, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: left.width * 2, height: left.height))
+        ctx.draw(left, in: CGRect(x: 0, y: 0, width: left.width, height: left.height))
+        // The native pill where the chat's is in its half: its bottom as far above the crop's bottom.
+        let bottom = (crop.maxY - chat.rectPt.maxY - room) * scale
+        ctx.draw(native, in: CGRect(x: CGFloat(left.width) + (CGFloat(left.width) - CGFloat(native.width)) / 2, y: bottom,
+                                    width: CGFloat(native.width), height: CGFloat(native.height)))
+        guard let out = ctx.makeImage(), let png = ZeroKitRichBlockRasterizer.encodePNG(out) else { return }
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("copy-pill-chat-and-native-\(light ? "light" : "dark").png"))
+    }
+
     @Test func aboveTheLatestPillWhichStaysWhereItIs() throws {
         let f = try Fixture(items: ZeroKitHoverTipTests.long)
         var now = 1000.0
@@ -237,7 +286,7 @@ struct ZeroKitCopyCycleTests {
         f.t += 0.3
         try f.frame(shot: "copy-pill-latest-light")
         let drawn = try #require(f.controller.drawnCopyPill)
-        #expect(abs(drawn.rectPt.maxY + ZeroKitCopyPill.gap - latest.rectPt.minY) < 0.01, "directly above it")
+        #expect(abs(drawn.rectPt.maxY + CopyPill.stackGap - latest.rectPt.minY) < 0.01, "directly above it")
         #expect(abs(drawn.rectPt.midX - latest.rectPt.midX) <= 0.5)
         #expect(f.hits.first { $0.id == "latest-pill" }?.rectPt == latest.rectPt, "the Latest pill does not move")
     }

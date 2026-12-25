@@ -4,6 +4,7 @@ import CoreText
 import DesignSystem
 import Metal
 import QuartzCore
+import SharedUI
 import SwiftUI
 import ZeroKitCore
 import simd
@@ -643,9 +644,9 @@ import simd
     var interactiveHitIds: Set<String> = []
     var lastHoverID: String?
     private var copiedButtonID: String?
-    /// The copy shortcut's presses on the selection and the pill they show (`ZeroKitCopyCycle`, `ZeroKitCopyPill`).
+    /// The copy shortcut's presses on the selection and the pill they show (`ZeroKitCopyCycle`, `CopyPill`).
     var copyCycle = ZeroKitCopyCycle()
-    var copyPill: ZeroKitCopyPill?
+    var copyPill: CopyPill?
     var drawnCopyPill: (text: String, rectPt: CGRect, opacity: Float)?
     var copyPillWake: DispatchWorkItem?
     private var copiedButtonUntil: CFTimeInterval = 0

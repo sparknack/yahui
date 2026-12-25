@@ -1,9 +1,9 @@
 #if os(macOS)
 import AppKit
-import AppState
 #else
 import UIKit
 #endif
+import AppState
 import GhosttyKit
 
 /// The one `ghostty_app_t` of the process and its config
@@ -107,7 +107,7 @@ public final class GhosttyRuntime {
             },
             read_clipboard_cb: { _, _, _, _, _, _ in GHOSTTY_CLIPBOARD_READ_UNAVAILABLE },
             confirm_read_clipboard_cb: { _, _, _, _ in },
-            write_clipboard_cb: { _, location, content, len, _ in
+            write_clipboard_cb: { ud, location, content, len, _ in
                 // The system clipboard only: Ghostty's selection clipboard
                 // (copy-on-select's `primary`) has no place on the Mac or the
                 // iPhone, and putting it in the general pasteboard made every
@@ -119,13 +119,13 @@ public final class GhosttyRuntime {
                     guard String(cString: item.mime) == "text/plain" else { continue }
                     let bytes = UnsafeRawBufferPointer(start: item.data, count: item.len)
                     let text = String(decoding: bytes, as: UTF8.self)
-                    DispatchQueue.main.async {
-                        #if os(macOS)
-                        NSPasteboard.yahui.clearContents()
-                        NSPasteboard.yahui.setString(text, forType: .string)
-                        #else
-                        UIPasteboard.general.string = text
-                        #endif
+                    // The surface's userdata is its view. The user's copy of a selection comes while Ghostty handles
+                    // the user's input on it (`GhosttySurfaceCore.userInput`); a program's write, in the app tick.
+                    let core = ud.map { Unmanaged<TerminalSurfaceView>.fromOpaque($0).takeUnretainedValue().core }
+                    let user = core?.writesForTheUser == true
+                    DispatchQueue.main.async { [weak core] in
+                        MainActor.assumeIsolated { YahuiPasteboard.copy(text) }
+                        if user { core?.noteUserCopy(text) }
                     }
                     return
                 }

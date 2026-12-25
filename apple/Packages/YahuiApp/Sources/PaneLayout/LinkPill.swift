@@ -1,5 +1,7 @@
 import AppState
 import DesignSystem
+import Foundation
+import SharedUI
 import SwiftUI
 import TerminalKit
 
@@ -80,5 +82,34 @@ struct LinkPill: View {
         .padding(6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         .allowsHitTesting(false)
+    }
+}
+
+/// The copy pill of a terminal's plate: what the user's last copy of its selection put on the pasteboard ("Copied 12
+/// characters") or a command's copy for the pane says (`TerminalCopies.label`), centred at the bottom of the plate's content as the chat's is at the bottom of the chat. A copy while
+/// it is up changes the count in place. Over the content, never part of the terminal's size; it takes no clicks.
+struct TerminalCopyPill: View {
+    let copies: TerminalCopies
+    @State private var pill: CopyPill?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            if let pill { CopyPillView(pill: pill) }
+        }
+        .padding(.bottom, CopyPill.edgeGap)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .allowsHitTesting(false)
+        .onChange(of: copies.count) {
+            pill = CopyPill.announce(pill, text: copies.label ?? CopyPill.charactersText(copies.text), at: Date.now.timeIntervalSinceReferenceDate,
+                                     reducesMotion: reduceMotion)
+        }
+        // The pill leaves the view once it is gone, so no faded frame of it stays on the plate.
+        .task(id: pill) {
+            guard let pill else { return }
+            let left = pill.fadeOutStart + (pill.reducesMotion ? 0 : CopyPill.fade) - Date.now.timeIntervalSinceReferenceDate
+            try? await Task.sleep(for: .seconds(max(0, left)))
+            if !Task.isCancelled { self.pill = nil }
+        }
     }
 }

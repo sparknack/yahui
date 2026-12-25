@@ -121,7 +121,7 @@ extension AppModel {
             }
         // Pane
         case .closePane, .splitRight, .splitDown, .renamePane, .toggleMaximize,
-             .toggleChatTerminal, .toggleComposer, .toggleMutePane, .copyWorkingDirectory, .swapLeft, .swapRight, .swapUp, .swapDown:
+             .toggleChatTerminal, .toggleComposer, .toggleMutePane, .copyHerdrAddress, .copyWorkingDirectory, .swapLeft, .swapRight, .swapUp, .swapDown:
             guard let m = t.machineId, let p = t.paneId else { return CommandEntry(noPane) }
             switch command {
             case .closePane: return CommandEntry(canClosePane(m, p)) { Task { await self.requestClosePane(m, p) } }
@@ -141,6 +141,9 @@ extension AppModel {
             case .toggleMutePane:
                 // The terminal's own flag as it is when the command runs; a pane muted only by its tab gets its own.
                 return CommandEntry(canMutePane(m, p)) { let muted = !self.isPaneMuted(m, p); Task { await self.setPaneMuted(m, p, muted) } }
+            case .copyHerdrAddress:
+                guard herdrAddress(m, p) != nil else { return CommandEntry(.disabled(L10n.t("menu.noHerdrAddress"))) }
+                return CommandEntry(.enabled) { self.copyHerdrAddress(m, p) }
             case .copyWorkingDirectory:
                 guard let cwd = paneWorkingDirectory(m, p) else { return CommandEntry(.hidden) }
                 return CommandEntry(.enabled) { Platform.copy(cwd) }
@@ -240,5 +243,15 @@ public struct CommandItem: View {
                    symbol: symbol ?? now?.symbol, role: role) {
             model.perform(command, on: target)
         }
+    }
+}
+
+extension AppModel {
+    /// Copy Herdr Address of a pane (the menu bar, ⇧⌘C, the pane's context menu): its address on the pasteboard, and
+    /// its copy pill says so. The header's button copies with its own check mark instead.
+    public func copyHerdrAddress(_ machineId: String, _ paneId: String) {
+        guard let address = herdrAddress(machineId, paneId) else { return }
+        Platform.copy(address)
+        announcePaneCopy(machineId, paneId, L10n.t("pane.copied.herdrAddress", address))
     }
 }

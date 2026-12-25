@@ -146,6 +146,29 @@ public final class GhosttySurfaceCore {
         return String(decoding: UnsafeRawBufferPointer(start: p, count: Int(text.text_len)), as: UTF8.self)
     }
 
+    // MARK: - The user's copies (main thread)
+
+    /// A copy the user made of the local selection put `text` on the pasteboard: Copy on select, ⌘C, Edit › Copy, the
+    /// touch edit menu's Copy. Never a program's clipboard write (OSC 52). The host sets it: `HostedSurface`.
+    public var onUserCopy: ((String) -> Void)?
+    /// Ghostty is handling the user's own input on this surface (a key, a mouse button, a binding the user invoked).
+    private var userInputDepth = 0
+
+    /// `body` hands the user's input to Ghostty: a clipboard write Ghostty makes during it is the user's copy. Ghostty
+    /// copies a selection inside the call that takes the input (a mouse release, a copy binding); a program's write
+    /// reaches the surface later, in the app tick.
+    func userInput<T>(_ body: () -> T) -> T {
+        userInputDepth += 1
+        defer { userInputDepth -= 1 }
+        return body()
+    }
+
+    /// Whether a clipboard write Ghostty makes now is the user's copy (`userInput`).
+    var writesForTheUser: Bool { Thread.isMainThread && userInputDepth > 0 }
+
+    /// The user copied `text` of the local selection to the pasteboard.
+    public func noteUserCopy(_ text: String) { onUserCopy?(text) }
+
     // MARK: - Links (main thread)
 
     /// Ghostty's link under the mouse while ⌘ is held (MOUSE_OVER_LINK): the
@@ -206,11 +229,11 @@ public final class GhosttySurfaceCore {
         if let text = key.character, action != GHOSTTY_ACTION_RELEASE {
             text.withCString { p in
                 k.text = p
-                _ = ghostty_surface_key(s, k)
+                _ = userInput { ghostty_surface_key(s, k) }
             }
         } else {
             k.text = nil
-            _ = ghostty_surface_key(s, k)
+            _ = userInput { ghostty_surface_key(s, k) }
         }
     }
 

@@ -725,6 +725,12 @@ extension AppModel {
         return HerdrAddressRules.paneAddress(machine: name, local: local)
     }
 
+    /// A copy a command made for `paneId` that its copy pill says (`PaneCopy`): the chat's or the terminal's,
+    /// whichever the pane draws; a pane that draws neither shows none.
+    public func announcePaneCopy(_ machineId: String, _ paneId: String, _ text: String) {
+        paneCopy = PaneCopy(machineId: machineId, paneId: paneId, text: text, serial: (paneCopy?.serial ?? 0) &+ 1)
+    }
+
     /// The workspace's Herdr address, `machine:workspace` (`machine-a:w1`;
     /// `herdr workspace get w1`), the machine as for a pane. nil off Herdr.
     public func herdrAddress(_ machineId: String, workspace workspaceId: String) -> String? {
@@ -1394,4 +1400,12 @@ extension AppModel {
             break
         }
     }
+}
+
+/// A copy a command made for a pane, for its copy pill: `serial` tells one copy from the next of the same text.
+public struct PaneCopy: Equatable, Sendable {
+    public let machineId: String
+    public let paneId: String
+    public let text: String
+    public let serial: Int
 }

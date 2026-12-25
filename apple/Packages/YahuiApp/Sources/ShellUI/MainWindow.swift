@@ -76,7 +76,9 @@ struct MainWindowContent: View {
     #if os(iOS)
     /// Touch: where the sidebar card is on screen.
     @State private var sidebarSlide = EdgePanelSlide(edge: .leading, travel: TouchSidebar.travel)
-    /// The system's fold (a foldable iPhone partly open): the plates divide at it.
+    /// Touch: the card's half of a window its fold divides left and right (`SidebarHalves`); nil: the usual card.
+    @State private var sidebarHalves: SidebarHalves?
+    /// The system's fold (a foldable iPhone partly open): the sidebar and the plates divide at it.
     @Environment(\.screenPlaces) private var places
     #endif
     /// Touch: the tab overview, pulled down from the tab capsule.
@@ -143,7 +145,10 @@ struct MainWindowContent: View {
         guard touchSidebar != nil, let w = windowWidth.value else { return }
         let fit = SidebarFit(cellWidth: Double(shell.runtime.cellSize.width), plateInset: PaneGrid.terminalInset,
                              gap: Double(Layout.macSidebarInset), sidebarWidth: Double(TouchSidebar.travel))
-        let p = fit.placement(window: w)
+        // A fold that divides the window left and right: the card on one side of it, the detail on the other.
+        let halves = fit.halves(window: w, fold: places.division)
+        if halves != sidebarHalves { sidebarHalves = halves }
+        let p = halves == nil ? fit.placement(window: w) : .beside
         let old = sidebarPlacement
         if p != old {
             sidebarPlacement = p
@@ -154,7 +159,7 @@ struct MainWindowContent: View {
             }
         }
         var c = sidebarColumn
-        c.takes(fit.room(p))
+        c.takes(halves?.room ?? fit.room(p))
         if c != sidebarColumn { sidebarColumn = c }
         #endif
     }
@@ -205,6 +210,7 @@ struct MainWindowContent: View {
         }
         #else
         .onChange(of: model.terminalSettings.value.fontSize) { _, _ in placeSidebar() }
+        .onChange(of: places.division) { _, _ in placeSidebar() }
         .environment(\.paneCrease, places.crease)
         .onInteractiveResizeChange { interactiveResize($0) }
         #endif
@@ -249,7 +255,9 @@ struct MainWindowContent: View {
     @ViewBuilder private func columns(_ toggle: Binding<NavigationSplitViewVisibility>) -> some View {
         #if os(iOS)
         if let touchSidebar {
-            TouchSidebarColumns(shell: shell, sidebar: touchSidebar, slide: sidebarSlide, placement: sidebarPlacement) {
+            TouchSidebarColumns(shell: shell, sidebar: touchSidebar, slide: sidebarSlide, placement: sidebarPlacement,
+                                cardWidth: sidebarHalves.map { CGFloat($0.cardWidth) } ?? TouchSidebar.width,
+                                room: sidebarHalves.map { CGFloat($0.room) } ?? TouchSidebar.travel) {
                 detail(toggle)
             }
             .background(BehindWindowBackdrop().ignoresSafeArea())

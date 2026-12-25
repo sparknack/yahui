@@ -31,7 +31,7 @@ extension EnvironmentValues {
     /// The window edge the panel comes from.
     let edge: HorizontalEdge
     /// How far the panel moves between hidden and in place: its width and its inset from the edge.
-    let travel: CGFloat
+    private(set) var travel: CGFloat
 
     /// How much of the panel is on screen: 0 hidden, 1 in place (a little more while pulled past it).
     private(set) var shown: CGFloat = 0
@@ -51,6 +51,14 @@ extension EnvironmentValues {
     }
 
     var dragging: Bool { motion.dragging }
+
+    /// The panel has another width (the sidebar card beside a fold that divides the window): it stays as far in.
+    func travels(_ t: CGFloat) {
+        guard t != travel else { return }
+        travel = t
+        motion.travels(Double(t))
+        publish()
+    }
     /// Reduce Motion: the panel fades instead of sliding and goes to rest at once.
     var reduceMotion: Bool {
         get { motion.reduceMotion }
@@ -156,6 +164,10 @@ struct TouchSidebarColumns<Detail: View>: View {
     let sidebar: AnyView
     let slide: EdgePanelSlide
     let placement: SidebarPlacement?
+    /// The card's width and the room it takes beside the plates: the usual ones, or a half of a window its fold
+    /// divides (`SidebarHalves`).
+    var cardWidth = TouchSidebar.width
+    var room = TouchSidebar.travel
     @ViewBuilder let detail: () -> Detail
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -164,7 +176,7 @@ struct TouchSidebarColumns<Detail: View>: View {
         let over = placement != .beside
         ZStack(alignment: .topLeading) {
             detail()
-                .modifier(SidebarRoom(slide: slide, room: over ? 0 : TouchSidebar.travel))
+                .modifier(SidebarRoom(slide: slide, room: over ? 0 : room))
                 .overlay {
                     if over && model.window.sidebarVisible {
                         // Not a second Hide Sidebar for VoiceOver: the card has the escape gesture.
@@ -179,9 +191,10 @@ struct TouchSidebarColumns<Detail: View>: View {
                     }
                 }
             if slide.present {
-                SidebarCard(shell: shell, sidebar: sidebar, slide: slide, over: over)
+                SidebarCard(shell: shell, sidebar: sidebar, slide: slide, over: over, width: cardWidth)
             }
         }
+        .onChange(of: cardWidth, initial: true) { _, w in slide.travels(w + DesignTokens.Layout.macSidebarInset) }
         .onChange(of: reduceMotion, initial: true) { _, r in slide.reduceMotion = r }
         .onChange(of: model.window.sidebarVisible, initial: true) { old, v in slide.set(open: v, animated: old != v) }
     }
@@ -206,6 +219,7 @@ private struct SidebarCard: View {
     let sidebar: AnyView
     let slide: EdgePanelSlide
     let over: Bool
+    let width: CGFloat
 
     private typealias Layout = DesignTokens.Layout
     private var model: AppModel { shell.model }
@@ -214,7 +228,7 @@ private struct SidebarCard: View {
         let shape = RoundedRectangle(cornerRadius: DesignTokens.Radius.plate, style: .continuous)
         sidebar
             .environment(\.sidebarOverlays, over)
-            .frame(width: TouchSidebar.width)
+            .frame(width: width)
             .frame(maxHeight: .infinity)
             .clipShape(shape)
             .background { Color.clear.yahuiSurface(.plate, in: shape).yahuiShadow(over ? .toast : .plate) }

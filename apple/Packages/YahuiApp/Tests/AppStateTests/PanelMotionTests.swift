@@ -166,4 +166,16 @@ struct PanelMotionTests {
         s.files["f-9"] = FileRef(machineId: "m", scope: .workspace("w"), path: "README.md")
         #expect(s.keptOpen(path: "README.md", diffSection: nil) == nil)
     }
+
+    /// The panel given another width keeps as much of itself on screen: in place stays in place, hidden stays hidden.
+    @Test func anotherWidthKeepsItWhereItIs() {
+        var m = hidden()
+        m.set(open: true, animated: false)
+        #expect(m.shown == 1)
+        m.travels(455.5)
+        #expect(m.shown == 1 && m.travel == 455.5 && !m.settling)
+        m.set(open: false, animated: false)
+        m.travels(travel)
+        #expect(m.shown == 0)
+    }
 }

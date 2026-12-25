@@ -29,6 +29,16 @@ public struct PanelMotion: Equatable, Sendable {
 
     public init(travel: Double) { self.travel = travel }
 
+    /// The panel has another width: as much of it stays on screen as was (in place stays in place).
+    public mutating func travels(_ t: Double) {
+        guard t != travel else { return }
+        let s = shown
+        travel = t
+        x = s * t
+        base = x
+        raw = x
+    }
+
     /// How much of the panel is on screen (above 1 while pulled past its place).
     public var shown: Double { travel > 0 ? x / travel : (open ? 1 : 0) }
 

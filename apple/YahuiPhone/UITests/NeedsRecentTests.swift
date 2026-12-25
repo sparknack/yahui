@@ -5,7 +5,7 @@ import XCTest
 // you item (from another tab, or when shown over its list) selects it and puts up the column of Needs you and
 // Recent over the item, moved in no further than keeps it inside the tab bar's edges; a second tap and a tap beside
 // it take it down. Recent renames the item, with the clock symbol, and lists only the workspaces this device showed,
-// by machine; the list's search field filters them; with none it says "No workspaces"; the choice comes back after a
+// by machine; the search field lists hits from everything instead; with none it says "No workspaces"; the choice comes back after a
 // relaunch. On the iPad the same column stands over the sidebar's Needs you item, inside its bar's edges, before and
 // after a rotation, and a workspace picked in the window is listed under Recent (YAHUI_SHOTS: needs-*.png;
 // YAHUI_THEME=dark: the dark shots).
@@ -185,8 +185,8 @@ final class NeedsRecentTests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5), "Recent's search field")
         field.tap()
         field.typeText("king")
-        XCTAssertTrue(meadow.waitForNonExistence(timeout: 5), "only what matches")
-        XCTAssertTrue(kingfish.exists, "the workspace that matches")
+        XCTAssertTrue(meadow.waitForNonExistence(timeout: 5), "the hits in place of the list")
+        XCTAssertTrue(el("home.hit.build-box/kingfish").waitForExistence(timeout: 5), "the workspace that matches")
         shot("needs-4-recent-search")
 
         app.terminate()

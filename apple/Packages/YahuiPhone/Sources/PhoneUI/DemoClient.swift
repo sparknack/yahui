@@ -423,6 +423,10 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
     }
     func watchCatalog(machineId: String) {}
     func unwatchCatalog(machineId: String) {}
+    /// The fleet's search (DemoSearch), over the projection the sidebar shows.
+    func search(_ query: String, preferences: SidebarPreferences, own: [WorkspaceRef: Date], limit: Int?) -> [SearchHit] {
+        DemoSearch.hits(query, machines: machines(), catalogs: lock.withLock { catalogs }, tree: sidebar(preferences: preferences), limit: limit)
+    }
 
     struct Unavailable: Error {}
     /// How a demo pane command ends: done, stopped part-way with the pane `placed` (`layout_conflict`), refused with

@@ -6,14 +6,13 @@ import ShellUI
 import SwiftUI
 
 /// Home in the window's sidebar card (iPad at regular width, the iPhone Duo laid flat): the
-/// iPhone's lists, rows and search (`HomeStack`), the status slot, then Home's tab bar capsule at
-/// the foot with Settings as the round button at its trailing end. A workspace opens in the window
-/// beside it, and its row stays marked.
+/// iPhone's lists, rows and search (`HomeStack`, one search text for every list), the status slot, then
+/// Home's tab bar capsule at the foot with Settings as the round button at its trailing end. A workspace
+/// opens in the window beside it, and its row stays marked. With a hardware keyboard, ↓ ↑ in the search
+/// field move a highlight through the hits, Return opens it, Esc clears the text, then leaves the field.
 struct PadSidebar: View {
     let env: PhoneEnvironment
     let openSettings: () -> Void
-    /// Each list's search text.
-    @State private var search: [HomeTab: String] = [:]
     @State private var showConnection = false
     /// The Groups item's centre in the bar, window coordinates.
     @State private var groupsX: CGFloat?
@@ -34,7 +33,7 @@ struct PadSidebar: View {
         let needs = NeedsYou.count(model: model)
         VStack(spacing: 8) {
             HomeStack(env: env, tab: tab, path: Binding(get: { nav.sidebarPath(for: tab) }, set: { nav.setPath($0, for: tab) }),
-                      search: Binding(get: { search[tab] ?? "" }, set: { search[tab] = $0 })) { EmptyView() }
+                      search: Binding(get: { nav.search }, set: { nav.search = $0 })) { EmptyView() }
                 // Each tab its own stack, as in the iPhone's tab bar.
                 .id(tab)
                 // A column as narrow as an iPhone: the list, its search field and bar as there.
@@ -62,17 +61,64 @@ struct PadSidebar: View {
                        tap: { nav.tapTab($0) }, settings: openSettings, groupsX: { groupsX = $0 }, needsX: { needsX = $0 })
                 .padding([.horizontal, .bottom], HomeTabBar.margin)
         }
-        .environment(\.homeSidebarPick, HomeSidebarPick(open: { [env, overlays] row, ref in
+        .environment(\.homeSidebarPick, pick)
+        .sheet(isPresented: $showConnection) { ConnectionSheet(env: env) }
+        // A workspace's new name from a row's menu (the window presents the other dialogs).
+        .modifier(HomeDialogs(env: env, phone: false))
+        .onChange(of: grouped, initial: true) { _, on in nav.followProjects(grouped: on) }
+        // The search field's list keys while it has the keyboard (a hardware keyboard).
+        .onChange(of: nav.searchFocused, initial: true) { _, focused in listKeys(focused) }
+        .onDisappear { PadKeyMonitor.fieldKeys = nil }
+    }
+
+    private var pick: HomeSidebarPick {
+        let model = env.model
+        return HomeSidebarPick(open: { [env, overlays] row, ref in
             Self.open(row, ref, env: env, overlays: overlays)
         }, isPicked: { row in
             guard case .workspace(let ref) = row.kind else { return false }
             if let agent = HomeModel.needsAgent(row.id) { return model.window[selected: agent] }
             return model.window[picked: ref]
-        }))
-        .sheet(isPresented: $showConnection) { ConnectionSheet(env: env) }
-        // A workspace's new name from a row's menu (the window presents the other dialogs).
-        .modifier(HomeDialogs(env: env, phone: false))
-        .onChange(of: grouped, initial: true) { _, on in nav.followProjects(grouped: on) }
+        }, openHit: { [env, overlays] hit in
+            Self.open(hit, env: env, overlays: overlays)
+        }, submit: { [env, overlays] in
+            _ = Self.key(.enter, env: env, overlays: overlays)
+        })
+    }
+
+    private func listKeys(_ focused: Bool) {
+        guard focused else { PadKeyMonitor.fieldKeys = nil; return }
+        let env = env, overlays = overlays
+        PadKeyMonitor.fieldKeys = { key in Self.key(key, env: env, overlays: overlays) }
+    }
+
+    /// A hit picked: a workspace, tab or pane shows in the window (`AppModel.open`, into Back / Forward as any jump)
+    /// as a row picked here does; a terminal in no pane opens in the peek; a machine, project or group shows its
+    /// list here (`PhoneNavigation.open`).
+    private static func open(_ hit: SearchHit, env: PhoneEnvironment, overlays: Bool) {
+        let model = env.model
+        guard env.nav.open(hit, model: model, opensPanes: false)?.workspace != nil else { return }
+        model.open(hit)
+        env.followWindow()
+        if overlays { model.window.sidebarVisible = false }
+    }
+
+    /// A list key in the search field (`PhoneNavigation.searchKey`): a hit opened takes the keyboard out of the field.
+    private static func key(_ k: PadKeyMonitor.FieldKey, env: PhoneEnvironment, overlays: Bool) -> Bool {
+        let nav = env.nav
+        let hits = HomeContent.searches(nav.search) ? env.model.search(nav.search) : []
+        let key: HomeSearchKey = switch k {
+        case .up: .up
+        case .down: .down
+        case .enter: .open
+        case .escape: .cancel
+        }
+        let r = nav.searchKey(key, ids: hits.map(\.id))
+        if let id = r.open, let hit = hits.first(where: { $0.id == id }) {
+            nav.searchFocused = false
+            open(hit, env: env, overlays: overlays)
+        }
+        return r.taken
     }
 
     /// A workspace row picked: the window shows it. A Needs-you row goes to the request: its

@@ -70,14 +70,13 @@ import Testing
         #expect(HomeModel.recent(model: m, visited: [WorkspaceRef(machineId: "m1", workspaceId: "gone")]).isEmpty)
     }
 
-    /// The Needs you tab lists Recent when chosen, from this device's visits; its search field filters it.
+    /// The Needs you tab lists Recent when chosen, from this device's visits.
     @Test func theNeedsTabListsRecentWhenChosen() {
         let m = model()
         #expect(HomeModel.sections(.needsYou, model: m, needs: .recent).isEmpty, "no visit yet")
         m.visits.visit(WorkspaceRef(machineId: "m1", workspaceId: "w1"))
         m.visits.visit(WorkspaceRef(machineId: "m2", workspaceId: "v1"))
         #expect(HomeModel.sections(.needsYou, model: m, needs: .recent).map(\.title) == ["studio", "build-box"])
-        #expect(HomeModel.sections(.needsYou, model: m, search: "caro", needs: .recent).flatMap(\.rows).map(\.title) == ["carousel"])
         #expect(HomeModel.sections(.needsYou, model: m, needs: .needsYou) == HomeModel.needsYou(model: m), "Needs you as before")
     }
 

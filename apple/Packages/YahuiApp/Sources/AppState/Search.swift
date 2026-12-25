@@ -80,6 +80,18 @@ public struct SearchHit: Equatable, Hashable, Identifiable, Sendable {
     }
 }
 
+/// A hit on two lines, as the narrow touch lists draw it: the item's own segment first, the segments above it
+/// (machine › workspace › tab) under it; a hit with nothing above it (a machine, a project, a group) has one line.
+public struct SearchHitLines: Equatable, Sendable {
+    public var own: SearchSegment?
+    public var above: [SearchSegment]
+
+    public init(_ hit: SearchHit) {
+        own = hit.segments.last
+        above = Array(hit.segments.dropLast())
+    }
+}
+
 /// What opening a hit does (pure; tested).
 public enum SearchOpening: Equatable, Sendable {
     /// That workspace shown.

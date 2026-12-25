@@ -10,7 +10,8 @@ import SwiftUI
 /// A hit drawn as its path (`SearchHit.segments`): machine › workspace › tab › pane, the item's own segment in the
 /// primary colour, the ones above it in the secondary, the matched parts emphasised, a hidden field that matched dim
 /// after its segment's text. Too long for the line, the segments share the width (`Breadcrumb.share`) and each cut
-/// one keeps its match in view (`Breadcrumb.window`). The Mac's palette draws it; the touch home will too.
+/// one keeps its match in view (`Breadcrumb.window`). The Mac's palette draws a hit on one line; the touch home's
+/// lists on two (`SearchHitLines`: the item's own segment, then the path above it).
 public enum Breadcrumb {
     /// Each segment's width: all of them while they fit; else an equal share each, a segment narrower than its share
     /// keeping its own width and leaving the rest to the others, so the cut ones end about the same length. None is
@@ -44,6 +45,16 @@ public enum Breadcrumb {
         if m.lowerBound >= length - keep { return ((length - keep)..<length, true, false) }
         let start = m.count >= keep ? m.lowerBound : max(0, min(length - keep, m.lowerBound - (keep - m.count) / 2))
         return (start..<(start + keep), start > 0, start + keep < length)
+    }
+
+    /// Each segment's whole width in the system font at `size`, measured semibold (a match may be anywhere).
+    public static func widths(_ segments: [SearchSegment], size: CGFloat) -> [CGFloat] {
+        #if os(macOS)
+        let bold = NSFont.systemFont(ofSize: size, weight: .semibold)
+        #else
+        let bold = UIFont.systemFont(ofSize: size, weight: .semibold)
+        #endif
+        return segments.map { ceil((BreadcrumbText($0).text as NSString).size(withAttributes: [.font: bold]).width) + 1 }
     }
 
     /// The narrowest a segment is cut to: an ellipsis and a few letters.
@@ -100,25 +111,22 @@ public struct BreadcrumbText: Equatable {
     }
 }
 
-/// The path of one hit on one line, in the system font at `size` (its matched parts semibold).
+/// The path of one hit on one line, in the system font at `size` (its matched parts semibold). `ownLast`: the last
+/// segment is the item's own (primary colour); off, every segment is drawn as one above an item (a second line).
 public struct BreadcrumbLine: View {
     let segments: [SearchSegment]
     let width: CGFloat
     let size: CGFloat
+    let ownLast: Bool
     @Environment(\.theme) private var theme
 
-    public init(segments: [SearchSegment], width: CGFloat, size: CGFloat = 13) {
-        self.segments = segments; self.width = width; self.size = size
+    public init(segments: [SearchSegment], width: CGFloat, size: CGFloat = 13, ownLast: Bool = true) {
+        self.segments = segments; self.width = width; self.size = size; self.ownLast = ownLast
     }
 
     public var body: some View {
         let texts = segments.map(BreadcrumbText.init)
-        #if os(macOS)
-        let bold = NSFont.systemFont(ofSize: size, weight: .semibold)
-        #else
-        let bold = UIFont.systemFont(ofSize: size, weight: .semibold)
-        #endif
-        let natural = texts.map { ceil(($0.text as NSString).size(withAttributes: [.font: bold]).width) + 1 }
+        let natural = Breadcrumb.widths(segments, size: size)
         let room = width - Breadcrumb.separatorWidth * CGFloat(max(0, segments.count - 1))
         let widths = Breadcrumb.share(natural, available: room, minimum: Breadcrumb.minimum)
         HStack(spacing: 0) {
@@ -133,11 +141,14 @@ public struct BreadcrumbLine: View {
                 let cut = widths[i] < natural[i]
                 // Units that fit: the share of the text, less an ellipsis at each cut end.
                 let keep = cut ? max(1, Int(CGFloat((t.text as NSString).length) * (widths[i] - 16) / natural[i])) : nil
-                Text(t.attributed(keep: keep, own: i == texts.count - 1, theme: theme, emphasis: .system(size: size, weight: .semibold),
+                Text(t.attributed(keep: keep, own: ownLast && i == texts.count - 1, theme: theme, emphasis: .system(size: size, weight: .semibold),
                                   plain: .system(size: size)))
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .frame(width: widths[i], alignment: .leading)
+                    // A whole segment at its own drawn width (the share is measured semibold), so the gaps on both
+                    // sides of a chevron are equal.
+                    .fixedSize(horizontal: !cut, vertical: false)
+                    .frame(width: cut ? widths[i] : nil, alignment: .leading)
             }
         }
         .frame(width: width, alignment: .leading)

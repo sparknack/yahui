@@ -13,13 +13,12 @@ import SwiftUI
 /// across machines), Machines and Groups (while there is a Workspace Group) in the bar's capsule, Settings the detached
 /// button at its trailing end (the place iOS 26 gives the `.search` role).
 /// Each tab keeps its own stack (a list, then a workspace's panes). Above a
-/// list only its search field, pulled down from the top as in the system's
-/// lists; the status slot (Network debug, or the connection pill when there
-/// is a problem) rides above the tab bar.
+/// list only the search field, pulled down from the top as in the system's
+/// lists: one text for every tab, which searches everything. The status slot
+/// (Network debug, or the connection pill when there is a problem) rides above
+/// the tab bar.
 struct HomeTabs: View {
     let env: PhoneEnvironment
-    /// Each list's search text.
-    @State private var search: [HomeTab: String] = [:]
     @State private var showConnection = false
     /// The Groups item's centre in the tab bar, window coordinates (`TabItemCenter`).
     @State private var groupsTabX: CGFloat?
@@ -98,7 +97,7 @@ struct HomeTabs: View {
 
     private func stack(_ tab: HomeTab, status: StatusSlot) -> some View {
         HomeStack(env: env, tab: tab, path: Binding(get: { env.nav.path(for: tab) }, set: { env.nav.setPath($0, for: tab) }),
-                  search: Binding(get: { search[tab] ?? "" }, set: { search[tab] = $0 })) {
+                  search: Binding(get: { env.nav.search }, set: { env.nav.search = $0 })) {
             // iOS 26.0 has no bottom accessory that comes and goes: the slot sits at the list's foot.
             if #available(iOS 26.1, *) {} else if status.shows { status.padding(.horizontal, 8).glassEffect(.regular, in: Capsule()) }
         }
@@ -147,7 +146,7 @@ extension NeedsList {
     }
 }
 
-/// One Home tab's navigation stack: its list with the search field pulled down from the top, then
+/// One Home tab's navigation stack: its list with Home's search field pulled down from the top, then
 /// a group's list. On iPhone a workspace's panes are pushed on it too; in the iPad's sidebar a
 /// workspace opens beside it (`HomeSidebarPick`), so only lists are pushed there.
 struct HomeStack<Foot: View>: View {
@@ -158,13 +157,17 @@ struct HomeStack<Foot: View>: View {
     /// Under the list (iOS 26.0's status slot on iPhone).
     @ViewBuilder let foot: () -> Foot
     @Environment(\.homeSidebarPick) private var sidebarPick
+    @FocusState private var fieldFocused: Bool
 
     var body: some View {
         NavigationStack(path: $path) {
             HomeList(env: env, tab: tab, search: search)
                 .navigationBarTitleDisplayMode(.inline)
-                // The list's own search field, under the (empty) navigation bar: pulled down to show.
-                .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: PL10n.t("home.search"))
+                // The search field, under the (empty) navigation bar: pulled down to show. It searches everything.
+                .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: L10n.t("search.field"))
+                .searchFocused($fieldFocused)
+                // The keyboard's search key, and a hardware keyboard's Return when it reaches the field as that.
+                .onSubmit(of: .search) { sidebarPick?.submit() }
                 .safeAreaInset(edge: .bottom) { foot() }
                 .navigationDestination(for: PhoneRoute.self) { route in
                     Group {
@@ -185,8 +188,10 @@ struct HomeStack<Foot: View>: View {
                 // The search field hidden at rest, until pulled down.
                 .background(SearchDrawerHidden(settles: sidebarPick != nil).frame(width: 0, height: 0).accessibilityHidden(true))
         }
-        // The list in its edit state shows every workspace: a search under way is cleared.
-        .onChange(of: env.nav.reordering == tab) { _, on in if on { search = "" } }
+        // In the iPad's sidebar (one stack on screen) the field's focus and the navigation's follow each other: the
+        // Search command puts the keyboard in the field, Esc in an empty field takes it out.
+        .onChange(of: fieldFocused) { _, f in if sidebarPick != nil, env.nav.searchFocused != f { env.nav.searchFocused = f } }
+        .onChange(of: env.nav.searchFocused, initial: true) { _, f in if sidebarPick != nil, fieldFocused != f { fieldFocused = f } }
     }
 }
 
@@ -195,6 +200,10 @@ struct HomeStack<Foot: View>: View {
 struct HomeSidebarPick: Sendable {
     let open: @MainActor @Sendable (HomeRow, WorkspaceRef) -> Void
     let isPicked: @MainActor @Sendable (HomeRow) -> Bool
+    /// A search hit picked.
+    let openHit: @MainActor @Sendable (SearchHit) -> Void
+    /// The search field submitted (the keyboard's search key): the highlighted hit opens, as Return does.
+    let submit: @MainActor @Sendable () -> Void
 }
 
 extension EnvironmentValues {
@@ -253,8 +262,9 @@ struct StatusSlot: View {
 }
 
 /// A tab's list: the connection's state when there is nothing to list yet,
-/// then the tab's sections, filtered by its search field; when connected and
-/// empty, why (or, searching, that nothing matches). On iPhone, Reorder in a
+/// then the tab's sections, or with text in the search field the hits of the
+/// search over everything (`HomeModel.content`); when connected and empty, why
+/// (or, searching, that nothing matches). On iPhone, Reorder in a
 /// workspace row's menu puts it in the system's edit state (`HomeReorder`): the
 /// workspaces in the sections they move among, a drag handle on each that moves,
 /// Done in place of New Workspace….
@@ -273,42 +283,61 @@ struct HomeList: View {
         let model = env.model
         let editing = sidebarPick == nil && env.nav.reordering == tab
         let sets = editing ? HomeReorder.sets(tab, model: model) : []
-        let sections = editing ? [] : HomeModel.sections(tab, model: model, search: search, group: env.nav.group, needs: env.nav.needs)
+        let content = editing ? HomeContent.sections([]) : HomeModel.content(tab, model: model, search: search, group: env.nav.group, needs: env.nav.needs)
+        let sections = if case .sections(let s) = content { s } else { [HomeSection]() }
+        let hits: [SearchHit]? = if case .hits(let h) = content { h } else { nil }
+        // The keyboard's highlight in the iPad's sidebar while the field has the keyboard (a hardware keyboard's ↓ ↑).
+        let highlight = sidebarPick != nil && env.nav.searchFocused ? SearchHighlight.resolved(hits?.map(\.id) ?? [], env.nav.searchHighlight) : nil
         // The Groups tab's group: its rows' menus offer Remove from it.
         let listGroup = tab == .groups ? HomeModel.chosenGroup(model: model, group: env.nav.group) : nil
-        List {
-            if editing {
-                ForEach(sets) { reorderSection($0) }
-            } else {
-                switch model.connection.phase {
-                case .noInvite:
-                    notPaired
-                case .failed(let why):
-                    Section { Text(why).foregroundStyle(.secondary).accessibilityIdentifier("home.failed") } header: { Text(PL10n.t("home.failed")) }
-                case .connecting where sections.isEmpty:
-                    Section { HStack { ProgressView(); Text(PL10n.t("home.connecting")).foregroundStyle(.secondary) } }
-                default:
-                    EmptyView()
-                }
-                ForEach(sections) { s in
-                    Section {
-                        ForEach(s.rows) { row in HomeRowLink(env: env, row: row, listGroup: listGroup) }
-                    } header: {
-                        // The Projects tab's one section: the tab already says "Projects".
-                        if tab != .projects {
-                            MachineHeader(model: model, title: s.title, detail: s.detail, stacked: sidebarPick != nil, machineId: s.machineId)
+        ScrollViewReader { proxy in
+            List {
+                if editing {
+                    ForEach(sets) { reorderSection($0) }
+                } else {
+                    switch model.connection.phase {
+                    case .noInvite:
+                        notPaired
+                    case .failed(let why):
+                        Section { Text(why).foregroundStyle(.secondary).accessibilityIdentifier("home.failed") } header: { Text(PL10n.t("home.failed")) }
+                    case .connecting where sections.isEmpty && hits == nil:
+                        Section { HStack { ProgressView(); Text(PL10n.t("home.connecting")).foregroundStyle(.secondary) } }
+                    default:
+                        EmptyView()
+                    }
+                    if let hits {
+                        Section {
+                            ForEach(hits) { HomeHitRow(env: env, hit: $0, highlighted: $0.id == highlight) }
                         }
-                    } footer: {
-                        if let f = s.footer { Text(f) }
+                    }
+                    ForEach(sections) { s in
+                        Section {
+                            ForEach(s.rows) { row in HomeRowLink(env: env, row: row, listGroup: listGroup) }
+                        } header: {
+                            // The Projects tab's one section: the tab already says "Projects".
+                            if tab != .projects {
+                                MachineHeader(model: model, title: s.title, detail: s.detail, stacked: sidebarPick != nil, machineId: s.machineId)
+                            }
+                        } footer: {
+                            if let f = s.footer { Text(f) }
+                        }
                     }
                 }
             }
+            // A machine or a project hit opened: this tab's list at it, once.
+            .onChange(of: env.nav.reveal, initial: true) { _, r in reveal(r, in: sections, proxy: proxy) }
         }
         .modifier(HomeListStyle(metrics: model.preferences.rowDensity.metrics))
         // In the iPad's sidebar the system sidebar's material shows through.
         .scrollContentBackground(sidebarPick == nil ? .automatic : .hidden)
         // Under a carried pane the sidebar's list moves only near its edges.
         .background { if sidebarPick != nil { CarriedListHold(model: model) } }
+        // The keyboard's highlight stays in view.
+        .background {
+            if sidebarPick != nil, let hits {
+                HighlightInView(id: highlight, row: highlight.flatMap { h in hits.firstIndex { $0.id == h } }, count: hits.count)
+            }
+        }
         .toolbar {
             NewWorkspaceButton(model: model, shown: !editing && (sidebarPick != nil || HomeActions.offersNewWorkspace(on: tab)))
             ToolbarItem(placement: .topBarTrailing) {
@@ -327,7 +356,7 @@ struct HomeList: View {
             for s in sets { holds[s.id]?.catalog(s.rows.map(\.id)) }
         }
         .overlay {
-            if case .ready = model.connection.phase, sections.isEmpty, !editing { empty }
+            if case .ready = model.connection.phase, hits?.isEmpty ?? sections.isEmpty, !editing { empty(searching: hits != nil) }
         }
         #if DEBUG
         // The UI tests read the project icons' state here (PhoneFlowTests.test3bProjectIcons).
@@ -343,9 +372,23 @@ struct HomeList: View {
         .sheet(isPresented: $showPairing) { PairingView(env: env) }
     }
 
-    @ViewBuilder private var empty: some View {
+    /// Where the shown tab's list scrolls to (`PhoneNavigation.reveal`): a machine's first section, a row; then it is
+    /// used up. Another tab's list (the iPhone's tabs stay alive) leaves it to the tab shown.
+    private func reveal(_ r: HomeReveal?, in sections: [HomeSection], proxy: ScrollViewProxy) {
+        guard let r, env.nav.tab == tab else { return }
+        let id: String? = switch r {
+        case .machine(let m): sections.first { $0.machineId == m }?.id
+        case .row(let row): row
+        }
+        env.nav.revealed()
+        guard let id else { return }
+        // After the list has laid out its rows.
+        DispatchQueue.main.async { withAnimation(.snappy) { proxy.scrollTo(id, anchor: .top) } }
+    }
+
+    @ViewBuilder private func empty(searching: Bool) -> some View {
         switch tab {
-        case _ where !HomeModel.query(search).isEmpty: ContentUnavailableView.search(text: search)
+        case _ where searching: ContentUnavailableView.search(text: search)
         case .needsYou where env.nav.needs == .recent: ContentUnavailableView(L10n.t("empty.sidebar.noWorkspaces"), systemImage: "clock")
         case .needsYou: ContentUnavailableView(PL10n.t("home.nothingNeedsYou"), systemImage: "checkmark.circle")
         case .projects: ContentUnavailableView(PL10n.t("home.noProjects"), systemImage: "folder")
@@ -536,6 +579,104 @@ struct HomeRowFace: View {
             } else {
                 Image(systemName: "folder").foregroundStyle(theme.color(.link))
             }
+        }
+    }
+}
+
+/// A search hit in a Home list, in the home's row style and density: led by its home row's mark, its kind's symbol or its agent's mark,
+/// the item's own segment (its match emphasised, a hidden field that matched dim after it), then the segments above
+/// it (machine › workspace › tab, dim, their matches emphasised) on the second line, or after the first in the
+/// one-line density; a machine, a project or a group has one line. Too long, the parts share the width
+/// (`Breadcrumb.share`) and each cut one keeps its match in view.
+struct HomeHitRow: View {
+    let env: PhoneEnvironment
+    let hit: SearchHit
+    /// The keyboard's highlight is on it (iPad).
+    let highlighted: Bool
+    @State private var width: CGFloat = 0
+    @Environment(\.theme) private var theme
+    @Environment(\.homeSidebarPick) private var sidebarPick
+
+    /// The body's and the footnote's sizes (the home rows' title and secondary text).
+    private static let titleSize: CGFloat = 17
+    private static let pathSize: CGFloat = 13
+
+    var body: some View {
+        let m = env.model.preferences.rowDensity.metrics
+        let lines = SearchHitLines(hit)
+        let own = lines.own.map { [$0] } ?? []
+        Button { open() } label: {
+            HStack(spacing: 12) {
+                icon.frame(width: 24)
+                Group {
+                    if m.twoLines || lines.above.isEmpty {
+                        VStack(alignment: .leading, spacing: m.cards ? 2 : 0) {
+                            BreadcrumbLine(segments: own, width: width, size: Self.titleSize)
+                            if !lines.above.isEmpty {
+                                BreadcrumbLine(segments: lines.above, width: width, size: Self.pathSize, ownLast: false)
+                            }
+                        }
+                    } else {
+                        // One line: the own part and the path share it, the path after a gap.
+                        let gap: CGFloat = 6
+                        let natural = [Breadcrumb.widths(own, size: Self.titleSize).reduce(0, +),
+                                       Breadcrumb.widths(lines.above, size: Self.pathSize).reduce(0, +)
+                                           + Breadcrumb.separatorWidth * CGFloat(lines.above.count - 1)]
+                        let w = Breadcrumb.share(natural, available: width - gap, minimum: Breadcrumb.minimum * 2)
+                        HStack(alignment: .firstTextBaseline, spacing: gap) {
+                            BreadcrumbLine(segments: own, width: w[0], size: Self.titleSize)
+                            BreadcrumbLine(segments: lines.above, width: w[1], size: Self.pathSize, ownLast: false)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .clipped()
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowInsets(.vertical, m.rowInset)
+        .listRowBackground(highlighted ? RoundedRectangle(cornerRadius: 10, style: .continuous).fill(theme.color(.link).opacity(0.18)) : nil)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(hit.segments.map(\.text).joined(separator: ", "))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(highlighted ? .isSelected : [])
+        .accessibilityIdentifier("home.hit.\(hit.segments.map(\.text).joined(separator: "/"))")
+    }
+
+    private func open() {
+        if let sidebarPick { sidebarPick.openHit(hit) } else { env.nav.open(hit, model: env.model) }
+    }
+
+    /// A workspace or a project is led as its home row is: a linked worktree by the worktree glyph, a project with a
+    /// picture by it; the other kinds by their kind's symbol (an agent by its mark).
+    @ViewBuilder private var icon: some View {
+        let row = env.model.leadingRow(of: hit)
+        if hit.kind == .agent, let k = hit.markKind, AgentBrandIcon.hasMark(k) {
+            AgentBrandIcon(kind: k, size: 20)
+        } else if let row, row.kind == .workspace, row.linkedWorktree {
+            WorktreeIcon(size: 20, color: theme.color(.link))
+        } else if let row, let data = env.model.projectIcon(row), let img = UIImage(data: data) {
+            Image(uiImage: img).resizable().aspectRatio(contentMode: .fill)
+                .frame(width: 22, height: 22)
+                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .accessibilityHidden(true)
+        } else {
+            Image(systemName: Self.symbol(hit.kind)).foregroundStyle(theme.color(.link))
+        }
+    }
+
+    /// The home's own symbols: a project and a workspace the folder of their rows, a machine and a group those of
+    /// their tabs.
+    static func symbol(_ k: SearchKind) -> String {
+        switch k {
+        case .project, .workspace: "folder"
+        case .machine: "desktopcomputer"
+        case .group: "square.stack.3d.up"
+        case .tab: "square.on.square"
+        case .pane: "rectangle"
+        case .terminal, .agent: "terminal"
         }
     }
 }

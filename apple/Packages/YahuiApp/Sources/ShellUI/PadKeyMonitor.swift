@@ -19,6 +19,31 @@ import UIKit
     /// The keys (HID usages) whose press ran a command, until they are released.
     private static var taken: Set<Int> = []
 
+    /// A list key of a text field that lists what it finds under it (the home's search field in the sidebar).
+    public typealias FieldKey = SearchFieldKey
+    /// Set while such a field has the keyboard: ↓ ↑ Return Esc without modifiers, and ⌘. as Esc, are offered to it
+    /// before the shortcuts (not while an input method composes in it); true takes the press.
+    public static var fieldKeys: (@MainActor (FieldKey) -> Bool)?
+
+    /// Esc, ⌘. and Return while a text field has the keyboard need not reach `sendEvent`: the keyboard takes them first
+    /// (a search field cancels its search on Esc, text and keyboard gone at once; Return came as neither a press nor
+    /// the field's submit), after asking the responder chain for key commands with priority over the system's
+    /// behaviour. The application, the end of every chain, answers with these while a field takes list keys and no
+    /// input method composes in it (then the keys are the input method's).
+    private static let fieldCommands: [UIKeyCommand] = [
+        (UIKeyCommand.inputEscape, UIKeyModifierFlags()), (".", .command), ("\r", UIKeyModifierFlags()),
+    ].map { input, flags in
+        let c = UIKeyCommand(input: input, modifierFlags: flags, action: #selector(UIApplication.yahuiFieldKey(_:)))
+        c.wantsPriorityOverSystemBehavior = true
+        return c
+    }
+    fileprivate static var appKeyCommands: [UIKeyCommand] { fieldKeys == nil || composing ? [] : fieldCommands }
+
+    fileprivate static func fieldCommand(_ c: UIKeyCommand) {
+        guard let take = fieldKeys, !composing else { return }
+        _ = take(c.input == "\r" ? .enter : .escape)
+    }
+
     /// Whether `event` stops here: the press of an enabled shortcut (its command run), or its release.
     static func take(_ event: UIPressesEvent) -> Bool {
         var took = false
@@ -27,6 +52,11 @@ import UIKit
             let usage = key.keyCode.rawValue
             switch press.phase {
             case .began:
+                if let take = fieldKeys, let f = fieldKey(key), !composing, take(f) {
+                    taken.insert(usage)
+                    took = true
+                    continue
+                }
                 guard let c = command(key) else { continue }
                 run(c)
                 taken.insert(usage)
@@ -50,6 +80,21 @@ import UIKit
         return c == .settings || target.shell.entry(c).availability.isEnabled ? c : nil
     }
 
+    private static func fieldKey(_ key: UIKey) -> FieldKey? {
+        FieldKey(hidUsage: key.keyCode.rawValue, characters: key.charactersIgnoringModifiers, modifiers: modifiers(key.modifierFlags))
+    }
+
+    /// The view with the keyboard has an input method's marked text: the keys are the input method's.
+    private static var composing: Bool {
+        found = nil
+        UIApplication.shared.sendAction(#selector(UIResponder.yahuiReportFirstResponder(_:)), to: nil, from: nil, for: nil)
+        defer { found = nil }
+        return (found as? UITextInput)?.markedTextRange != nil
+    }
+
+    /// The first responder, as it answers `yahuiReportFirstResponder` (an action sent to no target goes to it).
+    fileprivate static weak var found: UIResponder?
+
     private static func run(_ c: ShortcutCommand) {
         guard let target else { return }
         if c == .settings { target.openSettings(); return }
@@ -68,16 +113,34 @@ import UIKit
 
     /// Puts the monitor in the application's event dispatch, once. The App lifecycle creates SwiftUI's own
     /// `UIApplication` subclass and ignores Info.plist's `NSPrincipalClass`, so `UIApplication`'s
-    /// `sendEvent(_:)` is exchanged for the one below.
+    /// `sendEvent(_:)` is exchanged for the one below, and that subclass's key commands get the field's ones added.
     private static let installed: Void = {
         let cls: AnyClass = UIApplication.self
         guard let o = class_getInstanceMethod(cls, #selector(UIApplication.sendEvent(_:))),
               let r = class_getInstanceMethod(cls, #selector(UIApplication.yahuiSendEvent(_:))) else { return }
         method_exchangeImplementations(o, r)
+        let sub: AnyClass = type(of: UIApplication.shared)
+        let sel = #selector(getter: UIResponder.keyCommands)
+        guard let m = class_getInstanceMethod(sub, sel) else { return }
+        typealias Getter = @convention(c) (AnyObject, Selector) -> NSArray?
+        let theirs = unsafeBitCast(class_getMethodImplementation(sub, sel), to: Getter.self)
+        let getter: @convention(block) (AnyObject) -> NSArray? = { app in
+            let mine = MainActor.assumeIsolated { PadKeyMonitor.appKeyCommands }
+            return (((theirs(app, sel) as? [UIKeyCommand]) ?? []) + mine) as NSArray
+        }
+        let imp = imp_implementationWithBlock(getter)
+        // The subclass's own getter when it has none of its own (it inherits UIResponder's), else replaced.
+        if !class_addMethod(sub, sel, imp, method_getTypeEncoding(m)) { method_setImplementation(m, imp) }
     }()
 }
 
+extension UIResponder {
+    @objc fileprivate func yahuiReportFirstResponder(_ sender: Any?) { PadKeyMonitor.found = self }
+}
+
 extension UIApplication {
+    @objc fileprivate func yahuiFieldKey(_ sender: UIKeyCommand) { PadKeyMonitor.fieldCommand(sender) }
+
     /// After the exchange, `sendEvent(_:)`: a shortcut's key press stops at the monitor. (Here `yahuiSendEvent`
     /// names the original.)
     @objc fileprivate func yahuiSendEvent(_ event: UIEvent) {

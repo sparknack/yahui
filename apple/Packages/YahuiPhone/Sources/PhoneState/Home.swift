@@ -59,29 +59,25 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
 /// rows the Mac sidebar shows: machines, their projects and workspaces; agents
 /// that wait on the user).
 @MainActor public enum HomeModel {
-    /// A tab's sections, filtered by its search field's `search` (Settings has none; Groups: the
-    /// group `group`, `PhoneNavigation.group`; Needs you: what it lists, `PhoneNavigation.needs`).
-    public static func sections(_ tab: HomeTab, model: AppModel, search: String = "", group: String? = nil,
-                                needs: NeedsList = .needsYou) -> [HomeSection] {
-        switch tab {
-        case .needsYou where needs == .recent: matching(recent(model: model, visited: model.recentWorkspaces), query(search))
-        case .needsYou: matching(needsYou(model: model), query(search))
-        case .projects: projects(model: model, search: search)
-        case .machines: machines(model: model, search: search)
-        case .groups: matching(groups(model: model, group: group), query(search))
-        case .settings: []
-        }
+    /// What a tab's list shows: with text in Home's one search field, the hits of the search over everything
+    /// (`AppModel.search`), the same on every tab, in the library's order; with none, the tab's own sections.
+    public static func content(_ tab: HomeTab, model: AppModel, search: String, group: String? = nil,
+                               needs: NeedsList = .needsYou) -> HomeContent {
+        if HomeContent.searches(search) { return .hits(model.search(search)) }
+        return .sections(sections(tab, model: model, group: group, needs: needs))
     }
 
-    /// The sections with the rows that match `q`; a section whose title matches (Needs you's
-    /// project, the group's name) keeps all its rows.
-    static func matching(_ sections: [HomeSection], _ q: String) -> [HomeSection] {
-        guard !q.isEmpty else { return sections }
-        return sections.compactMap { s in
-            if s.title.lowercased().contains(q) { return s }
-            var s = s
-            s.rows = s.rows.compactMap { filter($0, q) }
-            return s.rows.isEmpty ? nil : s
+    /// A tab's sections (Settings has none; Groups: the group `group`, `PhoneNavigation.group`; Needs you: what it
+    /// lists, `PhoneNavigation.needs`).
+    public static func sections(_ tab: HomeTab, model: AppModel, group: String? = nil,
+                                needs: NeedsList = .needsYou) -> [HomeSection] {
+        switch tab {
+        case .needsYou where needs == .recent: recent(model: model, visited: model.recentWorkspaces)
+        case .needsYou: needsYou(model: model)
+        case .projects: projects(model: model)
+        case .machines: machines(model: model)
+        case .groups: groups(model: model, group: group)
+        case .settings: []
         }
     }
 
@@ -109,23 +105,20 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
     }
 
     /// Everything on Home's Projects and Machines tabs: Projects, then every machine.
-    public static func sections(model: AppModel, search: String = "") -> [HomeSection] {
-        projects(model: model, search: search) + machines(model: model, search: search)
+    public static func sections(model: AppModel) -> [HomeSection] {
+        projects(model: model) + machines(model: model)
     }
 
     /// Projects on several machines (the Mac sidebar's Projects section): the
     /// sidebar lifts them out of their machines.
-    public static func projects(model: AppModel, search: String = "") -> [HomeSection] {
-        let q = query(search)
-        var rows = model.sidebar.tree.sharedProjects.compactMap { project($0, model: model) }
-        if !q.isEmpty { rows = rows.compactMap { filter($0, q) } }
+    public static func projects(model: AppModel) -> [HomeSection] {
+        let rows = model.sidebar.tree.sharedProjects.compactMap { project($0, model: model) }
         return rows.isEmpty ? [] : [HomeSection(id: "projects", title: L10n.t("sidebar.section.projects"), rows: rows)]
     }
 
     /// One section per machine, in the user's machine order (the projection's):
     /// its own projects and workspaces.
-    public static func machines(model: AppModel, search: String = "") -> [HomeSection] {
-        let q = query(search)
+    public static func machines(model: AppModel) -> [HomeSection] {
         var out: [HomeSection] = []
         let inProjects = model.sidebar.tree.projectWorkspaceOwners()
         for m in model.sidebar.tree.machines where m.kind == .machine {
@@ -148,28 +141,15 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
                 if let m = m.machineId, let u = unplacedGroup(g.id, machineId: m, g.unplaced, disabled: false, model: model) {
                     rows.append(u)
                 }
-                if !q.isEmpty { rows = rows.compactMap { filter($0, q) } }
                 // A machine whose workspaces are all in Projects shows no empty section
                 // (still shown when it says why it cannot be reached).
                 let owner = [m.machineId, g.runtimeId].compactMap { $0 }.joined(separator: "#")
-                guard !rows.isEmpty || (q.isEmpty && parts.count == 1 && (footer != nil || !inProjects.contains(owner))) else { continue }
+                guard !rows.isEmpty || (parts.count == 1 && (footer != nil || !inProjects.contains(owner))) else { continue }
                 out.append(HomeSection(id: g.id, title: m.title, rows: rows, footer: i == parts.count - 1 ? footer : nil,
                                        machineId: m.machineId, detail: model.preferences.shownRuntime(g.header)))
             }
         }
         return out
-    }
-
-    /// The search text as a list's search field matches it.
-    public static func query(_ search: String) -> String { search.trimmingCharacters(in: .whitespaces).lowercased() }
-
-    static func filter(_ r: HomeRow, _ q: String) -> HomeRow? {
-        if r.title.lowercased().contains(q) || (r.subtitle ?? "").lowercased().contains(q) { return r }
-        let kids = r.children.compactMap { filter($0, q) }
-        guard !kids.isEmpty else { return nil }
-        var r = r
-        r.children = kids
-        return r
     }
 
     /// A sidebar row as a Home row: workspaces open their panes; a row with

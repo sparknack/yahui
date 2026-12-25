@@ -5,7 +5,7 @@ import XCTest
 // with a member on a machine not in the list, "Lab" kept on the offline pi-lab): the tab after Machines with
 // Settings detached after it, all in the bar (no More); the column of groups over the Groups button on the
 // first tap and on a tap when shown (moved in no further than keeps it inside the tab bar's edges), a tap beside
-// it; picking a group shows its members with their machine as line 2; the list's search field filters them. On the
+// it; picking a group shows its members with their machine as line 2; the search field lists hits from everything instead. On the
 // iPad the same column over the sidebar's Groups item, inside its bar's edges, in landscape and portrait
 // (YAHUI_SHOTS: groups-*.png).
 
@@ -126,13 +126,13 @@ final class GroupsTabUITests: XCTestCase {
         XCTAssertTrue(text("1 workspace not reachable").exists, "the member on a machine not in the list")
         shot("groups-2-release")
 
-        // The list's search field (pulled down): only the members that match.
+        // The search field (pulled down): the hits from everything in place of the members.
         let field = app.homeSearchField()
         XCTAssertTrue(field.waitForExistence(timeout: 5), "the Groups list's search field")
         field.tap()
         field.typeText("caro")
-        wait(el("home.row.carousel"), 5, "the member that matches")
-        XCTAssertTrue(el("home.row.yahui").waitForNonExistence(timeout: 5) && !el("home.row.meadow").exists, "only what matches")
+        wait(el("home.hit.studio/carousel"), 5, "the workspace that matches")
+        XCTAssertTrue(el("home.row.yahui").waitForNonExistence(timeout: 5) && !el("home.row.meadow").exists, "the hits in place of the list")
         shot("groups-3-search")
 
         // The tab and the group chosen come back with the app.

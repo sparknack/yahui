@@ -121,6 +121,13 @@ final class StaticClient: ClientAPI, @unchecked Sendable {
     init(catalogs: [String: CatalogSnapshot], tree: SidebarTree, machines: [MachineInfo]) {
         self.catalogs = catalogs; self.tree = tree; self.machineList = machines
     }
+    /// What `search` answers, and each query asked.
+    var searchHits: [SearchHit] = []
+    var searches: [String] = []
+    func search(_ query: String, preferences: SidebarPreferences, own: [WorkspaceRef: Date], limit: Int?) -> [SearchHit] {
+        searches.append(query)
+        return searchHits
+    }
     func signals() -> AsyncStream<ClientSignal> { AsyncStream { _ in } }
     func hubs() -> [HubInfo] { [HubInfo(index: 0, gatewayId: "g1", connected: true)] }
     func machines() -> [MachineInfo] { machineList }
@@ -199,18 +206,6 @@ final class StaticClient: ClientAPI, @unchecked Sendable {
         #expect(needs[0].rows[0].kind == .workspace(WorkspaceRef(machineId: "m1", workspaceId: "w2")))
         #expect(HomeModel.sections(.machines, model: m).map(\.title) == ["mbp-studio"])
         #expect(HomeModel.sections(.projects, model: m).isEmpty && HomeModel.sections(.settings, model: m).isEmpty)
-        #expect(HomeModel.sections(.machines, model: m, search: "mead").map(\.title) == ["mbp-studio"])
-    }
-
-    /// Each list's search field filters that tab's rows: Needs you by the agent's row or its project,
-    /// Machines by workspace; nothing that does not match.
-    @Test func eachTabsSearchFiltersItsOwnRows() {
-        let m = model()
-        #expect(HomeModel.sections(.needsYou, model: m, search: "pi").first?.rows.map(\.title) == ["Pi · work"])
-        #expect(HomeModel.sections(.needsYou, model: m, search: " YAHUI ").map(\.title) == ["yahui"], "the project's name keeps its rows")
-        #expect(HomeModel.sections(.needsYou, model: m, search: "meadow").isEmpty)
-        #expect(HomeModel.sections(.machines, model: m, search: "mead").first?.rows.map(\.title) == ["meadow"])
-        #expect(HomeModel.sections(.machines, model: m, search: "nothing").isEmpty)
     }
 
     // Needs you's sections, titles and focus: AppStateTests/NeedsYouTests (shared with the Mac sidebar).
@@ -262,12 +257,6 @@ final class StaticClient: ClientAPI, @unchecked Sendable {
         #expect(needs.icon == "agent" && needs.agentKind == "pi")
     }
 
-    @Test func searchKeepsMatchingRows() {
-        let s = HomeModel.sections(model: model(), search: "anch")
-        #expect(s.map(\.title) == ["mbp-studio"])
-        #expect(s[0].rows.first?.children.map(\.title) == ["anchor"])
-    }
-
     /// A project on several machines (the Mac sidebar's Projects section):
     /// project → machine → its workspaces; its workspaces are nowhere else.
     @Test func projectsOnSeveralMachines() {
@@ -304,7 +293,6 @@ final class StaticClient: ClientAPI, @unchecked Sendable {
         #expect(p.children[1].children[0].kind == .workspace(WorkspaceRef(machineId: "m2", workspaceId: "v1")))
         #expect(p.children[1].subtitle == "1 workspace · Codex working")
         #expect(HomeModel.find("project:shared/m2", in: s)?.children.count == 1, "a nested group opens")
-        #expect(HomeModel.sections(model: model2, search: "anch")[0].rows[0].children.map(\.title) == ["mbp-studio"])
         // The tabs: Projects holds the project, Machines the rest; both open in place.
         #expect(HomeModel.sections(.projects, model: model2).map(\.title) == ["Projects"])
         #expect(HomeModel.sections(.machines, model: model2).map(\.title) == ["mbp-studio"])
@@ -544,9 +532,6 @@ final class StaticClient: ClientAPI, @unchecked Sendable {
         #expect(s[0].footer == "2 workspaces not reachable")
         let lab = HomeModel.sections(.groups, model: m, group: "group:m2/g2")
         #expect(lab.map(\.title) == ["Lab"] && lab[0].rows.map(\.title) == ["carousel"] && lab[0].footer == nil)
-        // The Groups list's search field: its members that match.
-        #expect(HomeModel.sections(.groups, model: m, search: "caro", group: "group:m1/g1").first?.rows.map(\.title) == ["carousel"])
-        #expect(HomeModel.sections(.groups, model: m, search: "zzz", group: "group:m1/g1").isEmpty)
     }
 
     /// A saved group that is gone shows the first group; with none chosen, the first too; with no

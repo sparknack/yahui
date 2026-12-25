@@ -73,6 +73,9 @@ import TerminalSession
     public var searchOpen = false
     /// The palette's list for an empty field (Tab switches), kept while the app runs.
     public var searchList: SearchList = .recent
+    /// Bumped by the Search command where the window has no palette (iPad): the keyboard goes into the search field
+    /// of the home in its sidebar.
+    public internal(set) var searchRequest = 0
     /// Where the keyboard was when the palette opened (it goes back there when the palette closes unused).
     @ObservationIgnored var searchReturnArea: FocusArea?
     /// What the sidebar's list does next with the keyboard: its field's ↓ and Return, a row shown from Search.

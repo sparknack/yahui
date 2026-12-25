@@ -87,13 +87,4 @@ import Testing
         m.closePeek()
         #expect(m.peek == nil)
     }
-
-    /// The search field finds a terminal by its name, with the group that leads to it; a finished one is not found.
-    @Test func searchFindsATerminal() throws {
-        let m = model()
-        let s = HomeModel.sections(.machines, model: m, search: "gamma")
-        #expect(s.flatMap(\.rows).map(\.id) == [SidebarItem.unplacedId(try #require(s.first).id)])
-        #expect(s.first?.rows.first?.children.map(\.id) == ["terminal:m1:t2"])
-        #expect(HomeModel.sections(.machines, model: m, search: "delta").flatMap(\.rows).isEmpty)
-    }
 }

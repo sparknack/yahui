@@ -5,7 +5,6 @@ import Foundation
 /// keyed like L10n; English only today.
 public enum PL10n {
     static let table: [String: String] = [
-        "home.search": "Search workspaces and agents",
         "home.needsYou": "Needs you",
         "home.needsYou.waiting": "%d waiting",
         "home.groups": "Groups",

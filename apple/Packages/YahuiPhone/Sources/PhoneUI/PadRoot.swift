@@ -96,6 +96,8 @@ struct PadRoot: View {
                 // The workspace this window shows, however it got there, is where the iPhone's
                 // screens open after a fold.
                 .onChange(of: env.model.window.selectedWorkspace) { _, _ in env.followWindow() }
+                // The Search command (⇧⌘F): the keyboard into the sidebar's search field.
+                .onChange(of: shell.searchRequest) { _, _ in env.nav.searchFocused = true }
         } else {
             ContentUnavailableView(L10n.t("plate.openFailed"), systemImage: "exclamationmark.triangle")
         }

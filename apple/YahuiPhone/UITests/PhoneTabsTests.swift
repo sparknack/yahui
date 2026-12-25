@@ -3,7 +3,7 @@ import XCTest
 
 // Home's tab bar on the debug build's made-up fleet (YAHUI_UITEST_DEMO, DemoClient:
 // no hub, no gateway): the five tabs (Settings detached at the end; Projects only while Settings › Appearance ›
-// Group matching projects across machines is on), each list's search field, Needs you by project with "pane · tab" titles, rows that open in
+// Group matching projects across machines is on), the search field over every list, Needs you by project with "pane · tab" titles, rows that open in
 // place, the machine order dragged in Settings › Machines (each row with its versions line) and followed by the Machines tab, an agent switched
 // off in Settings › Account Usage left out of a chat's context popover, the status
 // slot above the tab bar; a screenshot of every tab, light and dark (YAHUI_SHOTS, tabs-*.png).
@@ -42,8 +42,8 @@ final class PhoneTabsTests: XCTestCase {
     func text(_ s: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", s)).firstMatch }
 
     /// The five tabs, Settings detached at the trailing end, each screen in light and dark; the Projects
-    /// tab only while projects are grouped across machines (the setting set here, both ways); the Machines
-    /// list's search field.
+    /// tab only while projects are grouped across machines (the setting set here, both ways); the
+    /// search field, from the Machines tab.
     func test1EveryTab() {
         for dark in [false, true] {
             let mode = dark ? "dark" : "light"
@@ -103,10 +103,10 @@ final class PhoneTabsTests: XCTestCase {
                 field.tap()
                 field.typeText("king")
             }
-            let found = el("home.row.kingfish").waitForExistence(timeout: 5)
-            XCTAssertFalse(el("home.row.meadow").exists, "only what matches")
+            let found = el("home.hit.build-box/kingfish").waitForExistence(timeout: 5)
+            XCTAssertFalse(el("home.row.meadow").exists, "the hits in place of the list")
             shot("tabs-5-search-\(mode)")
-            XCTAssertTrue(found, "the Machines list's search finds a workspace")
+            XCTAssertTrue(found, "the search finds a workspace")
             app.terminate()
         }
     }
@@ -173,7 +173,7 @@ final class PhoneTabsTests: XCTestCase {
         }
     }
 
-    /// Needs you's search field, pulled down from the top of the list: its rows that match, by agent and tab.
+    /// The search field over Needs you, pulled down from the top of the list: the hits from everything in place of its rows.
     func test5NeedsYouSearches() {
         launch()
         wait(el("home.row.Tab bar · review"), 15, "Needs you")
@@ -184,8 +184,8 @@ final class PhoneTabsTests: XCTestCase {
         XCTAssertTrue(waitFor(3) { field.isHittable }, "a pull-down shows it")
         field.tap()
         field.typeText("bench")
-        XCTAssertTrue(el("home.row.Compaction · bench").waitForExistence(timeout: 5), "the row that matches")
-        XCTAssertTrue(el("home.row.Tab bar · review").waitForNonExistence(timeout: 5), "only what matches")
+        XCTAssertTrue(el("home.hit.studio/meadow/bench").waitForExistence(timeout: 5), "the tab that matches")
+        XCTAssertTrue(el("home.row.Tab bar · review").waitForNonExistence(timeout: 5), "the hits in place of the list")
         shot("tabs-9-needs-you-search")
         app.terminate()
     }

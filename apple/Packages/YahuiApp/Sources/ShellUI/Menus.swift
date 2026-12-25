@@ -229,7 +229,12 @@ extension Shell {
             if window?.attachedSheet != nil { return CommandEntry(.disabled(L10n.t("availability.noSelection"))) }
             return CommandEntry(.enabled) { [weak self] in self?.toggleSearch() }
             #else
-            return CommandEntry(.hidden)
+            // iPad: the keyboard into the search field of the home in the sidebar, the sidebar shown if hidden.
+            return CommandEntry(.enabled) { [weak self] in
+                guard let self else { return }
+                model.window.sidebarVisible = true
+                searchRequest += 1
+            }
             #endif
         case .settings:
             #if os(macOS)

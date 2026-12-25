@@ -29,6 +29,19 @@ struct SearchTests {
         #expect(SearchOpening(Self.hit(.tab, SearchTarget(machineId: "m1"))) == nil, "a hit without its place opens nothing")
     }
 
+    /// The touch lists' two lines: the item's own segment first, the segments above it (outermost first) second; a
+    /// machine, a project or a group has nothing above it.
+    @Test func aHitOnTwoLines() {
+        let machine = SearchSegment(role: .machine, text: "studio", matched: [SearchRange(start: 0, length: 3)])
+        let ws = SearchSegment(role: .workspace, text: "meadow")
+        let tab = SearchSegment(role: .tab, text: "bench", extra: SearchExtra(text: "Claude", matched: [SearchRange(start: 0, length: 6)]))
+        let lines = SearchHitLines(SearchHit(kind: .tab, segments: [machine, ws, tab], target: SearchTarget()))
+        #expect(lines.own == tab && lines.above == [machine, ws])
+        let one = SearchHitLines(SearchHit(kind: .machine, segments: [machine], target: SearchTarget()))
+        #expect(one.own == machine && one.above.isEmpty)
+        #expect(SearchHitLines(SearchHit(kind: .group, segments: [], target: SearchTarget())).own == nil)
+    }
+
     @Test func theHighlightStepsAndStopsAtTheEnds() {
         let ids = ["a", "b", "c"]
         #expect(SearchHighlight.resolved(ids, nil) == "a", "the first at the start")

@@ -6,7 +6,7 @@ import Observation
 /// wait on the user, projects on several machines, every machine's own
 /// workspaces, a Workspace Group's members (only while there is a group),
 /// and Settings, the bar's detached button at the trailing end. Search is
-/// not a tab: each list has its own search field.
+/// not a tab: one search field over every list searches everything.
 public enum HomeTab: String, Codable, CaseIterable, Sendable {
     case needsYou, projects, machines, groups, settings
 }
@@ -90,6 +90,18 @@ public enum PhoneRoute: Hashable, Codable, Sendable {
     /// The way back after a jump to a Herdr address (PaneJump.swift): the Pane menu offers it while the screens
     /// stay in the workspace jumped to. Not kept.
     public internal(set) var jumpBack: JumpBack?
+    /// Home's one search text (`HomeModel.content`): every tab's list, and the iPad's sidebar, show its hits. A new
+    /// text drops the keyboard's highlight. Not kept.
+    public var search = "" {
+        didSet { if search != oldValue { searchHighlight = nil } }
+    }
+    /// The hit a hardware keyboard's ↓ ↑ put the highlight on (HomeSearch.swift); nil: none chosen yet.
+    public internal(set) var searchHighlight: String?
+    /// The keyboard is in Home's search field: the Search command (⇧⌘F) puts it there, Esc in an empty field takes
+    /// it out; the field's own focus follows it both ways.
+    public var searchFocused = false
+    /// Where the shown list scrolls to once (a machine or a project hit opened: `open(_:model:opensPanes:)`).
+    public internal(set) var reveal: HomeReveal?
     /// Any of the pane screen's popups is shown.
     public var popupOpen: Bool { tabListOpen || paneSwitcherOpen || paneMenuOpen }
 
@@ -125,9 +137,11 @@ public enum PhoneRoute: Hashable, Codable, Sendable {
     }
 
     /// Reorder: the shown tab's list in its edit state, when it is the tab's own screen (nothing pushed over it)
-    /// and a list that offers it (`HomeReorder.offers`).
+    /// and a list that offers it (`HomeReorder.offers`). The edit state lists every workspace: a search under way is
+    /// cleared.
     public func beginReorder() {
         guard HomeReorder.offers(on: tab), path(for: tab).isEmpty else { return }
+        search = ""
         closePopups()
         groupPickerOpen = false
         needsPickerOpen = false

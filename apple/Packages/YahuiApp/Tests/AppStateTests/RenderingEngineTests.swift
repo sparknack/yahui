@@ -39,43 +39,62 @@ struct RenderingEngineTests {
         #expect(AppModel(storage: later).chatRenderer("m1", "p1") == .zerokit)
     }
 
-    /// A pane's or the viewer's own choice wins until the setting changes; the change drops every
-    /// pane's choice (side by side too) and sets the viewer. Own choices are never saved.
+    /// A pane's own renderer is offered only with the ZeroKit setting and "Show frame rate" on. While offered, a
+    /// pane's choice wins until the setting changes; the change drops every pane's choice (side by side too) and
+    /// sets the viewer. Own choices are never saved.
     @Test func ownChoicesLastUntilTheSettingChanges() {
         let storage = MemoryStorage()
         let m = AppModel(storage: storage)
-        m.preferences.renderingEngine = .web
+        m.preferences.showFrameRate = true
+        #expect(m.offersChatRendererSwitch)
         m.toggleChatRenderer("m1", "p1")
         m.toggleChatSplitRenderer("m1", "p2")
         m.filePanel.toggleViewerRenderer()
-        #expect(m.chatRenderer("m1", "p1") == .zerokit)
-        #expect(m.chatRenderer("m1", "p2") == .split)
-        #expect(m.chatRenderer("m1", "p3") == .web)
-        #expect(m.filePanel.viewerRenderer == .zerokit)
-        #expect(AppModel(storage: storage).chatRenderer("m1", "p1") == .web, "a pane's own choice is not saved")
-        #expect(AppModel(storage: storage).filePanel.viewerRenderer == .web, "nor the viewer's")
-
-        m.preferences.renderingEngine = .zerokit
-        #expect(m.chats.renderers.isEmpty)
-        #expect(m.chatRenderer("m1", "p1") == .zerokit)
-        #expect(m.chatRenderer("m1", "p2") == .zerokit, "side by side is dropped too")
-        #expect(m.chatRenderer("m1", "p3") == .zerokit)
-        #expect(m.filePanel.viewerRenderer == .zerokit)
-
-        m.toggleChatRenderer("m1", "p1")
-        m.filePanel.toggleViewerRenderer()
         #expect(m.chatRenderer("m1", "p1") == .web)
-        #expect(m.chatRenderer("m1", "p2") == .zerokit)
+        #expect(m.chatRenderer("m1", "p2") == .split)
+        #expect(m.chatRenderer("m1", "p3") == .zerokit)
         #expect(m.filePanel.viewerRenderer == .web)
+        #expect(AppModel(storage: storage).chatRenderer("m1", "p1") == .zerokit, "a pane's own choice is not saved")
+        #expect(AppModel(storage: storage).filePanel.viewerRenderer == .zerokit, "nor the viewer's")
 
         m.preferences.renderingEngine = .web
         #expect(m.chats.renderers.isEmpty)
         #expect(m.chatRenderer("m1", "p1") == .web)
-        #expect(m.chatRenderer("m1", "p2") == .web)
+        #expect(m.chatRenderer("m1", "p2") == .web, "side by side is dropped too")
         #expect(m.filePanel.viewerRenderer == .web)
 
+        m.preferences.renderingEngine = .zerokit
+        #expect(m.chatRenderer("m1", "p2") == .zerokit)
         m.toggleChatRenderer("m1", "p2")
-        #expect(m.chatRenderer("m1", "p2") == .zerokit, "the pane switches on its own again")
+        #expect(m.chatRenderer("m1", "p2") == .web, "the pane switches on its own again")
+    }
+
+    /// Without "Show frame rate", or with the web setting, a pane has no renderer of its own: the toggles do
+    /// nothing, and a pane that was switched or compared is drawn by the setting again as soon as the switch is no
+    /// longer offered. Before: every chat pane offered the switch and the comparison, whatever the settings.
+    @Test func aPanesOwnRendererIsOfferedOnlyWithZeroKitAndTheFrameRate() {
+        let m = AppModel(storage: MemoryStorage())
+        #expect(!m.offersChatRendererSwitch, "the frame rate is off by default")
+        m.toggleChatRenderer("m1", "p1")
+        m.toggleChatSplitRenderer("m1", "p2")
+        #expect(m.chats.renderers.isEmpty)
+        #expect(m.chatRenderer("m1", "p1") == .zerokit)
+        #expect(m.chatRenderer("m1", "p2") == .zerokit)
+
+        m.preferences.showFrameRate = true
+        m.toggleChatRenderer("m1", "p1")
+        m.toggleChatSplitRenderer("m1", "p2")
+        #expect(m.chatRenderer("m1", "p1") == .web)
+        #expect(m.chatRenderer("m1", "p2") == .split)
+        m.preferences.showFrameRate = false
+        #expect(m.chatRenderer("m1", "p1") == .zerokit)
+        #expect(m.chatRenderer("m1", "p2") == .zerokit)
+
+        m.preferences.showFrameRate = true
+        m.preferences.renderingEngine = .web
+        #expect(!m.offersChatRendererSwitch)
+        m.toggleChatRenderer("m1", "p1")
+        #expect(m.chatRenderer("m1", "p1") == .web)
     }
 
     /// Show frame rate: off by default, kept under its own key, the rest of the appearance untouched.

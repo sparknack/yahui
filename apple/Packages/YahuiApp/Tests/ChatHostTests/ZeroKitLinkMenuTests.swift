@@ -81,7 +81,9 @@ struct ZeroKitLinkMenuTests {
         let viewport = CGSize(width: 760, height: 500)
         var hits: [HitRegion] = []
 
-        init(items: [(String, String)] = [ZeroKitLinkMenuTests.answer]) throws {
+        init(items: [(String, String)] = [ZeroKitLinkMenuTests.answer], offersRendererSwitch: Bool = true) throws {
+            // The renderer's two items end the menu only while they are offered (`AppModel.offersChatRendererSwitch`).
+            model.preferences.showFrameRate = offersRendererSwitch
             model.forwards.apiOverride = forwards
             let header = ConversationHeaderValue(conversationId: "c1", agentKind: "example", agentName: "Example", generation: "g1", revision: "2",
                                                  title: "Links", turnsJSON: "[]",
@@ -153,6 +155,24 @@ struct ZeroKitLinkMenuTests {
 
         // Off a link, none of them.
         #expect(ids(try #require(f.controller.contextMenu(at: .zero, hit: nil, defaultMenu: nil))) == Self.rest)
+    }
+
+    /// The switch to the web page's chat and the comparison are in the menu only with the ZeroKit setting and
+    /// "Show frame rate" on; without them the menu ends at its last group, no line under it. Before: always there.
+    @Test func theRenderersItemsAreThereOnlyWhileOffered() throws {
+        let off = try Fixture(offersRendererSwitch: false)
+        off.controller.linkHasChange = { _ in false }
+        #expect(ids(try off.menu("https://example.com/docs")) == ["copy-link-address", "open-link"])
+        #expect(ids(try #require(off.controller.contextMenu(at: .zero, hit: nil, defaultMenu: nil))) == [])
+
+        let web = try Fixture()
+        web.model.preferences.renderingEngine = .web
+        web.controller.linkHasChange = { _ in false }
+        #expect(ids(try web.menu("https://example.com/docs")) == ["copy-link-address", "open-link"])
+
+        let on = try Fixture()
+        on.controller.linkHasChange = { _ in false }
+        #expect(ids(try on.menu("https://example.com/docs")) == ["copy-link-address", "open-link", "-"] + Self.rest)
     }
 
     @Test func aFileLinkInTheWorkspacesChangesGetsShowChanges() async throws {

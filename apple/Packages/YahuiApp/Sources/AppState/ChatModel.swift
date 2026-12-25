@@ -110,8 +110,17 @@ extension AppModel {
         if paneMode(machineId, paneId) == .terminal { paneShowsTerminal(machineId, paneId) }
     }
 
+    /// A pane's own renderer (the switch to the web page's chat, the side-by-side comparison) is a tool for
+    /// looking at the renderer, so it is offered only while the setting is ZeroKit and "Show frame rate" is on:
+    /// the header's two controls, the pane menu's and the chat menu's items, the read-only bar's link.
+    public var offersChatRendererSwitch: Bool {
+        preferences.renderingEngine == .zerokit && preferences.showFrameRate
+    }
+
+    /// What draws a chat pane: the setting's renderer; a pane's own choice only while it is offered, so no pane is
+    /// left on a choice whose switch is no longer shown.
     public func chatRenderer(_ machineId: String, _ paneId: String) -> ChatRenderer {
-        chats.renderer(machineId: machineId, paneId: paneId)
+        offersChatRendererSwitch ? chats.renderer(machineId: machineId, paneId: paneId) : preferences.renderingEngine.chatRenderer
     }
 
     public func setChatRenderer(_ renderer: ChatRenderer, _ machineId: String, _ paneId: String) {
@@ -119,10 +128,12 @@ extension AppModel {
     }
 
     public func toggleChatRenderer(_ machineId: String, _ paneId: String) {
+        guard offersChatRendererSwitch else { return }
         chats.toggleRenderer(machineId: machineId, paneId: paneId)
     }
 
     public func toggleChatSplitRenderer(_ machineId: String, _ paneId: String) {
+        guard offersChatRendererSwitch else { return }
         chats.toggleSplitRenderer(machineId: machineId, paneId: paneId)
     }
 

@@ -89,6 +89,7 @@ public struct PaneMenu: View {
         }
         if model.paneMode(machineId, paneId) == .chat {
             #if os(macOS)
+            if model.offersChatRendererSwitch {
             Divider()
             let cur = model.chatRenderer(machineId, paneId)
             Button {
@@ -102,6 +103,7 @@ public struct PaneMenu: View {
             } label: {
                 Label(cur == .split ? "Exit Side-by-Side Compare" : "Compare Web & ZeroKit Side by Side",
                       systemImage: "square.and.line.vertical.and.square")
+            }
             }
             #else
             // A chat drawn by ZeroKit (Settings › Appearance › Renderer): find in it, its bar in the box's place. The

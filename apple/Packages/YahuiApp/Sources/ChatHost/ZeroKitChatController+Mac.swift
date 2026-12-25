@@ -616,22 +616,26 @@ extension ZeroKitChatController {
                 menu.addItem(copyMsgPlain)
             }
         }
-        if let last = menu.items.last, !last.isSeparatorItem { menu.addItem(.separator()) }
-        let switchItem = NSMenuItem(title: "Switch to Web Chat",
-                                    action: #selector(ZeroKitChatMenuTarget.switchToWeb(_:)), keyEquivalent: "")
-        switchItem.target = menuTarget
-        menu.addItem(switchItem)
+        if model?.offersChatRendererSwitch == true {
+            if let last = menu.items.last, !last.isSeparatorItem { menu.addItem(.separator()) }
+            let switchItem = NSMenuItem(title: "Switch to Web Chat",
+                                        action: #selector(ZeroKitChatMenuTarget.switchToWeb(_:)), keyEquivalent: "")
+            switchItem.target = menuTarget
+            menu.addItem(switchItem)
 
-        let compareTitle = (model?.chatRenderer(machineId, paneId) == .split) ? "Exit Side-by-Side Compare" : "Compare Web & ZeroKit Side by Side"
-        let compareItem = NSMenuItem(title: compareTitle,
-                                     action: #selector(ZeroKitChatMenuTarget.toggleSplitCompare(_:)), keyEquivalent: "")
-        compareItem.target = menuTarget
-        menu.addItem(compareItem)
+            let compareTitle = (model?.chatRenderer(machineId, paneId) == .split) ? "Exit Side-by-Side Compare" : "Compare Web & ZeroKit Side by Side"
+            let compareItem = NSMenuItem(title: compareTitle,
+                                         action: #selector(ZeroKitChatMenuTarget.toggleSplitCompare(_:)), keyEquivalent: "")
+            compareItem.target = menuTarget
+            menu.addItem(compareItem)
+        }
 
         if let paneItems = paneMenu?(), !paneItems.isEmpty {
-            menu.addItem(.separator())
+            if let last = menu.items.last, !last.isSeparatorItem { menu.addItem(.separator()) }
             for item in paneItems { menu.addItem(item) }
         }
+        // Nothing after the last group: no line under it.
+        while let last = menu.items.last, last.isSeparatorItem { menu.removeItem(last) }
         return menu
     }
 }

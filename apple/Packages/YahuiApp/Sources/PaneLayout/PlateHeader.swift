@@ -228,10 +228,11 @@ struct PlateHeader: View {
         let shown = Set(fit.shown)
         let visible = focused || hovered
         HStack(spacing: Layout.macPaneControlSpacing) {
-            // Experimental ZeroKit Metal vs Web Chat renderer toggle & side-by-side compare (shown only while this pane is in Chat mode).
+            // The renderer switch and the side-by-side comparison: only while they are offered
+            // (`offersChatRendererSwitch`) and this pane is in Chat mode.
             // On the iPad Settings › Appearance › Renderer draws every chat plate, as it draws the iPhone's pane.
             #if os(macOS)
-            if model.paneMode(machineId, paneId) == .chat, shown.contains(.mode) || width >= 180 {
+            if model.offersChatRendererSwitch, model.paneMode(machineId, paneId) == .chat, shown.contains(.mode) || width >= 180 {
                 chatCompareControl
                 chatRendererControl
             }

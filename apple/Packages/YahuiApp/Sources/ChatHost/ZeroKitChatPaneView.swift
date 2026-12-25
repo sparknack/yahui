@@ -851,12 +851,14 @@ public struct ZeroKitChatPaneContent: View {
                     Text(composerState.reason.isEmpty ? "Read only" : composerState.reason)
                         .font(.callout)
                     Spacer(minLength: 0)
-                    Button("Web View") {
-                        model.toggleChatRenderer(machineId, paneId)
+                    if model.offersChatRendererSwitch {
+                        Button("Web View") {
+                            model.toggleChatRenderer(machineId, paneId)
+                        }
+                        .buttonStyle(.plain)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(theme.color(.link))
                     }
-                    .buttonStyle(.plain)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(theme.color(.link))
                 }
                 .foregroundStyle(theme.color(.secondary))
                 .padding(.horizontal, 14)

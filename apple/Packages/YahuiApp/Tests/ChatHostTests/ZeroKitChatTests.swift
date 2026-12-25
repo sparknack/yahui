@@ -3840,10 +3840,10 @@ extension ZeroKitChatTests {
             let menu = try #require(controller.contextMenu(at: .zero, hit: hit, defaultMenu: nil))
             return menu.items.map { $0.isSeparatorItem ? "-" : $0.title }
         }
-        let tail = ["-", "Switch to Web Chat", "Compare Web & ZeroKit Side by Side"]
-        // An agent's message: Copy as Markdown and as plain text; a user's: its text.
-        #expect(try items("a1") == ["Copy", "Copy Message as Plain Text"] + tail)
-        #expect(try items("u1") == ["Copy"] + tail)
+        // An agent's message: Copy as Markdown and as plain text; a user's: its text. The renderer's items are
+        // not offered here (`AppModel.offersChatRendererSwitch`), so the menu ends at its last group.
+        #expect(try items("a1") == ["Copy", "Copy Message as Plain Text"])
+        #expect(try items("u1") == ["Copy"])
     }
 
 }

@@ -1838,11 +1838,23 @@ struct ZeroKitComposerTextView: NSViewRepresentable {
         context.coordinator.textView = tv
         wireCallbacks(on: tv, coordinator: context.coordinator)
         tv.string = text
+        tv.selectedRanges = Self.selection(afterSetting: text, over: "", selection: []).map { NSValue(range: $0) }
 
         scroll.documentView = tv
         scroll.textView = tv
         controller?.composerTextView = tv
         return scroll
+    }
+
+    /// Where the caret is after the box's text was set from outside (not typed): text that arrives in an empty box
+    /// (the pane's draft, when its tab is shown again) has the caret at its end, where typing goes on; over text
+    /// that was there, the selection stays where it was, cut to the new length (ranges past it are dropped).
+    static func selection(afterSetting new: String, over old: String, selection: [NSRange]) -> [NSRange] {
+        let length = (new as NSString).length
+        if old.isEmpty { return [NSRange(location: length, length: 0)] }
+        return selection.compactMap { r in
+            r.location <= length ? NSRange(location: r.location, length: min(r.length, length - r.location)) : nil
+        }
     }
 
     func updateNSView(_ scroll: ComposerScrollView, context: Context) {
@@ -1853,17 +1865,9 @@ struct ZeroKitComposerTextView: NSViewRepresentable {
         }
         if tv.string != text && !tv.hasMarkedText() {
             tv.history.edited()
-            let sel = tv.selectedRanges
+            let sel = Self.selection(afterSetting: text, over: tv.string, selection: tv.selectedRanges.map(\.rangeValue))
             tv.string = text
-            let maxLen = (text as NSString).length
-            let clamped = sel.compactMap { v -> NSValue? in
-                let r = v.rangeValue
-                if r.location <= maxLen {
-                    return NSValue(range: NSRange(location: r.location, length: min(r.length, maxLen - r.location)))
-                }
-                return nil
-            }
-            if !clamped.isEmpty { tv.selectedRanges = clamped }
+            if !sel.isEmpty { tv.selectedRanges = sel.map { NSValue(range: $0) } }
         }
         tv.isEditable = !isDisabled
         tv.canAttach = canAttach

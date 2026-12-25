@@ -234,6 +234,36 @@ import Testing
         }
     }
 
+    /// A pane button in the system's bar on a side of the screen (the bar's room 48 wide at the right edge of a
+    /// 466 pt screen, the content 382 wide beside it): nothing comes while the finger stays in the bar's column, up
+    /// to the back circle and the status marks or down the bar; the switcher comes as the finger goes into the
+    /// content, at any height, and has gone again back in the column.
+    @Test func aButtonInABarOnTheSideKeepsTheBarsColumnStill() {
+        let button = (minX: 396.0, maxX: 440.0)
+        func pull() -> Pull { Pull(.away(.init(sideBarButtonMinX: button.minX, maxX: button.maxX, onRight: true, downAt: 418))) }
+        for (dx, dy) in [(0.0, -250.0), (0, -52), (20, -120), (-20, -200), (0, 300), (-22, 180), (40, 0)] {
+            var p = pull()
+            p.move(dx: dx, dy: dy, over: "t1")
+            #expect(p.distance == 0 && p.phase == .closed && p.release == .close, "in the column at \(dx), \(dy)")
+        }
+        for (dx, dy) in [(-60.0, 0.0), (-80, -150), (-80, 200), (-200, -40)] {
+            var p = pull()
+            p.move(dx: dx, dy: dy, over: "t1")
+            #expect(p.phase == .open && p.progress > 0 && p.release == .pick("t1"), "in the content at \(dx), \(dy)")
+        }
+        var p = pull()
+        p.move(dx: -150, dy: -100, over: nil)
+        #expect(p.progress == 1)
+        p.move(dx: -10, dy: -100, over: "t1")
+        #expect(p.phase == .closed && p.progress == 0 && p.release == .close, "back in the column")
+        // The same with the bar at the screen's left edge.
+        var l = Pull(.away(.init(sideBarButtonMinX: 26, maxX: 70, onRight: false, downAt: 48)))
+        l.move(dx: 0, dy: -200, over: "t1")
+        #expect(l.phase == .closed && l.distance == 0)
+        l.move(dx: 80, dy: 100, over: "t1")
+        #expect(l.phase == .open && l.release == .pick("t1"))
+    }
+
     /// The tab capsule, the other control on the bar with a press-and-slide: its pull counts only down, so up into
     /// the status bar and sideways toward the back button or the pane button never pull its list.
     @Test func theTabCapsulesPullNeverGoesUpOrSideways() {

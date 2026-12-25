@@ -12,7 +12,10 @@ import UIKit
 /// 2/2, Tabs › iPhone, Pane plates › iPhone): the top bar with the back
 /// circle, the tab capsule (drag sideways: the tab pager; tap or pull down:
 /// every tab) and the pane map; under it the pane's chat or terminal, with
-/// the neighbouring tabs' panes laid out beside it for the pager.
+/// the neighbouring tabs' panes laid out beside it for the pager. Where the
+/// system keeps its bar on a side of the screen, the back circle and the pane
+/// map stand in that bar's room (`PaneSideControls`) and the tab capsule has
+/// the top row to itself.
 struct PaneScreen: View {
     let env: PhoneEnvironment
     let ref: WorkspaceRef
@@ -20,9 +23,13 @@ struct PaneScreen: View {
     @State private var stage = PopupStage()
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.screenPlaces) private var places
+    @Environment(\.inSplitView) private var inSplitView
 
     var body: some View {
         let model = env.model
+        // The system's bar on a side: the two buttons go there.
+        let side = PaneSideControls(bar: places.sideBar?.frame, showsBack: !inSplitView)
         // With the panes being created here (shown at once, before the catalog lists them).
         let tabs = model.shownTabs(ref)
         let ws = model.catalog.workspace(ref)
@@ -48,7 +55,7 @@ struct PaneScreen: View {
                     }
                 }
                 .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 56) }
-                TopBar(env: env, ref: ref, tabs: tabs, tab: tab, paneId: pane, pager: pager, stage: stage)
+                TopBar(env: env, ref: ref, tabs: tabs, tab: tab, paneId: pane, pager: pager, stage: stage, buttonsOnSide: side != nil)
                 if env.netCapsule.enabled {
                     // Under the tab strip, over the content (nothing moves).
                     NetCapsuleView(store: env.netCapsule, machineId: ref.machineId,
@@ -74,6 +81,10 @@ struct PaneScreen: View {
                 .accessibilityIdentifier("pane.pagerState")
                 .accessibilityValue("commits=\(pager.commits) catches=\(pager.catches) recede=\(String(format: "%.2f", progress)) dim=\(String(format: "%.2f", dim)) pull=\(stage.pull?.phase.rawValue ?? "none") last=\(model.commands.log.last?.kind ?? "") ticks=\(stage.ticker.count)")
             #endif
+            if let side, let bar = places.sideBar {
+                // In the system's bar, beside the content: they do not step back with it.
+                PaneSideButtons(env: env, ref: ref, tab: tab, paneId: pane, stage: stage, at: side, onRight: bar.onRight)
+            }
             if open || stage.pull != nil {
                 // A tap beside a popup closes it. Behind the tab list and the pane switcher the dim is drawn under
                 // it, at the popup's progress (Reduce Motion: they fade together).
@@ -92,7 +103,7 @@ struct PaneScreen: View {
                 PaneSwitcher(env: env, ref: ref, tab: tab, current: pane, stage: stage, reduceMotion: rm, progress: progress, motion: motion)
             }
             if env.nav.paneMenuOpen, let tab, let pane {
-                PaneMenu(env: env, ref: ref, tab: tab, pane: pane, reduceMotion: rm)
+                PaneMenu(env: env, ref: ref, tab: tab, pane: pane, stage: stage, reduceMotion: rm)
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { stage.width = $0 }
@@ -185,6 +196,15 @@ struct PaneScreen: View {
     @ObservationIgnored var list: CGRect = .null
     /// The screen's width (the pane button's `PopupPull.StillZone` takes the status bar's right part from it).
     @ObservationIgnored var width: CGFloat = 0
+    /// The pane button's frame while it stands in the system's bar on a side (`PaneSideControls`), and the side.
+    @ObservationIgnored var sideButton: (frame: CGRect, onRight: Bool)?
+
+    /// The corner the pane button's popups grow from: the top one on the button's side.
+    var buttonCorner: UnitPoint { sideButton?.onRight == false ? .topLeading : .topTrailing }
+    var buttonEdge: Alignment { sideButton?.onRight == false ? .leading : .trailing }
+    /// How far under the top of a popup at `top` the pane button's middle is, while the button stands in the bar
+    /// on a side: the popup grows from that height (0: from its top corner, the button in the top row).
+    func buttonDrop(below top: CGFloat) -> CGFloat { sideButton.map { max(0, $0.frame.midY - top) } ?? 0 }
     /// The selection ticks of the screen's switching gestures: the pulls here, the tab capsule's swipes and the
     /// new-tab capsule past the last tab, a tab row carried in the tab list.
     let ticker = SelectionTicker()
@@ -354,6 +374,8 @@ struct TopBar: View {
     @Environment(\.inSplitView) private var inSplitView
 
     let stage: PopupStage
+    /// The back circle and the pane button stand in the system's bar on a side (`PaneSideButtons`), not here.
+    var buttonsOnSide = false
 
     /// Back (44) and the bar's spacing: the room the strip leaves at the leading end.
     static let buttonRoom: CGFloat = 52
@@ -365,18 +387,14 @@ struct TopBar: View {
         // button is always there, so the capsule's length never changes.
         ZStack(alignment: .top) {
             TabCapsule(env: env, ref: ref, tabs: tabs, tab: tab, paneId: paneId, pager: pager, stage: stage,
-                       leading: inSplitView ? 0 : Self.buttonRoom, trailing: Self.buttonRoom)
-            HStack(spacing: 8) {
-                if !inSplitView {
-                    Button { if !env.nav.path.isEmpty { env.nav.path.removeLast() } } label: {
-                        GlassCircle { Image(systemName: "chevron.left").font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.color(.text)) }
+                       leading: inSplitView || buttonsOnSide ? 0 : Self.buttonRoom, trailing: buttonsOnSide ? 0 : Self.buttonRoom)
+            if !buttonsOnSide {
+                HStack(spacing: 8) {
+                    if !inSplitView { PaneBackButton(env: env) }
+                    Spacer(minLength: 0).allowsHitTesting(false)
+                    if let tab, let paneId {
+                        PaneButton(env: env, ref: ref, tab: tab, current: paneId, stage: stage)
                     }
-                    .accessibilityLabel(PL10n.t("back"))
-                    .accessibilityIdentifier("pane.back")
-                }
-                Spacer(minLength: 0).allowsHitTesting(false)
-                if let tab, let paneId {
-                    PaneButton(env: env, ref: ref, tab: tab, current: paneId, stage: stage)
                 }
             }
         }
@@ -385,6 +403,48 @@ struct TopBar: View {
         .containerCornerOffset(.leading, sizeToFit: true)
         .padding(.horizontal, 12)
         .padding(.top, 4)
+    }
+}
+
+/// The back circle: the pane screen goes back to the list it came from.
+struct PaneBackButton: View {
+    let env: PhoneEnvironment
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button { if !env.nav.path.isEmpty { env.nav.path.removeLast() } } label: {
+            GlassCircle { Image(systemName: "chevron.left").font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.color(.text)) }
+        }
+        .accessibilityLabel(PL10n.t("back"))
+        .accessibilityIdentifier("pane.back")
+    }
+}
+
+/// The back circle and the pane button in the system's bar on a side of the
+/// screen (`PaneSideControls`: back where the system stands a pushed screen's
+/// back button, the pane button under it), each with the tap and the drag it
+/// has in the top row. They are beside the content, outside the safe area.
+struct PaneSideButtons: View {
+    let env: PhoneEnvironment
+    let ref: WorkspaceRef
+    let tab: TabInfo?
+    let paneId: String?
+    let stage: PopupStage
+    /// Their places in the window's coordinates.
+    let at: PaneSideControls
+    let onRight: Bool
+
+    var body: some View {
+        GeometryReader { geo in
+            let origin = geo.frame(in: .global).origin
+            if let back = at.back {
+                PaneBackButton(env: env).position(x: back.x - origin.x, y: back.y - origin.y)
+            }
+            if let tab, let paneId {
+                PaneButton(env: env, ref: ref, tab: tab, current: paneId, stage: stage, sideBarOnRight: onRight)
+                    .position(x: at.paneButton.x - origin.x, y: at.paneButton.y - origin.y)
+            }
+        }
     }
 }
 
@@ -687,13 +747,17 @@ struct TabCapsule: View {
 /// button, or up above it into the status bar, hides it again (`PopupPull`,
 /// its `StillZone`), and letting go on a pane switches to it at once, and on
 /// a recent capsule opens that workspace (elsewhere: the switcher stays open;
-/// on the button or above it: it closes).
+/// on the button or above it: it closes). In the system's bar on a side of
+/// the screen (`PaneSideButtons`) the whole bar is where nothing comes: the
+/// switcher follows the finger once it is in the content beside the bar.
 struct PaneButton: View {
     let env: PhoneEnvironment
     let ref: WorkspaceRef
     let tab: TabInfo
     let current: String
     let stage: PopupStage
+    /// It stands in the system's bar on a side: at the screen's right edge, or its left (nil: in the top row).
+    var sideBarOnRight: Bool?
     /// The finger left the tap's radius (a drag, not a tap).
     @State private var dragging = false
     /// The drag left the still zone and put the switcher up (`PopupStage.begin`).
@@ -713,7 +777,10 @@ struct PaneButton: View {
             .frame(width: 44, height: 44)
             .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 12))
             .contentShape(Rectangle())
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(PopupStage.space)) } action: { if !dragging { rest = $0 } }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(PopupStage.space)) } action: { f in
+                if !dragging { rest = f }
+                stage.sideButton = sideBarOnRight.map { (f, $0) }
+            }
             .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(PopupStage.space))
                 .updating($touching) { _, t, _ in t = true }
                 .onChanged { v in
@@ -721,9 +788,13 @@ struct PaneButton: View {
                     // Out of the tap's radius: a drag (shorter, a tap).
                     if !dragging, hypot(dx, dy) > PopupPull.startRadius { dragging = true }
                     guard dragging else { return }
-                    let direction = PopupPull.Direction.away(PopupPull.StillZone(
-                        buttonMinX: rest.minX, minY: rest.minY, maxY: rest.maxY, width: stage.width,
-                        downAt: v.startLocation.x, v.startLocation.y))
+                    let zone = if let sideBarOnRight {
+                        PopupPull.StillZone(sideBarButtonMinX: rest.minX, maxX: rest.maxX, onRight: sideBarOnRight, downAt: v.startLocation.x)
+                    } else {
+                        PopupPull.StillZone(buttonMinX: rest.minX, minY: rest.minY, maxY: rest.maxY, width: stage.width,
+                                            downAt: v.startLocation.x, v.startLocation.y)
+                    }
+                    let direction = PopupPull.Direction.away(zone)
                     // The switcher is put up only once the finger is out of the still zone: on the way up into the
                     // status bar nothing of it comes (the pane menu and the keyboard stay as they are).
                     if !pulling, PopupPull.reach(direction, dx: dx, dy: dy) > PopupPull.startRadius {

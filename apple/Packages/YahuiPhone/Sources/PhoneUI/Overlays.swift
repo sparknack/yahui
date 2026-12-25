@@ -19,9 +19,23 @@ import UIKit
 /// The scale a popup grows from, at its corner.
 private let popupStartScale: CGFloat = 0.85
 
-/// A popup's way in and out: from the corner it belongs to, or a fade.
-@MainActor func popupTransition(_ anchor: UnitPoint, reduceMotion: Bool) -> AnyTransition {
-    reduceMotion ? .opacity : .scale(scale: popupStartScale, anchor: anchor).combined(with: .opacity)
+/// A popup's way in and out: from the corner it belongs to, or a fade. `drop`: it grows from that far under the
+/// corner (the pane button's height, where it stands beside the content: `PopupStage.buttonDrop`).
+@MainActor func popupTransition(_ anchor: UnitPoint, reduceMotion: Bool, drop: CGFloat = 0) -> AnyTransition {
+    if reduceMotion { return .opacity }
+    return .modifier(active: PopupGrowth(scale: popupStartScale, anchor: anchor, drop: drop),
+                     identity: PopupGrowth(scale: 1, anchor: anchor, drop: drop)).combined(with: .opacity)
+}
+
+/// A popup drawn at `scale` about the point `drop` under its `anchor` corner.
+private struct PopupGrowth: ViewModifier {
+    let scale: CGFloat
+    let anchor: UnitPoint
+    let drop: CGFloat
+
+    func body(content: Content) -> some View {
+        content.scaleEffect(scale, anchor: anchor).offset(y: (1 - scale) * drop)
+    }
 }
 
 /// A popup at the pull's progress (`PopupPull`; 1 while no finger pulls it): grown from its corner and faded in,
@@ -31,11 +45,13 @@ struct PopupProgress: ViewModifier {
     let anchor: UnitPoint
     let reduceMotion: Bool
     let motion: Animation?
+    /// It grows from that far under its corner (`popupTransition`).
+    var drop: CGFloat = 0
 
     func body(content: Content) -> some View {
         let p = min(max(progress, 0), 1)
         content
-            .scaleEffect(reduceMotion ? 1 : popupStartScale + (1 - popupStartScale) * p, anchor: anchor)
+            .modifier(PopupGrowth(scale: reduceMotion ? 1 : popupStartScale + (1 - popupStartScale) * p, anchor: anchor, drop: drop))
             .opacity(Double(p))
             .animation(motion, value: p)
             .allowsHitTesting(p > 0)
@@ -444,6 +460,9 @@ struct PaneSwitcher: View {
 
     private var machineId: String { ref.machineId }
 
+    /// The panel's top: under the top row.
+    static let top: CGFloat = 52
+
     var body: some View {
         let model = env.model
         let rects = PaneMap.rects(tab.layout, paneIds: tab.paneIds, gap: 0.035)
@@ -473,10 +492,11 @@ struct PaneSwitcher: View {
         .padding(14)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         .padding(.horizontal, 12)
-        .padding(.top, 52)
+        .padding(.top, Self.top)
         .gesture(DragGesture(minimumDistance: 20).onEnded { v in if v.translation.height < -40 { close() } })
-        .modifier(PopupProgress(progress: progress, anchor: .topTrailing, reduceMotion: reduceMotion, motion: motion))
-        .transition(popupTransition(.topTrailing, reduceMotion: reduceMotion))
+        .modifier(PopupProgress(progress: progress, anchor: stage.buttonCorner, reduceMotion: reduceMotion, motion: motion,
+                                drop: stage.buttonDrop(below: Self.top)))
+        .transition(popupTransition(stage.buttonCorner, reduceMotion: reduceMotion, drop: stage.buttonDrop(below: Self.top)))
         .accessibilityAddTraits(.isModal)
         .onChange(of: model.refreshCount) { _, _ in if tab.paneIds.isEmpty { close() } }
         .onDisappear { stage.tiles = [:] }
@@ -655,8 +675,12 @@ struct PaneMenu: View {
     let ref: WorkspaceRef
     let tab: TabInfo
     let pane: String
+    let stage: PopupStage
     let reduceMotion: Bool
     @Environment(\.theme) private var theme
+
+    /// The menu's top: under the top row.
+    static let top: CGFloat = 52
 
     struct Item: Identifiable {
         let id: String
@@ -749,10 +773,10 @@ struct PaneMenu: View {
         .padding(.vertical, 6)
         .frame(width: 250)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.trailing, 12)
-        .padding(.top, 52)
-        .transition(popupTransition(.topTrailing, reduceMotion: reduceMotion))
+        .frame(maxWidth: .infinity, alignment: stage.buttonEdge)
+        .padding(.horizontal, 12)
+        .padding(.top, Self.top)
+        .transition(popupTransition(stage.buttonCorner, reduceMotion: reduceMotion, drop: stage.buttonDrop(below: Self.top)))
         .accessibilityAddTraits(.isModal)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("pane.menu")

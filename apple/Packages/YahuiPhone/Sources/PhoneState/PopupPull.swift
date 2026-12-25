@@ -43,6 +43,9 @@ public struct PopupPull: Equatable, Sendable {
         /// Over the button's top edge: right of `upperLeft`, above `top`.
         public let upperLeft: Double
         public let top: Double
+        /// 1: the zone reaches to the screen's right edge; -1: to its left edge (a bar on the left), the sideways
+        /// measures mirrored.
+        public let side: Double
 
         /// Round the button, beside it and under it.
         public static let margin = 4.0
@@ -52,6 +55,7 @@ public struct PopupPull: Equatable, Sendable {
         /// The zone of the button whose frame is `minX`, `minY`, `maxY` on a screen `width` wide, for a finger that came
         /// down at `x`, `y` (one coordinate space for all; `width` 0: not known, the column only).
         public init(buttonMinX minX: Double, minY: Double, maxY: Double, width: Double, downAt x: Double, _ y: Double) {
+            side = 1
             left = minX - Self.margin - x
             middle = (minY + maxY) / 2 - y
             bottom = maxY + Self.margin - y
@@ -59,9 +63,24 @@ public struct PopupPull: Equatable, Sendable {
             top = minY - y
         }
 
+        /// The zone of a pane button that stands in the system's bar on a side of the screen (`PaneSideControls`),
+        /// its frame `minX` to `maxX`, for a finger that came down at `x`: the bar's whole column, the button with
+        /// `margin` beside it, the back circle and the status marks above it and the bar's room under it. The
+        /// switcher comes as the finger leaves the bar for the content beside it, where the tiles are; no lean and no
+        /// status bar's part (the status marks are in the column). `onRight`: the bar is at the screen's right edge.
+        public init(sideBarButtonMinX minX: Double, maxX: Double, onRight: Bool, downAt x: Double) {
+            side = onRight ? 1 : -1
+            left = onRight ? minX - Self.margin - x : x - maxX - Self.margin
+            middle = -.infinity
+            bottom = .infinity
+            upperLeft = .infinity
+            top = -.infinity
+        }
+
         /// How far the point `dx`, `dy` from where the finger came down is from the zone (0 in it). It changes by at
         /// most 1.5 pt per point the finger moves.
         public func distance(dx: Double, dy: Double) -> Double {
+            let dx = dx * side
             let edge = left - max(0, middle - dy)
             let column = hypot(max(0, edge - dx), max(0, dy - bottom))
             let status = hypot(max(0, upperLeft - dx), max(0, dy - top))

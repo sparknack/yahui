@@ -15,9 +15,15 @@ public enum PaneTabBar {
     /// The bar once the transition ends: hidden again when it was cancelled (the screen stays).
     public static func hiddenAfter(cancelled: Bool) -> Bool { cancelled }
 
-    /// What a list adds to its bottom safe area so it always has the bar's room (`bar`: from the bar's top to
-    /// the screen's bottom) over what the system gives it (`system`): the bar's share while the bar is hidden,
-    /// nothing while it is shown.
+    /// The room the bar takes at the screen's bottom: from its top to the screen's bottom while it lies along the
+    /// bottom edge (wider than it is high). A bar the system stands on the side (a vertical control, as high as the
+    /// screen) takes none of the height.
+    public static func bottomRoom(barTop: Double, barWidth: Double, barHeight: Double, screenHeight: Double) -> Double {
+        barWidth > barHeight ? max(0, screenHeight - barTop) : 0
+    }
+
+    /// What a list adds to its bottom safe area so it always has the bar's room (`bar`: `bottomRoom`) over what the
+    /// system gives it (`system`): the bar's share while the bar is hidden, nothing while it is shown.
     public static func listRoom(bar: Double, system: Double) -> Double { max(0, bar - system) }
 
     /// What the leaving screen takes off its bottom safe area while the bar comes in, so the pane's

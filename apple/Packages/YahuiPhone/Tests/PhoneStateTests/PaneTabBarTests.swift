@@ -26,6 +26,18 @@ import Testing
         #expect(PaneTabBar.listRoom(bar: 83, system: 120) == 0, "more than the bar (an accessory): nothing added")
     }
 
+    @Test func aBarAlongTheBottomTakesItsHeight() {
+        #expect(PaneTabBar.bottomRoom(barTop: 791, barWidth: 402, barHeight: 83, screenHeight: 874) == 83)
+        #expect(PaneTabBar.bottomRoom(barTop: 900, barWidth: 402, barHeight: 83, screenHeight: 874) == 0, "below the screen: none")
+    }
+
+    /// The system stands the bar on the side of a screen that is short for its width: it is as high as the screen.
+    @Test func aBarOnTheSideTakesNoRoomAtTheBottom() {
+        let bar = PaneTabBar.bottomRoom(barTop: 0, barWidth: 69, barHeight: 678, screenHeight: 678)
+        #expect(bar == 0)
+        #expect(PaneTabBar.listRoom(bar: bar, system: 34) == 0, "the list keeps its whole height")
+    }
+
     @Test func theLeavingPaneKeepsItsBottom() {
         #expect(PaneTabBar.heldInset(before: 34, after: 83) == 49, "the bar's share taken off")
         #expect(PaneTabBar.heldInset(before: 34, after: 34) == 0)

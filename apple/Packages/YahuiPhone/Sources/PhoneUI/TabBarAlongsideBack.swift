@@ -16,7 +16,7 @@ import UIKit
 ///   inset meanwhile, so the pane's composer does not rise by the bar's height as it slides away.
 /// - The list always keeps the bar's room at its bottom: while the bar is hidden (a pane screen over it, a
 ///   return under way) the room is added to its safe area, so its last row is never under the bar and
-///   nothing shifts when the bar arrives.
+///   nothing shifts when the bar arrives. A bar the system stands on the side takes no room at the bottom.
 /// The appearing screen's own callbacks are used: the leaving screen's disappearance is not passed to the
 /// controllers SwiftUI hosts in it.
 struct TabBarAlongsideBack: UIViewControllerRepresentable {
@@ -48,7 +48,9 @@ struct TabBarAlongsideBack: UIViewControllerRepresentable {
         /// The bar's room at the screen's bottom, added to what the system gives while the bar does not.
         private func holdRoom() {
             guard let screen, let tabs = screen.tabBarController else { return }
-            let bar = tabs.view.bounds.maxY - tabs.tabBar.convert(tabs.tabBar.bounds, to: tabs.view).minY
+            let frame = tabs.tabBar.convert(tabs.tabBar.bounds, to: tabs.view)
+            let bar = PaneTabBar.bottomRoom(barTop: frame.minY, barWidth: frame.width, barHeight: frame.height,
+                                            screenHeight: tabs.view.bounds.maxY)
             let added = screen.additionalSafeAreaInsets.bottom
             let need = PaneTabBar.listRoom(bar: bar, system: screen.view.safeAreaInsets.bottom - added)
             if abs(need - added) > 0.5 { screen.additionalSafeAreaInsets.bottom = need }

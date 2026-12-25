@@ -125,9 +125,21 @@ final class SideBarPaneScreenTests: XCTestCase {
         wait(el("tablist.bench"), 5, "bench's row").tap()
         XCTAssertTrue(waitFor(5) { self.tabTitle() == "bench" && !self.el("tablist").exists }, "bench again: \(tabTitle())")
 
-        // Back.
-        el("pane.back").tap()
-        XCTAssertTrue(waitFor(10) { self.app.onHome && !self.el("pane.tabCapsule").exists }, "Home")
+        // Back: Home, and the bar on the side has Home's own buttons only, each time.
+        for round in 1...2 {
+            el("pane.back").tap()
+            XCTAssertTrue(waitFor(10) { self.app.onHome && !self.el("pane.tabCapsule").exists }, "Home")
+            sleep(2)
+            XCTAssertFalse(app.buttons["BackButton"].exists, "no back button left in the bar on Home's first screen (round \(round))")
+            guard round == 1 else { break }
+            // A sheet over Home and away again lays the bar out anew: still none.
+            app.showHomeTab("Settings")
+            app.closeSettings()
+            sleep(2)
+            XCTAssertFalse(app.buttons["BackButton"].exists, "no back button in the bar after a sheet over Home")
+            app.showHomeTab("Needs you")
+            openMeadow()
+        }
     }
 
     /// One press on the pane button: out into the content, the switcher open; back onto the button, closed; up the

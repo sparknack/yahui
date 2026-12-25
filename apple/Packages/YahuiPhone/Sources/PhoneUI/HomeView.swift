@@ -174,6 +174,9 @@ struct HomeStack<Foot: View>: View {
                 // iPhone: the list's name large, on the line of the gear; the iPad's sidebar has no title.
                 .navigationTitle(sidebarPick == nil ? title : "")
                 .toolbarTitleDisplayMode(sidebarPick == nil ? .inlineLarge : .inline)
+                // The stack's first screen has no way back, and says so: where the system stands its bar on a side,
+                // the back button of a pane screen (whose own bar is hidden) stayed in that bar after the pop.
+                .navigationBarBackButtonHidden(true)
                 // The search field, always shown: under the title on iPhone; in the iPad's sidebar the bar's own row,
                 // at the card's top (the sidebar has no title for a row of its own). It searches everything.
                 // The keyboard's search key, and a hardware keyboard's Return when it reaches the field as that.

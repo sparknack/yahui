@@ -176,13 +176,19 @@ struct HomeStack<Foot: View>: View {
                 .toolbarTitleDisplayMode(sidebarPick == nil ? .inlineLarge : .inline)
                 // The search field, always shown: under the title on iPhone; in the iPad's sidebar the bar's own row,
                 // at the card's top (the sidebar has no title for a row of its own). It searches everything.
-                .searchable(text: $search, placement: sidebarPick == nil ? .navigationBarDrawer(displayMode: .always) : .toolbarPrincipal,
-                            prompt: L10n.t("search.field"))
-                .searchFocused($fieldFocused)
                 // The keyboard's search key, and a hardware keyboard's Return when it reaches the field as that.
-                .onSubmit(of: .search) { sidebarPick?.submit() }
+                .modifier(HomeSearchField(text: $search, focused: $fieldFocused, inSidebar: sidebarPick != nil, ownField: ownField) {
+                    sidebarPick?.submit()
+                })
                 // Over the list's top, not in a bar: a bar's container took every tap from the rows under it.
-                .safeAreaInset(edge: .top, spacing: 0) { if sidebarPick != nil { HomeChipsRow(env: env) } }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if sidebarPick != nil {
+                        VStack(spacing: 0) {
+                            if ownField { SidebarSearchField(text: $search, focused: $fieldFocused) { sidebarPick?.submit() } }
+                            HomeChipsRow(env: env)
+                        }
+                    }
+                }
                 .safeAreaInset(edge: .bottom) { foot() }
                 .navigationDestination(for: PhoneRoute.self) { route in
                     Group {
@@ -208,6 +214,11 @@ struct HomeStack<Foot: View>: View {
         .onChange(of: env.nav.searchFocused, initial: true) { _, f in if sidebarPick != nil, fieldFocused != f { fieldFocused = f } }
     }
 
+    /// The sidebar on an iPhone (a foldable one's inner screen): there a bar has no row that takes a search field,
+    /// the system gives the field a row of its own under the bar's empty one. The list then has no bar, and a field
+    /// of its own at the card's top, over the chips.
+    private var ownField: Bool { sidebarPick != nil && UIDevice.current.userInterfaceIdiom == .phone }
+
     /// The iPhone's title: the tab's name (the Needs you tab's list, Recent or Needs you; the Groups tab's group).
     private var title: String {
         switch tab {
@@ -215,6 +226,62 @@ struct HomeStack<Foot: View>: View {
         case .groups: HomeModel.chosenGroup(model: env.model, group: env.nav.group)?.name ?? tab.title
         default: tab.title
         }
+    }
+}
+
+/// The system's search field on a Home list (the iPhone: under the title; the iPad's sidebar: in the bar's own row);
+/// with `ownField` no bar and no system field: the list shows `SidebarSearchField` itself.
+private struct HomeSearchField: ViewModifier {
+    @Binding var text: String
+    var focused: FocusState<Bool>.Binding
+    let inSidebar: Bool
+    let ownField: Bool
+    let submit: () -> Void
+
+    func body(content: Content) -> some View {
+        if ownField {
+            content.toolbar(.hidden, for: .navigationBar)
+        } else {
+            content
+                .searchable(text: $text, placement: inSidebar ? .toolbarPrincipal : .navigationBarDrawer(displayMode: .always),
+                            prompt: L10n.t("search.field"))
+                .searchFocused(focused)
+                .onSubmit(of: .search, submit)
+        }
+    }
+}
+
+/// The sidebar's search field where no bar takes one (`HomeStack.ownField`): the system field's look, at the
+/// card's top.
+private struct SidebarSearchField: View {
+    @Binding var text: String
+    var focused: FocusState<Bool>.Binding
+    let submit: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField(L10n.t("search.field"), text: $text)
+                .focused(focused)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .onSubmit(submit)
+                .accessibilityIdentifier("sidebar.search")
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.t("sidebar.clearSearch"))
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 44)
+        .background(Color(.tertiarySystemFill), in: Capsule())
+        .contentShape(Capsule())
+        .onTapGesture { focused.wrappedValue = true }
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+        .padding(.bottom, 4)
     }
 }
 

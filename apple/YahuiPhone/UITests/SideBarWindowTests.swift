@@ -86,4 +86,25 @@ final class SideBarWindowTests: XCTestCase {
         newTab.tap()
         XCTAssertTrue(waitFor(10) { capsule.count == before + 1 }, "a new tab: \(capsule.count) of \(before + 1)")
     }
+
+    /// The sidebar card on an iPhone wide enough for the window's layout: the search field is the first thing in the
+    /// card, no empty row over it, and what is typed in it searches.
+    func test2TheSidebarsSearchFieldIsAtTheCardsTop() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom != .phone, "iPhone only: the iPad's sidebar has the field in its bar")
+        app.launchArguments = ["-YahuiReset", "-appearanceTheme", "light"]
+        app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
+        app.launch()
+        XCTAssertTrue(el("home.row.meadow").waitForExistence(timeout: 20), "the demo workspace")
+        let card = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'sidebar.over' OR identifier == 'sidebar.beside'")).firstMatch
+        try XCTSkipUnless(card.exists, "a narrow window: the iPhone's screens")
+        let field = el("sidebar.search")
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "the sidebar's search field")
+        XCTAssertLessThanOrEqual(field.frame.minY - card.frame.minY, 40, "at the card's top: \(field.frame) in \(card.frame)")
+        XCTAssertGreaterThanOrEqual(field.frame.minY, card.frame.minY, "inside the card")
+        field.tap()
+        field.typeText("sync")
+        let hit = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'home.hit.'")).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout: 10), "a hit for what was typed")
+        shot("sidebar-window-3-search")
+    }
 }

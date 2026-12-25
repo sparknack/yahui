@@ -190,7 +190,7 @@ final class HomeSearchUITests: XCTestCase {
         wait(el("home.icon.block.meadow"), 5, "meadow's colour block")
         shot("search-0-pad-sidebar-light")
         app.typeKey("f", modifierFlags: [.command, .shift])
-        let field = app.searchFields.firstMatch
+        let field = el("sidebar.search")
         XCTAssertTrue(waitFor(5) { field.exists && self.focused(field) }, "⇧⌘F: the keyboard in the field")
         app.typeText("bench")
         wait(el("home.hit.studio/meadow/bench"), 5, "meadow's bench tab")

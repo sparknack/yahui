@@ -168,8 +168,7 @@ struct HomeStack<Foot: View>: View {
     var body: some View {
         NavigationStack(path: $path) {
             HomeList(env: env, tab: tab, search: search)
-                // The iPad's sidebar: a column as narrow as an iPhone, its lists as there; the stack's bar keeps the
-                // window's width class, which puts the search field in the bar's own row.
+                // The sidebar: a column as narrow as an iPhone, its lists as there.
                 .modifier(CompactColumn(on: sidebarPick != nil))
                 // iPhone: the list's name large, on the line of the gear; the iPad's sidebar has no title.
                 .navigationTitle(sidebarPick == nil ? title : "")
@@ -177,17 +176,17 @@ struct HomeStack<Foot: View>: View {
                 // The stack's first screen has no way back, and says so: where the system stands its bar on a side,
                 // the back button of a pane screen (whose own bar is hidden) stayed in that bar after the pop.
                 .navigationBarBackButtonHidden(true)
-                // The search field, always shown: under the title on iPhone; in the iPad's sidebar the bar's own row,
-                // at the card's top (the sidebar has no title for a row of its own). It searches everything.
+                // The search field, always shown: under the title on iPhone; in the sidebar a field of its own at the
+                // card's top (`SidebarSearchField`). It searches everything.
                 // The keyboard's search key, and a hardware keyboard's Return when it reaches the field as that.
-                .modifier(HomeSearchField(text: $search, focused: $fieldFocused, inSidebar: sidebarPick != nil, ownField: ownField) {
+                .modifier(HomeSearchField(text: $search, focused: $fieldFocused, inSidebar: sidebarPick != nil) {
                     sidebarPick?.submit()
                 })
                 // Over the list's top, not in a bar: a bar's container took every tap from the rows under it.
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if sidebarPick != nil {
                         VStack(spacing: 0) {
-                            if ownField { SidebarSearchField(text: $search, focused: $fieldFocused) { sidebarPick?.submit() } }
+                            SidebarSearchField(text: $search, focused: $fieldFocused) { sidebarPick?.submit() }
                             HomeChipsRow(env: env)
                         }
                     }
@@ -217,11 +216,6 @@ struct HomeStack<Foot: View>: View {
         .onChange(of: env.nav.searchFocused, initial: true) { _, f in if sidebarPick != nil, fieldFocused != f { fieldFocused = f } }
     }
 
-    /// The sidebar on an iPhone (a foldable one's inner screen): there a bar has no row that takes a search field,
-    /// the system gives the field a row of its own under the bar's empty one. The list then has no bar, and a field
-    /// of its own at the card's top, over the chips.
-    private var ownField: Bool { sidebarPick != nil && UIDevice.current.userInterfaceIdiom == .phone }
-
     /// The iPhone's title: the tab's name (the Needs you tab's list, Recent or Needs you; the Groups tab's group).
     private var title: String {
         switch tab {
@@ -232,30 +226,29 @@ struct HomeStack<Foot: View>: View {
     }
 }
 
-/// The system's search field on a Home list (the iPhone: under the title; the iPad's sidebar: in the bar's own row);
-/// with `ownField` no bar and no system field: the list shows `SidebarSearchField` itself.
+/// The system's search field on iPhone Home's list, under the title. The sidebar's list has no bar and no system field:
+/// it shows `SidebarSearchField` itself: the system's field in a bar's row leaves a passthrough interaction in the window
+/// when it gives up the keyboard, and that interaction takes the next touch anywhere in the window.
 private struct HomeSearchField: ViewModifier {
     @Binding var text: String
     var focused: FocusState<Bool>.Binding
     let inSidebar: Bool
-    let ownField: Bool
     let submit: () -> Void
 
     func body(content: Content) -> some View {
-        if ownField {
+        if inSidebar {
             content.toolbar(.hidden, for: .navigationBar)
         } else {
             content
-                .searchable(text: $text, placement: inSidebar ? .toolbarPrincipal : .navigationBarDrawer(displayMode: .always),
-                            prompt: L10n.t("search.field"))
+                .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: L10n.t("search.field"))
                 .searchFocused(focused)
                 .onSubmit(of: .search, submit)
         }
     }
 }
 
-/// The sidebar's search field where no bar takes one (`HomeStack.ownField`): the system field's look, at the
-/// card's top.
+/// The sidebar's search field: the system field's look, at the card's top, over the filter chips, after the window
+/// controls when they are in that corner.
 private struct SidebarSearchField: View {
     @Binding var text: String
     var focused: FocusState<Bool>.Binding
@@ -282,6 +275,8 @@ private struct SidebarSearchField: View {
         .background(Color(.tertiarySystemFill), in: Capsule())
         .contentShape(Capsule())
         .onTapGesture { focused.wrappedValue = true }
+        // iPadOS's window controls (top leading): the field starts after them while they are in that corner.
+        .containerCornerOffset(.leading, sizeToFit: true)
         .padding(.horizontal, 16)
         .padding(.top, 12)
         .padding(.bottom, 4)

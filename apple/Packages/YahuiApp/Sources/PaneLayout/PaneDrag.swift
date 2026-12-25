@@ -304,8 +304,11 @@ extension UTType {
     /// drag interaction the end even after SwiftUI took the header away (a tab sprang open), and the
     /// interaction's delegate is the header.
     @ObservationIgnored private var source: UIView?
-    /// Where the carried thing lands, in the window, once dropped on a target that takes it.
-    @ObservationIgnored private var landsAt: CGRect?
+    /// Where the carried thing lands, in the window, once dropped on a target that takes it; `into`: a tab or New Tab
+    /// takes it (the carried picture shrinks into it), not a place among the plates.
+    @ObservationIgnored private var landsAt: (rect: CGRect, into: Bool)?
+    /// The drop preview that shrinks into a tab or New Tab: it fades out with the system's drop animation (`dropAnimates`).
+    @ObservationIgnored private weak var fadesAsItLands: UIView?
     /// The item of what is carried.
     @ObservationIgnored private weak var liftItem: NSItemProvider?
     /// The lifted plate's preview became its smaller snapshot (once per lift).
@@ -379,6 +382,7 @@ extension UTType {
         liftItem = item
         lifted = nil
         landsAt = nil
+        fadesAsItLands = nil
         shrunk = false
         switch what.kind {
         case .tab:
@@ -519,18 +523,20 @@ extension UTType {
     }
 
     /// The drop preview: the carried plate grows into the place it takes (its picture at one scale, clipped to the
-    /// place), or shrinks into the tab that takes it. Without a place (nothing changed, Reduce Motion) the system's
-    /// preview ends where it was let go. Each is recorded for the checks.
+    /// place), or shrinks into the tab that takes it and is gone as it gets there (`dropAnimates`). Without a place
+    /// (nothing changed, Reduce Motion) the system's preview ends where it was let go. Each is recorded for the checks.
     func dropPreview(_ preview: UITargetedDragPreview, in window: UIWindow?) -> UITargetedDragPreview? {
-        guard let window, let r = landsAt, !UIAccessibility.isReduceMotionEnabled else {
+        guard let window, let place = landsAt, !UIAccessibility.isReduceMotionEnabled else {
             DebugFrames.shared.event("drop picture ends where let go")
             return nil
         }
+        let r = place.rect
         DebugFrames.shared.event(String(format: "drop picture lands %.0f,%.0f,%.0f,%.0f", r.minX, r.minY, r.width, r.height))
         let centre = CGPoint(x: r.midX, y: r.midY)
         if let plate = lifted {
             let picture = PlatePicture(plate.lift)
             picture.cover(CGRect(origin: .zero, size: r.size))
+            if place.into { fadesAsItLands = picture }
             return UITargetedDragPreview(view: picture, parameters: Self.outline(r.size),
                                          target: UIDragPreviewTarget(container: window, center: centre))
         }
@@ -546,6 +552,15 @@ extension UTType {
         p.shadowPath = path
         p.backgroundColor = .clear
         return p
+    }
+
+    /// The system's drop animation starts. A plate shrinking into a tab or New Tab fades out with it: the animation
+    /// settles long after the plate reached the tab's size, and no picture of it stays in the tab meanwhile.
+    func dropAnimates(_ animator: UIDragAnimating) {
+        guard let v = fadesAsItLands else { return }
+        fadesAsItLands = nil
+        // The picture's content: the system draws the preview view's layers itself, without the view's own opacity.
+        animator.addAnimations { v.subviews.forEach { $0.alpha = 0 } }
     }
 
     /// The drop preview arrived: the carried plate's snapshot takes its place until the plates have moved. It is
@@ -601,7 +616,7 @@ extension UTType {
     /// plate arriving where the drop preview ends. `target`: a tab or New Tab
     /// took the pane (it shrinks into it).
     private func prepareLanding(_ p: TouchDrop.Pane, outcome: TouchDrop.Outcome, target: UIView?) {
-        landsAt = target.map { $0.convert($0.bounds, to: nil) }
+        landsAt = target.map { ($0.convert($0.bounds, to: nil), true) }
         guard let grid, let layout = grid.tab?.layout, let tab = grid.tab else { return }
         let size = grid.bounds.size
         guard let to = TouchDrop.landing(layout, tabId: tab.id, plates: grid.rects, carrying: p.paneId, sourceTab: p.tabId,
@@ -617,7 +632,7 @@ extension UTType {
         // place with the new layout, under the old places fading out; nothing travels.
         var arrival: Landing.Move?
         if target == nil, !reduceMotion, let dest = to[p.paneId], let view = lifted?.arrival {
-            landsAt = grid.convert(CGRect(dest), to: nil)
+            landsAt = (grid.convert(CGRect(dest), to: nil), false)
             arrival = Landing.Move(id: p.paneId, view: PlatePicture(view), from: CGRect(dest), to: CGRect(dest))
         }
         landing = Landing(tabId: tab.id, before: layout, carried: p.paneId, well: grid.rects[p.paneId], moves: moves, arrival: arrival,
@@ -982,6 +997,7 @@ final class LiftDropView: UIView {
     }
 
     func dropInteraction(_ interaction: UIDropInteraction, item: UIDragItem, willAnimateDropWith animator: UIDragAnimating) {
+        TouchLift.shared.dropAnimates(animator)
         animator.addCompletion { _ in MainActor.assumeIsolated { TouchLift.shared.dropArrived() } }
     }
 

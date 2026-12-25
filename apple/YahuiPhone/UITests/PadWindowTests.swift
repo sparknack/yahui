@@ -174,7 +174,8 @@ final class PadWindowTests: XCTestCase {
     /// that went past the width, larger after one that did nothing.
     @discardableResult
     func resize(width: CGFloat, tolerance: CGFloat = 40) -> Bool {
-        let screen = springboard.frame.width
+        // The home screen's frame stays the portrait one; the window is laid out landscape.
+        let s = springboard.frame.size, screen = max(s.width, s.height)
         let (target, tol) = width >= screen ? (CGFloat(1100), CGFloat(100)) : (width, tolerance)
         var size = max(20, abs(target - win.width) / 4)
         var lastSign: CGFloat = 0
@@ -211,12 +212,12 @@ final class PadWindowTests: XCTestCase {
     }
 
     // The window controls cover nothing of the app's: the tab row's first control with the sidebar
-    // hidden, and the sidebar card's first header and buttons. In a window narrower than the screen
-    // (a window filling it has no controls).
+    // hidden, and the sidebar card's search field, chips and first header. In a window narrower than the
+    // screen (a window filling it has no controls; an 11-inch screen is 1194 points wide).
     func test1WindowControlsClear() throws {
         launch()
         sidebar(false)
-        guard resize(width: 1100, tolerance: 150) else { throw XCTSkip("the window could not be resized from its corner") }
+        guard resize(width: 1000, tolerance: 150) else { throw XCTSkip("the window could not be resized from its corner") }
         shot("window-controls-probe")
         let controls = windowControls()
         let toggle = sidebarButton.frame
@@ -231,13 +232,16 @@ final class PadWindowTests: XCTestCase {
         sidebar(true)
         let header = el("home.section.studio")
         XCTAssertTrue(header.waitForExistence(timeout: 5), "the first machine's header")
-        // The card's top bar: the search field, then the filter chips under it.
+        // The card's top: the search field, then the filter chips under it.
+        let field = el("sidebar.search")
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "the search field at the card's top")
         let chips = el("sidebar.tab.machines")
         XCTAssertTrue(chips.waitForExistence(timeout: 5), "the filter chips under the search field")
-        print("PADWINDOW card=\(card.frame) header=\(header.frame) chips=\(chips.frame)")
+        print("PADWINDOW card=\(card.frame) field=\(field.frame) header=\(header.frame) chips=\(chips.frame)")
         shot("window-controls-sidebar-shown")
         XCTAssertGreaterThanOrEqual(header.frame.minY, chips.frame.maxY, "the first header below the top bar at rest")
         if let c = controls {
+            XCTAssertFalse(c.intersects(field.frame), "the search field beside the window controls: \(field.frame) vs \(c)")
             XCTAssertFalse(c.intersects(header.frame), "the first header below the window controls")
             XCTAssertFalse(c.intersects(chips.frame), "the filter chips below the window controls")
         }
@@ -394,7 +398,7 @@ final class PadWindowTests: XCTestCase {
             }
             let area = frames()?["pane-area"]
             // The search field always shows at the card's top.
-            let field = app.searchFields.firstMatch
+            let field = el("sidebar.search")
             XCTAssertTrue(field.waitForExistence(timeout: 5), "\(tag): the search field at the card's top")
             XCTAssertTrue(card.frame.contains(CGPoint(x: field.frame.midX, y: field.frame.midY)), "\(tag): the search field in the card: \(field.frame)")
             field.tap()

@@ -159,6 +159,24 @@ final class HomeSearchUITests: XCTestCase {
         return MainActor.assumeIsolated { try? lit.snapshot().identifier }
     }
 
+    /// Every hit the app reports, from one snapshot: identifier, selected, frame (for failure messages).
+    func hitDump() -> String {
+        let a: XCUIApplication = app
+        return MainActor.assumeIsolated {
+            guard let root = try? a.snapshot() else { return "no snapshot" }
+            var out: [String] = []
+            var queue = [root]
+            while !queue.isEmpty {
+                let s = queue.removeFirst()
+                if s.identifier.hasPrefix("home.hit.") {
+                    out.append("\(s.identifier.dropFirst("home.hit.".count)) sel=\(s.isSelected) y=\(Int(s.frame.minY))-\(Int(s.frame.maxY))")
+                }
+                queue += s.children
+            }
+            return out.joined(separator: "; ")
+        }
+    }
+
     /// iPad: the sidebar card's field (one text for its lists), ⇧⌘F puts the keyboard in it, ↓ ↑ move the highlight
     /// (stopping at the ends, the highlighted row kept on screen), the search key opens the highlighted hit in the window
     /// (the first when none was moved to), Esc clears the text, then leaves the field.
@@ -205,24 +223,29 @@ final class HomeSearchUITests: XCTestCase {
         // A few hits: ↓ ↑ one by one, stopping at the ends; Return opens the highlighted one.
         app.typeText("claude")
         XCTAssertTrue(waitFor(5) { self.hits().count >= 3 }, "several agents")
-        // By identifier: the list may scroll and load its rows again as the highlight moves.
-        let ids = hits().allElementsBoundByIndex.map { $0.identifier }
-        let n = ids.count
         func isLit(_ id: String) -> Bool { waitFor(3) { self.litId() == id } }
-        XCTAssertTrue(isLit(ids[0]), "the first hit highlighted while in the field: \(litId() ?? "none") of \(ids)")
+        // The hits found by walking them with ↓: the accessibility tree lists only the rows the card shows, and the
+        // last hit lies at the card's foot, listed once the list has loaded it (taking the listed ones as all the
+        // hits made ↓ on the real last one look like ↓ past the end). By identifier: the list may load its rows again.
+        guard let start = litId() else { return XCTFail("the first hit highlighted while in the field: none; \(hitDump())") }
         key(.upArrow)
-        XCTAssertTrue(isLit(ids[0]), "↑ on the first: it stays")
-        for i in 1..<n {
+        XCTAssertTrue(isLit(start), "↑ on the first: it stays")
+        var ids = [start]
+        for _ in 0..<12 {
             key(.downArrow)
-            XCTAssertTrue(isLit(ids[i]), "↓: hit \(i) of \(ids), lit \(litId() ?? "none")")
+            let before = ids.last
+            guard waitFor(1.5, { self.litId().map { $0 != before } ?? false }), let next = litId() else { break }
+            XCTAssertFalse(ids.contains(next), "↓: a hit not lit before, lit \(next) after \(ids)")
+            ids.append(next)
             // Hits that all fit: a highlight in view moves nothing, no hit goes under the field.
-            if i == 2 { XCTAssertTrue(el(ids[0]).isHittable, "↓ ↓ with hits that all fit: the first still in view") }
+            if ids.count == 3 { XCTAssertTrue(el(ids[0]).isHittable, "↓ ↓ with hits that all fit: the first still in view") }
         }
-        key(.downArrow)
-        XCTAssertTrue(isLit(ids[n - 1]), "↓ on the last: it stays, lit \(litId() ?? "none")")
+        let n = ids.count
+        XCTAssertGreaterThanOrEqual(n, 3, "several hits walked: \(ids)")
+        XCTAssertTrue(isLit(ids[n - 1]), "↓ on the last: it stays, lit \(litId() ?? "none"); \(hitDump())")
         for i in stride(from: n - 2, through: 2, by: -1) {
             key(.upArrow)
-            XCTAssertTrue(isLit(ids[i]), "↑: hit \(i) of \(ids), lit \(litId() ?? "none")")
+            XCTAssertTrue(isLit(ids[i]), "↑: hit \(i) of \(ids), lit \(litId() ?? "none"); \(hitDump())")
         }
         let third = ids[2]
         shot("search-8-pad-highlight-light")

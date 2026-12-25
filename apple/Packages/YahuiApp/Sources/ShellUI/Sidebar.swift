@@ -156,6 +156,11 @@ private struct SidebarContent: View {
                                 .modifier(SidebarFirstClick())
                         }
                     }
+                    // A row that changes Agents group, a group that comes or goes, a fold: the lines slide to their
+                    // new places, the ones that come or go fade (only the section's own changes, not a filter's).
+                    .animation(reduceMotion || !SidebarAgentGroups.onThisPlatform ? nil
+                               : .timingCurve(DesignTokens.Easing.easeStandard, duration: DesignTokens.Motion.durBase),
+                               value: model.agentsMotionKey)
                     .padding(.horizontal, SidebarMetrics.listInset)
                     // The selection capsule: one glass view under the rows, at the selected row
                     // (its anchor), in the scroll content so it scrolls with the row.
@@ -419,6 +424,8 @@ private struct SidebarLine: View {
             if let row = item.row { rowLine(row) }
         case .machine:
             if let row = item.row { machineHeader(row) }
+        case .agentGroup:
+            if let kind = item.agentGroup { agentGroupHeader(kind) }
         case .needsYou:
             if let entry = item.needs { needsLine(entry, row: item.row) }
         case .noWorkspaces:
@@ -560,6 +567,46 @@ private struct SidebarLine: View {
     /// A machine's header: the machine's name (and a runtime's) in the section labels' style, then a hairline,
     /// at the level of the lines below it. A click opens and closes them; it is never selected (no capsule, no
     /// hover capsule). The chevron shows while the pointer is over it or its lines are closed.
+    /// An Agents group's header, in the machine header's style: its name, how many agents it holds while folded,
+    /// a hairline; the chevron at its end while the pointer is over it. A click opens or closes it.
+    private func agentGroupHeader(_ kind: SidebarAgentGroupKind) -> some View {
+        let open = item.expanded ?? true
+        let toggle = { model.sidebar.setAgentGroupOpen(kind, !model.sidebar.isAgentGroupOpen(kind)) }
+        return HStack(spacing: DesignTokens.Layout.macSidebarAttentionSpacing) {
+            Text(L10n.t("sidebar.agents.\(kind.rawValue)")).font(.yahui(.macCaption)).fontWeight(.semibold)
+                .foregroundStyle(theme.color(.nativeSecondary))
+                .lineLimit(1)
+            if let n = SidebarAgentGroups.headerNumber(item) {
+                Text("\(n)").font(.yahui(.macCaption)).monospacedDigit()
+                    .foregroundStyle(theme.color(.nativeTertiary))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .debugFrame("agent-group-count:\(kind.rawValue)")
+            }
+            Rectangle().fill(theme.color(.nativeSeparator))
+                .frame(height: DesignTokens.Layout.macSeparator)
+                .frame(minWidth: 0, maxWidth: .infinity)
+                .accessibilityHidden(true)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(theme.color(.nativeTertiary))
+                .rotationEffect(.degrees(open ? 90 : 0))
+                .opacity(headerHovered ? 1 : 0)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, SidebarMetrics.listInset)
+        .frame(height: SidebarMetrics.headerHeight)
+        .padding(.top, SidebarMetrics.rowHeight - SidebarMetrics.headerHeight)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: toggle)
+        .onHover { headerHovered = $0 }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits([.isHeader, .isButton])
+        .accessibilityValue(L10n.t(open ? "sidebar.collapse" : "sidebar.expand"))
+        .accessibilityAction { toggle() }
+        .debugFrame("agent-group:\(kind.rawValue)")
+    }
+
     private func machineHeader(_ row: SidebarRow) -> some View {
         let open = item.expanded ?? true
         let toggle = { model.sidebar.setCollapsed(row.id, !model.sidebar.isCollapsed(row.id)) }
@@ -1120,7 +1167,7 @@ struct SidebarLabel: View {
     /// a linked worktree's branch (the iPad only), a group member's machine (`SidebarCaption.of`).
     var caption: String? {
         SidebarCaption.of(model.withLiveStatus(live), showAgentStatus: model.preferences.showAgentStatus && !row.muted, need: need,
-                          machine: machine, branch: Self.showsBranch)
+                          machine: machine, branch: Self.showsBranch, everyState: !SidebarAgentGroups.onThisPlatform)
     }
 
     /// The Mac's rows show their titles only: no branch under a linked worktree's.
@@ -1199,8 +1246,11 @@ struct SidebarLabel: View {
         PendingMark(busy: busy, unconfirmed: target.map { model.commands.isUnconfirmed($0) } ?? false)
         #if os(macOS)
         if row.kind == .agent {
-            StatusMarkView(mark)
-                .debugFrame("row-mark:\(row.id)")
+            // The group says the state; the mark only says the agent waits for the user (`drawsMark`).
+            if SidebarAgentGroups.drawsMark(mark) {
+                StatusMarkView(mark)
+                    .debugFrame("row-mark:\(row.id)")
+            }
         } else {
             SidebarAgentStackView(marks: live.marks, rowId: row.id, reserve: row.kind != .machine, pointerOver: { overMarks = $0 },
                                   open: openMark)
@@ -1332,15 +1382,27 @@ struct SidebarLabel: View {
 
 /// Use the layout of the displayed text. A hidden copy would add a second
 /// layout and two geometry observers per line to every visible row.
+/// The layout is reduced to "cut off" where it is read, and only that flag is bound: the layout itself
+/// is new on every frame of an animated change (a colour, a place), and an action bound to it was run
+/// several times in one frame when many rows changed at once (a machine going away or coming back).
 struct TruncationProbe: ViewModifier {
     @Binding var cut: Bool
 
     func body(content: Content) -> some View {
-        content.onPreferenceChange(Text.LayoutKey.self) { layouts in
-            let truncated = layouts.contains { $0.layout.isTruncated }
-            if cut != truncated { cut = truncated }
-        }
+        content
+            .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
+                Color.clear.preference(key: TextCutKey.self, value: layouts.contains { $0.layout.isTruncated })
+            }
+            .onPreferenceChange(TextCutKey.self) { truncated in
+                if cut != truncated { cut = truncated }
+            }
     }
+}
+
+/// Some text below is cut off where it is drawn (`TruncationProbe`).
+private struct TextCutKey: SwiftUI.PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
 struct SidebarEmptyRow: View {

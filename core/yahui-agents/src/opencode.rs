@@ -142,6 +142,15 @@ pub fn has_session(db: &Path, id: &str) -> bool {
         .is_some()
 }
 
+/// The session's title: its row's `title`, one row read
+/// ([`AgentDef::title`](crate::agents::AgentDef::title)). `None`: no row,
+/// or a row without a title.
+pub fn title_of(db: &Path, id: &str) -> Option<Option<String>> {
+    let c = open(db).ok()?;
+    let title = c.query_row("select title from session_v2 where id = ?1", [id], |r| r.get::<_, Option<String>>(0)).optional().ok()??;
+    title.map(Some)
+}
+
 /// A part row as the reader tells parts apart: (ordinal, type, call id).
 type PartKey = (i64, String, Option<String>);
 

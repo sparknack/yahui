@@ -550,6 +550,9 @@ public struct SidebarRow: Equatable, Hashable, Sendable, Identifiable {
     /// A workspace row's own hue in degrees (catalog `Workspace.hue`, a linked worktree's its own); nil from an
     /// older source and on every other row. The Mac sidebar draws its colour block from it (`WorkspaceTint`).
     public var hue: Int?
+    /// An Agents row: its conversation's title when the client knows it; nil on every other row. The Mac's
+    /// Agents section titles the row with it (else `title`).
+    public var conversationTitle: String?
 
     public init(id: String, kind: SidebarRowKind, title: String, subtitle: String? = nil, machineId: String? = nil,
                 runtimeId: String? = nil, workspaceId: String? = nil, terminalId: String? = nil, backend: String? = nil,
@@ -557,7 +560,8 @@ public struct SidebarRow: Equatable, Hashable, Sendable, Identifiable {
                 attentionCount: Int = 0, status: SidebarRowStatus? = nil, ownStatus: SidebarRowStatus? = nil,
                 ownAttentionCount: Int = 0, marks: [SidebarRowAgent] = [], ownMarks: [SidebarRowAgent] = [],
                 muted: Bool = false, actions: [SidebarRowAction] = [],
-                collapsed: Bool = false, children: [SidebarRow] = [], runtimes: [SidebarRow] = [], hue: Int? = nil) {
+                collapsed: Bool = false, children: [SidebarRow] = [], runtimes: [SidebarRow] = [], hue: Int? = nil,
+                conversationTitle: String? = nil) {
         self.id = id; self.kind = kind; self.title = title; self.subtitle = subtitle; self.machineId = machineId
         self.runtimeId = runtimeId; self.workspaceId = workspaceId; self.terminalId = terminalId; self.backend = backend
         self.reachable = reachable; self.stale = stale; self.upgradeRequired = upgradeRequired
@@ -566,6 +570,7 @@ public struct SidebarRow: Equatable, Hashable, Sendable, Identifiable {
         self.muted = muted
         self.actions = actions; self.collapsed = collapsed; self.children = children; self.runtimes = runtimes
         self.hue = hue
+        self.conversationTitle = conversationTitle
     }
 
     /// A row that offers no actions: unreachable, stale or needing an upgrade.
@@ -624,20 +629,41 @@ public struct SidebarGroupRow: Equatable, Hashable, Sendable, Identifiable {
     }
 }
 
+/// An Agents group of the Mac's Agents section, in this order.
+public enum SidebarAgentGroupKind: String, CaseIterable, Equatable, Hashable, Sendable {
+    /// In a turn or waiting for the user.
+    case active
+    /// The turn ended and nobody has seen it.
+    case done
+    /// Every other agent.
+    case idle
+}
+
+/// One Agents group and its Agents rows' ids, in order (the client library's).
+public struct SidebarAgentGroupRow: Equatable, Hashable, Sendable {
+    public var kind: SidebarAgentGroupKind
+    public var agents: [String]
+
+    public init(kind: SidebarAgentGroupKind, agents: [String]) { self.kind = kind; self.agents = agents }
+}
+
 /// The sidebar: shared projects (top), machines, and the agents list; the
 /// user's Workspace Groups.
 public struct SidebarTree: Equatable, Sendable {
     public var sharedProjects: [SidebarRow]
     public var machines: [SidebarRow]
+    /// In the tree's order (the iPad's and iPhone's lists).
     public var agents: [SidebarRow]
+    /// The agents in groups, each only with agents (the Mac's Agents section).
+    public var agentGroups: [SidebarAgentGroupRow]
     /// Every store's groups, stores in the machine order, groups in their store's order.
     public var groups: [SidebarGroupRow]
     /// Where a new group goes (the setting, else Automatic); nil: no reachable machine keeps groups.
     public var groupHome: String?
 
     public init(sharedProjects: [SidebarRow] = [], machines: [SidebarRow] = [], agents: [SidebarRow] = [],
-                groups: [SidebarGroupRow] = [], groupHome: String? = nil) {
-        self.sharedProjects = sharedProjects; self.machines = machines; self.agents = agents
+                agentGroups: [SidebarAgentGroupRow] = [], groups: [SidebarGroupRow] = [], groupHome: String? = nil) {
+        self.sharedProjects = sharedProjects; self.machines = machines; self.agents = agents; self.agentGroups = agentGroups
         self.groups = groups; self.groupHome = groupHome
     }
 

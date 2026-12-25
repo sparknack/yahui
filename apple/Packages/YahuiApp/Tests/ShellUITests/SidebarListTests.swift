@@ -472,6 +472,65 @@ struct SidebarListTests {
         }
     }
 
+    /// The pictures of the Mac's Agents groups, light and dark, when `YAHUI_SIDEBAR_SHOTS_DIR` is set: all three with
+    /// rows (a blocked one, long titles cut), Idle folded (its default) and open, and only Idle.
+    @Test func agentGroupShots() async throws {
+        guard let dir = ProcessInfo.processInfo.environment["YAHUI_SIDEBAR_SHOTS_DIR"], !dir.isEmpty else { return }
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let runtime = try #require(Self.runtime, "a Ghostty runtime for the shell")
+        func a(_ t: String, _ state: String?, _ title: String?, _ place: String, reason: String? = nil) -> SidebarRow {
+            SidebarRow(id: "agent:\(t)", kind: .agent, title: "codex", subtitle: place, machineId: "A", terminalId: t,
+                       status: state.map { SidebarRowStatus(state: $0, reason: reason, attention: ["blocked", "done"].contains($0), terminalId: t) },
+                       conversationTitle: title)
+        }
+        let agents = [
+            a("t1", "blocked", "Allow the migration to run", "ClickHouse / 1", reason: "permission"),
+            a("t2", "working", "Rewrite the sidebar's agent groups so that long titles are cut at the end", "ClickHouse / 2"),
+            a("t3", "done", "Review the parser change", "meadow / 1"),
+            a("t4", "idle", nil, "support / 1"),
+            a("t5", "idle", "Notes for the release", "docs / 3"),
+        ]
+        func groups(_ g: [(SidebarAgentGroupKind, [String])]) -> [SidebarAgentGroupRow] {
+            g.map { SidebarAgentGroupRow(kind: $0.0, agents: $0.1.map { "agent:\($0)" }) }
+        }
+        var all = Self.tree(agents: agents)
+        all.machines = [all.machines[0]]
+        all.machines[0].collapsed = true
+        all.agentGroups = groups([(.active, ["t1", "t2"]), (.done, ["t3"]), (.idle, ["t4", "t5"])])
+        var onlyIdle = all
+        onlyIdle.agentGroups = groups([(.idle, ["t1", "t2", "t3", "t4", "t5"])])
+        for dark in [false, true] {
+            let mode = dark ? "dark" : "light"
+            let model = AppModel(storage: MemoryStorage())
+            model.sidebar.setCollapsed("machine:A", true)
+            let stub = Stub(all)
+            model.attach(stub)
+            for _ in 0..<50 where model.sidebar.shape.machines.isEmpty { await pump(0.05) }
+            let theme = Theme.system(for: dark ? .dark : .light)
+            let shell = Shell(model: model, runtime: runtime)
+            let root = SidebarView(shell: shell, visibility: .constant(.all)).frame(width: 280, height: 600)
+                .background(theme.color(.nativeCanvas))
+                .environment(\.theme, theme)
+                .environment(\.colorScheme, theme.appearance.colorScheme)
+            let hosting = NSHostingView(rootView: root)
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 280, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            window.contentView = hosting
+            window.orderFront(nil)
+            defer { window.close() }
+            await pump(0.8)
+            try save(hosting, to: "\(dir)/agent-groups-\(mode).png")
+            model.sidebar.setAgentGroupOpen(.idle, true)
+            await pump(0.8)
+            try save(hosting, to: "\(dir)/agent-groups-idle-open-\(mode).png")
+            model.sidebar.setAgentGroupOpen(.idle, false)
+            stub.set(onlyIdle)
+            await pump(0.8)
+            try save(hosting, to: "\(dir)/agent-groups-only-idle-\(mode).png")
+        }
+    }
+
     /// The pictures of Codex's marks in the sidebar, light and dark, when `YAHUI_SIDEBAR_SHOTS_DIR` is set: Codex alone
     /// (working, done), on top of a stack beside Claude's and omp's and under them, a folded machine rolling them up.
     @Test func codexMarkShots() async throws {

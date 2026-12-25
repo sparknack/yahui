@@ -243,6 +243,7 @@ fn terminal_of(t: &TerminalInfo, statuses: &Statuses) -> Terminal {
         active_conversation_id: None,
         chat_binding: chat_binding_unavailable(has_agent),
         write_gate: WriteGate::Free,
+        conversation_title: None,
         transcript_state: TranscriptState::Unsupported,
         capabilities: Vec::new(),
         busy: t.busy,

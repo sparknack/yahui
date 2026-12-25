@@ -88,6 +88,8 @@ extension AppModel {
         let follow = seenFollow
         let now = withObservationTracking { () -> (SeenScope, [String])? in
             seenSent = seenSent.filter { k in catalog.catalog(k.machineId)?.terminal(k.terminalId)?.status == "done" }
+            // Before any seen mark is sent: the row the user arrives at keeps the group it is in now.
+            followAgentPin()
             guard let s = seenScopeNow() else { return nil }
             let capable = availability(SeenMarks.kind, machineId: s.machineId, runtimeId: s.runtimeId).isEnabled
             let sent = Set(seenSent.filter { $0.machineId == s.machineId }.map(\.terminalId))
@@ -108,6 +110,25 @@ extension AppModel {
             seenSent.insert(SeenKey(machineId: scope.machineId, terminalId: t))
             Task { await markSeen(scope.machineId, runtimeId: scope.runtimeId, terminalId: t) }
         }
+    }
+}
+
+extension AppModel {
+    /// The Agents row of the pane the user is on in this window: the displayed tab's pane shown alone, else its
+    /// focused pane; nil when that pane runs no agent.
+    func shownAgentRow() -> String? {
+        guard let ref = window.selectedWorkspace, let tab = displayedTab(of: ref),
+              let pane = shownAlone(in: tab) ?? window.focusedPane(in: tab),
+              let t = catalog.catalog(ref.machineId)?.pane(pane)?.terminalId else { return nil }
+        return sidebar.shape.agents.first { $0.machineId == ref.machineId && $0.terminalId == t }?.id
+    }
+
+    /// Pins the Agents row of the pane the user is on (`SidebarAgentGroups.pin`), and lets the last one go when the
+    /// user is on another pane. The Mac's window only (the phone's lists have no groups).
+    func followAgentPin() {
+        guard SidebarAgentGroups.onThisPlatform, seenScopeReader == nil else { return }
+        let pin = SidebarAgentGroups.pin(sidebar.agentPin, shownRow: shownAgentRow(), groups: sidebar.shape.agentGroups)
+        if pin != sidebar.agentPin { sidebar.agentPin = pin }
     }
 }
 

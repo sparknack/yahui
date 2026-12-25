@@ -391,9 +391,10 @@ public enum SidebarCaption {
     /// A workspace row: with `branch` (the iPad), a linked worktree's branch when it differs from the
     /// title (`branch(of:)`); other workspace rows, and every one without `branch` (the Mac, whose
     /// rows show their titles only), have none. Other rows keep the library's subtitle.
-    /// `machine`: in a group's list, the member's machine, first on the line.
+    /// `machine`: in a group's list, the member's machine, first on the line. `everyState` off (the Mac's Agents
+    /// groups, which say the state): only what an agent waiting for the user waits for (blocked, error).
     public static func of(_ row: SidebarRow, showAgentStatus: Bool, need: RequestNeed? = nil, machine: String? = nil,
-                          branch showBranch: Bool = true) -> String? {
+                          branch showBranch: Bool = true, everyState: Bool = true) -> String? {
         var parts: [String] = []
         if let machine, !machine.isEmpty { parts.append(machine) }
         switch row.kind {
@@ -403,7 +404,7 @@ public enum SidebarCaption {
             if let s = row.subtitle, !s.isEmpty { parts.append(s) }
             if showAgentStatus, let need {
                 parts.append(need.caption)
-            } else if showAgentStatus, let st = row.status {
+            } else if showAgentStatus, let st = row.status, everyState || st.state == "blocked" || st.state == "error" {
                 parts.append(st.attention ? L10n.t("status.caption.blocked") : statusWord(st.state))
             }
         case .machine, .project, .home:

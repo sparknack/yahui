@@ -121,12 +121,13 @@ Layout: `{kind: "pane", pane_id}` or `{kind: "split", axis, ratio, first, second
 | `lifecycle` | `live` · `finished` | |
 | `parent_terminal_id` | ID \| null | the terminal that started it; `null` when none or when that terminal is on another machine |
 | `cwd` | string \| null | its current directory |
-| `title` | string \| null | |
+| `title` | string \| null | the title the program set on its terminal, a leading status glyph left out by the backend; an agent's also without the marks the agent puts in it for its own state (omp's `π` and the mark after it, a spinner frame while it works), so it does not change with every frame |
 | `name?` | string | the name the backend gives the terminal (herdr-core's terminal name); left out when it gives none. A terminal's label is its title, else this name, else its agent's name, else the last component of its `cwd`. GUI: display, through the label |
 | `status` | Status \| null | |
 | `agent` | Agent \| null | the agent running in it |
 | `active_conversation_id` | ID \| null | set while `chat_binding` is `bound` |
 | `chat_binding` | ChatBinding | which conversation its agent process is bound to |
+| `conversation_title?` | string | the title of the conversation `chat_binding` is bound to: its session's `info.title`, which the source keeps for every agent terminal it publishes, watched or not (02.05 "Terminal 的会话标题"); left out when none is bound, when the session has no title yet or none the source reads without the whole record, and by an older source. GUI: display (the title of the Mac sidebar's Agents row; the client's own watched or kept title when this is left out, then the terminal's `title`) |
 | `write_gate` | `free` · `command` · `cleaning` | the source's write gate (Yahui's commands only) |
 | `transcript_state` | `ready` · `locating` · `missing` · `permission_denied` · `unsupported` | |
 | `capabilities` | string[] | capability words of this terminal |
@@ -224,6 +225,7 @@ A snapshot of a machine with one Herdr runtime, one workspace and a tab of two p
     "chat_binding": {"state": "bound", "revision": "3", "token": "bt-7", "conversation_id": "conv-1",
       "agent": {"kind": "claude", "name": "Claude Code"}, "follow": "launch_session",
       "observed_at": "2026-12-01T09:00:02Z", "session_id": "session-example-1"},
+    "conversation_title": "Fix the parser",
     "write_gate": "free", "transcript_state": "ready", "capabilities": [], "revision": "39"},
    {"id": "term-2", "runtime_id": "rt-1", "lifecycle": "live", "parent_terminal_id": null,
     "cwd": "/Users/example/src/app", "title": null,
@@ -260,6 +262,8 @@ Muting the tab (`tab.mute {tab_id: "tab-1", muted: true}`); the source keeps the
 Muting a pane (`terminal.mute {terminal_id: "term-1", muted: true}`) upserts `term-1` with `"muted": true` the same way. Unmuting writes the object again without `muted`.
 
 A source publishes every workspace with its `hue` (`"hue": 5` on `ws-1` above, from a source that keeps hues). It chooses from twelve hues spread evenly (5, 35, … 335): the one least used among the runtime's workspaces, of those the farthest round the circle from the hue of the runtime's workspace chosen just before, ties to the first in that order. So a new workspace's row differs from its neighbour's, and given the kept hues the choice is fixed.
+
+A source publishes `conversation_title` on every bound agent terminal it has a title for (`"Fix the parser"` on `term-1` above), from the conversation's reader while one is open, else from a bounded read of the session that runs only when its file changed. When the title changes (another session in the pane, an agent that names its session later, a rename) it upserts the terminal like any other change.
 
 Showing `ws-1` (`workspace.shown {machine_id: "machine-a", runtime_id: "rt-1", workspace_id: "ws-1"}`) upserts `ws-1` with `"shown_at": "2026-12-01T09:05:00.000Z"`; showing it again within the minute publishes nothing.
 

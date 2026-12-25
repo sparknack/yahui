@@ -24,7 +24,19 @@ struct MuteMappingTests {
         SidebarNode(id: id, kind: .agent, title: id, subtitle: nil, machineId: "machine-a", runtimeId: "r1", workspaceId: "w1",
                     terminalId: id, backend: nil, reachable: true, stale: false, upgradeRequired: false, linkedWorktree: false, hue: nil,
                     counts: SidebarCounts(workspaces: 0, tabs: 0, terminals: 1, agents: 1, attention: 0), status: nil,
-                    ownStatus: nil, ownAttention: 0, marks: [], ownMarks: [], muted: muted, actions: [], collapsed: false, children: children, runtimes: [])
+                    ownStatus: nil, ownAttention: 0, marks: [], ownMarks: [], muted: muted, conversationTitle: nil, actions: [], collapsed: false, children: children, runtimes: [])
+    }
+
+    /// An Agents row's conversation title and the Agents groups reach the app's tree.
+    @Test func theAgentsGroupsAndConversationTitlesReachTheTree() {
+        var n = Self.agentRow("agent:t1", muted: false)
+        n.conversationTitle = "Fix the parser"
+        #expect(LiveClient.row(n).conversationTitle == "Fix the parser")
+        #expect(LiveClient.row(Self.agentRow("agent:t2", muted: false)).conversationTitle == nil)
+        let g = LiveClient.agentGroup(SidebarAgentGroup(group: .done, agents: ["agent:t1"]))
+        #expect(g == SidebarAgentGroupRow(kind: .done, agents: ["agent:t1"]))
+        #expect(LiveClient.agentGroup(SidebarAgentGroup(group: .active, agents: [])).kind == .active)
+        #expect(LiveClient.agentGroup(SidebarAgentGroup(group: .idle, agents: [])).kind == .idle)
     }
 
     /// The tab's `muted`; the terminal's own `muted` and its `alertsMuted`, which a muted tab sets without the own flag.

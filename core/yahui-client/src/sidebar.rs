@@ -73,6 +73,16 @@
 //! the terminals below it whose status gives a mark (blocked, error, done,
 //! working; never a muted one), those asking for the user first, then done,
 //! then working, in the tree's order within a state, at most [`MARKS`].
+//!
+//! 8. **Agents groups** ([`Sidebar::agent_groups`]): the agents in three
+//!    groups. *Active*: in a turn or waiting for the user (`blocked`, then
+//!    `error`, then `working`; an agent being started counts as working).
+//!    *Done*: `done`, the turn ended and nobody has seen it (a muted agent's
+//!    `done` is no news: Idle). *Idle*: every other agent. Within a group
+//!    by latest activity (its status's `observed_at`, newest first), then
+//!    the tree's order; a group without agents is left out. An Agents row carries its conversation's title
+//!    ([`SidebarNode::conversation_title`]) when this client knows it, else
+//!    the title the agent set on its terminal.
 
 use crate::client::{CatalogView, Client, MachineView};
 use crate::groups::{GroupStore, StoreState};
@@ -80,7 +90,8 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use yahui_protocol::catalog::{CatalogState, Freshness, Pane, Terminal, Workspace};
 use yahui_protocol::groups::{GroupId, GroupMember};
-use yahui_protocol::{MachineId, RuntimeId, TerminalId, WorkspaceId};
+use yahui_protocol::agent::ChatBinding;
+use yahui_protocol::{ConversationId, MachineId, RuntimeId, TerminalId, WorkspaceId};
 
 /// Client preferences that shape the sidebar (stored by the client).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -139,6 +150,10 @@ pub struct SidebarSource<'a> {
     /// The first hub lists it as its own machine (`transport: local`): on a
     /// Mac, This Mac.
     pub first_hub_local: bool,
+    /// The titles of the machine's conversations this client knows (by
+    /// conversation id): the session's `info.title` of a watched or kept
+    /// conversation.
+    pub titles: Option<&'a HashMap<String, String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
@@ -194,6 +209,23 @@ pub struct AgentMark {
 
 /// The most agents a row shows by their marks.
 pub const MARKS: usize = 3;
+
+/// An Agents group (rule 8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentGroup {
+    Active,
+    Done,
+    Idle,
+}
+
+/// One Agents group and its rows, in order (rule 8).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SidebarAgentGroup {
+    pub group: AgentGroup,
+    /// Ids of rows of [`Sidebar::agents`].
+    pub agents: Vec<String>,
+}
 
 /// A management command a row allows, and the runtime to send it to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -254,6 +286,9 @@ pub struct SidebarNode {
     /// attention and draws the muted glyph. False on every other row, whose
     /// status and attention leave muted agents out.
     pub muted: bool,
+    /// Agents rows: the title of the agent's conversation (its session's
+    /// `info.title`) when this client knows it; none on every other row.
+    pub conversation_title: Option<String>,
     pub actions: Vec<SidebarAction>,
     /// From [`SidebarPrefs::collapsed`].
     pub collapsed: bool,
@@ -299,6 +334,9 @@ pub struct Sidebar {
     /// Every live terminal running an agent, in machine, workspace, tab and
     /// layout order (unplaced ones last per machine).
     pub agents: Vec<SidebarNode>,
+    /// The agents in their groups (rule 8): Active, Done, Idle, each only
+    /// with agents.
+    pub agent_groups: Vec<SidebarAgentGroup>,
     /// Workspace Groups (rule 7).
     pub groups: Vec<SidebarGroup>,
     /// Where a new group goes (rule 7); `None` when no reachable machine
@@ -382,6 +420,7 @@ pub fn changes(old: &Sidebar, new: &Sidebar) -> SidebarChanges {
             marks,
             own_marks,
             muted,
+            conversation_title,
             actions,
             collapsed,
             children: _,
@@ -392,7 +431,7 @@ pub fn changes(old: &Sidebar, new: &Sidebar) -> SidebarChanges {
             && (backend, reachable, stale, upgrade_required, linked_worktree, counts, status, actions, collapsed)
                 == (&b.backend, &b.reachable, &b.stale, &b.upgrade_required, &b.linked_worktree, &b.counts, &b.status, &b.actions, &b.collapsed)
             && (own_status, own_attention, muted, runtimes, hue) == (&b.own_status, &b.own_attention, &b.muted, &b.runtimes, &b.hue)
-            && (marks, own_marks) == (&b.marks, &b.own_marks)
+            && (marks, own_marks, conversation_title) == (&b.marks, &b.own_marks, &b.conversation_title)
     }
     let a: Vec<&SidebarNode> = old.walk();
     let b: Vec<&SidebarNode> = new.walk();
@@ -439,6 +478,7 @@ pub fn changes(old: &Sidebar, new: &Sidebar) -> SidebarChanges {
     let oa: Vec<&str> = old.groups.iter().map(|g| g.id.as_str()).filter(|id| gb.contains_key(id)).collect();
     let ob: Vec<&str> = new.groups.iter().map(|g| g.id.as_str()).filter(|id| ga.contains_key(id)).collect();
     c.reordered |= oa != ob;
+    c.reordered |= old.agent_groups != new.agent_groups;
     c.group_home = old.group_home != new.group_home;
     c
 }
@@ -802,6 +842,7 @@ impl<'a> Prepared<'a> {
             own_marks: marks.clone(),
             marks,
             muted: false,
+            conversation_title: None,
             counts,
             status,
             actions: acts,
@@ -951,6 +992,7 @@ impl<'a> Prepared<'a> {
                         marks: rm,
                         own_marks: Vec::new(),
                         muted: false,
+                        conversation_title: None,
                         actions: acts_here,
                         children: Vec::new(),
                         runtimes: Vec::new(),
@@ -981,6 +1023,7 @@ impl<'a> Prepared<'a> {
             marks: rolled(&children),
             own_marks: Vec::new(),
             muted: false,
+            conversation_title: None,
             actions: acts,
             children,
             runtimes,
@@ -1023,7 +1066,7 @@ impl<'a> Prepared<'a> {
                 stale,
                 upgrade_required: false,
                 linked_worktree: false,
-            hue: None,
+                hue: None,
                 counts: SidebarCounts {
                     terminals: 1,
                     agents: 1,
@@ -1036,6 +1079,7 @@ impl<'a> Prepared<'a> {
                 own_marks: marks.clone(),
                 marks,
                 muted: st.alerts_muted(t.id.as_str()),
+                conversation_title: conversation_title(t, self.src.titles),
                 actions: actions(st, &t.runtime_id, AGENT_ACTIONS, !stale && !self.src.held),
                 children: Vec::new(),
                 runtimes: Vec::new(),
@@ -1063,6 +1107,74 @@ impl<'a> Prepared<'a> {
             push(t, None, None, None);
         }
     }
+}
+
+/// The conversation a terminal's agent is bound to (else the one it is
+/// active in).
+fn conversation_of(t: &Terminal) -> Option<&ConversationId> {
+    match &t.chat_binding {
+        ChatBinding::Bound { conversation_id, .. } => Some(conversation_id),
+        _ => t.active_conversation_id.as_ref(),
+    }
+}
+
+/// The title of a terminal's conversation for its Agents row: the
+/// catalog's (`Terminal.conversation_title`, which the source publishes
+/// for every agent, watched or not), else this client's watch of the
+/// conversation or the one it kept (`titles`), else the terminal's own
+/// title (`Terminal.title`, what the agent set on its terminal: an agent
+/// whose records carry no title still names its session there), else none
+/// (the row keeps its own title). The catalog's wins over a watch: while a
+/// conversation is read the source publishes the reader's own title there,
+/// so a watch is newer only until that publish, and every device shows the
+/// same one.
+fn conversation_title(t: &Terminal, titles: Option<&HashMap<String, String>>) -> Option<String> {
+    let given = |s: &&str| !s.trim().is_empty();
+    t.conversation_title
+        .as_deref()
+        .filter(given)
+        .or_else(|| conversation_of(t).and_then(|c| titles?.get(c.as_str())).map(String::as_str).filter(given))
+        .or_else(|| t.title.as_deref().filter(given))
+        .map(|s| s.trim().to_owned())
+}
+
+/// Rule 8: the agent's group, and its place among the group's states
+/// (blocked, error, working; one for Done and Idle).
+fn agent_group(st: &CatalogState, t: &Terminal) -> (AgentGroup, u8) {
+    let state = t.status.as_ref().map(|s| s.state.as_str());
+    match state {
+        Some("blocked") => (AgentGroup::Active, 0),
+        Some("error") => (AgentGroup::Active, 1),
+        Some("working") => (AgentGroup::Active, 2),
+        _ if t.agent.is_none() && t.launch.is_some() => (AgentGroup::Active, 2),
+        Some("done") if !st.alerts_muted(t.id.as_str()) => (AgentGroup::Done, 0),
+        _ => (AgentGroup::Idle, 0),
+    }
+}
+
+/// Rule 8 over the Agents rows of `prepared` (`agents`, in the tree's order).
+fn agent_groups(prepared: &[Prepared], agents: &[SidebarNode]) -> Vec<SidebarAgentGroup> {
+    let mut keyed: Vec<(AgentGroup, u8, std::cmp::Reverse<&str>, &str)> = Vec::new();
+    for n in agents {
+        let found = prepared.iter().find(|p| n.machine_id.as_ref() == Some(p.src.id)).and_then(|p| {
+            let st = p.st?;
+            Some((st, st.terminal(n.terminal_id.as_ref()?.as_str())?))
+        });
+        let Some((st, t)) = found else { continue };
+        let (g, rank) = agent_group(st, t);
+        let at = t.status.as_ref().map(|s| s.observed_at.as_str()).unwrap_or("");
+        keyed.push((g, rank, std::cmp::Reverse(at), n.id.as_str()));
+    }
+    // Stable: the tree's order among equals.
+    keyed.sort_by(|a, b| (a.0 as u8, a.1, a.2).cmp(&(b.0 as u8, b.1, b.2)));
+    let mut out: Vec<SidebarAgentGroup> = Vec::new();
+    for (g, _, _, id) in keyed {
+        match out.last_mut() {
+            Some(last) if last.group == g => last.agents.push(id.to_owned()),
+            _ => out.push(SidebarAgentGroup { group: g, agents: vec![id.to_owned()] }),
+        }
+    }
+    out
 }
 
 /// The title the user gave an agent's place by hand, if any: a tab
@@ -1286,6 +1398,7 @@ pub fn project_with_groups(
             marks: rolled(&children),
             own_marks: Vec::new(),
             muted: false,
+            conversation_title: None,
             actions: Vec::new(),
             children,
             runtimes: Vec::new(),
@@ -1353,6 +1466,7 @@ pub fn project_with_groups(
     Sidebar {
         shared_projects,
         machines: machine_nodes,
+        agent_groups: agent_groups(&prepared, &agents),
         agents,
         groups: groups_of(&prepared, stores, prefs),
         group_home: group_home_of(&prepared, stores, prefs),
@@ -1396,6 +1510,7 @@ fn source<'a>(m: &'a MachineView, catalog: Option<(&'a CatalogState, bool, bool)
                     crate::route::RouteKind::Direct | crate::route::RouteKind::RelayDirect
                 )
         }),
+        titles: None,
     }
 }
 
@@ -1409,12 +1524,30 @@ impl Client {
         // Shared, not copied: the projection only reads them.
         let catalogs: Vec<Option<crate::client::SharedCatalog>> =
             machines.iter().map(|m| self.catalog_shared(&m.id)).collect();
+        let titles = self.conversation_titles();
         let sources: Vec<SidebarSource> = machines
             .iter()
             .zip(&catalogs)
-            .map(|(m, c)| source(m, c.as_ref().map(|c| (&*c.state, c.stale, c.held))))
+            .map(|(m, c)| SidebarSource {
+                titles: titles.get(&m.id),
+                ..source(m, c.as_ref().map(|c| (&*c.state, c.stale, c.held)))
+            })
             .collect();
         project_with_groups(&sources, &self.groups(), prefs)
+    }
+
+    /// The titles of the conversations this client knows, by machine and
+    /// conversation id: a watched conversation's (its state now), else the
+    /// one this device kept from an earlier run. An Agents row takes the
+    /// catalog's before these ([`conversation_title`]).
+    fn conversation_titles(&self) -> HashMap<MachineId, HashMap<String, String>> {
+        let mut out: HashMap<MachineId, HashMap<String, String>> = HashMap::new();
+        let mut put = |(m, c, t): (MachineId, String, String)| {
+            out.entry(m).or_default().insert(c, t);
+        };
+        self.kept_titles().into_iter().for_each(&mut put);
+        self.kept_watches().lock().unwrap().titles().into_iter().for_each(&mut put);
+        out
     }
 }
 
@@ -1507,7 +1640,183 @@ mod tests {
             held: false,
             group_writes: true,
             first_hub_local: false,
+            titles: None,
         }
+    }
+
+    /// One workspace, one tab, a pane per agent: (terminal id, state,
+    /// observed at, muted, conversation id).
+    fn agents_catalog(agents: &[(&str, Option<&str>, &str, bool, Option<&str>)]) -> CatalogState {
+        CatalogState::from_snapshot(serde_json::from_value(agents_snapshot(agents)).unwrap()).unwrap()
+    }
+
+    /// [`agents_catalog`]'s snapshot.
+    fn agents_snapshot(agents: &[(&str, Option<&str>, &str, bool, Option<&str>)]) -> Value {
+        let pids: Vec<String> = agents.iter().map(|a| format!("{}-pane", a.0)).collect();
+        let layout = pids.iter().rev().fold(Value::Null, |rest, p| {
+            let leaf = json!({"kind": "pane", "pane_id": p});
+            if rest.is_null() { leaf } else { json!({"kind": "split", "axis": "horizontal", "ratio": 0.5, "first": leaf, "second": rest}) }
+        });
+        let panes: Vec<Value> = agents
+            .iter()
+            .map(|a| json!({"id": format!("{}-pane", a.0), "runtime_id": "rt-A", "workspace_id": "w",
+                "tab_id": "w-tab", "title": null, "content": {"kind": "terminal", "terminal_id": a.0},
+                "revision": "1"}))
+            .collect();
+        let terminals: Vec<Value> = agents
+            .iter()
+            .map(|(t, state, at, muted, conv)| {
+                let status = state.map(|s| json!({"state": s, "reason": null, "source": "backend_detected", "observed_at": at}));
+                json!({"id": t, "runtime_id": "rt-A", "lifecycle": "live", "parent_terminal_id": null,
+                    "cwd": null, "title": null, "status": status,
+                    "agent": {"kind": "codex", "name": null, "identified_by": "backend"},
+                    "active_conversation_id": conv,
+                    "chat_binding": {"state": "unavailable", "revision": "0", "reason": "x"},
+                    "write_gate": "free", "transcript_state": "unsupported", "capabilities": [],
+                    "muted": muted, "revision": "1"})
+            })
+            .collect();
+        let snap = json!({"machine_id": "A", "revision": "1",
+            "runtimes": [{"id": "rt-A", "machine_id": "A", "backend": "herdr", "session_name": "default",
+                "epoch": "e", "revision": "1", "freshness": "live", "observed_at": "x", "capabilities": []}],
+            "workspaces": [{"id": "w", "runtime_id": "rt-A", "label": "W", "order": 0, "active_tab_id": null,
+                "worktree": null, "branch": null, "revision": "1"}],
+            "tabs": [{"id": "w-tab", "workspace_id": "w", "label": "1", "order": 0, "pane_ids": pids,
+                "layout": layout, "revision": "1"}],
+            "panes": panes, "terminals": terminals});
+        snap
+    }
+
+    fn grouped(s: &Sidebar) -> Vec<(AgentGroup, Vec<&str>)> {
+        s.agent_groups
+            .iter()
+            .map(|g| (g.group, g.agents.iter().map(|a| a.strip_prefix("agent:").unwrap()).collect()))
+            .collect()
+    }
+
+    #[test]
+    fn agents_fall_into_active_done_and_idle_by_state_and_latest_activity() {
+        let at = |m: u8| format!("2026-01-01T00:{m:02}:00Z");
+        let (a1, a2, a3, a4, a5, a7, a8, a9, a10) = (at(1), at(2), at(3), at(4), at(5), at(7), at(8), at(9), at(10));
+        let c = agents_catalog(&[
+            ("idle", Some("idle"), &a5, false, None),
+            ("work-old", Some("working"), &a1, false, None),
+            ("blocked", Some("blocked"), &a2, false, None),
+            ("done-old", Some("done"), &a3, false, None),
+            ("seen", Some("idle"), &a9, false, None),
+            ("done-new", Some("done"), &a9, false, None),
+            ("work-new", Some("working"), &a8, false, None),
+            ("unknown", Some("unknown"), &a7, false, None),
+            ("none", None, "", false, None),
+            ("muted-done", Some("done"), &a10, true, None),
+            ("error", Some("error"), &a4, false, None),
+        ]);
+        let id = MachineId::from("A");
+        let s = project(&[src(&id, "A", Some(&c))], &SidebarPrefs::default());
+        assert_eq!(
+            grouped(&s),
+            vec![
+                (AgentGroup::Active, vec!["blocked", "error", "work-new", "work-old"]),
+                (AgentGroup::Done, vec!["done-new", "done-old"]),
+                // A muted agent's done is no news; a seen done is idle.
+                (AgentGroup::Idle, vec!["muted-done", "seen", "unknown", "idle", "none"]),
+            ]
+        );
+        // The flat list (the iPad's and iPhone's) keeps the tree's order.
+        assert_eq!(ids(&s.agents)[..3], ["agent:idle", "agent:work-old", "agent:blocked"]);
+    }
+
+    #[test]
+    fn a_group_without_agents_is_left_out() {
+        let c = agents_catalog(&[("a", Some("idle"), "2026-01-01T00:00:00Z", false, None), ("b", Some("done"), "x", false, None)]);
+        let id = MachineId::from("A");
+        let s = project(&[src(&id, "A", Some(&c))], &SidebarPrefs::default());
+        assert_eq!(grouped(&s), vec![(AgentGroup::Done, vec!["b"]), (AgentGroup::Idle, vec!["a"])]);
+        let none = project(&[src(&id, "A", None)], &SidebarPrefs::default());
+        assert!(none.agent_groups.is_empty());
+    }
+
+    #[test]
+    fn an_agents_row_carries_its_conversations_title_when_known() {
+        let c = agents_catalog(&[
+            ("titled", Some("idle"), "x", false, Some("c1")),
+            ("untitled", Some("idle"), "x", false, Some("c2")),
+            ("unbound", Some("idle"), "x", false, None),
+        ]);
+        let id = MachineId::from("A");
+        let titles: HashMap<String, String> =
+            [("c1".to_owned(), "Fix the parser".to_owned()), ("c2".to_owned(), " ".to_owned())].into();
+        let s = project(&[SidebarSource { titles: Some(&titles), ..src(&id, "A", Some(&c)) }], &SidebarPrefs::default());
+        let got: Vec<(&str, Option<&str>)> =
+            s.agents.iter().map(|n| (n.title.as_str(), n.conversation_title.as_deref())).collect();
+        // The agent's name stays the title (the iPad's and iPhone's lists).
+        assert_eq!(got, vec![("codex", Some("Fix the parser")), ("codex", None), ("codex", None)]);
+        let before = project(&[src(&id, "A", Some(&c))], &SidebarPrefs::default());
+        let ch = changes(&before, &s);
+        assert_eq!(ch.changed, vec!["agent:titled"]);
+    }
+
+    /// The catalog's conversation title comes first, then this client's
+    /// watched or kept one, then none (the agent's name stays the title);
+    /// a blank one counts as none. Before: only the client's own titles.
+    #[test]
+    fn an_agents_row_takes_the_catalogs_conversation_title_first() {
+        let mut snap = agents_snapshot(&[
+            ("both", Some("idle"), "x", false, Some("c1")),
+            ("catalog", Some("idle"), "x", false, Some("c2")),
+            ("client", Some("idle"), "x", false, Some("c3")),
+            ("blank", Some("idle"), "x", false, Some("c4")),
+        ]);
+        for (t, title) in snap["terminals"].as_array_mut().unwrap().iter_mut().zip(["Source title", "Unwatched", "", " "]) {
+            if !title.is_empty() {
+                t["conversation_title"] = json!(title);
+            }
+        }
+        let c = CatalogState::from_snapshot(serde_json::from_value(snap).unwrap()).unwrap();
+        let id = MachineId::from("A");
+        let titles: HashMap<String, String> = [("c1", "Watched title"), ("c3", "Kept title"), ("c4", "Watched four")]
+            .map(|(k, v)| (k.to_owned(), v.to_owned()))
+            .into();
+        let s = project(&[SidebarSource { titles: Some(&titles), ..src(&id, "A", Some(&c)) }], &SidebarPrefs::default());
+        let got: Vec<(&str, Option<&str>)> = s.agents.iter().map(|n| (n.title.as_str(), n.conversation_title.as_deref())).collect();
+        assert_eq!(
+            got,
+            vec![("codex", Some("Source title")), ("codex", Some("Unwatched")), ("codex", Some("Kept title")), ("codex", Some("Watched four"))]
+        );
+        // Without the client's titles: the catalog's alone.
+        let s = project(&[src(&id, "A", Some(&c))], &SidebarPrefs::default());
+        let got: Vec<Option<&str>> = s.agents.iter().map(|n| n.conversation_title.as_deref()).collect();
+        assert_eq!(got, vec![Some("Source title"), Some("Unwatched"), None, None]);
+    }
+
+    /// A session without a conversation title anywhere (an agent whose
+    /// records carry none) is titled by what the agent set on its terminal;
+    /// a conversation title, the catalog's or this client's, comes before
+    /// it. Before: such a row had no title of its own and showed its tab's
+    /// label or the agent's name.
+    #[test]
+    fn an_agents_row_without_a_conversation_title_takes_its_terminals_own() {
+        let mut snap = agents_snapshot(&[
+            ("terminal", Some("idle"), "x", false, Some("c1")),
+            ("catalog", Some("idle"), "x", false, Some("c2")),
+            ("client", Some("idle"), "x", false, Some("c3")),
+            ("blank", Some("idle"), "x", false, Some("c4")),
+            ("unbound", Some("idle"), "x", false, None),
+        ]);
+        let own = [" Describe pebbles ", "Terminal two", "Terminal three", " ", "Terminal five"];
+        for (t, title) in snap["terminals"].as_array_mut().unwrap().iter_mut().zip(own) {
+            t["title"] = json!(title);
+        }
+        snap["terminals"][1]["conversation_title"] = json!("Source title");
+        let c = CatalogState::from_snapshot(serde_json::from_value(snap).unwrap()).unwrap();
+        let id = MachineId::from("A");
+        let titles: HashMap<String, String> = [("c3".to_owned(), "Kept title".to_owned())].into();
+        let s = project(&[SidebarSource { titles: Some(&titles), ..src(&id, "A", Some(&c)) }], &SidebarPrefs::default());
+        let got: Vec<Option<&str>> = s.agents.iter().map(|n| n.conversation_title.as_deref()).collect();
+        assert_eq!(
+            got,
+            vec![Some("Describe pebbles"), Some("Source title"), Some("Kept title"), None, Some("Terminal five")]
+        );
     }
 
     #[test]

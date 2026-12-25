@@ -439,6 +439,7 @@ pub fn map_snapshot(
             active_conversation_id: None,
             chat_binding: chat_binding_unavailable(p.agent.is_some()),
             write_gate: WriteGate::Free,
+            conversation_title: None,
             transcript_state: TranscriptState::Unsupported,
             capabilities: Vec::new(),
             busy: None,

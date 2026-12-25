@@ -102,6 +102,21 @@ pub struct AgentDef {
     /// thread's name (03.03 §2.1); `None`: the agent has none, or Yahui does
     /// not attach to it.
     pub server: Option<&'static crate::server::ServerDef>,
+    /// The session's title by a bounded read of its session file (path,
+    /// session id): what the catalog carries for a conversation nobody
+    /// watches (`Terminal.conversation_title`; a watched one's comes from
+    /// its reader's `info.title`). `Some(title)`: the title the records it
+    /// reads set, by the reader's own rule; `None`: they hold no title
+    /// record, and the title read before stands. `None` here: no bounded
+    /// read finds it (the records carry none, or only a whole read would).
+    pub title: Option<fn(&Path, &str) -> Option<Option<String>>>,
+    /// The title the agent set on its terminal without the marks it puts in
+    /// it for its own state (a spinner frame while it works), which the
+    /// backend's stripped title keeps when they are not at its start: the
+    /// terminal's `title` in the catalog. `None` from the function: a title
+    /// not in the agent's form, kept as it is; `None` here: the backend's
+    /// title is the agent's own.
+    pub terminal_title: Option<fn(&str) -> Option<String>>,
 }
 
 impl AgentDef {
@@ -177,6 +192,8 @@ pub static AGENTS: &[AgentDef] = &[
         session_check: None,
         started_with: None,
         server: None,
+        title: Some(claude::title_of),
+        terminal_title: None,
     },
     AgentDef {
         kind: codex::KIND,
@@ -201,6 +218,10 @@ pub static AGENTS: &[AgentDef] = &[
         session_check: Some(&CODEX_SESSION_CHECK),
         started_with: Some(started_codex),
         server: Some(&crate::codex_server::SERVER),
+        // Its records carry no title: the thread's name comes from its
+        // background server.
+        title: None,
+        terminal_title: None,
     },
     AgentDef {
         kind: pi::KIND,
@@ -225,6 +246,8 @@ pub static AGENTS: &[AgentDef] = &[
         session_check: None,
         started_with: None,
         server: None,
+        title: Some(pi::title_of),
+        terminal_title: None,
     },
     AgentDef {
         kind: pi::OMP_KIND,
@@ -250,6 +273,9 @@ pub static AGENTS: &[AgentDef] = &[
         session_check: None,
         started_with: None,
         server: None,
+        title: Some(pi::title_of),
+        // `π <mark> <title>`: the mark is a spinner frame while it works.
+        terminal_title: Some(pi::omp_terminal_title),
     },
     AgentDef {
         kind: opencode::KIND,
@@ -277,6 +303,8 @@ pub static AGENTS: &[AgentDef] = &[
         session_check: None,
         started_with: None,
         server: None,
+        title: Some(opencode::title_of),
+        terminal_title: None,
     },
     AgentDef {
         kind: agy::KIND,
@@ -304,8 +332,53 @@ pub static AGENTS: &[AgentDef] = &[
         session_check: None,
         started_with: None,
         server: None,
+        // Its records carry no title.
+        title: None,
+        terminal_title: None,
     },
 ];
+
+/// Bytes from the end of a session file a title read looks at
+/// ([`AgentDef::title`]): a fixed bound, whatever the file's size.
+pub const TITLE_TAIL: u64 = 64 * 1024;
+
+fn has(line: &[u8], needle: &[u8]) -> bool {
+    line.windows(needle.len()).any(|w| w == needle)
+}
+
+/// The records of the last `max` bytes of a JSON-lines file, in file
+/// order, for a bounded read: a line that starts before them, and one
+/// still being written (no newline yet), are left out; so is a line with
+/// none of `needles` (not parsed) and one that is no JSON object. `None`:
+/// the file cannot be read.
+pub(crate) fn tail_records(path: &Path, max: u64, needles: &[&[u8]]) -> Option<Vec<Value>> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(path).ok()?;
+    let len = f.metadata().ok()?.len();
+    // One byte before the window: a line that starts right at it is whole.
+    let from = len.saturating_sub(max).saturating_sub(1);
+    f.seek(SeekFrom::Start(from)).ok()?;
+    let mut buf = Vec::new();
+    f.take(max + 1).read_to_end(&mut buf).ok()?;
+    let mut lines: Vec<&[u8]> = buf.split(|b| *b == b'\n').collect();
+    lines.pop();
+    if from > 0 && !lines.is_empty() {
+        lines.remove(0);
+    }
+    Some(lines.into_iter().filter(|l| needles.iter().any(|n| has(l, n))).filter_map(|l| serde_json::from_slice::<Value>(l).ok()).filter(Value::is_object).collect())
+}
+
+/// The first `n` records of a JSON-lines file, within its first 64 KB.
+/// `None`: the file cannot be read.
+pub(crate) fn head_records(path: &Path, n: usize) -> Option<Vec<Value>> {
+    use std::io::Read;
+    let f = std::fs::File::open(path).ok()?;
+    let mut buf = Vec::new();
+    f.take(64 * 1024).read_to_end(&mut buf).ok()?;
+    let mut lines: Vec<&[u8]> = buf.split(|b| *b == b'\n').collect();
+    lines.pop();
+    Some(lines.into_iter().take(n).filter_map(|l| serde_json::from_slice::<Value>(l).ok()).filter(Value::is_object).collect())
+}
 
 /// The follower of a conversation of agent `def`: its session file, or the
 /// session `session` in opencode's database at `path`.
@@ -1490,5 +1563,91 @@ mod tests {
         assert_eq!(find("Claude").unwrap().kind, "claude");
         assert_eq!(find("claude-code").unwrap().kind, "claude");
         assert!(find("unknown-agent").is_none());
+    }
+}
+
+#[cfg(test)]
+mod title_tests {
+    //! The bounded title reads ([`AgentDef::title`]) over hand-written
+    //! session files: what they read, and that a title outside what they
+    //! read is not found. Every record is CONSTRUCTED with invented text.
+    use super::*;
+    use std::io::Write;
+
+    fn append(path: &Path, lines: &[serde_json::Value]) {
+        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
+        for l in lines {
+            writeln!(f, "{l}").unwrap();
+        }
+    }
+
+    /// More than [`TITLE_TAIL`] bytes of records that are no title.
+    fn filler(path: &Path, kind: &str) {
+        let line = serde_json::json!({"type": kind, "text": "x".repeat(1000)});
+        append(path, &vec![line; 80]);
+    }
+
+    #[test]
+    fn claudes_title_is_read_from_the_end_of_its_file_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s1.jsonl");
+        append(&path, &[serde_json::json!({"type": "ai-title", "aiTitle": "Early title"})]);
+        assert_eq!(claude::title_of(&path, "s1"), Some(Some("Early title".into())));
+        // Pushed out of the bounded part: not read, so not found.
+        filler(&path, "assistant");
+        assert!(std::fs::metadata(&path).unwrap().len() > TITLE_TAIL);
+        assert_eq!(claude::title_of(&path, "s1"), None);
+        append(&path, &[serde_json::json!({"type": "ai-title", "aiTitle": "Parser fix"})]);
+        assert_eq!(claude::title_of(&path, "s1"), Some(Some("Parser fix".into())));
+        // The user's own title stands over a later generated one.
+        append(&path, &[serde_json::json!({"type": "custom-title", "customTitle": "Release notes"}), serde_json::json!({"type": "ai-title", "aiTitle": "Later"})]);
+        assert_eq!(claude::title_of(&path, "s1"), Some(Some("Release notes".into())));
+        assert_eq!(claude::title_of(&dir.path().join("none.jsonl"), "s1"), None);
+    }
+
+    #[test]
+    fn a_pi_familys_title_is_read_from_its_first_records_and_its_end() {
+        let dir = tempfile::tempdir().unwrap();
+        // omp's title slot before the header, then a long session.
+        let omp = dir.path().join("omp.jsonl");
+        append(&omp, &[serde_json::json!({"type": "title", "title": "Slot title"}), serde_json::json!({"type": "session", "id": "s1", "cwd": "/w"})]);
+        filler(&omp, "message");
+        assert_eq!(pi::title_of(&omp, "s1"), Some(Some("Slot title".into())));
+        // pi's header without a title, a rename at the end.
+        let plain = dir.path().join("pi.jsonl");
+        append(&plain, &[serde_json::json!({"type": "session", "id": "s2", "cwd": "/w"})]);
+        filler(&plain, "message");
+        assert_eq!(pi::title_of(&plain, "s2"), None);
+        append(&plain, &[serde_json::json!({"type": "session_info", "id": "e1", "name": "Renamed"})]);
+        assert_eq!(pi::title_of(&plain, "s2"), Some(Some("Renamed".into())));
+        // Pushed out of the end: nothing found (the title read before stands).
+        filler(&plain, "message");
+        assert_eq!(pi::title_of(&plain, "s2"), None);
+    }
+
+    #[test]
+    fn opencodes_title_is_its_sessions_row() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("opencode.db");
+        {
+            let c = rusqlite::Connection::open(&db).unwrap();
+            c.execute_batch(
+                "create table session_v2 (id text primary key, title text);
+                 insert into session_v2 values ('ses_a', 'Fix the parser'), ('ses_b', null);",
+            )
+            .unwrap();
+        }
+        assert_eq!(opencode::title_of(&db, "ses_a"), Some(Some("Fix the parser".into())));
+        assert_eq!(opencode::title_of(&db, "ses_b"), None);
+        assert_eq!(opencode::title_of(&db, "ses_c"), None);
+    }
+
+    #[test]
+    fn agents_whose_records_carry_no_title_have_no_bounded_read() {
+        assert!(find("codex").unwrap().title.is_none());
+        assert!(find(agy::KIND).unwrap().title.is_none());
+        for kind in ["claude", pi::KIND, pi::OMP_KIND, opencode::KIND] {
+            assert!(find(kind).unwrap().title.is_some(), "{kind}");
+        }
     }
 }

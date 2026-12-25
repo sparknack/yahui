@@ -503,6 +503,13 @@ pub struct Terminal {
     pub active_conversation_id: Option<ConversationId>,
     /// Which conversation the terminal's agent process is bound to.
     pub chat_binding: crate::agent::ChatBinding,
+    /// The title of the conversation `chat_binding` is bound to (its
+    /// session's `info.title`), as the source knows it for every agent
+    /// terminal, watched or not. Absent when none is bound, when the
+    /// session has no title (yet, or none the source reads without its
+    /// whole record), and from an older source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_title: Option<String>,
     pub write_gate: WriteGate,
     pub transcript_state: TranscriptState,
     pub capabilities: Vec<String>,

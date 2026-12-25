@@ -2294,6 +2294,17 @@ impl Client {
         self.inner.st.lock().unwrap().kept.conversation(machine, conversation).cloned()
     }
 
+    /// The titles of the conversations this device kept (machine,
+    /// conversation id, title).
+    pub(crate) fn kept_titles(&self) -> Vec<(MachineId, String, String)> {
+        let st = self.inner.st.lock().unwrap();
+        st.kept
+            .conversations()
+            .iter()
+            .filter_map(|k| Some((k.machine_id.clone(), k.conversation_id.clone(), k.snapshot.info.title.clone()?)))
+            .collect()
+    }
+
     /// The conversation's reading place (the place, its item): this run's,
     /// else the one kept.
     pub(crate) fn kept_place(&self, machine: &MachineId, conversation: &str) -> (Option<String>, Option<yahui_protocol::agent::ItemId>) {

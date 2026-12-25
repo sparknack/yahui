@@ -269,6 +269,7 @@ public final class LiveClient: ClientAPI, @unchecked Sendable {
         return SidebarTree(sharedProjects: sidebar.sharedProjects.map(Self.row),
                            machines: sidebar.machines.map(Self.row),
                            agents: sidebar.agents.map(Self.row),
+                           agentGroups: sidebar.agentGroups.map(Self.agentGroup),
                            groups: groups, groupHome: sidebar.groupHome)
     }
 
@@ -573,7 +574,18 @@ public final class LiveClient: ClientAPI, @unchecked Sendable {
             status: n.status.map(rowStatus), ownStatus: n.ownStatus.map(rowStatus), ownAttentionCount: Int(n.ownAttention),
             marks: n.marks.map(rowAgent), ownMarks: n.ownMarks.map(rowAgent), muted: n.muted,
             actions: n.actions.map { SidebarRowAction(kind: $0.kind, runtimeId: $0.runtimeId) },
-            collapsed: n.collapsed, children: n.children.map(row), runtimes: n.runtimes.map(row), hue: n.hue.map(Int.init))
+            collapsed: n.collapsed, children: n.children.map(row), runtimes: n.runtimes.map(row), hue: n.hue.map(Int.init),
+            conversationTitle: n.conversationTitle)
+    }
+
+    static func agentGroup(_ g: SidebarAgentGroup) -> SidebarAgentGroupRow {
+        // (AppState and the FFI both name a `SidebarAgentGroupKind`.)
+        let kind: AppState.SidebarAgentGroupKind = switch g.group {
+        case .active: .active
+        case .done: .done
+        case .idle: .idle
+        }
+        return SidebarAgentGroupRow(kind: kind, agents: g.agents)
     }
 
     static func rowStatus(_ s: SidebarStatus) -> SidebarRowStatus {

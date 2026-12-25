@@ -26,6 +26,44 @@ pub const OMP_KIND: &str = "omp";
 /// Messages omp marks as aborts that are not errors.
 const ABORT_SENTINELS: &[&str] = &["Interrupted by user", "Request was aborted", "__omp.silent_abort__"];
 
+/// The title a record of type `t` sets: the header's (`session`) and
+/// omp's title slot (`title`) when they carry one, a rename
+/// (`session_info`, `title_change`) always; `None` for any other record,
+/// and a header or slot without one. The reader and the bounded read
+/// ([`title_of`]) both go by it.
+fn title_record(t: &str, v: &Value) -> Option<Option<String>> {
+    let s = |p: &str| v.pointer(p).and_then(Value::as_str).map(str::to_owned);
+    match t {
+        "session" => s("/title").map(Some),
+        "title" => s("/title").filter(|t| !t.is_empty()).map(Some),
+        "session_info" | "title_change" => Some(s("/name").or_else(|| s("/title"))),
+        _ => None,
+    }
+}
+
+/// The session's title from its file's first two records (the header, and
+/// omp's title slot, which omp rewrites in place) and its last
+/// [`TITLE_TAIL`](crate::agents::TITLE_TAIL) bytes, in file order: the
+/// last title record's ([`AgentDef::title`](crate::agents::AgentDef::title));
+/// `None` when they hold none.
+pub fn title_of(path: &Path, _session: &str) -> Option<Option<String>> {
+    let needles: [&[u8]; 3] = [b"\"title\"", b"\"session_info\"", b"\"title_change\""];
+    let head = crate::agents::head_records(path, 2)?;
+    let tail = crate::agents::tail_records(path, crate::agents::TITLE_TAIL, &needles)?;
+    head.iter().chain(tail.iter()).filter_map(|v| title_record(v.get("type")?.as_str()?, v)).last()
+}
+
+/// omp's terminal title without its mark
+/// ([`AgentDef::terminal_title`](crate::agents::AgentDef::terminal_title)):
+/// omp writes `π <mark> <title>`, the mark `>` at rest and a spinner frame
+/// while it works, the title its session's, else its folder's name
+/// (observed on omp 19.8.12). `None`: a title not in that form.
+pub fn omp_terminal_title(s: &str) -> Option<String> {
+    let (mark, title) = s.trim().strip_prefix("π ")?.split_once(' ')?;
+    let title = title.trim();
+    (mark.chars().count() == 1 && !title.is_empty()).then(|| title.to_owned())
+}
+
 pub fn factory(path: &Path) -> Box<dyn Format> {
     Box::new(Pi::new(path))
 }
@@ -818,11 +856,11 @@ impl Format for Pi {
             "session" => {
                 let cwd = rec.str("/cwd").map(str::to_owned);
                 let started = ts.map(str::to_owned);
-                let title = rec.str("/title").map(str::to_owned);
+                let title = title_record(t, rec.value);
                 p.set_info(|i| {
                     i.cwd = cwd;
                     i.started_at = i.started_at.take().or(started);
-                    if title.is_some() {
+                    if let Some(title) = title {
                         i.title = title;
                     }
                 });
@@ -832,8 +870,7 @@ impl Format for Pi {
                 return Outcome::Mapped;
             }
             "title" => {
-                let title = rec.str("/title").map(str::to_owned).filter(|t| !t.is_empty());
-                if title.is_some() {
+                if let Some(title) = title_record(t, rec.value) {
                     p.set_info(|i| i.title = title);
                 }
                 return Outcome::Mapped;
@@ -961,7 +998,7 @@ impl Format for Pi {
             "custom_message" => self.custom_message(p, rec, &id, ""),
             "label" => Outcome::Hidden("label"),
             "session_info" | "title_change" => {
-                let name = rec.str("/name").or_else(|| rec.str("/title")).map(str::to_owned);
+                let name = title_record(t, rec.value).flatten();
                 p.set_info(|i| i.title = name);
                 Outcome::Mapped
             }

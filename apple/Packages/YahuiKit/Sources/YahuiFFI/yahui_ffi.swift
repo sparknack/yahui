@@ -12494,6 +12494,10 @@ public struct Sidebar: Equatable, Hashable {
     public var machines: [SidebarNode]
     public var agents: [SidebarNode]
     /**
+     * The agents in groups (Active, Done, Idle; each only with agents).
+     */
+    public var agentGroups: [SidebarAgentGroup]
+    /**
      * Every store's groups: stores in the machine order, groups in their
      * store's order.
      */
@@ -12508,6 +12512,9 @@ public struct Sidebar: Equatable, Hashable {
     // declare one manually.
     public init(sharedProjects: [SidebarNode], machines: [SidebarNode], agents: [SidebarNode], 
         /**
+         * The agents in groups (Active, Done, Idle; each only with agents).
+         */agentGroups: [SidebarAgentGroup], 
+        /**
          * Every store's groups: stores in the machine order, groups in their
          * store's order.
          */groups: [SidebarGroup], 
@@ -12518,6 +12525,7 @@ public struct Sidebar: Equatable, Hashable {
         self.sharedProjects = sharedProjects
         self.machines = machines
         self.agents = agents
+        self.agentGroups = agentGroups
         self.groups = groups
         self.groupHome = groupHome
     }
@@ -12541,6 +12549,7 @@ public struct FfiConverterTypeSidebar: FfiConverterRustBuffer {
                 sharedProjects: FfiConverterSequenceTypeSidebarNode.read(from: &buf), 
                 machines: FfiConverterSequenceTypeSidebarNode.read(from: &buf), 
                 agents: FfiConverterSequenceTypeSidebarNode.read(from: &buf), 
+                agentGroups: FfiConverterSequenceTypeSidebarAgentGroup.read(from: &buf), 
                 groups: FfiConverterSequenceTypeSidebarGroup.read(from: &buf), 
                 groupHome: FfiConverterOptionString.read(from: &buf)
         )
@@ -12550,6 +12559,7 @@ public struct FfiConverterTypeSidebar: FfiConverterRustBuffer {
         FfiConverterSequenceTypeSidebarNode.write(value.sharedProjects, into: &buf)
         FfiConverterSequenceTypeSidebarNode.write(value.machines, into: &buf)
         FfiConverterSequenceTypeSidebarNode.write(value.agents, into: &buf)
+        FfiConverterSequenceTypeSidebarAgentGroup.write(value.agentGroups, into: &buf)
         FfiConverterSequenceTypeSidebarGroup.write(value.groups, into: &buf)
         FfiConverterOptionString.write(value.groupHome, into: &buf)
     }
@@ -12626,6 +12636,70 @@ public func FfiConverterTypeSidebarAction_lift(_ buf: RustBuffer) throws -> Side
 #endif
 public func FfiConverterTypeSidebarAction_lower(_ value: SidebarAction) -> RustBuffer {
     return FfiConverterTypeSidebarAction.lower(value)
+}
+
+
+/**
+ * One Agents group and its rows in order. Control: the Mac's Agents
+ * section draws its groups from these.
+ */
+public struct SidebarAgentGroup: Equatable, Hashable {
+    public var group: SidebarAgentGroupKind
+    /**
+     * Ids of rows of `Sidebar.agents`.
+     */
+    public var agents: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(group: SidebarAgentGroupKind, 
+        /**
+         * Ids of rows of `Sidebar.agents`.
+         */agents: [String]) {
+        self.group = group
+        self.agents = agents
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SidebarAgentGroup: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSidebarAgentGroup: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SidebarAgentGroup {
+        return
+            try SidebarAgentGroup(
+                group: FfiConverterTypeSidebarAgentGroupKind.read(from: &buf), 
+                agents: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SidebarAgentGroup, into buf: inout [UInt8]) {
+        FfiConverterTypeSidebarAgentGroupKind.write(value.group, into: &buf)
+        FfiConverterSequenceString.write(value.agents, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSidebarAgentGroup_lift(_ buf: RustBuffer) throws -> SidebarAgentGroup {
+    return try FfiConverterTypeSidebarAgentGroup.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSidebarAgentGroup_lower(_ value: SidebarAgentGroup) -> RustBuffer {
+    return FfiConverterTypeSidebarAgentGroup.lower(value)
 }
 
 
@@ -13151,6 +13225,12 @@ public struct SidebarNode: Equatable, Hashable {
      * on other rows, whose status and counts leave muted agents out.
      */
     public var muted: Bool
+    /**
+     * Agents rows: the title of the agent's conversation (its session's
+     * `info.title`) when the client knows it. Display: the Mac's Agents
+     * row's title (else `title`).
+     */
+    public var conversationTitle: String?
     public var actions: [SidebarAction]
     public var collapsed: Bool
     public var children: [SidebarNode]
@@ -13200,7 +13280,12 @@ public struct SidebarNode: Equatable, Hashable {
          * Agents rows: the agent's status alerts are muted (its own mute or
          * its tab's): no status and no attention; draw the muted glyph. False
          * on other rows, whose status and counts leave muted agents out.
-         */muted: Bool, actions: [SidebarAction], collapsed: Bool, children: [SidebarNode], 
+         */muted: Bool, 
+        /**
+         * Agents rows: the title of the agent's conversation (its session's
+         * `info.title`) when the client knows it. Display: the Mac's Agents
+         * row's title (else `title`).
+         */conversationTitle: String?, actions: [SidebarAction], collapsed: Bool, children: [SidebarNode], 
         /**
          * Machine rows of a machine with more than one runtime: one row per
          * runtime (id `<machine row id>#<runtime id>`, no children) with that
@@ -13229,6 +13314,7 @@ public struct SidebarNode: Equatable, Hashable {
         self.marks = marks
         self.ownMarks = ownMarks
         self.muted = muted
+        self.conversationTitle = conversationTitle
         self.actions = actions
         self.collapsed = collapsed
         self.children = children
@@ -13272,6 +13358,7 @@ public struct FfiConverterTypeSidebarNode: FfiConverterRustBuffer {
                 marks: FfiConverterSequenceTypeSidebarAgentMark.read(from: &buf), 
                 ownMarks: FfiConverterSequenceTypeSidebarAgentMark.read(from: &buf), 
                 muted: FfiConverterBool.read(from: &buf), 
+                conversationTitle: FfiConverterOptionString.read(from: &buf), 
                 actions: FfiConverterSequenceTypeSidebarAction.read(from: &buf), 
                 collapsed: FfiConverterBool.read(from: &buf), 
                 children: FfiConverterSequenceTypeSidebarNode.read(from: &buf), 
@@ -13301,6 +13388,7 @@ public struct FfiConverterTypeSidebarNode: FfiConverterRustBuffer {
         FfiConverterSequenceTypeSidebarAgentMark.write(value.marks, into: &buf)
         FfiConverterSequenceTypeSidebarAgentMark.write(value.ownMarks, into: &buf)
         FfiConverterBool.write(value.muted, into: &buf)
+        FfiConverterOptionString.write(value.conversationTitle, into: &buf)
         FfiConverterSequenceTypeSidebarAction.write(value.actions, into: &buf)
         FfiConverterBool.write(value.collapsed, into: &buf)
         FfiConverterSequenceTypeSidebarNode.write(value.children, into: &buf)
@@ -19814,6 +19902,83 @@ public func FfiConverterTypeSideStateRecord_lower(_ value: SideStateRecord) -> R
 
 
 
+/**
+ * An Agents group: Active (in a turn or waiting for the user), Done (the
+ * turn ended, nobody has seen it), Idle (the others).
+ */
+
+public enum SidebarAgentGroupKind: Equatable, Hashable {
+    
+    case active
+    case done
+    case idle
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SidebarAgentGroupKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSidebarAgentGroupKind: FfiConverterRustBuffer {
+    typealias SwiftType = SidebarAgentGroupKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SidebarAgentGroupKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .active
+        
+        case 2: return .done
+        
+        case 3: return .idle
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SidebarAgentGroupKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .active:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .done:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .idle:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSidebarAgentGroupKind_lift(_ buf: RustBuffer) throws -> SidebarAgentGroupKind {
+    return try FfiConverterTypeSidebarAgentGroupKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSidebarAgentGroupKind_lower(_ value: SidebarAgentGroupKind) -> RustBuffer {
+    return FfiConverterTypeSidebarAgentGroupKind.lower(value)
+}
+
+
+
 
 public enum SidebarKind: Equatable, Hashable {
     
@@ -22591,6 +22756,31 @@ fileprivate struct FfiConverterSequenceTypeSidebarAction: FfiConverterRustBuffer
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeSidebarAction.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSidebarAgentGroup: FfiConverterRustBuffer {
+    typealias SwiftType = [SidebarAgentGroup]
+
+    public static func write(_ value: [SidebarAgentGroup], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSidebarAgentGroup.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SidebarAgentGroup] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SidebarAgentGroup]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSidebarAgentGroup.read(from: &buf))
         }
         return seq
     }

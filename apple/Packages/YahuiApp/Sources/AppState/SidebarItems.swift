@@ -19,6 +19,8 @@ public struct SidebarItem: Identifiable, Equatable, Sendable {
         /// The Machines section without machines (the view words it by the connection's phase).
         case noMachines
         case noAgents
+        /// The Mac's Agents section: a group's header (`agentGroup`; `count`: its agents), which opens and closes it.
+        case agentGroup
         /// The "Unplaced" group of a machine or workspace (herdr-core).
         case unplaced
         /// A terminal of an Unplaced group (`terminal`).
@@ -63,17 +65,20 @@ public struct SidebarItem: Identifiable, Equatable, Sendable {
     public var terminal: TerminalInfo?
     /// `.needsYou`.
     public var needs: NeedsYouEntry?
-    /// `.groupUnavailable`: how many members.
+    /// `.groupUnavailable`: how many members. `.agentGroup`: how many agents.
     public var count: Int?
+    /// `.agentGroup`.
+    public var agentGroup: SidebarAgentGroupKind?
 
     /// `.needsYouHeader`: the header text. A row in a group's list: its machine (first on line 2,
     /// `SidebarCaption.of`).
     public init(id: String, kind: Kind, section: Section, depth: Int, expanded: Bool? = nil, row: SidebarRow? = nil,
                 text: String? = nil, runtime: String? = nil, machineId: String? = nil, runtimeId: String? = nil,
-                terminal: TerminalInfo? = nil, needs: NeedsYouEntry? = nil, count: Int? = nil) {
+                terminal: TerminalInfo? = nil, needs: NeedsYouEntry? = nil, count: Int? = nil,
+                agentGroup: SidebarAgentGroupKind? = nil) {
         self.id = id; self.kind = kind; self.section = section; self.depth = depth; self.expanded = expanded
         self.row = row; self.text = text; self.runtime = runtime; self.machineId = machineId; self.runtimeId = runtimeId
-        self.terminal = terminal; self.needs = needs; self.count = count
+        self.terminal = terminal; self.needs = needs; self.count = count; self.agentGroup = agentGroup
     }
 
     /// The id of the line that opens and closes an Unplaced group (session-only state).
@@ -107,16 +112,21 @@ public enum SidebarItems {
     /// - A group: its members flat (each with its machine as `text`), then how many are not reachable.
     ///   A group not in the tree is All.
     /// - search: the lines whose title or subtitle contains it (ignoring case), with the lines
-    ///   that lead to them; collapsed rows and Unplaced groups are opened for it.
+    ///   that lead to them; collapsed rows, Agents groups and Unplaced groups are opened for it.
+    /// - agentGroups (the Mac): the Agents section in its groups (`SidebarAgentGroups`), `agentPin`'s row kept in its
+    ///   group and place, each row titled by its conversation; off, one flat list in the tree's order.
     public static func flatten(_ tree: SidebarTree, filter: SidebarFilter, search: String, collapsed: Set<String>,
                                expandedUnplaced: Set<String>, runtimes: (String) -> [RuntimeInfo],
                                unplaced: (String) -> [String?: [TerminalInfo]], needsYou: [NeedsYouSection] = [],
-                               recent: Set<WorkspaceRef> = [], backends: Bool = true) -> [SidebarItem] {
+                               recent: Set<WorkspaceRef> = [], backends: Bool = true, agentGroups: Bool = false,
+                               agentPin: SidebarAgentPin? = nil) -> [SidebarItem] {
         // The builder keeps the lookups only while it runs.
-        withoutActuallyEscaping(runtimes) { runtimes in
+        let layout: AgentsLayout = !agentGroups ? .flat : agentPin.map { AgentsLayout.pinned($0) } ?? .grouped
+        return withoutActuallyEscaping(runtimes) { runtimes in
             withoutActuallyEscaping(unplaced) { unplaced in
                 build(tree, filter: filter, search: search, collapsed: collapsed, expandedUnplaced: expandedUnplaced,
-                      runtimes: runtimes, unplaced: unplaced, needsYou: needsYou, recent: recent, backends: backends)
+                      runtimes: runtimes, unplaced: unplaced, needsYou: needsYou, recent: recent, backends: backends,
+                      agentGroups: layout)
             }
         }
     }
@@ -124,7 +134,7 @@ public enum SidebarItems {
     private static func build(_ tree: SidebarTree, filter: SidebarFilter, search: String, collapsed: Set<String>,
                               expandedUnplaced: Set<String>, runtimes: @escaping (String) -> [RuntimeInfo],
                               unplaced: @escaping (String) -> [String?: [TerminalInfo]], needsYou: [NeedsYouSection],
-                              recent: Set<WorkspaceRef>, backends: Bool) -> [SidebarItem] {
+                              recent: Set<WorkspaceRef>, backends: Bool, agentGroups: AgentsLayout) -> [SidebarItem] {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let searching = !query.isEmpty
         let isOpen: (String) -> Bool = { searching || !collapsed.contains($0) }
@@ -136,7 +146,7 @@ public enum SidebarItems {
         case .all:
             b.projects(tree, always: false)
             b.machines(tree)
-            b.agents(tree)
+            b.agents(tree, agentGroups, isOpen: { searching || SidebarAgentGroups.isOpen($0, flipped: collapsed) })
         case .recent:
             let kept = tree.keeping(recent)
             if kept.machines.isEmpty && kept.sharedProjects.isEmpty {
@@ -282,10 +292,29 @@ public enum SidebarItems {
             }
         }
 
-        mutating func agents(_ tree: SidebarTree) {
+        mutating func agents(_ tree: SidebarTree, _ layout: AgentsLayout, isOpen: (SidebarAgentGroupKind) -> Bool) {
             add(SidebarItem(id: "section:agents", kind: .section, section: .agents, depth: 0))
-            for a in tree.agents { line(a, .agents, 0, expanded: nil) }
             if tree.agents.isEmpty { add(SidebarItem(id: "empty:agents", kind: .noAgents, section: .agents, depth: 0)) }
+            let pin: SidebarAgentPin?
+            switch layout {
+            case .flat:
+                for a in tree.agents { line(a, .agents, 0, expanded: nil) }
+                return
+            case .grouped: pin = nil
+            case .pinned(let p): pin = p
+            }
+            let rows = Dictionary(tree.agents.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            for g in SidebarAgentGroups.pinned(tree.agentGroups, pin) {
+                let open = isOpen(g.kind)
+                add(SidebarItem(id: SidebarAgentGroups.id(g.kind), kind: .agentGroup, section: .agents, depth: 0, expanded: open,
+                                count: g.agents.count, agentGroup: g.kind))
+                guard open else { continue }
+                for id in g.agents {
+                    guard var r = rows[id] else { continue }
+                    if let t = r.conversationTitle, !t.trimmingCharacters(in: .whitespaces).isEmpty { r.title = t }
+                    line(r, .agents, 0, expanded: nil)
+                }
+            }
         }
 
         mutating func needsYou(_ sections: [NeedsYouSection], tree: SidebarTree) {
@@ -323,7 +352,7 @@ public enum SidebarItems {
             switch i.kind {
             case .section, .needsYouHeader: return -1
             // Above the lines at its depth, its machine's Unplaced group included.
-            case .machine: return Double(i.depth) - 0.75
+            case .machine, .agentGroup: return Double(i.depth) - 0.75
             // Above the rows at its depth: a machine's or a workspace's Unplaced group.
             case .unplaced: return Double(i.depth) - 0.5
             case .row, .terminal, .needsYou: return Double(i.depth)
@@ -353,6 +382,9 @@ public enum SidebarItems {
         }
         return items.indices.filter(keep.contains).map { items[$0] }
     }
+
+    /// How the Agents section is laid out: one list (the iPad), or in groups (the Mac), one row pinned.
+    enum AgentsLayout { case flat, grouped, pinned(SidebarAgentPin) }
 
     /// The lines a keyboard move steps through: tree rows, Needs You's agents and unplaced terminals
     /// (headers, a machine's included, and empty lines select nothing). A terminal's line is the keyboard's place only
@@ -414,6 +446,12 @@ extension AppModel {
     /// The sidebar's lines now (All, no search).
     public var sidebarItems: [SidebarItem] { sidebarItems(filter: .all, search: "") }
 
+    /// The Agents section's motion key (`SidebarAgentGroups.motionKey`): the Mac's sidebar animates the changes
+    /// that come with a change of it.
+    public var agentsMotionKey: [String] {
+        SidebarAgentGroups.motionKey(sidebar.shape.agentGroups, pin: sidebar.agentPin, flipped: Set(sidebar.preferences.collapsed))
+    }
+
     /// The sidebar's lines under a filter and a search. Reads the tree's shape (no statuses), the
     /// collapsed rows, the open Unplaced groups, "Show backends" and each machine's runtimes and unplaced terminals:
     /// an agent's status change does not recompute it (each row reads its own status), except
@@ -426,12 +464,91 @@ extension AppModel {
                                     expandedUnplaced: sidebar.expandedUnplaced,
                                     runtimes: { catalog.runtimes($0) }, unplaced: { catalog.unplacedTerminals($0) },
                                     needsYou: filter == .needsYou ? NeedsYou.sections(model: self) : [],
-                                    recent: filter == .recent ? recentWorkspaces : [], backends: preferences.showBackends)
+                                    recent: filter == .recent ? recentWorkspaces : [], backends: preferences.showBackends,
+                                    agentGroups: SidebarAgentGroups.onThisPlatform, agentPin: sidebar.agentPin)
     }
 
     /// This window's filter as the list applies it (a group that is gone is All; so is
     /// Projects while projects are not grouped).
     public var sidebarFilter: SidebarFilter {
         window.sidebarFilter.resolved(in: sidebar.shape, projects: sidebar.preferences.groupProjects)
+    }
+}
+
+/// The Agents row of the pane the user is on, kept in the group it was in when the user arrived, at its place there
+/// (`SidebarAgentGroups.pin`).
+public struct SidebarAgentPin: Equatable, Sendable {
+    public var rowId: String
+    public var kind: SidebarAgentGroupKind
+    /// Its place among the group's rows.
+    public var index: Int
+
+    public init(rowId: String, kind: SidebarAgentGroupKind, index: Int) { self.rowId = rowId; self.kind = kind; self.index = index }
+}
+
+/// The Mac's Agents section in groups (pure; tested). The client library puts each agent in Active, Done or Idle by
+/// its state. The row of the pane the user is on is pinned: it keeps the group and the place it had when the user
+/// arrived, whatever its state does, until the user is on another pane, so a row never moves under the pointer
+/// (and a click on a Done row never sends it into the folded Idle). What the row draws follows its state at once.
+public enum SidebarAgentGroups {
+    /// The Mac only; the iPad's and iPhone's lists stay flat.
+    #if os(macOS)
+    public static let onThisPlatform = true
+    #else
+    public static let onThisPlatform = false
+    #endif
+
+    /// A group's id in the fold store (`SidebarPreferences.collapsed`).
+    public static func id(_ kind: SidebarAgentGroupKind) -> String { "agents:\(kind.rawValue)" }
+
+    static func isGroupId(_ id: String) -> Bool { SidebarAgentGroupKind.allCases.contains { self.id($0) == id } }
+
+    /// Idle starts folded, Active and Done open; the fold store holds the groups the user flipped.
+    public static func isOpen(_ kind: SidebarAgentGroupKind, flipped: Set<String>) -> Bool {
+        (kind != .idle) != flipped.contains(id(kind))
+    }
+
+    /// Whether an Agents row in a group draws its status mark: only to say the agent waits for the user (blocked,
+    /// error) and a muted agent's glyph; the group says every other state.
+    public static func drawsMark(_ mark: StatusMark?) -> Bool {
+        guard let mark else { return false }
+        return mark.muted || mark.state == .blocked || mark.state == .error
+    }
+
+    /// What the Agents section moves by: each group as drawn (the pinned row at its kept place), open or folded, with
+    /// its rows in order. A row that changes group, a group that comes or goes and a fold change it; a row's state,
+    /// title or caption does not, and neither do the list's filter and search, so only the section's own changes move.
+    public static func motionKey(_ groups: [SidebarAgentGroupRow], pin: SidebarAgentPin?, flipped: Set<String>) -> [String] {
+        pinned(groups, pin).flatMap { g in [id(g.kind) + (isOpen(g.kind, flipped: flipped) ? "" : ":folded")] + g.agents }
+    }
+
+    /// The number a group's header shows: its agents' while it is folded, none while open.
+    public static func headerNumber(_ item: SidebarItem) -> Int? {
+        item.kind == .agentGroup && item.expanded == false ? item.count : nil
+    }
+
+    /// `groups` with `pin`'s row in its kept group at its kept place (at most the group's end); the client's groups
+    /// when the row is in none (gone). A group left without rows goes; the kept one comes back for it.
+    public static func pinned(_ groups: [SidebarAgentGroupRow], _ pin: SidebarAgentPin?) -> [SidebarAgentGroupRow] {
+        guard let pin, groups.contains(where: { $0.agents.contains(pin.rowId) }) else { return groups }
+        var byKind: [SidebarAgentGroupKind: [String]] = [:]
+        for g in groups { byKind[g.kind] = g.agents.filter { $0 != pin.rowId } }
+        var rows = byKind[pin.kind] ?? []
+        rows.insert(pin.rowId, at: min(max(pin.index, 0), rows.count))
+        byKind[pin.kind] = rows
+        return SidebarAgentGroupKind.allCases.compactMap { k in
+            byKind[k].flatMap { $0.isEmpty ? nil : SidebarAgentGroupRow(kind: k, agents: $0) }
+        }
+    }
+
+    /// The pin once the user is on `shownRow`'s pane (nil: on no Agents row's pane): the same pin while it is that
+    /// row's; else that row with its group and place in `groups` now (the client's); nil when it is in none.
+    public static func pin(_ current: SidebarAgentPin?, shownRow: String?, groups: [SidebarAgentGroupRow]) -> SidebarAgentPin? {
+        guard let shownRow else { return nil }
+        if let current, current.rowId == shownRow { return current }
+        for g in groups {
+            if let i = g.agents.firstIndex(of: shownRow) { return SidebarAgentPin(rowId: shownRow, kind: g.kind, index: i) }
+        }
+        return nil
     }
 }

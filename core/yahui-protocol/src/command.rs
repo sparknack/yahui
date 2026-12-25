@@ -992,6 +992,26 @@ mod tests {
     }
 
     #[test]
+    fn a_terminal_s_conversation_title_serializes_and_an_older_source_has_none() {
+        let term = json!({"id": "term-1", "runtime_id": "rt-1", "lifecycle": "live", "parent_terminal_id": null,
+                          "cwd": null, "title": null, "status": null, "agent": null, "active_conversation_id": "conv-1",
+                          "chat_binding": {"state": "bound", "revision": "1", "token": "bt-1", "conversation_id": "conv-1",
+                            "agent": {"kind": "claude"}, "follow": "launch_session"},
+                          "conversation_title": "Fix the parser",
+                          "write_gate": "free", "transcript_state": "ready", "capabilities": [], "revision": "2"});
+        let t: crate::catalog::Terminal = serde_json::from_value(term.clone()).unwrap();
+        assert_eq!(t.conversation_title.as_deref(), Some("Fix the parser"));
+        assert!(!t.extra.contains_key("conversation_title"));
+        assert_eq!(serde_json::to_value(&t).unwrap(), term);
+        // An older source, or no title: no key, none written back.
+        let mut old = term.clone();
+        old.as_object_mut().unwrap().remove("conversation_title");
+        let t: crate::catalog::Terminal = serde_json::from_value(old.clone()).unwrap();
+        assert_eq!(t.conversation_title, None);
+        assert_eq!(serde_json::to_value(&t).unwrap(), old);
+    }
+
+    #[test]
     fn pane_move_capability_entries_are_not_required_by_the_command() {
         // Whether a runtime takes left/up or a same-tab destination depends on
         // where the panes are; the backend decides, the bare kind admits it.

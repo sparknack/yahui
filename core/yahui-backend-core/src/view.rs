@@ -1608,6 +1608,7 @@ mod tests {
             active_conversation_id: None,
             chat_binding: yahui_protocol::agent::ChatBinding::unavailable(0.into(), "no_agent"),
             write_gate: WriteGate::Free,
+            conversation_title: None,
             transcript_state: TranscriptState::Unsupported,
             capabilities: Vec::new(),
             busy: None,

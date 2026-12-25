@@ -259,6 +259,16 @@ impl Conv {
     }
 }
 
+/// An agent terminal's title as the agent means it: without the marks the
+/// agent puts in it for its own state ([`AgentDef::terminal_title`]), so it
+/// does not change with every spinner frame while the agent works.
+fn agent_title(t: &mut Terminal) {
+    let own = t.agent.as_ref().and_then(|a| agents::find(&a.kind)?.terminal_title);
+    if let Some(title) = own.zip(t.title.as_deref()).and_then(|(f, s)| f(s)) {
+        t.title = Some(title);
+    }
+}
+
 /// The published status of an agent terminal whose own process status (or
 /// held rows on screen) and record agree that the main session works
 /// (`works`, [`Bind::works_by_record`], [`Bind::works_by_screen`]):
@@ -728,6 +738,9 @@ struct Inner {
     /// The thread name each conversation's agent background server last
     /// gave (`info.title`, applied over its records at every read).
     titles: HashMap<ConversationId, Option<String>>,
+    /// Each bound conversation's title as its records give it, for the
+    /// catalog ([`RecordTitle`], [`AgentService::refresh_titles`]).
+    record_titles: HashMap<ConversationId, RecordTitle>,
     /// The last event of each home's server connection the binder looked
     /// at for switches (connection, sequence number; `agent_server_bind.rs`).
     server_seen: HashMap<PathBuf, (u64, u64)>,
@@ -736,6 +749,35 @@ struct Inner {
     /// source started (`bind_tick`). Never false again.
     indexed: bool,
 }
+
+/// A conversation's title as its records give it, for the catalog
+/// (`Terminal.conversation_title`): its reader's `info.title` while it is
+/// read ([`AgentService::advance`]), else the agent's bounded read
+/// ([`AgentDef::title`]), done again only when the session file changed.
+/// A read that finds no title record keeps the title held.
+#[derive(Debug, Clone, Default)]
+struct RecordTitle {
+    title: Option<String>,
+    /// The file's stamp at the last bounded read (`None`: never read).
+    read_at: Option<FileStamp>,
+    /// When the session file was last looked for, while its path is not
+    /// known ([`LOCATE_EVERY`]).
+    looked_at: Option<Instant>,
+}
+
+/// A session file's size and change time, and its write-ahead log's (a
+/// database's writes land there first).
+type FileStamp = [Option<(u64, std::time::SystemTime)>; 2];
+
+fn file_stamp(path: &std::path::Path) -> FileStamp {
+    let one = |p: &std::path::Path| std::fs::metadata(p).ok().map(|m| (m.len(), m.modified().unwrap_or(std::time::UNIX_EPOCH)));
+    [one(path), one(&PathBuf::from(format!("{}-wal", path.display())))]
+}
+
+/// How often a bound conversation nobody reads, whose session file is not
+/// found yet (an agent binds before its first prompt writes it), is looked
+/// for again for its title.
+const LOCATE_EVERY: Duration = Duration::from_secs(10);
 
 /// How long after the source started a conversation it does not know is at
 /// most refused as not found yet (`index_not_ready`), whether or not the
@@ -968,6 +1010,7 @@ impl AgentService {
                 delivered: HashMap::new(),
                 links: HashMap::new(),
                 titles: HashMap::new(),
+                record_titles: HashMap::new(),
                 server_seen: HashMap::new(),
                 indexed: false,
             }),
@@ -1090,6 +1133,7 @@ impl AgentService {
         changed |= self.refresh_self_status(self.cfg.env.clone()).await;
         changed |= self.link_servers().await;
         changed |= self.server_tick().await;
+        changed |= self.refresh_titles().await;
         {
             let mut inner = self.inner.lock().unwrap();
             if !inner.indexed && read && all.iter().all(|t| inner.probed.contains_key(&t.id)) {
@@ -1153,6 +1197,69 @@ impl AgentService {
         };
         for (def, home, pid) in needs {
             self.attach.need(def, &home, pid);
+        }
+        changed
+    }
+
+    /// The titles of the bound conversations nobody reads
+    /// ([`RecordTitle`]): per binder tick, one stat of each one's session
+    /// file (and its write-ahead log), and the agent's bounded read
+    /// ([`AgentDef::title`]) only when that changed since its last read; a
+    /// file not found yet is looked for every [`LOCATE_EVERY`]. Never a
+    /// whole record: a conversation with a reader takes the reader's title
+    /// ([`Self::advance`]). Whether a title changed.
+    pub(crate) async fn refresh_titles(&self) -> bool {
+        type Todo = (ConversationId, &'static AgentDef, Option<PathBuf>, String, Option<FileStamp>);
+        let todo: Vec<Todo> = {
+            let mut inner = self.inner.lock().unwrap();
+            let Inner { convs, record_titles, .. } = &mut *inner;
+            record_titles.retain(|c, _| convs.get(c).is_some_and(|c| c.terminal.is_some()));
+            let mut todo = Vec::new();
+            for (id, c) in convs.iter().filter(|(_, c)| c.terminal.is_some() && c.reader.is_none() && c.agent.title.is_some()) {
+                let r = record_titles.entry(id.clone()).or_default();
+                if c.path.is_none() {
+                    if r.looked_at.is_some_and(|at| at.elapsed() < LOCATE_EVERY) {
+                        continue;
+                    }
+                    r.looked_at = Some(Instant::now());
+                }
+                todo.push((id.clone(), c.agent, c.path.clone(), c.session_id.clone(), r.read_at));
+            }
+            todo
+        };
+        if todo.is_empty() {
+            return false;
+        }
+        let env = self.cfg.env.clone();
+        let read = tokio::task::spawn_blocking(move || {
+            let mut out = Vec::new();
+            for (id, def, path, session, before) in todo {
+                let Some(path) = path.or_else(|| env.as_ref().and_then(|e| (def.locate)(&session, e))) else { continue };
+                let stamp = file_stamp(&path);
+                if before == Some(stamp) {
+                    continue;
+                }
+                let Some(title_of) = def.title else { continue };
+                let found = title_of(&path, &session);
+                out.push((id, path, stamp, found));
+            }
+            out
+        })
+        .await
+        .unwrap_or_default();
+        let mut inner = self.inner.lock().unwrap();
+        let Inner { convs, record_titles, .. } = &mut *inner;
+        let mut changed = false;
+        for (id, path, stamp, found) in read {
+            // Still bound, and still nobody reads it.
+            let Some(c) = convs.get_mut(&id).filter(|c| c.terminal.is_some() && c.reader.is_none()) else { continue };
+            c.path.get_or_insert(path);
+            let r = record_titles.entry(id).or_default();
+            r.read_at = Some(stamp);
+            if let Some(title) = found {
+                changed |= r.title != title;
+                r.title = title;
+            }
         }
         changed
     }
@@ -1578,6 +1685,7 @@ impl AgentService {
     /// The chat binding of a terminal as the catalog carries it, and the
     /// agent Yahui is starting in it.
     fn decorate(&self, t: &mut Terminal) {
+        agent_title(t);
         let mut inner = self.inner.lock().unwrap();
         Self::decorate_launch(&mut inner, t);
         match inner.gates.get(&t.id) {
@@ -1592,6 +1700,7 @@ impl AgentService {
             }
             // Identified by Yahui's own evidence (the backend named none).
             t.agent = Some(AgentInfo { kind: b.agent.kind.to_owned(), name: Some(b.agent.name.to_owned()), identified_by: IdentifiedBy::ProcessProof, extra: Default::default() });
+            agent_title(t);
         }
         // The agent's own status where the backend reports none it knows
         // (Herdr: `unknown` for a process it does not recognise), whoever
@@ -1627,6 +1736,12 @@ impl AgentService {
                     session_id: inner.convs.get(conv).map(|c| c.session_id.clone()).filter(|s| !s.is_empty()),
                 };
                 t.active_conversation_id = Some(conv.clone());
+                // Its title: the thread's name where the agent's server
+                // names it (the name it last gave while there is no server
+                // path, as `info.title`), else its records'.
+                let named = self.server_thread(&inner, &t.id).map(|f| f.name).or_else(|| inner.titles.get(conv).cloned());
+                let title = named.unwrap_or_else(|| inner.record_titles.get(conv).and_then(|r| r.title.clone()));
+                t.conversation_title = title.filter(|s| !s.trim().is_empty());
                 let has_file = inner.convs.get(conv).is_some_and(|c| c.path.is_some());
                 t.transcript_state = if has_file { TranscriptState::Ready } else { TranscriptState::Locating };
             }
@@ -2188,14 +2303,26 @@ impl AgentService {
         // the published terminal (republished when it changes).
         let turn_runs = main_turn_runs(r.follower.as_ref(), process.started_at);
         let signed_out = r.follower.as_ref().is_some_and(|f| f.projection().facts().auth.is_some());
-        let republish = match self.inner.lock().unwrap().convs.get_mut(id) {
-            Some(c) => {
-                c.signed_out = signed_out;
-                let changed = c.turn_runs != turn_runs;
-                c.turn_runs = turn_runs;
-                changed && c.terminal.is_some()
+        let read_title = r.follower.as_ref().map(|f| f.projection().info().title.clone());
+        let republish = {
+            let mut inner = self.inner.lock().unwrap();
+            let Inner { convs, record_titles, .. } = &mut *inner;
+            match convs.get_mut(id) {
+                Some(c) => {
+                    c.signed_out = signed_out;
+                    let mut changed = c.turn_runs != turn_runs;
+                    c.turn_runs = turn_runs;
+                    // While it is read, the reader's title is the catalog's
+                    // (`Terminal.conversation_title`).
+                    if let Some(title) = read_title {
+                        let held = record_titles.entry(id.clone()).or_default();
+                        changed |= held.title != title;
+                        held.title = title;
+                    }
+                    changed && c.terminal.is_some()
+                }
+                None => false,
             }
-            None => false,
         };
         if republish {
             self.engine.republish();
@@ -4145,6 +4272,7 @@ mod prompt_capability_tests {
             active_conversation_id: None,
             chat_binding: ChatBinding::unavailable(0.into(), "no_agent"),
             write_gate: WriteGate::Free,
+            conversation_title: None,
             transcript_state: TranscriptState::Unsupported,
             capabilities: Vec::new(),
             busy: None,
@@ -4583,6 +4711,124 @@ mod self_status_tests {
             None => Ok(()),
         };
         (t, prompt)
+    }
+
+    /// The terminal's published `conversation_title` after a republish.
+    fn published_title(engine: &Engine, id: &TerminalId) -> Option<String> {
+        engine.republish();
+        engine.terminal(id.as_str()).and_then(|t| t.conversation_title)
+    }
+
+    fn add_line(path: &std::path::Path, line: serde_json::Value) {
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
+        writeln!(f, "{line}").unwrap();
+    }
+
+    /// An agent terminal's title in the catalog leaves out the agent's own
+    /// state marks: omp's `π` and the mark after it (a spinner frame while
+    /// it works, `>` at rest), whether or not the terminal is bound; a title
+    /// not in the agent's form, and another agent's, stay as the backend
+    /// gives them. Before: the catalog carried the backend's title, which
+    /// changed with every frame.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_agent_terminals_title_leaves_out_the_agents_state_marks() {
+        let dir = tempfile::tempdir().unwrap();
+        let fb = Arc::new(FakeBackend::open(None).unwrap());
+        let backend: Arc<dyn Backend> = fb.clone();
+        let engine = Engine::new(
+            Arc::new(IdDeriver::new(&[3; 32], MachineId::from("m_t"))),
+            backend,
+            "c_test".into(),
+            EngineConfig { min_refresh_interval: Duration::ZERO, watch_queue_bytes: 1 << 20, home: Some(dir.path().to_string_lossy().into_owned()) },
+        );
+        engine.refresh_all().await;
+        let _svc = AgentService::new(engine.clone(), AgentConfig { env: Some(Env::from_home(dir.path())), ..AgentConfig::default() });
+        let mut got = Vec::new();
+        for (agent, title) in [("omp", "π ⠙ work-a"), ("omp", "π ⡆ work-a"), ("omp", "π > Write the notes"), ("omp", "zsh"), ("codex", "π ⠙ work-a")] {
+            fb.control("fake.set_terminal", &json!({"session": "main", "terminal_id": "term-1", "agent": agent, "title": title})).unwrap().unwrap();
+            engine.reread("main").await;
+            engine.republish();
+            let id = engine.live_terminals().into_iter().find(|t| t.agent.is_some()).expect("the agent terminal").id;
+            got.push(engine.terminal(id.as_str()).and_then(|t| t.title));
+        }
+        let got: Vec<Option<&str>> = got.iter().map(Option::as_deref).collect();
+        assert_eq!(got, vec![Some("work-a"), Some("work-a"), Some("Write the notes"), Some("zsh"), Some("π ⠙ work-a")]);
+    }
+
+    /// The catalog carries the bound conversation's title for a terminal
+    /// nobody watches: read at the binder's tick with the agent's bounded
+    /// read (no reader is started, so nothing reads its items), again only
+    /// when the file changed; another session in the pane publishes its
+    /// own; no bound conversation, none. Before: the catalog had no title.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_catalog_carries_the_bound_conversations_title_without_a_reader() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s1.jsonl");
+        add_line(&path, json!({"type": "ai-title", "aiTitle": "Fix the parser"}));
+        let (engine, svc, id, _env) = bound(dir.path(), "idle", false, Some(path.clone())).await;
+        assert_eq!(published_title(&engine, &id), None, "not read yet");
+        assert!(svc.refresh_titles().await);
+        assert_eq!(published_title(&engine, &id).as_deref(), Some("Fix the parser"));
+        let c1 = ConversationId::from("c_1");
+        assert!(svc.inner.lock().unwrap().convs[&c1].reader.is_none(), "no reader: no item is read");
+        // The file did not change: nothing is read, nothing changes.
+        assert!(!svc.refresh_titles().await);
+        // Renamed by the user.
+        add_line(&path, json!({"type": "custom-title", "customTitle": "Release notes"}));
+        assert!(svc.refresh_titles().await);
+        assert_eq!(published_title(&engine, &id).as_deref(), Some("Release notes"));
+        // A new session in the pane: its own title, none until it has one.
+        let path2 = dir.path().join("s2.jsonl");
+        add_line(&path2, json!({"type": "user", "message": {"content": "hello"}}));
+        {
+            let mut inner = svc.inner.lock().unwrap();
+            let def = inner.convs[&c1].agent;
+            inner.convs.get_mut(&c1).unwrap().terminal = None;
+            let c2 = Conv { agent: def, session_id: "s2".into(), path: Some(path2.clone()), parent: None, terminal: Some(id.clone()), binding: Some(BindingToken::from("b_2")), reader: None, turn_runs: false, signed_out: false };
+            inner.convs.insert(ConversationId::from("c_2"), c2);
+            let b = inner.bindings.get_mut(&id).unwrap();
+            (b.conversation, b.token, b.revision) = (Some(ConversationId::from("c_2")), Some(BindingToken::from("b_2")), 2);
+        }
+        svc.refresh_titles().await;
+        assert_eq!(published_title(&engine, &id), None);
+        add_line(&path2, json!({"type": "ai-title", "aiTitle": "Second session"}));
+        assert!(svc.refresh_titles().await);
+        assert_eq!(published_title(&engine, &id).as_deref(), Some("Second session"));
+        // No bound conversation: none.
+        {
+            let mut inner = svc.inner.lock().unwrap();
+            let b = inner.bindings.get_mut(&id).unwrap();
+            (b.conversation, b.token) = (None, None);
+        }
+        assert_eq!(published_title(&engine, &id), None);
+    }
+
+    /// While a conversation is read its reader's `info.title` is the
+    /// catalog's (a title the bounded read does not reach included), and it
+    /// stands after the reader closes when the file's end holds no title.
+    /// Before: the catalog had no title.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_read_conversations_title_is_its_readers_and_stays_after() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s1.jsonl");
+        add_line(&path, json!({"type": "ai-title", "aiTitle": "Early title"}));
+        for _ in 0..80 {
+            add_line(&path, json!({"type": "progress", "text": "x".repeat(1000)}));
+        }
+        let (engine, svc, id, _env) = bound(dir.path(), "idle", false, Some(path.clone())).await;
+        svc.refresh_titles().await;
+        assert_eq!(published_title(&engine, &id), None, "beyond the bounded read");
+        let (_res, _q) = watch(&svc, "c_1").await;
+        svc.poll_tick().await;
+        assert_eq!(published_title(&engine, &id).as_deref(), Some("Early title"));
+        drop(_q);
+        // The reader closes (nobody watches); the file changes without a title.
+        svc.poll_tick().await;
+        svc.poll_tick().await;
+        add_line(&path, json!({"type": "progress", "text": "more"}));
+        svc.refresh_titles().await;
+        assert_eq!(published_title(&engine, &id).as_deref(), Some("Early title"));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -5083,6 +5329,7 @@ mod gate_command_tests {
             active_conversation_id: None,
             chat_binding: ChatBinding::unavailable(0.into(), "no_agent"),
             write_gate: WriteGate::Free,
+            conversation_title: None,
             transcript_state: TranscriptState::Unsupported,
             capabilities: Vec::new(),
             busy: None,
@@ -7690,6 +7937,7 @@ mod sub_agent_tests {
             active_conversation_id: None,
             chat_binding: ChatBinding::unavailable(0.into(), "no_agent"),
             write_gate: WriteGate::Free,
+            conversation_title: None,
             transcript_state: TranscriptState::Unsupported,
             capabilities: Vec::new(),
             busy: None,

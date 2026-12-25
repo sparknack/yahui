@@ -181,6 +181,10 @@ pub struct SidebarNode {
     /// its tab's): no status and no attention; draw the muted glyph. False
     /// on other rows, whose status and counts leave muted agents out.
     pub muted: bool,
+    /// Agents rows: the title of the agent's conversation (its session's
+    /// `info.title`) when the client knows it. Display: the Mac's Agents
+    /// row's title (else `title`).
+    pub conversation_title: Option<String>,
     pub actions: Vec<SidebarAction>,
     pub collapsed: bool,
     pub children: Vec<SidebarNode>,
@@ -222,6 +226,7 @@ impl From<sb::SidebarNode> for SidebarNode {
             marks: marks(n.marks),
             own_marks: marks(n.own_marks),
             muted: n.muted,
+            conversation_title: n.conversation_title,
             actions: n
                 .actions
                 .into_iter()
@@ -279,6 +284,37 @@ impl From<sb::SidebarGroup> for SidebarGroup {
     }
 }
 
+/// An Agents group: Active (in a turn or waiting for the user), Done (the
+/// turn ended, nobody has seen it), Idle (the others).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum SidebarAgentGroupKind {
+    Active,
+    Done,
+    Idle,
+}
+
+/// One Agents group and its rows in order. Control: the Mac's Agents
+/// section draws its groups from these.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SidebarAgentGroup {
+    pub group: SidebarAgentGroupKind,
+    /// Ids of rows of `Sidebar.agents`.
+    pub agents: Vec<String>,
+}
+
+impl From<sb::SidebarAgentGroup> for SidebarAgentGroup {
+    fn from(g: sb::SidebarAgentGroup) -> Self {
+        SidebarAgentGroup {
+            group: match g.group {
+                sb::AgentGroup::Active => SidebarAgentGroupKind::Active,
+                sb::AgentGroup::Done => SidebarAgentGroupKind::Done,
+                sb::AgentGroup::Idle => SidebarAgentGroupKind::Idle,
+            },
+            agents: g.agents,
+        }
+    }
+}
+
 /// The sidebar: shared projects (top), machines, the agents list, and the
 /// Workspace Groups.
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
@@ -286,6 +322,8 @@ pub struct Sidebar {
     pub shared_projects: Vec<SidebarNode>,
     pub machines: Vec<SidebarNode>,
     pub agents: Vec<SidebarNode>,
+    /// The agents in groups (Active, Done, Idle; each only with agents).
+    pub agent_groups: Vec<SidebarAgentGroup>,
     /// Every store's groups: stores in the machine order, groups in their
     /// store's order.
     pub groups: Vec<SidebarGroup>,
@@ -300,6 +338,7 @@ impl From<sb::Sidebar> for Sidebar {
             shared_projects: s.shared_projects.into_iter().map(Into::into).collect(),
             machines: s.machines.into_iter().map(Into::into).collect(),
             agents: s.agents.into_iter().map(Into::into).collect(),
+            agent_groups: s.agent_groups.into_iter().map(Into::into).collect(),
             groups: s.groups.into_iter().map(Into::into).collect(),
             group_home: s.group_home.map(|m| m.0),
         }
@@ -498,11 +537,36 @@ mod tests {
             marks: Vec::new(),
             own_marks: Vec::new(),
             muted: false,
+            conversation_title: None,
             actions: Vec::new(),
             collapsed: false,
             children: Vec::new(),
             runtimes: Vec::new(),
         }
+    }
+
+    #[test]
+    fn agent_groups_and_conversation_titles_cross_the_boundary() {
+        let mut a = ws("A", "x");
+        a.id = "agent:t1".into();
+        a.kind = sb::NodeKind::Agent;
+        a.conversation_title = Some("Fix the parser".into());
+        let mut now = sb::Sidebar {
+            agents: vec![a],
+            agent_groups: vec![sb::SidebarAgentGroup { group: sb::AgentGroup::Done, agents: vec!["agent:t1".into()] }],
+            ..sb::Sidebar::default()
+        };
+        let mut last = sb::Sidebar::default();
+        let SidebarRefresh::Snapshot { tree } = refresh(&mut last, now.clone(), false) else { panic!("a snapshot") };
+        assert_eq!(tree.agents[0].conversation_title.as_deref(), Some("Fix the parser"));
+        assert_eq!(
+            tree.agent_groups,
+            vec![SidebarAgentGroup { group: SidebarAgentGroupKind::Done, agents: vec!["agent:t1".into()] }]
+        );
+        // A row moving to another group is a new shape, not a marks update.
+        now.agent_groups[0].group = sb::AgentGroup::Idle;
+        let SidebarRefresh::Snapshot { tree } = refresh(&mut last, now, false) else { panic!("a snapshot") };
+        assert_eq!(tree.agent_groups[0].group, SidebarAgentGroupKind::Idle);
     }
 
     #[test]

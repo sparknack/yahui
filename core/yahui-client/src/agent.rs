@@ -359,6 +359,19 @@ impl KeptWatches {
         }
     }
 
+    /// The title of each watched conversation that has one (machine,
+    /// conversation id, title).
+    pub(crate) fn titles(&self) -> Vec<(MachineId, String, String)> {
+        let mut out = Vec::new();
+        for w in self.watches.iter().filter_map(Weak::upgrade) {
+            let title = w.state.lock().unwrap().as_ref().and_then(|s| s.info().title.clone());
+            if let Some(t) = title {
+                out.push((w.machine.clone(), w.conversation.to_string(), t));
+            }
+        }
+        out
+    }
+
     /// The states changed since the last call, each cut around the place
     /// `place_of` gives for it (the place, its item).
     pub(crate) fn cuts(&mut self, place_of: impl Fn(&MachineId, &str) -> (Option<String>, Option<ItemId>)) -> Vec<crate::kept::KeptConversation> {

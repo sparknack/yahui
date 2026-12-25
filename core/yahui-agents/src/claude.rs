@@ -100,6 +100,38 @@ fn end_local_command(p: &mut Projection, ts: Option<&str>) {
     });
 }
 
+/// The title a record of type `t` sets: `(true, …)` for `custom-title`
+/// (the user's own, which no generated title replaces), `(false, …)` for
+/// `ai-title`, `summary` and `agent-name` (generated); `None` for any
+/// other record. The reader and the bounded read ([`title_of`]) both go by
+/// it.
+fn title_record(t: &str, v: &Value) -> Option<(bool, Option<String>)> {
+    let s = |p: &str| v.pointer(p).and_then(Value::as_str).map(str::to_owned);
+    match t {
+        "custom-title" => Some((true, s("/customTitle"))),
+        "ai-title" | "summary" | "agent-name" => Some((false, s("/aiTitle").or_else(|| s("/summary")).or_else(|| s("/agentName")))),
+        _ => None,
+    }
+}
+
+/// The session's title from the last [`TITLE_TAIL`](crate::agents::TITLE_TAIL)
+/// bytes of its file ([`AgentDef::title`](crate::agents::AgentDef::title)),
+/// by the reader's rule over the title records there; `None` when there
+/// are none. Each title is a record of its own, written when it is set.
+pub fn title_of(path: &Path, _session: &str) -> Option<Option<String>> {
+    let needles: [&[u8]; 4] = [b"\"custom-title\"", b"\"ai-title\"", b"\"summary\"", b"\"agent-name\""];
+    let mut by_user = false;
+    let mut found = None;
+    for v in crate::agents::tail_records(path, crate::agents::TITLE_TAIL, &needles)? {
+        let Some((user, title)) = v.get("type").and_then(Value::as_str).and_then(|t| title_record(t, &v)) else { continue };
+        if user || !by_user {
+            by_user |= user;
+            found = Some(title);
+        }
+    }
+    found
+}
+
 pub fn factory(path: &Path) -> Box<dyn Format> {
     Box::new(Claude::new(path))
 }
@@ -3350,20 +3382,12 @@ impl Format for Claude {
                 }
                 Outcome::Mapped
             }
-            "custom-title" => {
-                self.has_custom_title = true;
-                let title = rec.str("/customTitle").map(str::to_owned);
-                p.set_info(|i| i.title = title);
-                Outcome::Mapped
-            }
-            "ai-title" | "summary" | "agent-name" => {
-                if !self.has_custom_title {
-                    let title = rec
-                        .str("/aiTitle")
-                        .or_else(|| rec.str("/summary"))
-                        .or_else(|| rec.str("/agentName"))
-                        .map(str::to_owned);
-                    p.set_info(|i| i.title = title);
+            "custom-title" | "ai-title" | "summary" | "agent-name" => {
+                if let Some((by_user, title)) = title_record(t, rec.value) {
+                    if by_user || !self.has_custom_title {
+                        self.has_custom_title |= by_user;
+                        p.set_info(|i| i.title = title);
+                    }
                 }
                 Outcome::Mapped
             }

@@ -153,7 +153,8 @@ public enum SidebarRead {
             return g
         }
         let shape = SidebarTree(sharedProjects: tree.sharedProjects.map(Self.shape), machines: tree.machines.map(Self.shape),
-                                agents: tree.agents.map(Self.shape), groups: groups, groupHome: tree.groupHome)
+                                agents: tree.agents.map(Self.shape), agentGroups: tree.agentGroups, groups: groups,
+                                groupHome: tree.groupHome)
         if shape != self.shape {
             self.shape = shape
             navigationRows = Set(shape.allRows.map(\.id))
@@ -248,6 +249,23 @@ public enum SidebarRead {
 
     public func isCollapsed(_ id: String) -> Bool { preferences.collapsed.contains(id) }
 
+    /// The Agents row of the pane the user is on, pinned to the group and place it had when the user arrived
+    /// (`SidebarAgentGroups`); this window's only, never kept.
+    public internal(set) var agentPin: SidebarAgentPin?
+
+    /// Whether an Agents group is open: Idle starts folded, the others open; the fold store holds the groups the
+    /// user flipped (`SidebarAgentGroups.isOpen`).
+    public func isAgentGroupOpen(_ kind: SidebarAgentGroupKind) -> Bool {
+        SidebarAgentGroups.isOpen(kind, flipped: Set(preferences.collapsed))
+    }
+
+    public func setAgentGroupOpen(_ kind: SidebarAgentGroupKind, _ open: Bool) {
+        let id = SidebarAgentGroups.id(kind)
+        guard open != isAgentGroupOpen(kind) else { return }
+        if preferences.collapsed.contains(id) { preferences.collapsed.removeAll { $0 == id } } else { preferences.collapsed.append(id) }
+        preferencesChanged()
+    }
+
     /// "Unplaced" groups start collapsed; expanded ones live for the session.
     public private(set) var expandedUnplaced: Set<String> = []
     public func isExpandedUnplaced(_ id: String) -> Bool { expandedUnplaced.contains(id) }
@@ -296,7 +314,8 @@ public enum SidebarRead {
     /// Forgets collapsed ids whose rows no longer exist.
     public func pruneCollapsed() {
         let ids = Set(tree.allRows.map(\.id))
-        let kept = preferences.collapsed.filter(ids.contains)
+        // An Agents group's fold stays while the group is empty.
+        let kept = preferences.collapsed.filter { ids.contains($0) || SidebarAgentGroups.isGroupId($0) }
         if kept != preferences.collapsed { preferences.collapsed = kept; preferencesChanged() }
     }
 

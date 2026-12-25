@@ -236,14 +236,18 @@ final class PadZeroKitChatTests: XCTestCase {
         app.typeText("x")
         XCTAssertTrue(waitFor(3) { (self.field(ca)?.value as? String) == "x" }, "typed into the focused plate's box")
 
-        // A tap on the other plate's conversation: that plate is focused and the keyboard goes, as a tap on the
-        // conversation puts it away on the iPhone.
-        cb.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
-        let away = waitFor(5) { self.isFocused(b) && !self.keyboardUp }
+        // A tap on the other plate's conversation: that plate is focused and the keyboard goes (no box holds it), as a
+        // tap on the conversation puts it away on the iPhone. The conversation shows above its box, which rides on the
+        // keyboard: the tap is midway between the chat's top and the box's.
+        guard let boxB = box(cb) ?? liftedBox(cb) else { return XCTFail("\(b)'s box over its chat: chat \(cb.frame)") }
+        XCTAssertGreaterThan(boxB.frame.minY - cb.frame.minY, 60, "\(b)'s conversation shows above its box: chat \(cb.frame), box \(boxB.frame)")
+        cb.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: cb.frame.width / 2, dy: (boxB.frame.minY - cb.frame.minY) / 2)).tap()
+        let away = waitFor(5) { self.isFocused(b) && !self.keyboardUp && !self.boxHasKeyboard(cb) && !self.boxHasKeyboard(ca) }
         if !away { shot("zk-focus-conversation-tapped") }
-        XCTAssertTrue(away, "the tapped conversation's plate focused, the keyboard away: \(b) focused \(isFocused(b)), keyboard \(keyboardUp) \(app.keyboards.firstMatch.frame), \(a)'s box \(boxHasKeyboard(ca)), \(b)'s box \(boxHasKeyboard(cb))")
+        XCTAssertTrue(away, "the tapped conversation's plate focused, the keyboard away: \(b) focused \(isFocused(b)), keyboard \(keyboardUp), \(a)'s box \(boxHasKeyboard(ca)), \(b)'s box \(boxHasKeyboard(cb))")
         // The plate's focus and the keyboard do not fight: it stays away, the plate stays focused.
-        XCTAssertFalse(waitFor(2) { self.keyboardUp || !self.isFocused(b) }, "the keyboard stays away, \(b) stays focused")
+        XCTAssertFalse(waitFor(2) { self.keyboardUp || !self.isFocused(b) || self.boxHasKeyboard(cb) || self.boxHasKeyboard(ca) },
+                       "the keyboard stays away (no box holds it), \(b) stays focused")
         shot("zk-focus-side-by-side")
     }
 

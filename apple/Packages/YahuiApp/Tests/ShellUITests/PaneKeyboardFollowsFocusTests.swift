@@ -84,6 +84,19 @@ struct PaneKeyboardFollowsFocusTests {
         #expect(w.makeFirstResponder(inRight) && editing(inRight))
         move(.right)
         #expect(editing(inRight), "the pane's own field keeps the keyboard")
+
+        // A click or tap in the other pane's content moved the focus: the view under it took the keyboard or put it
+        // away itself, and the keyboard does not follow that move.
+        move(.left)
+        #expect(w.makeFirstResponder(left))
+        model.window.focusPane("p2", in: "t1", inPane: true)
+        shell.syncFocusedTerminal()
+        #expect(shell.focusedPaneId == "p2")
+        #expect(w.firstResponder === left, "a move by a tap in the pane is not followed")
+        // A move by a command after it is.
+        move(.left)
+        move(.right)
+        #expect(w.firstResponder === right, "a move by a command after it is followed")
     }
 }
 #endif

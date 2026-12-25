@@ -72,6 +72,22 @@ import Testing
         KeyboardHandoff.reset()
     }
 
+    /// A focus moved by a tap in the pane's own content is told apart from any other move: the view under the tap
+    /// took the keyboard or put it away, and the keyboard does not follow that move (a tap on the other chat plate's
+    /// conversation put the keyboard away, and the focus that came with it gave the keyboard to that plate's box).
+    @Test func aFocusMovedByATapInThePaneIsToldApart() {
+        let w = WindowState(id: "focus-moves", storage: MemoryStorage())
+        let start = w.lastFocusMove.number
+        w.focusPane("a", in: "t1")
+        #expect(w.lastFocusMove == .init(number: start + 1, inPane: false), "moved by a key, a header or a list")
+        w.focusPane("b", in: "t1", inPane: true)
+        #expect(w.lastFocusMove == .init(number: start + 2, inPane: true), "moved by a tap in the pane")
+        w.focusPane("b", in: "t1")
+        #expect(w.lastFocusMove.number == start + 2, "the focused pane again: no move")
+        w.focusPane("a", in: "t1")
+        #expect(w.lastFocusMove == .init(number: start + 3, inPane: false), "each move says how it came")
+    }
+
     // MARK: - The keyboard's form
 
     /// An 11-inch iPad in landscape.

@@ -299,8 +299,12 @@ import TerminalSession
     func syncFocusedTerminal() {
         sessions.current(for: self)?.focusTerminal(focusKey.terminal)
         // A chat pane the focus moved to takes the keyboard if it was in use (a terminal's view claims it
-        // itself: `TerminalPaneContent`).
-        keyboardFollowsFocus(explicit: false, chatOnly: true)
+        // itself: `TerminalPaneContent`); not when a click or tap in that pane's content moved the focus: the view
+        // under it took the keyboard or put it away (`WindowState.FocusMove`). Each move counts once.
+        let move = model.window.lastFocusMove
+        let byTap = move.inPane && move.number != followedMove
+        followedMove = move.number
+        if !byTap { keyboardFollowsFocus(explicit: false, chatOnly: true) }
         #if os(iOS)
         // A passing panel (the tab overview) let a pane's keyboard go: the focused pane's view takes it.
         if keyboardPassedOn == nil {
@@ -314,6 +318,8 @@ import TerminalSession
     #if os(iOS)
     @ObservationIgnored private var keyboardPassedOn: NSObjectProtocol?
     #endif
+    /// The number of the focus move last synced (`WindowState.FocusMove`).
+    @ObservationIgnored private var followedMove = 0
 
     /// Gives the keyboard to the displayed tab's focused pane (a workspace switched to with a click on its row; the
     /// list kept the keyboard otherwise).

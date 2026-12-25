@@ -1006,7 +1006,9 @@ struct PanePlate: View {
                         if let copy, copy.machineId == machineId, copy.paneId == paneId { showCopy(copy.text) }
                     }
                     .contentShape(Rectangle())
-                    .simultaneousGesture(TapGesture().onEnded { tapped() })
+                    // By touch the view under the tap decides the keyboard (`focus(inContent:)`); a click's focus is
+                    // followed by the keyboard as any other.
+                    .simultaneousGesture(TapGesture().onEnded { tapped(inContent: !Platform.isMac) })
             }
         }
         .clipShape(shape)
@@ -1017,12 +1019,12 @@ struct PanePlate: View {
         }
     }
 
-    /// A tap on the plate: on its content, or on its header but for the touch ••• (which opens the pane's menu
-    /// and leaves the focus where it is: `PlateHeader`).
-    private func tapped() {
+    /// A tap on the plate: on its content (`inContent`), or on its header but for the touch ••• (which opens the
+    /// pane's menu and leaves the focus where it is: `PlateHeader`).
+    private func tapped(inContent: Bool = false) {
         // A folded plate opens: a selection tick, as for every fold by touch.
         if folded { PlateMotion.tick() }
-        focus()
+        focus(inContent: inContent)
     }
 
     private var isTerminal: Bool {
@@ -1061,8 +1063,11 @@ struct PanePlate: View {
         Platform.isMac || !height.isFinite ? nil : max(0, height - Double(metrics.header))
     }
 
-    private func focus() {
-        model.window.focusPane(paneId, in: tab.id)
+    /// Focuses the plate. `inContent`: a click or tap in its content, whose view takes the keyboard or puts it away
+    /// itself; the keyboard follows a focus moved by anything else, such as a tap on the header
+    /// (`Shell.keyboardFollowsFocus`).
+    private func focus(inContent: Bool = false) {
+        model.window.focusPane(paneId, in: tab.id, inPane: inContent)
         model.focusArea = .panes
 
         session?.setFocused(true)
@@ -1207,7 +1212,7 @@ struct PanePlate: View {
             // the row, ⌘T reaches the menu), and a later click in the terminal moves it.
             #if os(iOS)
             TerminalPaneContent(surface: surfaces.surface(tid), focused: focused && model.focusArea == .panes,
-                                stillWants: stillWants, contextMenu: paneMenu, tapFocusesOnly: tapFocusesOnly, onFocusTap: { focus() },
+                                stillWants: stillWants, contextMenu: paneMenu, tapFocusesOnly: tapFocusesOnly, onFocusTap: { focus(inContent: true) },
                                 clipTop: keyboardClip, linkOwner: TerminalLinkOwner(model: model, machineId: machineId))
                 .debugFrame("terminal:\(paneId)")
             #else

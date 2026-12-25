@@ -173,16 +173,27 @@ public struct WorkspaceRef: Equatable, Hashable, Sendable, Codable {
         save()
     }
 
-    /// Focuses a pane; a folded one opens (the focused pane never folds).
-    public func focusPane(_ paneId: String, in tabId: String) {
+    /// Focuses a pane; a folded one opens (the focused pane never folds). `inPane`: a click or tap in the pane's own
+    /// content moved the focus there (`lastFocusMove`).
+    public func focusPane(_ paneId: String, in tabId: String, inPane: Bool = false) {
         unfold(paneId, in: tabId)
         if recents[tabId]?.first != paneId {
             recents[tabId] = [paneId] + (recents[tabId] ?? []).filter { $0 != paneId }
         }
         guard focusedPanes[tabId] != paneId else { return }
         focusedPanes[tabId] = paneId
+        lastFocusMove = FocusMove(number: lastFocusMove.number + 1, inPane: inPane)
         save()
     }
+
+    /// The last move of a tab's focused pane, counted. A move made by a click or tap in the pane's own content
+    /// (`inPane`) leaves the keyboard to the view under it, which takes it (a message box, a terminal) or puts it away
+    /// (a conversation); the keyboard follows any other move (`Shell.keyboardFollowsFocus`). Not persisted.
+    public struct FocusMove: Equatable, Sendable {
+        public let number: Int
+        public let inPane: Bool
+    }
+    @ObservationIgnored public private(set) var lastFocusMove = FocusMove(number: 0, inPane: false)
 
     /// Toggles the maximized pane of a tab (this window only).
     public func toggleMaximized(_ paneId: String, in tabId: String) {

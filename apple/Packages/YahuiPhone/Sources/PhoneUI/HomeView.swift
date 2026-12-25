@@ -535,7 +535,7 @@ struct HomeRowFace: View {
     var body: some View {
         let m = env.model.preferences.rowDensity.metrics
         return HStack(spacing: 12) {
-            icon.frame(width: 24)
+            HomeRowIcon(env: env, row: row).frame(width: 24)
             if m.twoLines {
                 VStack(alignment: .leading, spacing: m.cards ? 2 : 0) {
                     Text(row.title).foregroundStyle(theme.color(.text)).lineLimit(1)
@@ -555,8 +555,41 @@ struct HomeRowFace: View {
         .contentShape(Rectangle())
         .listRowInsets(.vertical, m.rowInset)
     }
+}
 
-    @ViewBuilder private var icon: some View {
+/// What leads a Home row, by the Mac sidebar's rule (`HomeRow.leading`): its project's picture, else its workspace's
+/// colour block, else its symbol (the worktree glyph, the folder, an agent's mark, …).
+struct HomeRowIcon: View {
+    let env: PhoneEnvironment
+    let row: HomeRow
+    @Environment(\.theme) private var theme
+
+    /// The picture's and the block's box: the block (3/4 of it) a filled square about as large as the 20-point
+    /// symbols and marks beside it, as the Mac's block is to its picture.
+    static let box: CGFloat = 22
+
+    var body: some View {
+        let image = env.model.projectIcons?.image(forRemote: row.remoteURL).flatMap { UIImage(data: $0) }
+        switch row.leading(ownIcon: image != nil) {
+        case .ownIcon:
+            if let image {
+                Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
+                    .frame(width: Self.box, height: Self.box)
+                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .transition(.opacity)
+                    .accessibilityLabel("Project icon")
+                    .accessibilityIdentifier("home.icon.project.\(row.title)")
+            }
+        case .block(let hue):
+            WorkspaceBlock(hue: hue, dark: theme.appearance == .dark, frame: Self.box)
+                .transition(.opacity)
+                .accessibilityIdentifier("home.icon.block.\(row.title)")
+        case .symbol:
+            symbol
+        }
+    }
+
+    @ViewBuilder private var symbol: some View {
         switch row.icon {
         case "dot": Circle().fill(theme.color(.attention)).frame(width: 8, height: 8)
         case "branch": WorktreeIcon(size: 20, color: theme.color(.link)).accessibilityIdentifier("home.icon.worktree")
@@ -568,17 +601,7 @@ struct HomeRowFace: View {
             }
         case "machine": Image(systemName: "desktopcomputer").foregroundStyle(theme.color(.link))
         case "unplaced": Image(systemName: "rectangle.dashed").foregroundStyle(theme.color(.link))
-        default:
-            if let data = env.model.projectIcons?.image(forRemote: row.remoteURL), let img = UIImage(data: data) {
-                Image(uiImage: img).resizable().aspectRatio(contentMode: .fill)
-                    .frame(width: 22, height: 22)
-                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    .transition(.opacity)
-                    .accessibilityLabel("Project icon")
-                    .accessibilityIdentifier("home.icon.project.\(row.title)")
-            } else {
-                Image(systemName: "folder").foregroundStyle(theme.color(.link))
-            }
+        default: Image(systemName: "folder").foregroundStyle(theme.color(.link))
         }
     }
 }
@@ -649,19 +672,13 @@ struct HomeHitRow: View {
         if let sidebarPick { sidebarPick.openHit(hit) } else { env.nav.open(hit, model: env.model) }
     }
 
-    /// A workspace or a project is led as its home row is: a linked worktree by the worktree glyph, a project with a
-    /// picture by it; the other kinds by their kind's symbol (an agent by its mark).
+    /// A workspace or a project is led as its home row is (`HomeRowIcon`: its picture, its colour block, the worktree
+    /// glyph); the other kinds by their kind's symbol (an agent by its mark).
     @ViewBuilder private var icon: some View {
-        let row = env.model.leadingRow(of: hit)
         if hit.kind == .agent, let k = hit.markKind, AgentBrandIcon.hasMark(k) {
             AgentBrandIcon(kind: k, size: 20)
-        } else if let row, row.kind == .workspace, row.linkedWorktree {
-            WorktreeIcon(size: 20, color: theme.color(.link))
-        } else if let row, let data = env.model.projectIcon(row), let img = UIImage(data: data) {
-            Image(uiImage: img).resizable().aspectRatio(contentMode: .fill)
-                .frame(width: 22, height: 22)
-                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                .accessibilityHidden(true)
+        } else if let row = HomeModel.leadingRow(of: hit, model: env.model) {
+            HomeRowIcon(env: env, row: row)
         } else {
             Image(systemName: Self.symbol(hit.kind)).foregroundStyle(theme.color(.link))
         }

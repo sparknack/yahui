@@ -38,30 +38,33 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
         var id: String? = nil
         /// Its runtime as the catalog has it (`current`).
         var runtime: String? = nil
+        /// Its hue in degrees, as a source reports it (its colour block leads its rows); kingfish and fix-sync have
+        /// none, so a row led by the folder and one by the worktree glyph stay in the lists.
+        var hue: Int? = nil
     }
     private struct Machine { let id, label: String; let reachable: Bool; let route: MachineRouteKind?; let work: [Work] }
 
     private static let fleet: [Machine] = [
         Machine(id: "m-studio", label: "studio", reachable: true, route: .direct, work: [
-            Work(label: "~", home: true, tabs: [("1", Pane())]),
+            Work(label: "~", home: true, tabs: [("1", Pane())], hue: 210),
             Work(label: "yahui", repo: "yahui", tabs: [("review", Pane(title: "Tab bar", agent: "claude", status: "blocked")),
-                                                       ("2", Pane())]),
-            Work(label: "tab-bar", repo: "yahui", linked: true, tabs: [("1", Pane(agent: "codex", status: "blocked"))]),
+                                                       ("2", Pane())], hue: 265),
+            Work(label: "tab-bar", repo: "yahui", linked: true, tabs: [("1", Pane(agent: "codex", status: "blocked"))], hue: 30),
             Work(label: "fix-sync", repo: "yahui", linked: true, tabs: [("sync", Pane(title: "Sync", agent: "agy", status: "working", chat: true))]),
             Work(label: "meadow", repo: "meadow", tabs: [("bench", Pane(title: "Compaction", agent: "claude", status: "blocked")),
                                                          ("logs", Pane()), ("notes", Pane()), ("deploy", Pane()), ("docs", Pane())],
-                 split: ["notes"], second: Pane(title: "Scratch", agent: "claude", status: done ? "done" : nil, chat: true)),
-            Work(label: "carousel", repo: "carousel", tabs: [("main", Pane(agent: "codex", status: "working", chat: true))]),
+                 split: ["notes"], second: Pane(title: "Scratch", agent: "claude", status: done ? "done" : nil, chat: true), hue: 140),
+            Work(label: "carousel", repo: "carousel", tabs: [("main", Pane(agent: "codex", status: "working", chat: true))], hue: 330),
         ]),
         Machine(id: "m-build", label: long ? "build-box-in-the-north-rack-beside-the-window" : "build-box", reachable: true, route: .viaHub, work: [
-            Work(label: "carousel", repo: "carousel", tabs: [("index", Pane(title: "Index build", agent: "codex", status: "blocked"))]),
+            Work(label: "carousel", repo: "carousel", tabs: [("index", Pane(title: "Index build", agent: "codex", status: "blocked"))], hue: 55),
             Work(label: "kingfish", repo: "kingfish", tabs: [("1", Pane(agent: "claude", status: done ? "done" : "idle", chat: true))],
                  split: chats ? ["1"] : [], second: Pane(title: "Review", agent: "claude", status: "idle", chat: true,
                                                         conversation: DemoConversation.id + "-review"),
                  third: threeChats ? Pane(title: "Notes", agent: "claude", status: "idle", chat: true, conversation: DemoConversation.id + "-notes") : nil),
         ]),
         Machine(id: "m-pi", label: "pi-lab", reachable: false, route: nil, work: [
-            Work(label: "sensors", tabs: [("1", Pane())]),
+            Work(label: "sensors", tabs: [("1", Pane())], hue: 185),
         ]),
     ]
 
@@ -280,7 +283,7 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
             let id = workspaceId(m, i)
             guard let info = c.workspace(id) else { continue }
             work.append(Work(label: info.label, repo: w.repo, linked: w.linked, home: w.home, tabs: w.tabs, split: w.split,
-                             second: w.second, third: w.third, id: id, runtime: info.runtimeId))
+                             second: w.second, third: w.third, id: id, runtime: info.runtimeId, hue: w.hue))
         }
         let fleet = Set(m.work.indices.map { workspaceId(m, $0) })
         for info in c.workspaces where !fleet.contains(info.id) {
@@ -323,7 +326,7 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
             let status = lead?.status.map { SidebarRowStatus(state: $0, attention: $0 == "blocked", terminalId: "\(wid)-t0-x") }
             return SidebarRow(id: "ws:\(wid)", kind: .workspace, title: w.label, machineId: m.id, runtimeId: w.runtime ?? Self.runtimeId(m, i), workspaceId: wid,
                               backend: "herdr", reachable: m.reachable, stale: !m.reachable, linkedWorktree: w.linked,
-                              attentionCount: blocked, status: status, ownStatus: status, ownAttentionCount: blocked)
+                              attentionCount: blocked, status: status, ownStatus: status, ownAttentionCount: blocked, hue: w.hue)
         }
         // Rule 3: main workspaces with their linked worktrees as children.
         func groups(_ m: Machine, _ indices: [Int]) -> [SidebarRow] {

@@ -150,6 +150,9 @@ final class HomeSearchUITests: XCTestCase {
         launch()
         wait(app.descendants(matching: .any).matching(identifier: "sidebar.tab.machines").firstMatch, 15, "the sidebar's tabs").tap()
         wait(el("home.row.meadow"), 10, "the Machines list")
+        // A workspace with a hue is led by its colour block, one without by the folder (`SidebarLeading`).
+        wait(el("home.icon.block.meadow"), 5, "meadow's colour block")
+        shot("search-0-pad-sidebar-light")
         app.typeKey("f", modifierFlags: [.command, .shift])
         let field = app.searchFields.firstMatch
         XCTAssertTrue(waitFor(5) { field.exists && self.focused(field) }, "⇧⌘F: the keyboard in the field")

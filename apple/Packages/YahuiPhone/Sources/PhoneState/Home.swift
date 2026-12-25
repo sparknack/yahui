@@ -33,6 +33,12 @@ public struct HomeRow: Equatable, Sendable, Identifiable {
     public var remoteURL: String? = nil
     /// An agent row's agent (`icon` "agent": its own mark).
     public var agentKind: String? = nil
+    /// A workspace's row (a linked worktree's too): its hue (`SidebarRow.hue`), nil on every other row.
+    public var hue: Int? = nil
+
+    /// What leads the row, by the Mac sidebar's rule (`SidebarLeading`): its project's picture when `ownIcon` (the
+    /// picture of `remoteURL` is at hand), else its workspace's colour block, else its symbol (`icon`).
+    public func leading(ownIcon: Bool) -> SidebarLeading { SidebarLeading.of(hue: hue, ownIcon: ownIcon) }
 
     /// The row opens in place, its rows indented under it (a project, a
     /// machine under a project, a repository with its worktrees): the only
@@ -161,6 +167,7 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
             let kids = r.children.compactMap { row($0, model: model, unplaced: unplaced) }
             let ref = r.kind == .workspace ? r.machineId.flatMap { m in r.workspaceId.map { WorkspaceRef(machineId: m, workspaceId: $0) } } : nil
             let terminals = terminals(of: r, model: model)
+            let hue = r.kind == .workspace ? r.hue : nil
             // The workspace's unplaced terminals (their `herdr.space` label names it): its Unplaced group, last under it.
             let loose = unplaced ? ref.flatMap { unplacedGroup(r.id, machineId: $0.machineId,
                                                                model.catalog.unplacedTerminals($0.machineId)[$0.workspaceId] ?? [],
@@ -170,7 +177,7 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
             if kids.isEmpty, loose == nil, let ref {
                 return HomeRow(id: r.id, kind: .workspace(ref), title: r.title, subtitle: subtitle(r, workspace: ref, model: model),
                                icon: r.linkedWorktree ? "branch" : "folder", attention: attention, disabled: r.disabled, children: [],
-                               remoteURL: model.projectIconRemote(r))
+                               remoteURL: model.projectIconRemote(r), hue: hue)
             }
             guard !kids.isEmpty || ref != nil else { return nil }
             var children = kids
@@ -180,7 +187,7 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
                 children.insert(HomeRow(id: r.id + "#self", kind: .workspace(ref), title: r.title,
                                         subtitle: subtitle(r, workspace: ref, model: model), icon: "folder",
                                         attention: Self.attention(r, expanded: true, model: model), disabled: r.disabled, children: [],
-                                        remoteURL: model.projectIconRemote(r)), at: 0)
+                                        remoteURL: model.projectIconRemote(r), hue: hue), at: 0)
             }
             let n = children.count
             var parts = [L10n.count("workspaces", n)]
@@ -190,7 +197,7 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
             if let loose { children.append(loose) }
             return HomeRow(id: r.id, kind: .group, title: r.title, subtitle: line2, icon: "folder",
                            attention: attention, disabled: r.disabled, children: children,
-                           remoteURL: model.projectIconRemote(r))
+                           remoteURL: model.projectIconRemote(r), hue: hue)
         case .machine, .agent:
             return nil
         }
@@ -241,6 +248,13 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
                        subtitle: n == 1 ? PL10n.t("home.oneMachine") : PL10n.t("home.machines", n), icon: "folder",
                        attention: machines.contains(where: \.attention), disabled: machines.allSatisfy(\.disabled), children: machines,
                        remoteURL: model.remoteURL(forProject: p))
+    }
+
+    /// The home row a search hit's line is led as (`AppModel.leadingRow`: a workspace's or a project's own row), its
+    /// icon drawn as in the lists; nil for the other kinds (their kind's symbol, an agent its mark).
+    public static func leadingRow(of hit: SearchHit, model: AppModel) -> HomeRow? {
+        guard let r = model.leadingRow(of: hit) else { return nil }
+        return r.kind == .project ? project(r, model: model) : row(r, model: model)
     }
 
     /// A row anywhere in Home (a group opened from a group).

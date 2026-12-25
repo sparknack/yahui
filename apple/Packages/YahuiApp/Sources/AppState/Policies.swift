@@ -682,7 +682,7 @@ public enum RequestNeed: String, Equatable, Hashable, Sendable {
     public var caption: String { L10n.t(self == .approval ? "status.caption.needsApproval" : "status.caption.needsAnswer") }
 }
 
-/// What leads a sidebar row's title on the Mac (pure; tested).
+/// What leads a sidebar row's title, on the Mac and in the touch home's lists (pure; tested).
 public enum SidebarLeading: Equatable, Sendable {
     /// The workspace's own icon (its project's picture).
     case ownIcon
@@ -694,8 +694,14 @@ public enum SidebarLeading: Equatable, Sendable {
     /// A workspace with its own icon keeps it; else one with a hue (a linked worktree too) has its block; else the
     /// symbol (a workspace from an older source keeps the folder).
     public static func of(_ row: SidebarRow, ownIcon: Bool) -> SidebarLeading {
+        of(hue: row.kind == .workspace ? row.hue : nil, ownIcon: ownIcon)
+    }
+
+    /// The rule for a row that stands for a workspace with `hue` (nil: not a workspace's row, or no hue), on the Mac
+    /// and on touch.
+    public static func of(hue: Int?, ownIcon: Bool) -> SidebarLeading {
         if ownIcon { return .ownIcon }
-        if row.kind == .workspace, let hue = row.hue { return .block(hue: hue) }
+        if let hue { return .block(hue: hue) }
         return .symbol
     }
 }

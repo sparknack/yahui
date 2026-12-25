@@ -330,11 +330,13 @@ final class PhoneFlowTests: XCTestCase {
         let row = el("home.row.phone-feat")
         XCTAssertTrue(row.waitForExistence(timeout: 10), "the linked worktree's row in the group")
         if !row.isHittable { app.swipeUp() }
-        let wt = el("home.icon.worktree")
+        // A worktree with a hue (a current source gives every workspace one) is led by its colour block, else by the
+        // worktree glyph (`SidebarLeading`).
+        let wt = app.descendants(matching: .any).matching(NSPredicate(format: "identifier IN %@", ["home.icon.block.phone-feat", "home.icon.worktree"])).firstMatch
         let wtOK = wt.waitForExistence(timeout: 10)
         shot("03e-home-worktree")
-        print("ROWICONS agent=\(agentMark) worktree=\(wtOK)")
-        XCTAssertTrue(wtOK, "the linked worktree's row with the worktree mark")
+        print("ROWICONS agent=\(agentMark) worktree=\(wtOK ? wt.identifier : "-")")
+        XCTAssertTrue(wtOK, "the linked worktree's row with its block or the worktree mark")
         app.terminate()
     }
 

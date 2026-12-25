@@ -94,6 +94,8 @@ import simd
     var liveOpenGoal: String?
     /// How far each live row is open while it opens or closes (`ZeroKitLiveRowOpening`).
     var liveOpening = ZeroKitLiveRowOpening()
+    /// Each live row's line as last drawn: a row that went is drawn from it while it shrinks.
+    var liveLastHeads: [ZeroKitLiveRowKind: LiveHead] = [:]
     /// The space the live rows took over the message box at the last layout.
     var liveSpaceAtLayout: Float = 0
     /// A call to bring into view once laid out (a task's launch), and the call lit up until a time.

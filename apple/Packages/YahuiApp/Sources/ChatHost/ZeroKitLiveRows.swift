@@ -173,7 +173,11 @@ enum ZeroKitRowGrowth {
 /// How far each live row is open: the height its card shows past the closed row (with chips, the card over them and
 /// its gap). A toggle, or an open card whose content grows or shrinks, moves it to the new height by the rows' curve
 /// (`ZeroKitRowGrowth`); a toggle during the motion turns it round from where it is, and several rows move at once.
-/// Another layout (width, zoom, room, chips) or Reduce Motion takes the new heights at once, as does a row that comes.
+/// Another layout (width, zoom, room, chips) or Reduce Motion takes the new heights at once.
+///
+/// A row that comes grows from nothing to its closed height by the same curve, and a row that goes shrinks from the
+/// height it had (its card folded in) to nothing, so the dock and the end of the conversation over it move as a
+/// card's opening does. The rows in the first layout, and with Reduce Motion every row, are there or gone at once.
 struct ZeroKitLiveRowOpening: Equatable {
     struct Basis: Equatable {
         var width: CGFloat
@@ -184,15 +188,44 @@ struct ZeroKitLiveRowOpening: Equatable {
 
     private(set) var shown: [ZeroKitLiveRowKind: CGFloat] = [:]
     private(set) var targets: [ZeroKitLiveRowKind: CGFloat] = [:]
+    /// Each row's height apart from its card: the closed row's height once it is there, nothing once it is gone.
+    private(set) var presence: [ZeroKitLiveRowKind: CGFloat] = [:]
+    private(set) var presenceTargets: [ZeroKitLiveRowKind: CGFloat] = [:]
     private var basis: Basis?
 
-    var isMoving: Bool { shown != targets }
+    var isMoving: Bool { shown != targets || presence != presenceTargets }
 
     /// The height `k` shows; a row not seen yet shows `target`.
     func height(_ k: ZeroKitLiveRowKind, target: CGFloat) -> CGFloat { shown[k] ?? target }
 
-    /// The heights the drawn layout asks for, for the rows it has (a row that went is forgotten).
-    mutating func aim(_ next: [ZeroKitLiveRowKind: CGFloat], basis b: Basis, atOnce: Bool) {
+    /// The rows still shrinking after they went, in their fixed order.
+    var leaving: [ZeroKitLiveRowKind] { ZeroKitLiveRowKind.allCases.filter { presenceTargets[$0] == 0 } }
+
+    /// The height `k` takes apart from its card; a row not seen yet is there.
+    func presentHeight(_ k: ZeroKitLiveRowKind, rowH: CGFloat) -> CGFloat { presence[k] ?? rowH }
+
+    /// The heights the drawn layout asks for: the cards' (a row that went is forgotten) and the rows drawn (`rows`,
+    /// each `rowH` tall when closed).
+    mutating func aim(_ next: [ZeroKitLiveRowKind: CGFloat], rows: [ZeroKitLiveRowKind], rowH: CGFloat, basis b: Basis, atOnce: Bool) {
+        let first = basis == nil
+        var p: [ZeroKitLiveRowKind: CGFloat] = [:]
+        var pt: [ZeroKitLiveRowKind: CGFloat] = [:]
+        for k in rows {
+            // Come (or come back while it was going): from where it is, else from nothing.
+            p[k] = atOnce || first || b != basis ? rowH : presence[k] ?? 0
+            pt[k] = rowH
+        }
+        if !atOnce && !first && b == basis {
+            for k in ZeroKitLiveRowKind.allCases where !rows.contains(k) {
+                // Gone: from the height it had, with its card, to nothing.
+                let had = presenceTargets[k] == 0 ? presence[k] : presence[k].map { $0 + (shown[k] ?? 0) }
+                guard let had, had > 0.25 else { continue }
+                p[k] = had
+                pt[k] = 0
+            }
+        }
+        presence = p
+        presenceTargets = pt
         if atOnce || b != basis {
             shown = next
         } else {
@@ -202,11 +235,20 @@ struct ZeroKitLiveRowOpening: Equatable {
         basis = b
     }
 
-    /// One step of `dt` seconds toward the targets; whether anything moved.
+    /// One step of `dt` seconds toward the targets; whether anything moved. A row gone to nothing is forgotten.
     mutating func step(dt: Float) -> Bool {
         guard isMoving else { return false }
         for (k, target) in targets {
             shown[k] = ZeroKitRowGrowth.next(shown[k] ?? target, to: target, dt: dt)
+        }
+        for (k, target) in presenceTargets {
+            let next = ZeroKitRowGrowth.next(presence[k] ?? target, to: target, dt: dt)
+            if target == 0 && next == 0 {
+                presence[k] = nil
+                presenceTargets[k] = nil
+            } else {
+                presence[k] = next
+            }
         }
         return true
     }

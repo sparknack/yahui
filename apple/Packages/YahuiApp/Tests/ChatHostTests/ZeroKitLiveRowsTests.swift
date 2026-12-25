@@ -473,6 +473,44 @@ struct ZeroKitLiveRowsTests {
         }
     }
 
+    /// A row that comes grows in by the rows' curve and one that goes shrinks out by it, its line clipped by its edge:
+    /// the dock's space and the end of the conversation over it move a share of the way each frame, never the whole
+    /// row at once. A row that went offers no control while it shrinks.
+    @Test func aRowThatComesGrowsInAndOneThatGoesShrinksOut() throws {
+        let f = try Fixture(height: 420, live: Self.live())
+        #expect(f.controller.liveSpaceAtLayout == 0 && f.controller.isAutoFollow)
+        func lastBottom() throws -> Float {
+            let r = try #require(f.controller.rowsOnScreenForTesting().last)
+            return r.screenTop + r.height
+        }
+        let full: Float = 32 + 8
+        var bottom = try lastBottom()
+        f.setLive(Self.live(tasks: Self.tasks))
+        try f.frame()
+        #expect(f.controller.liveSpaceAtLayout < 0.5, "the frame the row came in: \(f.controller.liveSpaceAtLayout)")
+        var moves: [Float] = []
+        for i in 0..<40 {
+            try f.steps(1)
+            if i == 2 { try f.frame(shot: "liverows-come-3") }
+            let b = try lastBottom()
+            moves.append(bottom - b)
+            bottom = b
+        }
+        #expect(abs(f.controller.liveSpaceAtLayout - full) < 0.01 && !f.controller.liveOpening.isMoving)
+        #expect((moves.max() ?? 0) < full * 0.4 && moves.filter { $0 > 0.5 }.count >= 6, "\(moves)")
+
+        f.setLive(Self.live())
+        try f.frame()
+        #expect(abs(f.controller.liveSpaceAtLayout - full) < 0.01, "the frame the row went: \(f.controller.liveSpaceAtLayout)")
+        try f.steps(3)
+        let shrinking = try f.frame(shot: "liverows-go-3")
+        let s = f.controller.liveSpaceAtLayout
+        #expect(s > 1 && s < full - 1, "\(s)")
+        #expect(Self.hit(shrinking, "live-toggle:tasks") == nil && Self.hit(shrinking, "live-tasks-dismiss") == nil)
+        try f.steps(40)
+        #expect(f.controller.liveSpaceAtLayout == 0 && !f.controller.liveOpening.isMoving && f.controller.liveOpening.leaving.isEmpty)
+    }
+
     /// Once the card is there the canvas rests: no step is active and no frame is asked for.
     @Test func afterTheMotionTheCanvasRests() throws {
         let f = try Fixture(live: Self.live(schedules: Self.schedulesThree))

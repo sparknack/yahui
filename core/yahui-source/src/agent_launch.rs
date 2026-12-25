@@ -110,6 +110,10 @@
 //! server, that the server has loaded, binds the terminal (`launch_prompt`).
 //! None, or more than one: nothing is bound and nothing is typed (no session
 //! check); the next turn looks again.
+//! An adopted process may already have finished every turn before this
+//! source joined. Once ready and idle/done with an empty box, its adapter
+//! session check runs once, independently of the first-message fallback.
+//! This binds the panel's session, never a guess based on its directory.
 //!
 //! # The probe
 //!
@@ -207,6 +211,8 @@ pub(super) struct Launch {
     fallback: bool,
     /// The session check of the launch ran (once).
     checked: bool,
+    /// Initial recovery of an adopted process, independent of a later send.
+    adoption_checked: bool,
 }
 
 /// The first message a launch typed, as its record is looked up by
@@ -453,6 +459,7 @@ impl AgentService {
                             looking: false,
                             fallback: false,
                             checked: false,
+                            adoption_checked: false,
                         },
                     );
                     break;
@@ -633,6 +640,7 @@ impl AgentService {
                     looking: false,
                     fallback: false,
                     checked: false,
+                    adoption_checked: false,
                 },
             )
             .is_some();
@@ -797,6 +805,14 @@ impl AgentService {
                 _ => None,
             };
             l.looking |= lookup.is_some();
+            // An adopted process may already have a conversation: no turn
+            // transition was visible to this source. Ask its own panel once,
+            // instead of inferring a session from a shared directory.
+            let recover = l.adopted.is_some()
+                && !l.adoption_checked
+                && l.prompt.is_none()
+                && l.def.agent.session_check.is_some()
+                && matches!(status, Some(KnownState::Idle | KnownState::Done));
             // The launch's first message has had its turn, nothing bound the
             // terminal and the lookup gave nothing to bind: the session
             // check, once.
@@ -811,7 +827,11 @@ impl AgentService {
             if check {
                 l.checked = true;
             }
-            (step, probe_now, check, lookup, settings_moved)
+            let recover = recover && l.track.state == LaunchState::Ready && empty_box && unbound.is_some() && !l.looking;
+            if recover {
+                l.adoption_checked = true;
+            }
+            (step, probe_now, check || recover, lookup, settings_moved)
         };
         if probe_now {
             self.probe_launch(t, id);
@@ -2363,6 +2383,75 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         (tui, work, l.id)
+    }
+
+    /// A source joining an idle daemon-backed TUI missed every turn.
+    /// Adoption must recover the panel's session without a new prompt.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn adopted_idle_agent_recovers_existing_session() {
+        let w = world().await;
+        let (_tui, work, _) = server_codex_ready(&w).await;
+        const SESSION: &str = "00000000-0000-4000-8000-000000000001";
+        server_rollout(&w, SESSION, &work, "an existing conversation");
+        server_rollout(&w, SECOND, &work, "another session in the same directory");
+        let t = w.public().await;
+        w.svc.inner.lock().unwrap().launches.remove(&t);
+        w.ctl("fake.set_screen", json!({"text": codex_screen("idle-empty.ansi"), "after": codex_screen("v175-status-overview.ansi"), "on_key": [
+            {"key": "right", "text": codex_screen("v175-status-session.ansi")},
+            {"key": "esc", "text": codex_screen("idle-empty.ansi")},
+        ]}));
+        let mut terminal = w.term().await;
+        for _ in 0..200 {
+            w.tick().await;
+            terminal = w.term().await;
+            if bound(&terminal) { break; }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(bound(&terminal), "{:?}", terminal.chat_binding);
+        assert!(terminal.launch.is_none());
+        assert_eq!(bound_to(&w, &t), ("session_panel", Some(SESSION.into())));
+        assert_eq!(w.keys().iter().filter(|k| *k == "prompt:/status").count(), 1);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn adopted_session_recovery_waits_for_an_idle_empty_box_and_checks_once() {
+        let w = world().await;
+        let (_tui, _, _) = server_codex_ready(&w).await;
+        let t = w.public().await;
+        w.svc.inner.lock().unwrap().launches.remove(&t);
+        let before = w.keys();
+        for (status, screen) in [("working", "idle-empty.ansi"), ("idle", "draft.ansi"), ("idle", "v175-status-overview.ansi")] {
+            w.ctl("fake.set_terminal", json!({"status": status}));
+            w.screen(&codex_screen(screen), None);
+            for _ in 0..4 {
+                w.tick().await;
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            assert_eq!(w.keys(), before, "must not type with {status}/{screen}");
+        }
+        // The panel names a session whose record is not available. This
+        // must leave it unbound, not poll the panel or consume the later
+        // launch.send fallback.
+        w.ctl("fake.set_screen", json!({"text": codex_screen("idle-empty.ansi"), "after": codex_screen("v175-status-overview.ansi"), "on_key": [
+            {"key": "right", "text": codex_screen("v175-status-session.ansi")},
+            {"key": "esc", "text": codex_screen("idle-empty.ansi")},
+        ]}));
+        for _ in 0..200 {
+            w.tick().await;
+            let finished = {
+                let inner = w.svc.inner.lock().unwrap();
+                inner.launches.get(&t).is_some_and(|l| l.adoption_checked) && inner.gates.is_empty()
+            };
+            if finished && w.keys().iter().any(|k| k == "prompt:/status") { break; }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        for _ in 0..10 { w.tick().await; }
+        assert!(awaiting(&w.term().await));
+        assert_eq!(w.keys().iter().filter(|k| *k == "prompt:/status").count(), 1);
+        let inner = w.svc.inner.lock().unwrap();
+        let l = &inner.launches[&t];
+        assert!(l.adoption_checked);
+        assert!(!l.checked, "a later sent message retains its fallback check");
     }
 
     fn codex_screen(name: &str) -> String {

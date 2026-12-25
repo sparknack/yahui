@@ -4,7 +4,8 @@
 //! read on the panel it opens, and the terminal bound to that session when
 //! it is exactly one the bound process holds with a record. The user asks
 //! for it; a launch runs it once by itself after its first message's turn
-//! when nothing else bound the terminal (`agent_launch.rs`).
+//! when nothing else bound the terminal, or on adopting an idle agent
+//! whose previous turns the source may have missed (`agent_launch.rs`).
 //!
 //! # When the check stands
 //!

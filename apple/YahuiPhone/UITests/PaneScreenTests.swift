@@ -66,6 +66,7 @@ final class PaneScreenTests: XCTestCase {
     /// meadow's pane screen at its first tab (bench, from its Needs-you row).
     @discardableResult
     func openMeadow() -> XCUIElement {
+        app.showHomeTab("Needs you")
         wait(el("home.row.Compaction"), 15, "bench's Needs-you row").tap()
         let capsule = wait(el("pane.tabCapsule"), 10, "the pane screen")
         XCTAssertTrue(waitFor(5) { self.tabTitle() == "bench" }, "bench: \(tabTitle())")

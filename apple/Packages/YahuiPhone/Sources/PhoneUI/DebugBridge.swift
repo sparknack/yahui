@@ -148,6 +148,8 @@ import UsageWidget
         if let f = places.fold { duo["fold"] = ["frame": [f.frame.minX, f.frame.minY, f.frame.width, f.frame.height], "active": f.active] as [String: Any] }
         if let h = places.hinge { duo["hinge"] = h.rawValue }
         out["duo"] = duo
+        // The layout's holds and the size reports waiting for its rest (`LayoutRest`).
+        out["layout"] = ["holds": LayoutRest.shared.holdCount, "waiting": LayoutRest.shared.waitingReports]
         if let r = env.terminals.lastReport {
             out["reported"] = ["area": [r.area.width, r.area.height], "cell": [r.cell.width, r.cell.height], "cols": r.cols, "rows": r.rows]
         }

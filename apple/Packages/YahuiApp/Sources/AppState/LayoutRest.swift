@@ -5,7 +5,7 @@ import Foundation
 ///
 /// Every motion that changes a terminal's laid-out size holds the layout while it runs: an
 /// animation for its length, a finger or the pointer until it lets go, the keyboard, a rotation, a
-/// window resize. A size asked for meanwhile waits (`report`; the newest one per owner); once the
+/// window resize, a foldable screen's hinge turning. A size asked for meanwhile waits (`report`; the newest one per owner); once the
 /// last hold ends, each waiting report runs once, with the size then. A report compares with what
 /// it sent last, so a motion that ends where it started sends nothing. During a motion a terminal
 /// is drawn from the grid it has.
@@ -31,7 +31,7 @@ import Foundation
     /// What a timed hold is for. Taken again while it runs (a size measured on every frame of a
     /// resize, a spring started again), it is one hold whose time starts again.
     public enum Motion: Hashable, Sendable {
-        case paneArea, window, keyboard, plates, sidebar, inspector, topInset, pinch, popup
+        case paneArea, window, keyboard, plates, sidebar, inspector, topInset, pinch, popup, hinge
     }
 
     private struct Waiting {

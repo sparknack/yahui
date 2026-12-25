@@ -131,12 +131,17 @@ final class ScreenPlacesView: UIView {
 
     #if compiler(>=6.4)
     private var hinge: ScreenPlaces.Hinge?
+    /// How long after the hinge's last step the layout counts as at rest: the system's own motion to the display
+    /// it changes to, and the plates' spring around a fold that starts or stops dividing the window.
+    private static let hingeRest: Duration = .milliseconds(600)
 
     private func watch() {
         guard #available(iOS 27.1, *) else { return }
         registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { (self: Self, _) in self.readSoon() }
         addInteraction(UIHingeInteraction { [weak self] _, update in
             guard let self else { return }
+            // The hinge turning holds the layout, each step anew: a terminal's size is reported once it has stopped.
+            LayoutRest.shared.hold(.hinge, for: Self.hingeRest)
             self.hinge = update.hinge.flatMap { h in
                 switch h.status {
                 case .closed: .closed

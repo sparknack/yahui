@@ -213,6 +213,8 @@ final class PadZeroKitChatTests: XCTestCase {
         }
         fa.tap()
         XCTAssertTrue(waitFor(5) { self.hasFocus(fa) }, "the focused plate's box takes the keyboard")
+        // Which keyboard the run had: the holder's rule differs between a software keyboard and a hardware one.
+        print("PadZeroKitChatTests keyboard software=\(app.keyboards.firstMatch.exists)")
         fa.typeText("Count the sealed segments")
         // The keyboard (also a hardware keyboard's key bar) lifts the box over the chat.
         guard let send = (box(ca) ?? liftedBox(ca))?.descendants(matching: .any).matching(identifier: "composer.send").firstMatch else {

@@ -151,12 +151,20 @@ final class HomeLookTests: XCTestCase {
         shot("look-pad-group")
         // The chips row under the finger: to its end, then back to its start.
         // On the chip shown (scrolled into view, and still in view at the row's end).
+        // A drag by coordinates from the chip's middle: XCUITest's swipe on a chip finds no visible frame, and a swipe
+        // from the row's middle started on the window's own grab area and moved the window.
         let chip = wait(el("sidebar.tab.group.Release"), 5, "Release's chip")
-        chip.swipeLeft()
+        func drag(_ dx: CGFloat) {
+            let from = chip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: dx, dy: 0)))
+        }
+        let windowBefore = window
+        drag(-260)
         sleep(1)
+        XCTAssertEqual(app.windows.firstMatch.frame, windowBefore, "the drag moved the chips, not the window")
         XCTAssertFalse(inSidebar(el("sidebar.tab.all")), "the row moved under the finger: \(el("sidebar.tab.all").frame)")
         shot("look-pad-chips-scrolled")
-        for _ in 0..<3 where !inSidebar(el("sidebar.tab.all")) { chip.swipeRight() }
+        for _ in 0..<3 where !inSidebar(el("sidebar.tab.all")) { drag(260) }
         el("sidebar.tab.all").tap()
         XCUIDevice.shared.orientation = .portrait
         sleep(2)

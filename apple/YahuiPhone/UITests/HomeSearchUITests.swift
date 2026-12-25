@@ -45,11 +45,15 @@ final class HomeSearchUITests: XCTestCase {
         return cond()
     }
 
-    /// The field emptied by its clear button.
+    /// The field emptied by its clear button, found by its label: the field's other button is the dictation key, whose
+    /// tap opens the system's dictation prompt over the app.
     func clear(_ field: XCUIElement) {
-        let button = field.buttons.firstMatch
+        let button = field.buttons.matching(NSPredicate(format: "label ==[c] 'Clear text'")).firstMatch
         if button.exists { button.tap() } else { field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20)) }
     }
+
+    /// The field has the keyboard (a software keyboard or the hardware one).
+    func focused(_ field: XCUIElement) -> Bool { (field.value(forKey: "hasKeyboardFocus") as? Bool) == true }
 
     /// iPhone: one text for every tab, the hits of everything, each kind opened as the home's rows open, light and dark.
     func test1OneTextSearchesEverything() throws {
@@ -65,12 +69,12 @@ final class HomeSearchUITests: XCTestCase {
         // A tab's label in the Projects tab: the tab, on its machine and workspace (Projects lists no tab).
         let tab = wait(el("home.hit.studio/meadow/bench"), 5, "meadow's bench tab")
         shot("search-1-projects-light")
-        // A software keyboard is put away by its search key (the text stays): the tab bar is under it while it is up.
+        // The keyboard put away by its search key (the text stays): a software keyboard covers the tab bar, and with a
+        // hardware keyboard the system's dictation bar sits over the tab bar's trailing tabs while the field has the
+        // keyboard. Without a software keyboard the search key is a typed Return.
         let searchKey = app.keyboards.buttons.matching(NSPredicate(format: "label ==[c] 'search'")).firstMatch
-        if searchKey.exists {
-            searchKey.tap()
-            XCTAssertTrue(waitFor(5) { !self.app.keyboardShown }, "the search key: the keyboard away")
-        }
+        if searchKey.exists { searchKey.tap() } else { field.typeText("\n") }
+        XCTAssertTrue(waitFor(5) { !self.app.keyboardShown && !self.focused(field) }, "the search key: the keyboard away")
         XCTAssertTrue(tab.isHittable, "the hits stay")
         for name in ["Machines", "Groups", "Needs you"] {
             app.showHomeTab(name)
@@ -146,7 +150,14 @@ final class HomeSearchUITests: XCTestCase {
     /// The keyboard's search key (the field's submit). The runner's hardware Return reaches the app in no form in the
     /// Simulator (no press, no key command, no submit): a person checks Return on a hardware keyboard by hand.
     func submit() { app.typeText("\n") }
-    func focused(_ field: XCUIElement) -> Bool { (field.value(forKey: "hasKeyboardFocus") as? Bool) == true }
+    /// The highlighted hit's identifier; nil when no hit reports selected. One snapshot: an element's properties read
+    /// one by one query the app again each, and the list loads its rows again as the highlight moves, so a hit that
+    /// existed for the first read can be gone for the next (a failure the test cannot catch).
+    func litId() -> String? {
+        let lit = hits().matching(NSPredicate(format: "selected == true")).firstMatch
+        // UI tests run on the main thread; the snapshot is read there.
+        return MainActor.assumeIsolated { try? lit.snapshot().identifier }
+    }
 
     /// iPad: the sidebar card's field (one text for its lists), ⇧⌘F puts the keyboard in it, ↓ ↑ move the highlight
     /// (stopping at the ends, the highlighted row kept on screen), the search key opens the highlighted hit in the window
@@ -182,9 +193,10 @@ final class HomeSearchUITests: XCTestCase {
         XCTAssertTrue(waitFor(5) { self.hits().count >= 3 }, "many hits: \(hits().count), field \(field.value as? String ?? "-"), in it \(focused(field))")
         let first = hits().element(boundBy: 0).identifier
         for _ in 0..<20 { key(.downArrow) }
-        let lit = hits().matching(NSPredicate(format: "selected == true")).firstMatch
-        XCTAssertTrue(waitFor(3) { lit.exists && lit.isHittable }, "the highlighted row on screen")
-        XCTAssertNotEqual(lit.identifier, first, "the highlight moved")
+        // ↓ on the last hit keeps it: the last, in view, reporting selected.
+        let last = hits().allElementsBoundByIndex.last?.identifier ?? "-"
+        XCTAssertTrue(waitFor(3) { self.litId() == last && self.el(last).isHittable }, "the last hit highlighted on screen: lit \(litId() ?? "none"), last \(last)")
+        XCTAssertNotEqual(last, first, "the highlight moved")
         XCTAssertFalse(el(first).exists && el(first).isHittable, "more hits than fit: the first scrolled away")
         shot("search-12-pad-highlight-scrolled-light")
         escape()
@@ -196,21 +208,21 @@ final class HomeSearchUITests: XCTestCase {
         // By identifier: the list may scroll and load its rows again as the highlight moves.
         let ids = hits().allElementsBoundByIndex.map { $0.identifier }
         let n = ids.count
-        func isLit(_ id: String) -> Bool { waitFor(3) { self.hits().matching(NSPredicate(format: "selected == true")).firstMatch.identifier == id } }
-        XCTAssertTrue(isLit(ids[0]), "the first hit highlighted while in the field")
+        func isLit(_ id: String) -> Bool { waitFor(3) { self.litId() == id } }
+        XCTAssertTrue(isLit(ids[0]), "the first hit highlighted while in the field: \(litId() ?? "none") of \(ids)")
         key(.upArrow)
         XCTAssertTrue(isLit(ids[0]), "↑ on the first: it stays")
         for i in 1..<n {
             key(.downArrow)
-            XCTAssertTrue(isLit(ids[i]), "↓: hit \(i) of \(ids)")
+            XCTAssertTrue(isLit(ids[i]), "↓: hit \(i) of \(ids), lit \(litId() ?? "none")")
             // Hits that all fit: a highlight in view moves nothing, no hit goes under the field.
             if i == 2 { XCTAssertTrue(el(ids[0]).isHittable, "↓ ↓ with hits that all fit: the first still in view") }
         }
         key(.downArrow)
-        XCTAssertTrue(isLit(ids[n - 1]), "↓ on the last: it stays")
+        XCTAssertTrue(isLit(ids[n - 1]), "↓ on the last: it stays, lit \(litId() ?? "none")")
         for i in stride(from: n - 2, through: 2, by: -1) {
             key(.upArrow)
-            XCTAssertTrue(isLit(ids[i]), "↑: hit \(i) of \(ids)")
+            XCTAssertTrue(isLit(ids[i]), "↑: hit \(i) of \(ids), lit \(litId() ?? "none")")
         }
         let third = ids[2]
         shot("search-8-pad-highlight-light")

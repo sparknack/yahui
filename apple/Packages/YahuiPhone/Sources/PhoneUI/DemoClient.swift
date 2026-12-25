@@ -283,8 +283,20 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
         for (i, w) in m.work.enumerated() {
             let id = workspaceId(m, i)
             guard let info = c.workspace(id) else { continue }
-            work.append(Work(label: info.label, repo: w.repo, linked: w.linked, home: w.home, tabs: w.tabs, split: w.split,
-                             second: w.second, third: w.third, id: id, runtime: info.runtimeId, hue: w.hue))
+            // Each pane's status as its terminal has it now (`terminal.seen` turns a `done` idle), so the rows, their
+            // agent coins and the agent groups follow it as the library's projection does.
+            func live(_ p: Pane, _ terminalId: String) -> Pane {
+                guard let t = c.terminal(terminalId) else { return p }
+                var p = p
+                p.status = t.status
+                return p
+            }
+            let tabs = w.tabs.enumerated().map { ti, t in (t.0, live(t.1, "\(id)-t\(ti)-x")) }
+            let splitTab = w.tabs.firstIndex { w.split.contains($0.0) }
+            let second = splitTab.map { live(w.second, "\(id)-t\($0)-x2") } ?? w.second
+            let third = w.third.map { p in splitTab.map { live(p, "\(id)-t\($0)-x3") } ?? p }
+            work.append(Work(label: info.label, repo: w.repo, linked: w.linked, home: w.home, tabs: tabs, split: w.split,
+                             second: second, third: third, id: id, runtime: info.runtimeId, hue: w.hue))
         }
         let fleet = Set(m.work.indices.map { workspaceId(m, $0) })
         for info in c.workspaces where !fleet.contains(info.id) {

@@ -82,13 +82,14 @@ final class SeenTests: XCTestCase {
         XCTAssertTrue(keeps(self.el("home.row.kingfish"), "done"), "listed on Home: still done: \(kingfish.label)")
         shot("seen-1-home-done")
 
-        // Shown on the pane screen: idle once back on Home.
+        // Shown on the pane screen: idle once back on Home (its done coin gone).
         kingfish.tap()
         wait(el("pane.tabCapsule"), 10, "kingfish's pane screen")
         sleep(2)
         el("pane.back").tap()
         XCTAssertTrue(waitFor(10) { self.app.onHome }, "Home")
-        XCTAssertTrue(waitFor(10) { self.el("home.row.kingfish").label.contains("idle") }, "kingfish idle: \(el("home.row.kingfish").label)")
+        // The iPhone's workspace row names its agents by their coins, and an idle agent has none: its done coin goes.
+        XCTAssertTrue(waitFor(10) { !self.el("home.row.kingfish").label.contains("done") }, "kingfish no longer done: \(el("home.row.kingfish").label)")
         shot("seen-2-home-idle")
 
         // meadow's notes tab shows its first pane; Scratch is a tile of the pane switcher, done.
@@ -149,8 +150,8 @@ final class SeenTests: XCTestCase {
         shot("seen-5-pad-tab-shown-idle")
         machines.tap()
         XCTAssertTrue(el("home.row.kingfish").label.contains("done"), "kingfish still done: \(el("home.row.kingfish").label)")
-        // kingfish in the window: idle.
+        // kingfish in the window: idle, its done coin gone (an idle agent has no coin).
         el("home.row.kingfish").tap()
-        XCTAssertTrue(waitFor(10) { self.el("home.row.kingfish").label.contains("idle") }, "kingfish idle: \(el("home.row.kingfish").label)")
+        XCTAssertTrue(waitFor(10) { !self.el("home.row.kingfish").label.contains("done") }, "kingfish no longer done: \(el("home.row.kingfish").label)")
     }
 }

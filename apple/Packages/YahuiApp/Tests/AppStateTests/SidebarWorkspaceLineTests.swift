@@ -2,11 +2,10 @@ import Foundation
 import Testing
 @testable import AppState
 
-/// A linked worktree's branch as its row's line 2 in the iPad's sidebar, when it differs from the
-/// row's title (docs/01-overview/01.01 §4); in a group's list after the member's machine. The Mac's
-/// rows show their titles only (`SidebarListTests.aMacRowShowsNoBranch`).
-@Suite("Sidebar: a linked worktree's branch")
-struct SidebarBranchLineTests {
+/// A workspace row's line 2 in the sidebar: none of its own, not a linked worktree's branch (docs/01-overview/01.01
+/// §4); in a group's list the member's machine (`SidebarListTests.aWorktreeRowShowsNoBranch`).
+@Suite("Sidebar: a workspace row's line 2")
+struct SidebarWorkspaceLineTests {
     static func ws(_ id: String, _ title: String, branch: String?, linked: Bool = false) -> SidebarRow {
         SidebarRow(id: "workspace:\(id)", kind: .workspace, title: title, subtitle: branch, machineId: "A", runtimeId: "rt-a",
                    workspaceId: id, linkedWorktree: linked)
@@ -43,24 +42,20 @@ struct SidebarBranchLineTests {
         return SidebarCaption.of(row, showAgentStatus: true)
     }
 
-    @Test func aLinkedWorktreeShowsItsBranchWhenItDiffersFromItsTitle() {
+    @Test func noWorkspaceRowShowsItsBranch() {
         let items = Self.flat(.all)
-        #expect(Self.line2(items, "workspace:w2") == "Feature-X", "feature-x and Feature-X differ: compared exactly")
-        #expect(Self.line2(items, "workspace:w3") == "worktree/fix-login", "the branch as it is, its prefix kept")
-    }
-
-    @Test func otherWorkspaceRowsKeepOneLine() {
-        let items = Self.flat(.all)
+        #expect(Self.line2(items, "workspace:w2") == nil, "a worktree whose branch differs from its title")
+        #expect(Self.line2(items, "workspace:w3") == nil, "a worktree on a prefixed branch")
         #expect(Self.line2(items, "workspace:w4") == nil, "a worktree titled as its branch")
         #expect(Self.line2(items, "workspace:w1") == nil, "a main workspace")
         #expect(Self.line2(items, "workspace:w5") == nil, "a worktree without a branch")
         #expect(Self.line2(items, "workspace:w6") == nil, "a workspace without a branch")
     }
 
-    /// In a group's list the member's machine stays first; a linked worktree's branch follows it.
-    @Test func aGroupsListShowsTheMachineThenTheBranch() {
+    /// In a group's list the member's machine alone.
+    @Test func aGroupsListShowsTheMachineOnly() {
         let items = Self.flat(.group("group:A/g1"))
         let lines = items.compactMap { i in i.row.map { SidebarCaption.of($0, showAgentStatus: true, machine: i.text) } }
-        #expect(lines == ["machine-a · Feature-X", "machine-a", "machine-a"])
+        #expect(lines == ["machine-a", "machine-a", "machine-a"])
     }
 }

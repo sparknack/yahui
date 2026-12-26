@@ -1204,18 +1204,11 @@ struct SidebarLabel: View {
     }
 
     /// Line 2: an agent row's "yahui · working" (Show agent status; a muted agent's without its state),
-    /// a linked worktree's branch (the iPad only), a group member's machine (`SidebarCaption.of`).
+    /// a group member's machine (`SidebarCaption.of`); a workspace row has none of its own.
     var caption: String? {
         SidebarCaption.of(model.withLiveStatus(live), showAgentStatus: model.preferences.showAgentStatus && !row.muted, need: need,
-                          machine: machine, branch: Self.showsBranch, everyState: false)
+                          machine: machine, everyState: false)
     }
-
-    /// The Mac's rows show their titles only: no branch under a linked worktree's.
-    #if os(macOS)
-    static let showsBranch = false
-    #else
-    static let showsBranch = true
-    #endif
 
     /// A pending request of the row's agent (its watched conversation), outranking Herdr's status word;
     /// none for a muted agent.

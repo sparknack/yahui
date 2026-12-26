@@ -96,7 +96,7 @@ struct SidebarAgentStackTests {
         defer { w.close() }
         let v = layers([Self.item("t1", .working)], in: w)
         let ring = try #require(v.discs["t1"]?.ring)
-        let group = try #require(ring.animation(forKey: SidebarAgentStackLayerView.ringKey) as? CAAnimationGroup)
+        let group = try #require(ring.animation(forKey: AgentWorkingRing.ringKey) as? CAAnimationGroup)
         let frames = (group.animations ?? []).compactMap { $0 as? CAKeyframeAnimation }
         let end = try #require(frames.first { $0.keyPath == "strokeEnd" })
         let start = try #require(frames.first { $0.keyPath == "strokeStart" })
@@ -105,7 +105,7 @@ struct SidebarAgentStackTests {
         let eased = curve(CAMediaTimingFunction(name: .easeInEaseOut))
         #expect(end.timingFunctions.map { $0.map(curve) }?.first == eased, "eased as it grows")
         #expect(start.timingFunctions.map { $0.map(curve) }?.last == eased, "eased as it shrinks")
-        #expect(group.repeatCount == .infinity && group.duration == SidebarAgentStackLayerView.period)
+        #expect(group.repeatCount == .infinity && group.duration == AgentWorkingRing.period)
         // The path: from the top, its first quarter ends at 3 o'clock (clockwise; the layer's y axis points up).
         let p = points(ring.path)
         let m = SidebarAgentStack.Metrics(diameter: 16)
@@ -123,7 +123,7 @@ struct SidebarAgentStackTests {
         defer { w.close() }
         let v = layers([Self.item("t1", .working)], in: w)
         let ring = try #require(v.discs["t1"]?.ring)
-        let turning = { ring.animation(forKey: SidebarAgentStackLayerView.ringKey) != nil }
+        let turning = { ring.animation(forKey: AgentWorkingRing.ringKey) != nil }
         #expect(turning())
         v.removeFromSuperview()
         #expect(!turning(), "the row left")
@@ -145,8 +145,8 @@ struct SidebarAgentStackTests {
         defer { w.close() }
         let v = layers([Self.item("t1", .working), Self.item("t2", .blocked), Self.item("t3", .done)], reduceMotion: true, in: w)
         let working = try #require(v.discs["t1"]), blocked = try #require(v.discs["t2"]), done = try #require(v.discs["t3"])
-        #expect(working.ring.animation(forKey: SidebarAgentStackLayerView.ringKey) == nil)
-        let pulse = try #require(working.ring.animation(forKey: SidebarAgentStackLayerView.pulseKey) as? CABasicAnimation)
+        #expect(working.ring.animation(forKey: AgentWorkingRing.ringKey) == nil)
+        let pulse = try #require(working.ring.animation(forKey: AgentWorkingRing.pulseKey) as? CABasicAnimation)
         #expect(pulse.keyPath == "opacity" && pulse.autoreverses && pulse.duration >= 1)
         #expect(working.ring.strokeStart == 0 && working.ring.strokeEnd == 1)
         #expect(blocked.ring.animationKeys() == nil && !blocked.ring.isHidden && blocked.ring.strokeEnd == 1)
@@ -170,7 +170,7 @@ struct SidebarAgentStackTests {
             v.update(items: [Self.item("t1", look)], progress: 0, metrics: SidebarAgentStack.Metrics(diameter: 16),
                      palette: palette, reduceMotion: false, shown: true)
         }
-        #expect(disc.ring.animation(forKey: SidebarAgentStackLayerView.ringKey) != nil)
+        #expect(disc.ring.animation(forKey: AgentWorkingRing.ringKey) != nil)
         show(.done)
         #expect(v.discs["t1"] === disc)
         #expect(disc.ring.isHidden && disc.ring.animationKeys() == nil, "done: the mark alone")
@@ -178,7 +178,7 @@ struct SidebarAgentStackTests {
         #expect(!disc.ring.isHidden && disc.ring.animationKeys() == nil && disc.ring.strokeEnd == 1)
         #expect(disc.ring.strokeColor == palette.blocked)
         show(.working)
-        #expect(disc.ring.animation(forKey: SidebarAgentStackLayerView.ringKey) != nil && disc.ring.strokeColor == palette.working)
+        #expect(disc.ring.animation(forKey: AgentWorkingRing.ringKey) != nil && disc.ring.strokeColor == palette.working)
     }
 
     /// Stacked, each coin lies directly on the one below it and covers about a third of it, logo included: from one

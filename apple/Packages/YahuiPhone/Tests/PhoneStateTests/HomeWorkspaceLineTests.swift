@@ -3,9 +3,9 @@ import Foundation
 import Testing
 @testable import PhoneState
 
-/// Home's rows follow the Mac sidebar's rule: a linked worktree whose branch differs from its title
-/// shows the branch first on line 2; in the Groups tab after the member's machine (docs/01-overview/01.01 §4).
-@MainActor @Suite struct HomeBranchLineTests {
+/// Home's rows follow the Mac sidebar's rule: a workspace row's line 2 never shows its branch (a linked worktree's
+/// either); in the Groups tab it is the member's machine (docs/01-overview/01.01 §4).
+@MainActor @Suite struct HomeWorkspaceLineTests {
     /// Machine m1 ("studio"): the repository `repo` on `main` (Claude working) with two linked
     /// worktrees, `feature-x` on `Feature-X` (Codex idle) and `release` on `release` (a shell);
     /// a group holding all three.
@@ -44,17 +44,18 @@ import Testing
         return m
     }
 
-    @Test func aLinkedWorktreesBranchComesFirstOnLineTwo() {
+    @Test func noWorkspaceRowShowsItsBranch() {
         let rows = HomeModel.machines(model: model())[0].rows
         #expect(rows.map(\.title) == ["repo"])
         #expect(rows[0].children.map(\.title) == ["repo", "feature-x", "release"])
-        #expect(rows[0].children[1].subtitle == "Feature-X", "feature-x and Feature-X differ: compared exactly")
+        #expect(rows[0].children[1].subtitle == nil, "a worktree whose branch differs from its title")
+        #expect(rows[0].children[1].icon == "branch", "the worktree glyph stays")
         #expect(rows[0].children[2].subtitle == nil, "a worktree titled as its branch")
         #expect(rows[0].children[0].subtitle == nil, "the main workspace")
     }
 
-    @Test func theGroupsTabShowsTheMachineThenTheBranch() {
+    @Test func theGroupsTabShowsTheMachineOnly() {
         let s = HomeModel.sections(.groups, model: model(), group: "group:m1/g1")
-        #expect(s.first?.rows.map(\.subtitle) == ["studio · Feature-X", "studio", "studio"])
+        #expect(s.first?.rows.map(\.subtitle) == ["studio", "studio", "studio"])
     }
 }

@@ -264,19 +264,10 @@ private struct SidebarAgentStackLayers: NSViewRepresentable {
 
 /// The coins of one row's stack, drawn by Core Animation. Each coin is one layer holding its disc, its ring on the
 /// disc's edge and its light: a coin above covers the one below with its ring, the first on top (`Metrics.stackStep`).
-/// A working ring is a shape layer whose stroke end and start run on key frames in the render server: from 12
-/// o'clock it grows clockwise to a full circle, holds, then its tail catches up clockwise, eased in and out. No view
-/// is evaluated or drawn for it per frame. It runs only while the view is in a window that shows it and the sidebar is
-/// on screen; Reduce Motion: a full ring pulsing slowly in opacity. The coin under the pointer grows with the sidebar's
-/// spring and lights; Reduce Motion: it lights only.
+/// A working ring is a shape layer running `AgentWorkingRing`'s key frames in the render server. It runs only while
+/// the view is in a window that shows it and the sidebar is on screen. The coin under the pointer grows with the
+/// sidebar's spring and lights; Reduce Motion: it lights only.
 final class SidebarAgentStackLayerView: NSView {
-    static let ringKey = "yahui.ring"
-    static let pulseKey = "yahui.pulse"
-    /// One grow, hold and shrink.
-    static let period: CFTimeInterval = 1.6
-    /// The working ring between its frames' runs (a still picture): most of a circle from the top.
-    static let stillEnd: CGFloat = 0.7
-
     final class Disc {
         /// The coin: the disc's image, the light over it, the ring on its edge.
         let container = CALayer()
@@ -445,20 +436,14 @@ final class SidebarAgentStackLayerView: NSView {
         disc.light.fillColor = palette.lift
         disc.light.strokeColor = palette.edge
         disc.ring.frame = side
-        disc.ring.path = Self.ringPath(centre: centre, radius: m.ringRadius)
+        // The layer's y axis points up.
+        disc.ring.path = AgentWorkingRing.path(centre: centre, radius: m.ringRadius, yUp: true)
         disc.ring.lineWidth = SidebarAgentStack.Metrics.ring
         disc.ring.strokeColor = palette.color(item.look)
         disc.ring.isHidden = item.look == .done
         disc.ring.strokeStart = 0
-        disc.ring.strokeEnd = item.look == .working && !reduceMotion ? Self.stillEnd : 1
+        disc.ring.strokeEnd = item.look == .working && !reduceMotion ? AgentWorkingRing.stillEnd : 1
         disc.look = item.look
-    }
-
-    /// A circle from 12 o'clock, clockwise (the layer's y axis points up).
-    static func ringPath(centre: CGPoint, radius: CGFloat) -> CGPath {
-        let p = CGMutablePath()
-        p.addArc(center: centre, radius: radius, startAngle: .pi / 2, endAngle: .pi / 2 - 2 * .pi, clockwise: true)
-        return p
     }
 
     /// Each coin at `progress` from the trailing edge. `slide`: coins that changed place, sliding there with the
@@ -517,49 +502,8 @@ final class SidebarAgentStackLayerView: NSView {
     func refreshMotion() {
         let on = active
         for disc in discs.values {
-            disc.ring.removeAnimation(forKey: Self.ringKey)
-            disc.ring.removeAnimation(forKey: Self.pulseKey)
-            guard on, disc.look == .working else { continue }
-            if reduceMotion {
-                disc.ring.add(Self.pulse(), forKey: Self.pulseKey)
-            } else {
-                disc.ring.add(Self.turn(), forKey: Self.ringKey)
-            }
+            AgentWorkingRing.run(disc.ring, on && disc.look == .working, reduceMotion: reduceMotion)
         }
-    }
-
-    /// The loading ring: the stroke's end grows from the top clockwise to the full circle, holds, then its start
-    /// follows it round; every working ring in step with the others (one clock).
-    static func turn() -> CAAnimationGroup {
-        let ease = CAMediaTimingFunction(name: .easeInEaseOut), linear = CAMediaTimingFunction(name: .linear)
-        let end = CAKeyframeAnimation(keyPath: "strokeEnd")
-        end.values = [0.0, 1.0, 1.0]
-        end.keyTimes = [0, 0.45, 1]
-        end.timingFunctions = [ease, linear]
-        let start = CAKeyframeAnimation(keyPath: "strokeStart")
-        start.values = [0.0, 0.0, 1.0]
-        start.keyTimes = [0, 0.55, 1]
-        start.timingFunctions = [linear, ease]
-        let group = CAAnimationGroup()
-        group.animations = [end, start]
-        group.duration = period
-        group.repeatCount = .infinity
-        group.isRemovedOnCompletion = false
-        group.timeOffset = CACurrentMediaTime().truncatingRemainder(dividingBy: period)
-        return group
-    }
-
-    /// Reduce Motion: the full ring fading slowly down and back.
-    static func pulse() -> CABasicAnimation {
-        let p = CABasicAnimation(keyPath: "opacity")
-        p.fromValue = 1
-        p.toValue = 0.35
-        p.duration = 1.2
-        p.autoreverses = true
-        p.repeatCount = .infinity
-        p.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        p.isRemovedOnCompletion = false
-        return p
     }
 
     /// A row the list takes away or reuses leaves its window: the rings stop, and start again in a window.

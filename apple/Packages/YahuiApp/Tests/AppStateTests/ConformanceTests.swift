@@ -8,11 +8,13 @@ import Testing
 
 @Suite("Design conformance") @MainActor
 struct ConformanceTests {
-    @Test func workspaceRowsThatAreNoWorktreeHaveNoCaption() {
+    @Test func workspaceRowsHaveNoCaption() {
         let ws = SidebarRow(id: "w", kind: .workspace, title: "ux-w1", subtitle: "ux-w1")
-        #expect(SidebarCaption.of(ws, showAgentStatus: true) == nil, "only a linked worktree shows its branch")
+        #expect(SidebarCaption.of(ws, showAgentStatus: true) == nil)
         let main = SidebarRow(id: "w0", kind: .workspace, title: "repo", subtitle: "main")
         #expect(SidebarCaption.of(main, showAgentStatus: true) == nil)
+        let worktree = SidebarRow(id: "w1", kind: .workspace, title: "feature-x", subtitle: "Feature-X", linkedWorktree: true)
+        #expect(SidebarCaption.of(worktree, showAgentStatus: true) == nil, "not a linked worktree's branch either")
     }
 
     @Test func agentCaptionIsLowerCaseAndGated() {

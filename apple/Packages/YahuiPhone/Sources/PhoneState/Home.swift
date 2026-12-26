@@ -18,9 +18,9 @@ public struct HomeRow: Equatable, Sendable, Identifiable {
     public var id: String
     public var kind: Kind
     public var title: String
-    /// "3 workspaces", "2 tabs"; a linked worktree's branch first when it differs from the title ("Feature-X · 2
-    /// tabs"); nil: a one-line row. A row with agent coins says nothing of its agents here (the coins say it); a
-    /// terminal in no pane (no coins) says its agent's state ("Codex idle", "Shell").
+    /// "3 workspaces", "2 tabs" (never a workspace's branch); nil: a one-line row. A row with agent coins says nothing
+    /// of its agents here (the coins say it); a terminal in no pane (no coins) says its agent's state ("Codex idle",
+    /// "Shell").
     public var subtitle: String?
     /// `folder` (project or workspace), `branch` (linked worktree).
     public var icon: String
@@ -122,16 +122,15 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
     }
 
     /// The Groups tab: one section, the group's name as its title, its members as the Machines
-    /// tab's workspace rows with their machine as line 2 (then a linked worktree's branch, as the
-    /// Mac sidebar's group list), and how many members cannot be reached as the footer.
+    /// tab's workspace rows with their machine as line 2 (as the Mac sidebar's group list), and how
+    /// many members cannot be reached as the footer.
     public static func groups(model: AppModel, group: String?) -> [HomeSection] {
         guard let g = chosenGroup(model: model, group: group) else { return [] }
         let rows: [HomeRow] = g.members.compactMap { r in
             var leaf = r
             leaf.children = []
             guard var h = row(leaf, model: model, unplaced: false) else { return nil }
-            let machine = r.machineId.map { model.machineName($0) }
-            h.subtitle = line([machine, SidebarCaption.branch(of: r)])
+            h.subtitle = r.machineId.map { model.machineName($0) }
             return h
         }
         let footer = g.unavailable > 0 ? PL10n.t("home.groupUnavailable", L10n.count("workspaces", g.unavailable)) : nil
@@ -211,7 +210,7 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
             // A group opens a list, so its row stands for everything in it (collapsed).
             let attention = Self.attention(r, expanded: false, model: model, placed: terminals) || loose?.attention == true
             if kids.isEmpty, loose == nil, let ref {
-                return HomeRow(id: r.id, kind: .workspace(ref), title: r.title, subtitle: subtitle(r, workspace: ref, model: model),
+                return HomeRow(id: r.id, kind: .workspace(ref), title: r.title, subtitle: tabs(workspace: ref, model: model),
                                icon: r.linkedWorktree ? "branch" : "folder", attention: attention, disabled: r.disabled, children: [],
                                remoteURL: model.projectIconRemote(r), hue: hue, coins: AgentCoins.items(r.marks))
             }
@@ -221,13 +220,13 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
             // own line, so its own line shows its own agents only (expanded).
             if let ref {
                 children.insert(HomeRow(id: r.id + "#self", kind: .workspace(ref), title: r.title,
-                                        subtitle: subtitle(r, workspace: ref, model: model), icon: "folder",
+                                        subtitle: tabs(workspace: ref, model: model), icon: "folder",
                                         attention: Self.attention(r, expanded: true, model: model), disabled: r.disabled, children: [],
                                         remoteURL: model.projectIconRemote(r), hue: hue,
                                         coins: AgentCoins.items(r.shown(expanded: true).marks)), at: 0)
             }
             // A workspace that opens a list for its unplaced terminals alone keeps its own line.
-            let line2 = kids.isEmpty ? ref.flatMap { Self.subtitle(r, workspace: $0, model: model) } : L10n.count("workspaces", children.count)
+            let line2 = kids.isEmpty ? ref.flatMap { Self.tabs(workspace: $0, model: model) } : L10n.count("workspaces", children.count)
             if let loose { children.append(loose) }
             return HomeRow(id: r.id, kind: .group, title: r.title, subtitle: line2, icon: "folder",
                            attention: attention, disabled: r.disabled, children: children,
@@ -334,19 +333,14 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
         return "\(name) \(statusWord(s))"
     }
 
-    /// A workspace's line: a linked worktree's branch when it differs from its title (the Mac
-    /// sidebar's rule, `SidebarCaption.branch(of:)`), then its tab count from two tabs; its agents are its coins.
-    static func subtitle(_ r: SidebarRow, workspace ref: WorkspaceRef, model: AppModel) -> String? {
-        line([SidebarCaption.branch(of: r), tabs(workspace: ref, model: model)])
-    }
-
     /// The parts of a row's line 2 there are, joined as the Mac sidebar joins its captions.
     nonisolated public static func line(_ parts: [String?]) -> String? {
         let shown = parts.compactMap { $0 }.filter { !$0.isEmpty }
         return shown.isEmpty ? nil : shown.joined(separator: " · ")
     }
 
-    /// A workspace's tab count from two tabs ("3 tabs"); nil with one.
+    /// A workspace's line: its tab count from two tabs ("3 tabs"); nil with one. Not its branch, as on the Mac; its
+    /// agents are its coins.
     static func tabs(workspace ref: WorkspaceRef, model: AppModel) -> String? {
         let count = model.catalog.tabCount(ref)
         return count > 1 ? L10n.count("tabs", count) : nil

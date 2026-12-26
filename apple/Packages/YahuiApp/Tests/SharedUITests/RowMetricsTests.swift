@@ -12,23 +12,24 @@ import Testing
         #expect(m.inspectorRow == 32)
     }
 
-    /// The default: a two-line row 50 points high, 5 points above and under its text.
-    @Test func standardIsTwoLinesFiftyPointsHigh() {
+    /// The default: two lines at the touch target, 3 points above and under its text.
+    @Test func standardIsTwoLinesAtTheTouchTarget() {
         let m = RowDensity.standard.metrics
-        #expect(m.twoLines && m.homeRow == 50 && m.homeInset == 5 && m.rowInset == 4)
+        #expect(m.twoLines && m.homeRow == 44 && m.homeInset == 3 && m.rowInset == 4)
         #expect(m.inspectorRow == 38)
     }
 
     @Test func roomyIsTwoLinesHigherStill() {
         let m = RowDensity.roomy.metrics
-        #expect(m.twoLines && m.homeRow == 60 && m.homeInset == 10 && m.rowInset == nil)
+        #expect(m.twoLines && m.homeRow == 54 && m.homeInset == 8 && m.rowInset == nil)
         #expect(m.inspectorRow == DesignTokens.Layout.touchRow)
         #expect(m.inspectorRow == 44)
     }
 
-    @Test func homeRowsGrowWithEachStepAndKeepTheTouchTarget() {
+    /// Compact and Standard both at the touch target (Compact puts the secondary text on the title's line), Roomy higher.
+    @Test func homeRowsNeverShrinkWithAStepAndKeepTheTouchTarget() {
         let rows = RowDensity.allCases.map(\.metrics.homeRow)
-        #expect(rows == rows.sorted() && Set(rows).count == 3 && rows.allSatisfy { $0 >= DesignTokens.Layout.touchTarget })
+        #expect(rows == rows.sorted() && Set(rows).count == 2 && rows.allSatisfy { $0 >= DesignTokens.Layout.touchTarget })
     }
 
     @Test func inspectorRowsGrowWithEachStep() {

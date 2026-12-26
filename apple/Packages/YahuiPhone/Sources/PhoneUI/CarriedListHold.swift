@@ -6,11 +6,9 @@ import UIKit
 
 /// The iPad sidebar's list under a carried pane: it moves only where the finger rests near its top or bottom edge,
 /// and slowly there (`CarryEdgeScroll`), so rows off screen can be reached and a row the finger rests on elsewhere
-/// stays under it while it opens, is marked or dims. Any other move of the list while the pane is carried is undone:
-/// the collection view's own scroll of a drag goes by its content insets, and in the sidebar card the list's bottom
-/// inset is nearly its whole height, so it scrolled anywhere in the list and on past its end. A second finger on the
-/// list still scrolls it. The edges here are the list's frame (its top inset below the navigation bar; it ends above
-/// the sidebar's bar). Placed behind the list (`background`); it finds the list's scroll view beside it.
+/// stays under it while it opens, is marked or dims. Any other move of the list while the pane is carried (the
+/// collection view's own scroll of a drag, anywhere in the list) is undone. A second finger on the list still scrolls
+/// it. The edges here are the list's frame (under the chips, above the sidebar's foot). Placed behind the list (`background`); it finds the list's scroll view beside it.
 struct CarriedListHold: View {
     let model: AppModel
 
@@ -73,14 +71,15 @@ struct CarriedListHold: View {
             link = nil
         }
 
-        /// The scroll view beside this view: the first in the nearest ancestor that holds one.
+        /// The list beside this view: the first collection view in the nearest ancestor that holds one (not the chips
+        /// row's scroll view above the list).
         private func findList() -> UIScrollView? {
             var v = superview
             while let s = v {
                 var queue = [s]
                 while !queue.isEmpty {
                     let x = queue.removeFirst()
-                    if let sv = x as? UIScrollView { return sv }
+                    if let l = x as? UICollectionView { return l }
                     queue += x.subviews
                 }
                 v = s.superview

@@ -3,13 +3,10 @@ import SwiftUI
 import UIKit
 
 /// The keyboard's highlighted hit in the iPad sidebar's list kept in view: when the highlight moves to a hit that is
-/// not wholly in the list's visible part (below the navigation bar and its search field, above the list's end), the
-/// list moves by the least that shows it; a hit already in view moves nothing. The same when the list's visible part
-/// changes under a resting highlight (the keyboard comes up, the window turns or is resized).
-/// `ScrollViewProxy.scrollTo` went by the
-/// content insets the sidebar card gives the collection view and put hits that were in view under the search field.
-/// The hits are the list's last section of their count (a search lists nothing after them). Placed behind the list;
-/// it finds the list's scroll view beside it.
+/// not wholly in the list's visible part (its frame less its top inset), the list moves by the least that shows it; a
+/// hit already in view moves nothing (`ScrollViewProxy.scrollTo` moves it too). The same when the list's visible part
+/// changes under a resting highlight (the keyboard comes up, the window turns or is resized). The hits are the list's
+/// last section of their count (a search lists nothing after them). Placed behind the list; it finds the list beside it.
 struct HighlightInView: View {
     /// The highlighted hit (a new one is shown), its place among the hits, and their count.
     let id: String?
@@ -91,22 +88,22 @@ struct HighlightInView: View {
             watch(l)
             guard let section = (0..<l.numberOfSections).last(where: { l.numberOfItems(inSection: $0) == count }),
                   row < count, let frame = l.layoutAttributesForItem(at: IndexPath(item: row, section: section))?.frame else { return }
-            // The list's frame ends above the sidebar's bar and above the keyboard (its bottom inset is not the hidden
-            // part: it is as high as everything under the top inset); its top inset is the navigation bar with the field.
+            // The list's room: its frame (under the chips, above the foot and the keyboard) less its top inset.
             let top = l.bounds.minY + l.adjustedContentInset.top, bottom = l.bounds.maxY
             let dy = frame.minY < top ? frame.minY - top : frame.maxY > bottom ? min(frame.maxY - bottom, frame.minY - top) : 0
             guard dy != 0 else { return }
             l.setContentOffset(CGPoint(x: l.contentOffset.x, y: max(l.contentOffset.y + dy, -l.adjustedContentInset.top)), animated: true)
         }
 
-        /// The scroll view beside this view: the first in the nearest ancestor that holds one.
+        /// The list beside this view: the first collection view in the nearest ancestor that holds one (not the chips
+        /// row's scroll view above the list).
         private func findList() -> UICollectionView? {
             var v = superview
             while let s = v {
                 var queue = [s]
                 while !queue.isEmpty {
                     let x = queue.removeFirst()
-                    if let sv = x as? UIScrollView { return sv as? UICollectionView }
+                    if let l = x as? UICollectionView { return l }
                     queue += x.subviews
                 }
                 v = s.superview

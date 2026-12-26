@@ -379,9 +379,8 @@ struct SidebarListTests {
         #expect(tip.minY >= spread.maxY - 1, "below the mark")
     }
 
-    /// The Mac's rows show their titles only: a linked worktree's row draws no branch under its title; a group
-    /// member's machine and an agent row's line stay.
-    @Test func aMacRowShowsNoBranch() {
+    /// A linked worktree's row draws no branch under its title; a group member's machine and an agent row's line stay.
+    @Test func aWorktreeRowShowsNoBranch() {
         let model = AppModel(storage: MemoryStorage())
         let worktree = SidebarRow(id: "workspace:w2", kind: .workspace, title: "feature-x", subtitle: "Feature-X", machineId: "A",
                                   runtimeId: "rt-A", workspaceId: "w2", linkedWorktree: true)

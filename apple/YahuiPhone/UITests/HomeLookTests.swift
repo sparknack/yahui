@@ -72,10 +72,35 @@ final class HomeLookTests: XCTestCase {
         app.closeSettings()
     }
 
+    /// The least distance from one Home row's top to the next one's on screen: a row's height in the list.
+    func rowPitch() -> CGFloat {
+        let a: XCUIApplication = app
+        let tops: [CGFloat] = MainActor.assumeIsolated {
+            guard let root = try? a.snapshot() else { return [] }
+            var out = Set<CGFloat>()
+            var queue = [root]
+            while !queue.isEmpty {
+                let s = queue.removeFirst()
+                if s.identifier.hasPrefix("home.row."), s.frame.height > 0 { out.insert((s.frame.minY * 2).rounded() / 2) }
+                queue += s.children
+            }
+            return out.sorted()
+        }
+        return zip(tops, tops.dropFirst()).map { $1 - $0 }.filter { $0 > 1 }.min() ?? 0
+    }
+
+    /// The rows of the shown list `height` points high at the default text size (`RowMetrics.homeRow`).
+    func rowsAre(_ height: CGFloat, _ tag: String, file: StaticString = #filePath, line: UInt = #line) {
+        let pitch = rowPitch()
+        print("HOMELOOK rows \(tag): \(pitch)")
+        XCTAssertEqual(pitch, height, accuracy: 0.6, "\(tag): a row \(height) pt high", file: file, line: line)
+    }
+
     func test1PhoneLists() throws {
         try XCTSkipIf(pad, "iPhone only")
         launch()
         wait(el("home.row.yahui"), 20, "All")
+        rowsAre(44, "standard")
         shot("look-phone-all")
         app.showHomeTab("Needs you")
         headersAligned()
@@ -91,6 +116,7 @@ final class HomeLookTests: XCTestCase {
             setDensity(d)
             app.showHomeTab("All")
             wait(el("home.row.yahui"), 10)
+            rowsAre(tag == "roomy" ? 54 : 44, tag)
             shot("look-phone-all-\(tag)")
             app.showHomeTab("Needs you")
             wait(el("needs.group.active"), 10)
@@ -100,6 +126,9 @@ final class HomeLookTests: XCTestCase {
         app.terminate()
         launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
         wait(el("home.row.yahui"), 20, "All at a large text size")
+        let large = rowPitch()
+        print("HOMELOOK rows large text: \(large)")
+        XCTAssertGreaterThan(large, 50, "a large text size grows the rows")
         shot("look-phone-all-ax")
         app.showHomeTab("Needs you")
         wait(el("needs.group.active"), 10)

@@ -29,7 +29,7 @@ struct PadSidebar: View {
         let status = StatusSlot(env: env, slot: slot, fills: false) { env.connectionShown = true }
         VStack(spacing: 0) {
             HomeStack(env: env, tab: tab, path: Binding(get: { nav.sidebarPath(for: tab) }, set: { nav.setPath($0, for: tab) }),
-                      search: Binding(get: { nav.search }, set: { nav.search = $0 })) { EmptyView() }
+                      search: Binding(get: { nav.search }, set: { nav.search = $0 }))
                 // Each list its own stack, as in the iPhone's tab bar.
                 .id(tab)
             PadSidebarFoot(env: env, status: status, usage: UsageMeters.slot(slot), openSettings: openSettings, openUsage: openUsage)

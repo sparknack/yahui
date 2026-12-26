@@ -4,7 +4,8 @@ import DesignSystem
 
 /// What a Row density step means for the rows drawn (iPhone and iPad): the Home lists (the
 /// iPad's sidebar) and the inspector's Files and Changes rows on touch. Every step draws the Home rows flat on the
-/// list's ground, without separators; the steps differ in height and in where the secondary text goes.
+/// list's ground, without separators; the steps differ in height and in where the secondary text goes. A one-line
+/// Home row is never under the 44-point touch target.
 public struct RowMetrics: Equatable, Sendable {
     /// A Home row's secondary text on a second line under the title; otherwise after the title
     /// on the same line, smaller and grey. The inspector's Changes rows on touch put their folder
@@ -28,11 +29,11 @@ extension RowDensity {
             RowMetrics(twoLines: false, homeRow: DesignTokens.Layout.touchRow, homeInset: 4, rowInset: nil,
                        inspectorRow: DesignTokens.Layout.touchRowCompact)
         case .standard:
-            // Two lines, 50 points: a 16-point title over a 13-point line, 5 points above and under.
-            RowMetrics(twoLines: true, homeRow: 50, homeInset: 5, rowInset: DesignTokens.Layout.touchRowInsetStandard,
-                       inspectorRow: DesignTokens.Layout.touchRowStandard)
+            // Two lines at the touch target: a 16-point title over a 13-point line, 3 points above and under.
+            RowMetrics(twoLines: true, homeRow: DesignTokens.Layout.touchRow, homeInset: 3,
+                       rowInset: DesignTokens.Layout.touchRowInsetStandard, inspectorRow: DesignTokens.Layout.touchRowStandard)
         case .roomy:
-            RowMetrics(twoLines: true, homeRow: 60, homeInset: 10, rowInset: nil, inspectorRow: DesignTokens.Layout.touchRow)
+            RowMetrics(twoLines: true, homeRow: 54, homeInset: 8, rowInset: nil, inspectorRow: DesignTokens.Layout.touchRow)
         }
     }
 }

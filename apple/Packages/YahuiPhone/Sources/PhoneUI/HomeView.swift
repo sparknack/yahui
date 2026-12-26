@@ -102,10 +102,13 @@ struct HomeTabs: View {
 
     private func stack(_ tab: HomeTab, status: StatusSlot) -> some View {
         HomeStack(env: env, tab: tab, path: Binding(get: { env.nav.path(for: tab) }, set: { env.nav.setPath($0, for: tab) }),
-                  search: Binding(get: { env.nav.search }, set: { env.nav.search = $0 })) {
-            // iOS 26.0 has no bottom accessory that comes and goes: the slot sits at the list's foot.
-            if #available(iOS 26.1, *) {} else if status.shows { status.padding(.horizontal, 8).glassEffect(.regular, in: Capsule()) }
-        }
+                  search: Binding(get: { env.nav.search }, set: { env.nav.search = $0 }), foot: foot(status))
+    }
+
+    /// iOS 26.0 has no bottom accessory that comes and goes: the slot sits at the list's foot while it shows.
+    private func foot(_ status: StatusSlot) -> AnyView? {
+        if #available(iOS 26.1, *) { return nil }
+        return status.shows ? AnyView(status.padding(.horizontal, 8).glassEffect(.regular, in: Capsule())) : nil
     }
 }
 
@@ -155,13 +158,13 @@ extension NeedsList {
 /// a group's list. On iPhone a workspace's panes are pushed on it too; in the iPad's sidebar a
 /// workspace opens beside it (`HomeSidebarPick`), so only lists are pushed there, and the filter chips
 /// (`HomeChipsRow`) ride under the search field.
-struct HomeStack<Foot: View>: View {
+struct HomeStack: View {
     let env: PhoneEnvironment
     let tab: HomeTab
     @Binding var path: [PhoneRoute]
     @Binding var search: String
-    /// Under the list (iOS 26.0's status slot on iPhone).
-    @ViewBuilder let foot: () -> Foot
+    /// Under the list (iOS 26.0's status slot on iPhone, while it shows); nil: nothing.
+    var foot: AnyView? = nil
     @Environment(\.homeSidebarPick) private var sidebarPick
     @FocusState private var fieldFocused: Bool
 
@@ -182,16 +185,15 @@ struct HomeStack<Foot: View>: View {
                 .modifier(HomeSearchField(text: $search, focused: $fieldFocused, inSidebar: sidebarPick != nil) {
                     sidebarPick?.submit()
                 })
-                // Over the list's top, not in a bar: a bar's container took every tap from the rows under it.
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    if sidebarPick != nil {
-                        VStack(spacing: 0) {
-                            SidebarSearchField(text: $search, focused: $fieldFocused) { sidebarPick?.submit() }
-                            HomeChipsRow(env: env)
-                        }
-                    }
-                }
-                .safeAreaInset(edge: .bottom) { foot() }
+                // Above the list, not over it and not in a bar: the list's room begins under the chips, so no row is
+                // drawn under the field or the chips (a bar's container took every tap from the rows under it).
+                .modifier(SidebarTop(on: sidebarPick != nil) {
+                    SidebarSearchField(text: $search, focused: $fieldFocused) { sidebarPick?.submit() }
+                    HomeChipsRow(env: env)
+                })
+                // Only with a foot: an empty inset makes the list's bottom safe area as high as the list itself, and
+                // the list would scroll on past its last row.
+                .modifier(ListFoot(foot: foot))
                 .navigationDestination(for: PhoneRoute.self) { route in
                     Group {
                         switch route {
@@ -280,6 +282,33 @@ private struct SidebarSearchField: View {
         .padding(.horizontal, 16)
         .padding(.top, 12)
         .padding(.bottom, 4)
+    }
+}
+
+/// The list's foot under it, when there is one.
+private struct ListFoot: ViewModifier {
+    let foot: AnyView?
+
+    func body(content: Content) -> some View {
+        if let foot { content.safeAreaInset(edge: .bottom) { foot } } else { content }
+    }
+}
+
+/// In the iPad's sidebar (`on`): `top` (the search field and the chips) stacked above the list, which takes the room
+/// under it.
+private struct SidebarTop<Top: View>: ViewModifier {
+    let on: Bool
+    @ViewBuilder let top: () -> Top
+
+    func body(content: Content) -> some View {
+        if on {
+            VStack(spacing: 0) {
+                top()
+                content
+            }
+        } else {
+            content
+        }
     }
 }
 

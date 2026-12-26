@@ -13,10 +13,15 @@ extension PadDropTests {
     /// notes' chat plate, the grid's frame and a point over its shell plate, with the sidebar shown beside the window
     /// and `row` (tab-bar's by default) near the middle of its list (`centreInList`). The two plates are side by side,
     /// or stacked where the room beside the sidebar is too narrow for them side by side (the 11-inch iPad): the chat
-    /// plate second either way.
-    func notesBesideTheSidebar(row: String = "tab-bar") -> (web: XCUIElement, grid: CGRect, shell: CGPoint) {
+    /// plate second either way. `long`: a list longer than its room (a second Herdr on build-box, and studio's Home
+    /// group open with two more workspaces, one of them named notes as meadow's tab is).
+    func notesBesideTheSidebar(row: String = "tab-bar", long: Bool = false) -> (web: XCUIElement, grid: CGRect, shell: CGPoint) {
         app.launchArguments = ["-YahuiReset", "-appearanceTheme", env["YAHUI_THEME"] ?? "light"]
         app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
+        if long {
+            app.launchEnvironment["YAHUI_UITEST_DEMO_LONG"] = "1"
+            app.launchEnvironment["YAHUI_UITEST_DEMO_HOMES"] = "1"
+        }
         app.launch()
         let allChip = el("sidebar.tab.all")
         if !allChip.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
@@ -24,13 +29,15 @@ extension PadDropTests {
         allChip.tap()
         XCTAssertTrue(el("home.row.meadow").waitForExistence(timeout: 20), "the demo workspace in the sidebar")
         el("home.row.meadow").tap()
-        XCTAssertTrue(text("notes").waitForExistence(timeout: 15), "meadow's tabs")
-        text("notes").tap()
+        XCTAssertTrue(notesTab.waitForExistence(timeout: 15), "meadow's tabs")
+        notesTab.tap()
         let toggle = app.buttons.matching(NSPredicate(format: "label == 'Hide Sidebar' OR label == 'Show Sidebar'")).firstMatch
         if toggle.waitForExistence(timeout: 5), toggle.label == "Show Sidebar" { toggle.tap() }
         XCTAssertTrue(el("home.row.yahui").waitForExistence(timeout: 5), "the sidebar beside the window")
         el("home.row.yahui").tap()
         XCTAssertTrue(el("home.row.tab-bar").waitForExistence(timeout: 5), "yahui's worktrees, in place")
+        let home = el("home.row.Home")
+        if long, home.exists, (home.value as? String) == "collapsed" { home.tap() }
         centreInList(el("home.row.\(row)"))
         let web = app.webViews.firstMatch
         XCTAssertTrue(web.waitForExistence(timeout: 20), "notes' chat plate")
@@ -42,20 +49,24 @@ extension PadDropTests {
         let grid = stacked ? CGRect(x: w.minX, y: top, width: w.width, height: w.maxY - top)
                            : CGRect(x: w.maxX - 2 * w.width, y: w.minY, width: 2 * w.width, height: w.height)
         let shell = stacked ? CGPoint(x: w.midX, y: top + w.height / 2) : CGPoint(x: grid.minX + w.width / 2, y: w.midY)
-        XCTAssertTrue(text("notes").exists, "meadow's notes shown")
+        XCTAssertTrue(notesTab.exists, "meadow's notes shown")
         print("PadDropTests notes: chat \(w) \(stacked ? "stacked" : "side by side") grid \(grid) card \(card)")
         return (web, grid, shell)
     }
 
+    /// meadow's notes in the tab row.
+    var notesTab: XCUIElement { el("tab.capsule.m-studio-w4-t2") }
+
     /// The sidebar's list scrolled, slowly and without coasting, until `row` is near the card's middle: a plate carried
-    /// to rest near the list's top or bottom edge scrolls the list (the system's autoscroll of a drag), so the row
+    /// to rest within 64 points of the list's top or bottom edge scrolls the list (`CarryEdgeScroll.band`), so the row
     /// would move away under the finger; and a row scrolled out of the card is not made at all. A row already away
-    /// from the edges is left where it is: a drag on a list at its top pulls its search field down, and a list made
-    /// again (a sidebar over the plates shown again) has the field hidden, its rows a row higher.
+    /// from the edges (its middle more than the band and a margin inside the list's frame) is left where it is: a
+    /// list at its end has nowhere to go.
     func centreInList(_ row: XCUIElement) {
         let cards = app.descendants(matching: .any).matching(NSPredicate(format: "identifier IN %@", ["sidebar.beside", "sidebar.over"]))
         let card = cards.firstMatch.frame
-        let away = { row.exists && row.frame.minY > card.minY + 120 && row.frame.maxY < card.maxY - 160 }
+        let list = app.collectionViews.containing(NSPredicate(format: "identifier BEGINSWITH 'home.row.'")).firstMatch.frame
+        let away = { row.exists && row.frame.midY > list.minY + 88 && row.frame.midY < list.maxY - 88 }
         for _ in 0..<10 {
             if away() { break }
             let y = row.exists ? row.frame.midY : card.maxY + 200
@@ -67,7 +78,7 @@ extension PadDropTests {
             // The list is at its end (a short list in a tall card).
             if row.exists, abs(row.frame.midY - y) < 4 { break }
         }
-        XCTAssertTrue(away(), "\(row.identifier) away from the list's edges: \(row.exists ? "\(row.frame)" : "-") in \(card)")
+        XCTAssertTrue(away(), "\(row.identifier) away from the list's edges: \(row.exists ? "\(row.frame)" : "-") in \(list)")
     }
 
     /// The row's picked mark, false while it is not on screen (reading `isSelected` then fails the test itself).
@@ -387,13 +398,13 @@ extension PadDropTests {
         }
     }
 
-    /// While a plate is carried the sidebar's list moves only near its top and bottom edges. Resting over a row in
-    /// the list's middle, the rows stay where they are: kingfish (another machine's: it takes nothing and opens
-    /// nothing), and tab-bar (it opens). Resting just inside the list's top edge (the list is scrolled down to show
-    /// kingfish), the list scrolls back slowly, so the rows above come under the finger. Let go over nothing, the window is back on notes. Picture: the plate
-    /// resting on tab-bar's row, the list still.
+    /// While a plate is carried the sidebar's list (longer than its room) moves only near its top and bottom edges.
+    /// Resting over a row in the list's middle, the rows stay where they are: kingfish (another machine's: it takes
+    /// nothing and opens nothing), and tab-bar (it opens). Resting just inside the list's top edge (the list scrolled
+    /// down a little first), the list scrolls back slowly, so the rows above come under the finger. Let go over
+    /// nothing, the window is back on notes. Picture: the plate resting on tab-bar's row, the list still.
     func testTheListMovesOnlyNearItsEdgesUnderACarriedPlate() throws {
-        let (web, _, shell) = notesBesideTheSidebar(row: "kingfish")
+        let (web, _, shell) = notesBesideTheSidebar(row: "kingfish", long: true)
         let kingfish = el("home.row.kingfish"), row = el("home.row.tab-bar")
         let settings = centre(el("sidebar.settings"))
         func still(_ e: XCUIElement, _ before: CGRect, _ seen: [(at: Date, frame: CGRect?)], _ what: String) {
@@ -415,15 +426,26 @@ extension PadDropTests {
         print("PadDropTests list: kingfish \(kingfishAt) then \(overKingfish.map { ($0.at.timeIntervalSince(running.started), $0.frame) })")
         still(kingfish, kingfishAt, overKingfish, "resting on kingfish")
         try running.wait()
-        XCTAssertTrue(waitFor(8) { self.text("notes").exists && web.exists }, "back on notes")
+        XCTAssertTrue(waitFor(8) { self.notesTab.exists && web.exists }, "back on notes")
         nothingCarried("the release over nothing")
 
         // tab-bar: it opens, the list stays; then near the list's top edge it scrolls back, slowly.
         centreInList(row)
+        // The list at its start, then scrolled down 80 points, both slowly and without coasting, so near its top edge
+        // it has somewhere to go back to; tab-bar stays away from the edges.
+        let list = app.collectionViews.containing(NSPredicate(format: "identifier BEGINSWITH 'home.row.'")).firstMatch
+        XCTAssertTrue(list.exists, "the sidebar's list")
+        let atStart = at(list.frame.midX, list.frame.midY - 40)
+        atStart.press(forDuration: 0.05, thenDragTo: atStart.withOffset(CGVector(dx: 0, dy: 240)), withVelocity: 250, thenHoldForDuration: 0.4)
+        sleep(1)
+        let before = row.frame
+        let from = at(list.frame.midX, list.frame.midY + 40)
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -80)), withVelocity: 250, thenHoldForDuration: 0.4)
         sleep(1)
         let rowAt = row.frame
-        XCTAssertTrue(el("home.newWorkspace").exists, "the list's top bar")
-        let top = CGPoint(x: rowAt.midX, y: el("home.newWorkspace").frame.maxY + 24)
+        XCTAssertGreaterThan(before.minY - rowAt.minY, 40, "the list scrolled down: \(before) then \(rowAt)")
+        // Inside the list's top edge (its frame, under the search field and the chips), where it scrolls back slowly.
+        let top = CGPoint(x: rowAt.midX, y: list.frame.minY + 44)
         path = liftedOverTheShellPlate(web, shell)
         path.move(to: screen(centre(row)))
         let onRow = path.duration
@@ -447,7 +469,7 @@ extension PadDropTests {
             XCTFail("tab-bar's row on screen while resting near the top: \(atEdge.map { $0.frame })")
         }
         try running.wait()
-        XCTAssertTrue(waitFor(8) { self.text("notes").exists && web.exists }, "back on notes")
+        XCTAssertTrue(waitFor(8) { self.notesTab.exists && web.exists }, "back on notes")
         nothingCarried("the release over nothing")
     }
 }

@@ -6,11 +6,11 @@ import XCTest
 // workspace meadow: notes holds a shell plate and a chat plate side by side, deploy one shell plate; the
 // sidebar hidden. Held over a zone that is offered, the plate under the finger says what letting go does
 // (Swap, Move here); over a plate that offers nothing (YAHUI_UITEST_DEMO_NO_PANE_MOVE: no `pane.move`), nothing
-// is drawn. Carried onto deploy's capsule until deploy springs open, then onto its plate near the left edge,
-// the chat plate lands below it (left is not offered, below is the nearer offered side); with Settings ›
-// Dragging Panes › Other tab: left and above on, it lands left. In its own tab a plate swaps whole; with Same
-// tab: right and below on, it docks below a plate near that plate's foot. A tab sprung open on the way is left
-// again when the drag takes nothing. A move the runtime composes that stops part-way
+// is drawn. Settings › Dragging Panes' switches are on by default. Carried onto deploy's capsule until deploy
+// springs open, then onto its plate near the left edge, the chat plate lands left of it; with Other tab: left
+// and above off, it lands below (left is not offered, below is the nearer offered side). In its own tab a plate
+// docks below another near that plate's foot; with both Same tab switches off it swaps whole. A tab sprung open
+// on the way is left again when the drag takes nothing. A move the runtime composes that stops part-way
 // (YAHUI_UITEST_DEMO_PART_MOVE) says where the pane is.
 
 final class PadDropTests: XCTestCase {
@@ -88,10 +88,11 @@ final class PadDropTests: XCTestCase {
         }
     }
 
-    /// The demo (with `demo` added to its environment) with `switches` of Settings › Dragging Panes switched on
-    /// there (each off before), then meadow's notes shown with the sidebar hidden: its chat plate (the second
-    /// pane, on the right) and the grid's frame.
-    func notes(switching switches: [String] = [], demo: [String: String] = [:]) -> (web: XCUIElement, grid: CGRect) {
+    /// The demo (with `demo` added to its environment), Settings › Dragging Panes opened when `on` or `off` name
+    /// any of its switches: each named one is on by default, and those in `off` are switched off there; then
+    /// meadow's notes shown with the sidebar hidden: its chat plate (the second pane, on the right) and the grid's
+    /// frame.
+    func notes(on: [String] = [], off: [String] = [], demo: [String: String] = [:]) -> (web: XCUIElement, grid: CGRect) {
         app.launchArguments = ["-YahuiReset", "-appearanceTheme", env["YAHUI_THEME"] ?? "light"]
         app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
         for (k, v) in demo { app.launchEnvironment[k] = v }
@@ -99,6 +100,7 @@ final class PadDropTests: XCTestCase {
         let allChip = el("sidebar.tab.all")
         if !allChip.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
         XCTAssertTrue(allChip.waitForExistence(timeout: 10), "the sidebar")
+        let switches = on + off
         if !switches.isEmpty {
             el("sidebar.settings").tap()
             let page = el("settings.paneDrops")
@@ -109,10 +111,11 @@ final class PadDropTests: XCTestCase {
             for s in switches {
                 let row = el("settings.paneDrop.\(s)")
                 XCTAssertTrue(row.waitForExistence(timeout: 5), "the \(s) switch")
-                XCTAssertEqual(row.value as? String, "0", "\(s) is off by default")
+                XCTAssertEqual(row.value as? String, "1", "\(s) is on by default")
+                guard off.contains(s) else { continue }
                 if row.switches.firstMatch.exists { row.switches.firstMatch.tap() }
                 else { row.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap() }
-                XCTAssertTrue(waitFor(3) { row.value as? String == "1" }, "\(s) switched on")
+                XCTAssertTrue(waitFor(3) { row.value as? String == "0" }, "\(s) switched off")
             }
             el("settings.done").tap()
             XCTAssertTrue(waitFor(5) { !self.el("settings.machines").exists }, "Settings closed")
@@ -258,10 +261,10 @@ final class PadDropTests: XCTestCase {
 
     // MARK: - Another tab
 
-    /// By default another tab's plate offers right and below only: let go near its left edge, the pane lands
-    /// below it (the nearer of the two), the whole width; the window stays on that tab.
-    func testAnotherTabsPlateTakesRightOrBelowByDefault() throws {
-        let (web, grid) = notes()
+    /// With Other tab: left and above switched off, another tab's plate offers right and below only: let go near
+    /// its left edge, the pane lands below it (the nearer of the two), the whole width; the window stays on that tab.
+    func testAnotherTabsPlateTakesRightOrBelowOnceLeftIsSwitchedOff() throws {
+        let (web, grid) = notes(off: ["otherTabLeftUp"])
         try carryOverDeploy(grid, then: point(grid, 0.08, 0.5), label: "Move here",
                             placed: { $0.midY > grid.midY && $0.width > grid.width * 0.8 }, shot: "held-other-tab-default")
         XCTAssertTrue(waitFor(8) { web.exists && web.frame.minY > grid.midY - 20 && web.frame.width > grid.width * 0.8 },
@@ -269,9 +272,9 @@ final class PadDropTests: XCTestCase {
         nothingCarried("the drop")
     }
 
-    /// With Other tab: left and above switched on, the same drop lands left of the plate, the whole height.
-    func testAnotherTabsPlateTakesLeftOnceSwitchedOn() throws {
-        let (web, grid) = notes(switching: ["otherTabLeftUp"])
+    /// With Other tab: left and above on (by default), the same drop lands left of the plate, the whole height.
+    func testAnotherTabsPlateTakesLeftByDefault() throws {
+        let (web, grid) = notes(on: ["otherTabLeftUp"])
         try carryOverDeploy(grid, then: point(grid, 0.08, 0.5), label: "Move here",
                             placed: { $0.midX < grid.midX && $0.height > grid.height * 0.8 }, shot: "held-other-tab-left-on")
         XCTAssertTrue(waitFor(8) { web.exists && web.frame.midX < grid.midX && web.frame.height > grid.height * 0.8 },
@@ -281,7 +284,7 @@ final class PadDropTests: XCTestCase {
 
     /// The runtime stops that composed move part-way, the pane right of the target: a notice says where it is.
     func testAMoveStoppedPartWaySaysWhereThePaneIs() throws {
-        let (web, grid) = notes(switching: ["otherTabLeftUp"], demo: ["YAHUI_UITEST_DEMO_PART_MOVE": "right"])
+        let (web, grid) = notes(on: ["otherTabLeftUp"], demo: ["YAHUI_UITEST_DEMO_PART_MOVE": "right"])
         try carryOverDeploy(grid, then: point(grid, 0.08, 0.5))
         XCTAssertTrue(saying("it is right of the pane it was dropped on").waitForExistence(timeout: 8),
                       "the notice says where the pane is")
@@ -313,9 +316,10 @@ final class PadDropTests: XCTestCase {
 
     // MARK: - Its own tab
 
-    /// By default a plate of its own tab offers only the swap: let go near its foot, the two swap places.
-    func testInItsOwnTabAPlateSwapsWholeByDefault() throws {
-        let (web, grid) = notes()
+    /// With both Same tab switches off, a plate of its own tab offers only the swap: let go near its foot, the two
+    /// swap places.
+    func testInItsOwnTabAPlateSwapsWholeOnceItsDropsAreSwitchedOff() throws {
+        let (web, grid) = notes(off: ["sameTabRightDown", "sameTabLeftUp"])
         let from = header(left: false, grid), to = point(grid, 0.25, 0.92)
         at(from.x, from.y).press(forDuration: 1.2, thenDragTo: at(to.x, to.y), withVelocity: XCUIGestureVelocity(400), thenHoldForDuration: 1.0)
         XCTAssertTrue(waitFor(8) { web.exists && web.frame.midX < grid.midX && web.frame.height > grid.height * 0.8 },
@@ -323,10 +327,10 @@ final class PadDropTests: XCTestCase {
         nothingCarried("the swap")
     }
 
-    /// With Same tab: right and below switched on, let go near the foot of the shell plate: the chat plate
+    /// With Same tab: right and below on (by default), let go near the foot of the shell plate: the chat plate
     /// docks below it, the whole width.
-    func testDocksBelowAPlateOfItsOwnTabOnceSwitchedOn() throws {
-        let (web, grid) = notes(switching: ["sameTabRightDown"])
+    func testDocksBelowAPlateOfItsOwnTabByDefault() throws {
+        let (web, grid) = notes(on: ["sameTabRightDown"])
         var path = TouchPath(down: screen(header(left: false, grid)), hold: 1.2)
         path.move(to: screen(point(grid, 0.25, 0.92)), rest: 4.0)
         let running = try start(path)

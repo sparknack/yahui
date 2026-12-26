@@ -519,6 +519,8 @@ final class PadPlateTests: XCTestCase {
         app.launchArguments = ["-YahuiReset", "-appearanceTheme", env["YAHUI_THEME"] ?? "light"]
         app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
         app.launchEnvironment["YAHUI_UITEST_DEMO_CHATS"] = "1"
+        app.launchEnvironment["YAHUI_UITEST_FRAMES"] = "1"
+        if let ctl = env["YAHUI_CTL"] { app.launchEnvironment["YAHUI_CTL"] = ctl }
         app.launch()
         let allChip = el("sidebar.tab.all")
         if !allChip.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
@@ -527,41 +529,54 @@ final class PadPlateTests: XCTestCase {
         el("home.row.kingfish").tap()
         let names = ["claude", "Review"]
         let boxes = app.descendants(matching: .any).matching(identifier: "composer.box")
-        XCTAssertTrue(waitFor(20) { boxes.count == 2 && names.allSatisfy { self.title($0) != nil } }, "two chat plates")
+        /// `name`'s plate: the text `name` inside a plate's header (the tab row and the sidebar may show the same name)
+        /// and that plate's frame (the debug bridge's `header:` and `plate:` frames of one pane).
+        func plate(_ name: String) -> (title: XCUIElement, frame: CGRect)? {
+            let f = frames()
+            let texts = app.staticTexts.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex.filter { !$0.frame.isEmpty }
+            for (key, header) in f where key.hasPrefix("header:") {
+                guard let frame = f["plate:" + key.dropFirst("header:".count)],
+                      let t = texts.first(where: { header.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }) else { continue }
+                return (t, frame)
+            }
+            return nil
+        }
+        func plateTitle(_ name: String) -> XCUIElement? { plate(name)?.title }
+        XCTAssertTrue(waitFor(20) { boxes.count == 2 && names.allSatisfy { plateTitle($0) != nil } }, "two chat plates")
         sleep(1)
         // Stacked: beside the sidebar the grid is too narrow for the two side by side (a smaller iPad in landscape,
         // a larger one in portrait).
-        let stacked = { abs(self.title(names[0])!.frame.minY - self.title(names[1])!.frame.minY) > 200 }
+        let stacked = { abs(plateTitle(names[0])!.frame.minY - plateTitle(names[1])!.frame.minY) > 200 }
         if !stacked() {
             XCUIDevice.shared.orientation = .portrait
             _ = waitFor(10) { stacked() }
             sleep(2)
         }
         defer { XCUIDevice.shared.orientation = .landscapeLeft }
-        XCTAssertTrue(stacked(), "stacked: \(names.map { title($0)!.frame })")
-        let order = names.sorted { title($0)!.frame.minY < title($1)!.frame.minY }
+        XCTAssertTrue(stacked(), "stacked: \(names.map { plateTitle($0)!.frame })")
+        let order = names.sorted { plateTitle($0)!.frame.minY < plateTitle($1)!.frame.minY }
         let (upper, lower) = (order[0], order[1])
-        let top = title(upper)!.frame.minY
+        let top = plateTitle(upper)!.frame.minY
         let keyboard = app.keyboards.firstMatch
-        /// The box under `name`'s header (the nearest below it).
+        /// The box of `name`'s plate (its middle inside the plate's frame).
         func box(_ name: String) -> XCUIElement? {
-            guard let t = title(name) else { return nil }
-            return boxes.allElementsBoundByIndex.filter { $0.frame.minY > t.frame.maxY }.min { $0.frame.minY < $1.frame.minY }
+            guard let p = plate(name) else { return nil }
+            return boxes.allElementsBoundByIndex.first { p.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
         }
         func field(_ name: String) -> XCUIElement? { box(name)?.descendants(matching: .any).matching(identifier: "composer.field").firstMatch }
         func holdsKeyboard(_ name: String) -> Bool { field(name).map { ($0.value(forKey: "hasKeyboardFocus") as? Bool) ?? false } ?? false }
         /// `name`'s header between the tab row and the keyboard, and tappable.
         func inView(_ name: String) -> Bool {
-            guard let t = title(name), keyboard.exists else { return false }
+            guard let t = plateTitle(name), keyboard.exists else { return false }
             return t.isHittable && t.frame.minY >= top - 1 && t.frame.maxY <= keyboard.frame.minY
         }
         func report() -> String {
             "keyboard \(keyboard.exists ? "\(keyboard.frame)" : "-"); " + names.map { n in
-                "\(n): title \(title(n).map { "\($0.frame) hittable \($0.isHittable)" } ?? "-") box \(box(n).map { "\($0.frame)" } ?? "-") keyboard \(holdsKeyboard(n))"
+                "\(n): title \(plateTitle(n).map { "\($0.frame) hittable \($0.isHittable)" } ?? "-") box \(box(n).map { "\($0.frame)" } ?? "-") keyboard \(holdsKeyboard(n))"
             }.joined(separator: "; ")
         }
         for (focus, other) in [(upper, lower), (lower, upper)] {
-            if keyboard.exists, let t = title(focus) { t.tap() } else { field(focus)?.tap() }
+            if keyboard.exists, let t = plateTitle(focus) { t.tap() } else { field(focus)?.tap() }
             XCTAssertTrue(waitFor(8) { keyboard.exists && holdsKeyboard(focus) }, "the keyboard in \(focus)'s box: \(report())")
             sleep(1)
             shot("plates-keyboard-stacked-\(focus == upper ? "upper" : "lower")")

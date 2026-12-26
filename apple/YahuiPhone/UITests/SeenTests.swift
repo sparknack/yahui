@@ -5,7 +5,8 @@ import XCTest
 // YAHUI_UITEST_DEMO_DONE: kingfish's agent and meadow's Scratch (the notes tab's second pane) are `done`, and the
 // demo turns a terminal it is told was seen `idle`. iPhone: a `done` pane shown on the pane screen turns idle; one
 // only listed on Home or as a tile of the pane switcher stays `done`. iPad: one in the window's displayed tab turns
-// idle; one in another tab stays `done` until that tab is shown (YAHUI_SHOTS: seen-*.png).
+// idle; one in another tab stays `done` until that tab is shown (YAHUI_SHOTS: seen-*.png). A row's agents and
+// their states are spoken by its coins' target (`home.coins`, on the row's line), not by the row.
 
 final class SeenTests: XCTestCase {
     let env = ProcessInfo.processInfo.environment
@@ -57,14 +58,24 @@ final class SeenTests: XCTestCase {
         return e.exists && e.isHittable
     }
 
-    /// `e`'s label says `word` for `seconds` in a row (it does not change while nothing looks at the pane).
-    func keeps(_ e: @autoclosure () -> XCUIElement, _ word: String, for seconds: TimeInterval = 3) -> Bool {
+    /// What the coins on the line of the row `title` say (its agents and their states), or "" with no coins (an
+    /// idle agent has none).
+    func coins(of title: String) -> String {
+        let row = el("home.row.\(title)")
+        guard row.exists else { return "" }
+        let line = row.frame
+        return app.descendants(matching: .any).matching(identifier: "home.coins").allElementsBoundByIndex
+            .first { $0.frame.midY > line.minY && $0.frame.midY < line.maxY }?.label ?? ""
+    }
+
+    /// `text()` says `word` for `seconds` in a row (it does not change while nothing looks at the pane).
+    func keeps(_ text: () -> String, _ word: String, for seconds: TimeInterval = 3) -> Bool {
         let end = Date().addingTimeInterval(seconds)
         while Date() < end {
-            if !e().label.contains(word) { return false }
+            if !text().contains(word) { return false }
             RunLoop.current.run(until: Date().addingTimeInterval(0.25))
         }
-        return e().label.contains(word)
+        return text().contains(word)
     }
 
     /// Check 4: iPhone.
@@ -78,8 +89,8 @@ final class SeenTests: XCTestCase {
         wait(scratchRow, 1, "Scratch, done, in Needs you")
         app.showHomeTab("All")
         let kingfish = wait(el("home.row.kingfish"), 10, "kingfish")
-        XCTAssertTrue(kingfish.label.contains("done"), "kingfish done: \(kingfish.label)")
-        XCTAssertTrue(keeps(self.el("home.row.kingfish"), "done"), "listed on Home: still done: \(kingfish.label)")
+        XCTAssertTrue(coins(of: "kingfish").contains("done"), "kingfish done: \(coins(of: "kingfish"))")
+        XCTAssertTrue(keeps({ self.coins(of: "kingfish") }, "done"), "listed on Home: still done: \(coins(of: "kingfish"))")
         shot("seen-1-home-done")
 
         // Shown on the pane screen: idle once back on Home (its done coin gone).
@@ -89,7 +100,8 @@ final class SeenTests: XCTestCase {
         el("pane.back").tap()
         XCTAssertTrue(waitFor(10) { self.app.onHome }, "Home")
         // The iPhone's workspace row names its agents by their coins, and an idle agent has none: its done coin goes.
-        XCTAssertTrue(waitFor(10) { !self.el("home.row.kingfish").label.contains("done") }, "kingfish no longer done: \(el("home.row.kingfish").label)")
+        XCTAssertTrue(waitFor(10) { self.el("home.row.kingfish").exists && !self.coins(of: "kingfish").contains("done") },
+                      "kingfish no longer done: \(coins(of: "kingfish"))")
         shot("seen-2-home-idle")
 
         // meadow's notes tab shows its first pane; Scratch is a tile of the pane switcher, done.
@@ -102,7 +114,7 @@ final class SeenTests: XCTestCase {
         wait(el("pane.menu.switchPane"), 5, "Switch Pane…").tap()
         let tile = wait(el("switcher.tile.Scratch"), 5, "Scratch's tile")
         XCTAssertTrue(tile.label.contains("done"), "Scratch done on its tile: \(tile.label)")
-        XCTAssertTrue(keeps(self.el("switcher.tile.Scratch"), "done"), "only listed: still done: \(tile.label)")
+        XCTAssertTrue(keeps({ self.el("switcher.tile.Scratch").label }, "done"), "only listed: still done: \(tile.label)")
         shot("seen-3-switcher-done")
         // Picked: on screen, then idle; its tile says so.
         tile.tap()
@@ -128,18 +140,18 @@ final class SeenTests: XCTestCase {
         wait(el("needs.group.active"), 15, "Needs you's list")
         XCTAssertTrue(reveal(scratchRow), "Scratch, done, in Needs you: \(rows())")
         all.tap()
-        let kingfish = wait(el("home.row.kingfish"), 10, "kingfish")
-        XCTAssertTrue(kingfish.label.contains("done"), "kingfish done: \(kingfish.label)")
+        wait(el("home.row.kingfish"), 10, "kingfish")
+        XCTAssertTrue(coins(of: "kingfish").contains("done"), "kingfish done: \(coins(of: "kingfish"))")
 
         // meadow in the window, its bench tab displayed: Scratch (in notes) stays done, and so does kingfish.
         wait(el("home.row.meadow"), 10).tap()
         let notes = wait(el("tab.capsule.m-studio-w4-t2"), 15, "meadow's notes tab in the window")
         XCTAssertTrue(waitFor(5) { self.el("tab.capsule.m-studio-w4-t0").isSelected }, "bench displayed")
-        XCTAssertTrue(keeps(self.el("home.row.kingfish"), "done"), "kingfish not in the window: still done")
+        XCTAssertTrue(keeps({ self.coins(of: "kingfish") }, "done"), "kingfish not in the window: still done")
         el("sidebar.tab.needsYou").tap()
         wait(el("needs.group.active"), 5, "Needs you's list")
         XCTAssertTrue(reveal(scratchRow), "Scratch in Needs you's list: \(rows())")
-        XCTAssertTrue(keeps(self.scratchRow, "Scratch", for: 3), "another tab's pane: still done")
+        XCTAssertTrue(keeps({ self.scratchRow.exists ? self.scratchRow.label : "" }, "Scratch", for: 3), "another tab's pane: still done")
         shot("seen-4-pad-other-tab-done")
 
         // notes displayed: Scratch is in the window and turns idle (it leaves Needs you).
@@ -148,9 +160,10 @@ final class SeenTests: XCTestCase {
         XCTAssertTrue(scratchRow.waitForNonExistence(timeout: 10), "Scratch idle: gone from Needs you")
         shot("seen-5-pad-tab-shown-idle")
         all.tap()
-        XCTAssertTrue(el("home.row.kingfish").label.contains("done"), "kingfish still done: \(el("home.row.kingfish").label)")
+        XCTAssertTrue(coins(of: "kingfish").contains("done"), "kingfish still done: \(coins(of: "kingfish"))")
         // kingfish in the window: idle, its done coin gone (an idle agent has no coin).
         el("home.row.kingfish").tap()
-        XCTAssertTrue(waitFor(10) { !self.el("home.row.kingfish").label.contains("done") }, "kingfish no longer done: \(el("home.row.kingfish").label)")
+        XCTAssertTrue(waitFor(10) { self.el("home.row.kingfish").exists && !self.coins(of: "kingfish").contains("done") },
+                      "kingfish no longer done: \(coins(of: "kingfish"))")
     }
 }

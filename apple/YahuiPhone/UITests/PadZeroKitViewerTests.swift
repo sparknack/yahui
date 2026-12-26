@@ -144,6 +144,13 @@ final class PadZeroKitViewerTests: XCTestCase {
         let f = viewer.frame
         XCTAssertTrue(bar.frame.minX >= f.minX - 1 && bar.frame.maxX <= f.maxX + 1 && bar.frame.maxY <= f.maxY + 1,
                       "the bar is over the viewer's bottom: \(bar.frame) in \(f)")
+        // A docked keyboard (none shows while the Simulator takes a hardware keyboard): the bar above it, with the
+        // shortcuts bar over the keys (UIKit's keyboard frame holds it, the runner's keyboard element does not).
+        let keys = app.keyboards.firstMatch
+        if keys.exists {
+            XCTAssertTrue(waitFor(3) { bar.frame.maxY <= keys.frame.minY + 1 },
+                          "the bar is above the keyboard: bar \(bar.frame), keyboard \(keys.frame), \(reading())")
+        }
         var s: [String: String] = [:]
         XCTAssertTrue(waitFor(4) {
             s = self.reading()

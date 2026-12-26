@@ -35,7 +35,7 @@ public struct ZeroKitTouchChatPane: View {
     @Environment(\.theme) private var theme
 
     /// The keyboard's own motion: the spring UIKit moves a docked keyboard with.
-    private static let keyboardMotion = Animation.interpolatingSpring(mass: 3, stiffness: 1000, damping: 500)
+    static let keyboardMotion = Animation.interpolatingSpring(mass: 3, stiffness: 1000, damping: 500)
 
     public init(model: AppModel, machineId: String, paneId: String, interactive: Bool = true, focused: Bool = true,
                 keyboardLift: CGFloat = 0, automaticallyHideComposer: Bool = false) {

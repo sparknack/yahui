@@ -18,20 +18,23 @@ public struct ZeroKitTouchViewerView: UIViewControllerRepresentable {
     /// Held by a sheet over the rest of the app: a drag down with the content at its top is the sheet's, and a status
     /// bar tap scrolls this viewer and none of what the sheet covers.
     let inSheet: Bool
-    /// The height of what lies over the viewer's bottom above the keyboard (or above the safe area's bottom while no
-    /// keyboard is shown): the find bar. With the keyboard under it, room past the end of the content.
+    /// The height of what lies over the viewer's bottom on the keyboard's edge (`ZeroKitTouchViewerHostView.keyboardLift`):
+    /// the find bar. With what is under it, room past the end of the content.
     let bottomOverlay: CGFloat
     /// The chat's text size in percent, which the viewer's text follows.
     let textZoom: Int
+    /// Told the viewer's `keyboardLift` as it changes (with the keyboard's motion just starting).
+    let onKeyboardLift: (CGFloat) -> Void
 
     public init(controller: ZeroKitViewerController, theme: Theme, inSheet: Bool = false, bottomOverlay: CGFloat = 0,
-                textZoom: Int = 100, identifier: String = "fileViewer.zerokit") {
+                textZoom: Int = 100, identifier: String = "fileViewer.zerokit", onKeyboardLift: @escaping (CGFloat) -> Void = { _ in }) {
         self.controller = controller
         self.theme = theme
         self.inSheet = inSheet
         self.bottomOverlay = bottomOverlay
         self.textZoom = textZoom
         self.identifier = identifier
+        self.onKeyboardLift = onKeyboardLift
     }
 
     public func makeUIViewController(context: Context) -> ZeroKitTouchViewerHostController { ZeroKitTouchViewerHostController() }
@@ -41,6 +44,7 @@ public struct ZeroKitTouchViewerView: UIViewControllerRepresentable {
         let view = host.hostView
         view.setIdentifier(identifier)
         view.inSheet = inSheet
+        view.onKeyboardLift = onKeyboardLift
         if view.bottomOverlay != bottomOverlay { view.bottomOverlay = bottomOverlay }
         let changed = controller.theme.id != theme.id
         controller.setTheme(theme.id)
@@ -183,13 +187,18 @@ public final class ZeroKitTouchViewerHostController: UIViewController {
 }
 
 /// The touch viewer as a sheet or a pane holds it: the viewer, and while find is open the find bar over its bottom,
-/// above the keyboard while it is up and above the safe area's bottom while it is down. The viewer reaches under both
-/// (its canvas keeps its size as the keyboard comes and goes); what they cover, from the top of the bar's glass down,
-/// is room past the end of the content. The text follows the chat's text size.
+/// above the keyboard while it is up and above the safe area's bottom while it is down. Both reach to the bottom of
+/// what holds them, under the keyboard and the safe area alike (the canvas keeps its size as the keyboard comes and
+/// goes, and no container's keyboard avoidance moves the bar): the bar stands on the keyboard's edge the viewer
+/// measures in its own frame (`ZeroKitTouchViewerHostView.keyboardLift`), with the keyboard's motion. What the bar and
+/// what is under it cover, from the top of the bar's glass down, is room past the end of the content. The text
+/// follows the chat's text size.
 public struct ZeroKitTouchViewerBody: View {
     let controller: ZeroKitViewerController
     let inSheet: Bool
     @State private var findBarHeight: CGFloat = 0
+    /// The viewer's `keyboardLift`, as it last reported it.
+    @State private var keyboardLift: CGFloat = 0
     @Environment(\.theme) private var theme
 
     public init(controller: ZeroKitViewerController, inSheet: Bool) {
@@ -201,14 +210,17 @@ public struct ZeroKitTouchViewerBody: View {
         let finding = controller.touchFind.isOpen
         ZStack(alignment: .bottom) {
             ZeroKitTouchViewerView(controller: controller, theme: theme, inSheet: inSheet, bottomOverlay: finding ? max(0, findBarHeight - ZeroKitTouchFindBar.topMargin) : 0,
-                                   textZoom: controller.model?.preferences.chatZoomPercent ?? 100)
-                .ignoresSafeArea(.all, edges: .bottom)
+                                   textZoom: controller.model?.preferences.chatZoomPercent ?? 100,
+                                   onKeyboardLift: { keyboardLift = $0 })
             if finding {
                 ZeroKitTouchFindBar(viewer: controller)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { findBarHeight = $0 }
+                    // Outside the measured height: the viewer counts what is under the bar itself.
+                    .animation(ZeroKitTouchChatPane.keyboardMotion) { $0.padding(.bottom, keyboardLift) }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .ignoresSafeArea(.all, edges: .bottom)
     }
 }
 
@@ -327,7 +339,8 @@ public final class ZeroKitTouchViewerHostView: UIView {
         adapter.viewer?.canvasController.requestRender(immediateWake: true)
     }
 
-    /// The keyboard's edge where the keyboard's top is (no higher than the bottom of the safe area), in this view.
+    /// The keyboard's edge where the keyboard's top is (no higher than the bottom of the safe area), in this view; what
+    /// holds the viewer is told how far that is above its bottom (`onKeyboardLift`).
     private func placeKeyboardEdge() {
         var top = bounds.height - safeAreaInsets.bottom
         if let keyboardFrame, let screen = window?.screen {
@@ -335,7 +348,19 @@ public final class ZeroKitTouchViewerHostView: UIView {
         }
         let frame = CGRect(x: 0, y: top, width: 0, height: 0)
         if keyboardEdge.frame != frame { keyboardEdge.frame = frame }
+        let lift = max(0, bounds.height - top)
+        if lift != keyboardLift {
+            keyboardLift = lift
+            onKeyboardLift?(lift)
+        }
     }
+
+    /// How far the keyboard's edge lies above this view's bottom where the keyboard's motion ends: the part of this
+    /// view a docked keyboard (or the key bar alone) covers, at least the safe area's bottom. What lies over the
+    /// viewer's bottom (the find bar) stands on it.
+    private(set) var keyboardLift: CGFloat = 0
+    /// Told `keyboardLift` as it changes.
+    var onKeyboardLift: ((CGFloat) -> Void)?
 
     /// The keyboard's top edge as it is drawn now (mid-animation too), in this view's points.
     private var keyboardTop: CGFloat { (keyboardEdge.layer.presentation() ?? keyboardEdge.layer).frame.maxY }

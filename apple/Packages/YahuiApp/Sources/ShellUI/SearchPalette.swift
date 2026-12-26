@@ -277,6 +277,10 @@ private struct SearchPaletteRow: View {
             case .symbol:
                 if row.kind == .workspace && row.linkedWorktree {
                     WorktreeIcon(size: 15, color: theme.color(.link))
+                } else if row.home {
+                    Image(systemName: "house")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(theme.color(.nativeSecondary))
                 } else {
                     symbol
                 }

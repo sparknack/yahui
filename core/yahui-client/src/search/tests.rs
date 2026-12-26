@@ -369,3 +369,45 @@ fn nearby_sets_a_linked_worktree_in_under_its_workspace() {
     // No current place shown: no current line.
     assert_eq!(f.places(PlaceList::Nearby, &prefs, None).current, None);
 }
+
+/// The home workspace is its Home row (sidebar rule 10): its hit leads to that row, the other
+/// workspaces in the home folder are set in under it and take no project name from it.
+#[test]
+fn the_home_workspace_leads_to_its_home_row() {
+    let a = catalog(
+        "A",
+        vec![
+            ws("h", "~", 0, None, None, "/Users/example", None),
+            ws("n", "scratch", 1, None, None, "/Users/example", None),
+        ],
+        vec![tab("h-1", "h", "1", 0, &["p1"])],
+        vec![pane("p1", "h", "h-1", None, "t1")],
+        vec![term("t1", Some("zsh"), None, None, None)],
+    );
+    let id = MachineId::from("A");
+    let src = SidebarSource {
+        id: &id,
+        name: "machine-a",
+        names: [None, None],
+        reachable: true,
+        upgrade_required: false,
+        catalog: Some(&a),
+        catalog_stale: false,
+        speaks_groups: true,
+        held: false,
+        group_writes: true,
+        first_hub_local: false,
+        titles: None,
+    };
+    let find = |q: &str| search(q, &[src], &[], &SidebarPrefs::default(), &[], None);
+    let home = find("~").into_iter().find(|h| h.kind == HitKind::Workspace).unwrap();
+    assert_eq!(home.target.workspace_id.as_ref().map(|w| w.as_str()), Some("h"));
+    assert_eq!((home.target.row_id.as_deref(), home.rows.clone()), (Some("machine:A/home/rt"), vec!["machine:A/home/rt".to_owned()]));
+    let pane = find("zsh").into_iter().find(|h| h.kind == HitKind::Pane).unwrap();
+    assert_eq!(pane.rows, vec!["machine:A/home/rt".to_owned()]);
+    assert!(paths(&find("home")).is_empty(), "the Home row's title is no project of the others");
+    let now = crate::usage::unix_ms("2026-01-01T01:00:00Z").unwrap();
+    let p = places(PlaceList::Nearby, &[src], &[], &SidebarPrefs::default(), &[], now, Some((&id, &WorkspaceId::from("n"))));
+    assert_eq!(lines(&p), vec!["machine-a > ~", "  machine-a > scratch"]);
+    assert_eq!(p.current, Some(1));
+}

@@ -136,9 +136,10 @@ final class HomeLookTests: XCTestCase {
         app.terminate()
         launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
         wait(el("home.row.yahui"), 20, "All at a large text size")
-        let large = rowPitch()
+        // A row with two lines: a row with one line can keep the least height at this size.
+        let large = el("home.row.yahui").frame.height
         print("HOMELOOK rows large text: \(large)")
-        XCTAssertGreaterThan(large, 50, "a large text size grows the rows")
+        XCTAssertGreaterThan(large, 50, "a large text size grows a row with two lines")
         shot("look-phone-all-ax")
         app.showHomeTab("Needs you")
         wait(el("needs.group.active"), 10)

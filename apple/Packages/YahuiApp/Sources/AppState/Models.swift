@@ -547,9 +547,17 @@ public struct SidebarRow: Equatable, Hashable, Sendable, Identifiable {
     /// A machine's rows of its runtimes (more than one runtime), id `<machine row id>#<runtime id>`:
     /// each with its runtime's status, attention, staleness and actions, without children.
     public var runtimes: [SidebarRow]
-    /// A workspace row's own hue in degrees (catalog `Workspace.hue`, a linked worktree's its own); nil from an
-    /// older source and on every other row. The Mac sidebar draws its colour block from it (`WorkspaceTint`).
+    /// A workspace row's own hue in degrees (catalog `Workspace.hue`, a linked worktree's its own); a project on
+    /// several machines: its first main workspace's; nil from an older source and on every other row. The row's
+    /// colour block (`SidebarLeading`).
     public var hue: Int?
+    /// A project on several machines: the repository remote of its first main workspace (its picture is the row's
+    /// project icon, `AppModel.projectIconRemote`); nil on every other row.
+    public var remoteURL: String?
+    /// A runtime's Home row: the home workspace's own row (kind `.workspace`, titled Home, the other workspaces in
+    /// the home folder its children), or, without a home workspace, the row of kind `.home` holding them. It keeps
+    /// its place: not moved among its machine's workspaces. The house glyph where it has no mark of its own.
+    public var home: Bool
     /// An Agents row: its conversation's title when the client knows it; nil on every other row. The Mac's
     /// Agents section titles the row with it (else `title`).
     public var conversationTitle: String?
@@ -561,7 +569,7 @@ public struct SidebarRow: Equatable, Hashable, Sendable, Identifiable {
                 ownAttentionCount: Int = 0, marks: [SidebarRowAgent] = [], ownMarks: [SidebarRowAgent] = [],
                 muted: Bool = false, actions: [SidebarRowAction] = [],
                 collapsed: Bool = false, children: [SidebarRow] = [], runtimes: [SidebarRow] = [], hue: Int? = nil,
-                conversationTitle: String? = nil) {
+                remoteURL: String? = nil, home: Bool = false, conversationTitle: String? = nil) {
         self.id = id; self.kind = kind; self.title = title; self.subtitle = subtitle; self.machineId = machineId
         self.runtimeId = runtimeId; self.workspaceId = workspaceId; self.terminalId = terminalId; self.backend = backend
         self.reachable = reachable; self.stale = stale; self.upgradeRequired = upgradeRequired
@@ -569,7 +577,7 @@ public struct SidebarRow: Equatable, Hashable, Sendable, Identifiable {
         self.ownStatus = ownStatus; self.ownAttentionCount = ownAttentionCount; self.marks = marks; self.ownMarks = ownMarks
         self.muted = muted
         self.actions = actions; self.collapsed = collapsed; self.children = children; self.runtimes = runtimes
-        self.hue = hue
+        self.hue = hue; self.remoteURL = remoteURL; self.home = home
         self.conversationTitle = conversationTitle
     }
 

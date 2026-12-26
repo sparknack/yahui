@@ -120,7 +120,7 @@ public struct NeedsYouSection: Equatable, Hashable, Sendable, Identifiable {
         }
         for p in tree.sharedProjects { mark(p.children, (p.id, p.title)) }
         for m in tree.machines where m.kind == .machine {
-            for top in m.children { mark([top], (top.id, top.kind == .home ? "\(m.title) · \(top.title)" : top.title)) }
+            for top in m.children { mark([top], (top.id, top.home ? "\(m.title) · \(top.title)" : top.title)) }
         }
         return out
     }

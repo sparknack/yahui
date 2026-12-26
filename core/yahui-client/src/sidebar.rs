@@ -26,7 +26,7 @@
 //!    the others after them in the input order (hub order).
 //! 5. **Home.** A workspace whose directory is its machine's home directory
 //!    goes to that machine's `Home` group, whatever its label (a renamed one
-//!    too). Its directory is the one its backend reports
+//!    too); rule 10 says what the group's row is. Its directory is the one its backend reports
 //!    (`Workspace.root`: Herdr's first tab's root pane, live: a `cd` away
 //!    takes it out of Home, a `cd ~` brings it
 //!    back); the home is the one the machine's catalog reports (never
@@ -83,6 +83,22 @@
 //!    the tree's order; a group without agents is left out. An Agents row carries its conversation's title
 //!    ([`SidebarNode::conversation_title`]) when this client knows it, else
 //!    the title the agent set on its terminal.
+//!
+//! 9. **A project's mark.** A project on several machines carries the mark
+//!    of its first main workspace (not a linked worktree) in its order
+//!    (machines in order, the workspace order under each): that
+//!    workspace's [`SidebarNode::hue`] and [`SidebarNode::remote_url`];
+//!    neither when it has none, or there is no such workspace.
+//! 10. **The home workspace.** In a runtime's Home group, the first
+//!    workspace that still has the name its backend gives a workspace made
+//!    in the home folder ([`HOME_NAME`]) is the home workspace, and the
+//!    Home row is that workspace's row: kind `Workspace`, its workspace id,
+//!    mark, status, agents and actions, titled `Home`, with the Home row's
+//!    id (`machine:<id>/home/<runtime id>`); the group's other workspaces
+//!    are its children, rolled up into it as a main workspace's linked
+//!    worktrees. Renamed (or closed), it is an ordinary child and the next
+//!    such workspace, if any, is the row. Without one the Home row is a
+//!    row of kind `Home` holding the group. Both are [`SidebarNode::home`].
 
 use crate::client::{CatalogView, Client, MachineView};
 use crate::groups::{GroupStore, StoreState};
@@ -213,6 +229,10 @@ pub struct AgentMark {
 /// The most agents a row shows by their marks.
 pub const MARKS: usize = 3;
 
+/// The name the backends give a workspace made in the home folder (the
+/// folder's name there): what makes it the home workspace (rule 10).
+pub const HOME_NAME: &str = "~";
+
 /// An Agents group (rule 8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -262,9 +282,19 @@ pub struct SidebarNode {
     /// Workspace rows: a linked worktree.
     pub linked_worktree: bool,
     /// Workspace rows: the workspace's own hue in degrees (`Workspace.hue`);
+    /// a project on several machines: its first main workspace's (rule 9);
     /// `None` from an older source and on every other row. Display: the
-    /// Mac sidebar's colour block.
+    /// row's colour block.
     pub hue: Option<u16>,
+    /// Rows of a main workspace (not a linked worktree): its repository's
+    /// remote (`Workspace.remote_url`), whose owner's picture is the row's
+    /// mark; a project on several machines: its first main workspace's
+    /// (rule 9); `None` on every other row. Display: the project icon.
+    pub remote_url: Option<String>,
+    /// A runtime's Home row (rules 5, 10): the home workspace's own row, or
+    /// the row of kind `Home` holding the group without one. Display: the
+    /// house glyph where the row has no mark of its own.
+    pub home: bool,
     pub counts: SidebarCounts,
     /// The most urgent status below and including the node (what a
     /// collapsed row shows).
@@ -416,6 +446,8 @@ pub fn changes(old: &Sidebar, new: &Sidebar) -> SidebarChanges {
             upgrade_required,
             linked_worktree,
             hue,
+            remote_url,
+            home,
             counts,
             status,
             own_status,
@@ -434,6 +466,7 @@ pub fn changes(old: &Sidebar, new: &Sidebar) -> SidebarChanges {
             && (backend, reachable, stale, upgrade_required, linked_worktree, counts, status, actions, collapsed)
                 == (&b.backend, &b.reachable, &b.stale, &b.upgrade_required, &b.linked_worktree, &b.counts, &b.status, &b.actions, &b.collapsed)
             && (own_status, own_attention, muted, runtimes, hue) == (&b.own_status, &b.own_attention, &b.muted, &b.runtimes, &b.hue)
+            && (remote_url, home) == (&b.remote_url, &b.home)
             && (marks, own_marks, conversation_title) == (&b.marks, &b.own_marks, &b.conversation_title)
     }
     let a: Vec<&SidebarNode> = old.walk();
@@ -647,6 +680,17 @@ fn worse(a: Option<StatusMark>, b: Option<StatusMark>) -> Option<StatusMark> {
     }
 }
 
+/// `kids` become `node`'s children: its counts, status and marks roll up
+/// theirs; its own status and marks stay its own.
+fn adopt(node: &mut SidebarNode, kids: Vec<SidebarNode>) {
+    for c in &kids {
+        add(&mut node.counts, &c.counts);
+        node.status = worse(node.status.take(), c.status.clone());
+    }
+    node.marks = cut_marks(node.marks.iter().chain(kids.iter().flat_map(|c| &c.marks)).cloned().collect());
+    node.children.extend(kids);
+}
+
 fn add(a: &mut SidebarCounts, b: &SidebarCounts) {
     a.workspaces += b.workspaces;
     a.tabs += b.tabs;
@@ -840,6 +884,8 @@ impl<'a> Prepared<'a> {
             upgrade_required: false,
             linked_worktree: is_linked(w),
             hue: w.hue,
+            remote_url: w.remote_url.clone().filter(|_| !is_linked(w)),
+            home: false,
             own_attention: counts.attention,
             own_status: status.clone(),
             own_marks: marks.clone(),
@@ -885,6 +931,7 @@ impl<'a> Prepared<'a> {
         let mut placed = BTreeSet::new();
         for m in ws.iter().filter(|w| !is_linked(w)) {
             let mut node = self.workspace_node(m, prefs);
+            let mut kids = Vec::new();
             if let Some(key) = m.worktree.as_ref().map(|t| &t.repo_key) {
                 let linked: Vec<&&Workspace> = ws
                     .iter()
@@ -897,20 +944,10 @@ impl<'a> Prepared<'a> {
                     .collect();
                 for l in linked {
                     placed.insert(l.id.clone());
-                    node.children.push(self.workspace_node(l, prefs));
+                    kids.push(self.workspace_node(l, prefs));
                 }
             }
-            for c in node.children.clone() {
-                add(&mut node.counts, &c.counts);
-                node.status = worse(node.status.take(), c.status.clone());
-            }
-            node.marks = cut_marks(
-                node.marks
-                    .iter()
-                    .chain(node.children.iter().flat_map(|c| &c.marks))
-                    .cloned()
-                    .collect(),
-            );
+            adopt(&mut node, kids);
             out.push(node);
         }
         for l in ws
@@ -988,6 +1025,8 @@ impl<'a> Prepared<'a> {
                         upgrade_required: self.src.upgrade_required,
                         linked_worktree: false,
                         hue: None,
+                        remote_url: None,
+                        home: false,
                         counts: rc,
                         status: rs,
                         own_status: None,
@@ -1019,6 +1058,8 @@ impl<'a> Prepared<'a> {
             upgrade_required: machine_row && self.src.upgrade_required,
             linked_worktree: false,
             hue: None,
+            remote_url: None,
+            home: kind == NodeKind::Home,
             counts,
             status,
             own_status: None,
@@ -1070,6 +1111,8 @@ impl<'a> Prepared<'a> {
                 upgrade_required: false,
                 linked_worktree: false,
                 hue: None,
+                remote_url: None,
+                home: false,
                 counts: SidebarCounts {
                     terminals: 1,
                     agents: 1,
@@ -1371,6 +1414,12 @@ pub fn project_with_groups(
             status = worse(status, c.status.clone());
             stale |= c.stale;
         }
+        // Rule 9: the mark of the first main workspace.
+        let first_main = children
+            .iter()
+            .flat_map(|m| &m.children)
+            .find(|n| n.kind == NodeKind::Workspace && !n.linked_worktree);
+        let (hue, remote_url) = first_main.map_or((None, None), |n| (n.hue, n.remote_url.clone()));
         // Actions live on the machine rows of the machine section.
         for c in &mut children {
             c.actions.clear();
@@ -1393,7 +1442,9 @@ pub fn project_with_groups(
             stale,
             upgrade_required: false,
             linked_worktree: false,
-            hue: None,
+            hue,
+            remote_url,
+            home: false,
             counts,
             status,
             own_status: None,
@@ -1440,19 +1491,30 @@ pub fn project_with_groups(
             match key {
                 Key::Project(_) => children.extend(p.group_nodes(&ws, prefs)),
                 Key::Home(rt) => {
-                    let nodes = ws.iter().map(|w| p.workspace_node(w, prefs)).collect();
-                    let mut home = p.container(
-                        format!("machine:{}/home/{rt}", p.src.id),
-                        NodeKind::Home,
-                        "Home".into(),
-                        nodes,
-                        prefs,
-                    );
-                    home.runtime_id = Some(rt.clone());
-                    home.backend = p
-                        .st
-                        .and_then(|st| st.runtime(rt.as_str()))
-                        .map(|r| r.backend.as_str().to_owned());
+                    let id = format!("machine:{}/home/{rt}", p.src.id);
+                    // Rule 10: the home workspace is the row, the others its children.
+                    let at = ws.iter().position(|w| w.label == HOME_NAME);
+                    let mut nodes: Vec<SidebarNode> = ws.iter().map(|w| p.workspace_node(w, prefs)).collect();
+                    let home = match at {
+                        Some(i) => {
+                            let mut row = nodes.remove(i);
+                            adopt(&mut row, nodes);
+                            row.collapsed = prefs.collapsed.contains(&id);
+                            row.id = id;
+                            row.title = "Home".into();
+                            row.home = true;
+                            row
+                        }
+                        None => {
+                            let mut row = p.container(id, NodeKind::Home, "Home".into(), nodes, prefs);
+                            row.runtime_id = Some(rt.clone());
+                            row.backend = p
+                                .st
+                                .and_then(|st| st.runtime(rt.as_str()))
+                                .map(|r| r.backend.as_str().to_owned());
+                            row
+                        }
+                    };
                     children.push(home);
                 }
             }
@@ -1967,8 +2029,11 @@ mod tests {
             ids(&ma.children),
             ["machine:A/home/rt-A", "workspace:a-solo", "workspace:a-orphan"]
         );
-        assert_eq!(ma.children[0].kind, NodeKind::Home);
-        assert_eq!(ids(&ma.children[0].children), ["workspace:a-home"]);
+        // Rule 10: the home workspace "~" is the Home row; alone, it has no children.
+        assert_eq!(ma.children[0].kind, NodeKind::Workspace);
+        assert!(ma.children[0].home);
+        assert_eq!(ma.children[0].workspace_id.as_ref().map(|w| w.as_str()), Some("a-home"));
+        assert!(ma.children[0].children.is_empty());
         assert_eq!(ma.title, "Alpha box");
         assert_eq!(ma.actions.len(), 1);
         assert_eq!(ma.actions[0].kind, "workspace.create");
@@ -2116,6 +2181,128 @@ mod tests {
         assert_eq!(changes(&s, &t).changed, ["workspace:w-feat"]);
     }
 
+    /// `c` with the remotes of `remotes` (workspace id, origin).
+    fn remoted(c: CatalogState, remotes: &[(&str, &str)]) -> CatalogState {
+        let mut snap = c.to_snapshot();
+        for w in &mut snap.workspaces {
+            w.remote_url = remotes.iter().find(|(id, _)| w.id.as_str() == *id).map(|(_, r)| (*r).to_owned());
+        }
+        CatalogState::from_snapshot(snap).unwrap()
+    }
+
+    /// Rule 9: a project on several machines carries the mark of its first
+    /// main workspace (machines in order, then the workspace order): its hue
+    /// and remote, not a linked worktree's and not a later workspace's;
+    /// none when that workspace has none. A main workspace's row carries its
+    /// remote, a linked worktree's none.
+    #[test]
+    fn a_project_carries_its_first_main_workspaces_mark() {
+        let (a, b) = (MachineId::from("A"), MachineId::from("B"));
+        let ca = catalog(
+            "A",
+            &[],
+            vec![
+                ("a-feat", "feat", 0, Some(("k", true)), term("t1")),
+                ("a-main", "app", 1, Some(("k", false)), term("t2")),
+            ],
+        );
+        let ca = remoted(hued(ca, &[("a-feat", 300), ("a-main", 40)]), &[("a-feat", "git@host:wt/app"), ("a-main", "git@host:org/app")]);
+        let cb = hued(catalog("B", &[], vec![("b-app", "app", 0, None, term("t3"))]), &[("b-app", 200)]);
+        let cb = remoted(cb, &[("b-app", "git@host:other/app")]);
+        let s = project(&[src(&a, "A", Some(&ca)), src(&b, "B", Some(&cb))], &SidebarPrefs::default());
+        let p = &s.shared_projects[0];
+        assert_eq!((p.hue, p.remote_url.as_deref()), (Some(40), Some("git@host:org/app")), "A's main, not its worktree, not B's");
+        let pa = &p.children[0];
+        assert_eq!(ids(&pa.children), ["workspace:a-main", "workspace:a-feat"]);
+        assert_eq!(pa.children[0].remote_url.as_deref(), Some("git@host:org/app"));
+        assert_eq!(pa.children[1].remote_url, None, "a linked worktree has no picture");
+        // B first: B's main.
+        let ba = SidebarPrefs { machine_order: vec!["B".into()], ..SidebarPrefs::default() };
+        let t = project(&[src(&a, "A", Some(&ca)), src(&b, "B", Some(&cb))], &ba);
+        assert_eq!((t.shared_projects[0].hue, t.shared_projects[0].remote_url.as_deref()), (Some(200), Some("git@host:other/app")));
+        // The first main without a mark: none, though a later one has one.
+        let plain = catalog("A", &[], vec![("a-main", "app", 0, Some(("k", false)), term("t2"))]);
+        let u = project(&[src(&a, "A", Some(&plain)), src(&b, "B", Some(&cb))], &SidebarPrefs::default());
+        assert_eq!((u.shared_projects[0].hue, u.shared_projects[0].remote_url.as_deref()), (None, None));
+        // Only linked worktrees on every machine: no main, no mark.
+        let cbw = hued(catalog("B", &[], vec![("b-wt", "app-wt", 0, Some(("k", true)), term("t3"))]), &[("b-wt", 10)]);
+        let wt = hued(catalog("A", &[], vec![("a-wt", "app-wt", 0, Some(("k", true)), term("t1"))]), &[("a-wt", 20)]);
+        let v = project(&[src(&a, "A", Some(&wt)), src(&b, "B", Some(&cbw))], &SidebarPrefs::default());
+        assert_eq!(ids(&v.shared_projects), ["project:repo-k"]);
+        assert_eq!(v.shared_projects[0].hue, None);
+        // A change of the mark is a change of the project's row.
+        let recoloured = hued(ca.clone(), &[("a-feat", 300), ("a-main", 90)]);
+        let w = project(&[src(&a, "A", Some(&recoloured)), src(&b, "B", Some(&cb))], &SidebarPrefs::default());
+        assert!(changes(&s, &w).changed.contains(&"project:app".to_owned()));
+    }
+
+    /// Rule 10: the first workspace of a Home group still named `~` is the
+    /// Home row (its id kept, titled Home), with its mark, status, agents and
+    /// actions and the group's rollup; the others are its children. Alone,
+    /// it has none; renamed, it is a child and the next `~` takes the row;
+    /// with none, the row is of kind Home.
+    #[test]
+    fn the_home_workspace_is_the_home_row() {
+        let a = MachineId::from("A");
+        let home = "/Users/example";
+        let at = |ws: Vec<Ws>, prefs: &SidebarPrefs| {
+            let roots: Vec<(&str, &str)> = ws.iter().map(|w| (w.0, home)).collect();
+            let c = homed(catalog("A", &["workspace.rename", "workspace.close", "tab.create"], ws.clone()), home, &roots);
+            let c = hued(c, &[("h1", 120), ("h2", 30), ("h3", 250)]);
+            project(&[src(&a, "A", Some(&c))], prefs)
+        };
+        let three = || {
+            vec![
+                ("h2", "notes", 0, None, vec![("t2", true, Some("blocked"))]),
+                ("h1", "~", 1, None, vec![("t1", true, Some("working"))]),
+                ("h3", "~", 2, None, vec![]),
+            ]
+        };
+        let prefs = SidebarPrefs { collapsed: ["machine:A/home/rt-A".to_owned()].into(), ..SidebarPrefs::default() };
+        let s = at(three(), &prefs);
+        let m = &s.machines[0];
+        assert_eq!(ids(&m.children), ["machine:A/home/rt-A"]);
+        let row = &m.children[0];
+        assert_eq!((row.kind, row.home, row.title.as_str()), (NodeKind::Workspace, true, "Home"));
+        assert_eq!(row.workspace_id.as_ref().map(|w| w.as_str()), Some("h1"), "the first named ~");
+        assert_eq!(row.hue, Some(120));
+        assert!(row.collapsed, "folded by the Home row's id");
+        assert_eq!(ids(&row.children), ["workspace:h2", "workspace:h3"], "the home workspace is not listed again");
+        assert_eq!(
+            row.actions.iter().map(|x| x.kind.as_str()).collect::<Vec<_>>(),
+            ["workspace.rename", "workspace.close", "tab.create"]
+        );
+        let state = |s: &Option<StatusMark>| s.as_ref().map(|s| s.state.clone());
+        assert_eq!((state(&row.own_status).as_deref(), state(&row.status).as_deref()), (Some("working"), Some("blocked")));
+        assert_eq!(marked(&row.own_marks), [("t1", "working")]);
+        assert_eq!(marked(&row.marks), [("t2", "blocked"), ("t1", "working")]);
+        assert_eq!((row.counts.workspaces, row.counts.agents, row.counts.attention, row.own_attention), (3, 2, 1, 0));
+
+        // Alone: one row, no children.
+        let alone = at(vec![("h1", "~", 0, None, vec![])], &SidebarPrefs::default());
+        let row = &alone.machines[0].children[0];
+        assert_eq!((row.kind, row.home, row.children.len()), (NodeKind::Workspace, true, 0));
+
+        // Renamed: the next "~" is the row, the renamed one a child.
+        let mut renamed = three();
+        renamed[1].1 = "work";
+        let r = at(renamed, &SidebarPrefs::default());
+        let row = &r.machines[0].children[0];
+        assert_eq!(row.id, "machine:A/home/rt-A");
+        assert_eq!(row.workspace_id.as_ref().map(|w| w.as_str()), Some("h3"));
+        assert_eq!(ids(&row.children), ["workspace:h2", "workspace:h1"]);
+        assert!(changes(&s, &r).changed.contains(&"machine:A/home/rt-A".to_owned()));
+
+        // None named "~": the row of kind Home holding them, no mark.
+        let none = at(vec![("h2", "notes", 0, None, vec![]), ("h1", "work", 1, None, vec![])], &SidebarPrefs::default());
+        let row = &none.machines[0].children[0];
+        assert_eq!((row.kind, row.home, row.title.as_str()), (NodeKind::Home, true, "Home"));
+        assert_eq!((row.workspace_id.as_ref(), row.hue, row.actions.len()), (None, None, 0));
+        assert_eq!(ids(&row.children), ["workspace:h2", "workspace:h1"]);
+        // No other row is a Home row.
+        assert!(none.walk().iter().filter(|n| n.home).count() == 1);
+    }
+
     #[test]
     fn home_is_the_home_directory_whatever_the_name() {
         let a = MachineId::from("A");
@@ -2158,21 +2345,18 @@ mod tests {
             ]
         );
         let home = &m.children[0];
-        assert_eq!(home.kind, NodeKind::Home);
+        // The home workspace "~" is the row (rule 10).
+        assert_eq!((home.kind, home.home), (NodeKind::Workspace, true));
+        assert_eq!(home.workspace_id.as_ref().map(|w| w.as_str()), Some("w-home"));
         // One runtime: one Home, in it.
         assert_eq!(home.runtime_id.as_ref().map(|r| r.as_str()), Some("rt-A"));
         assert_eq!(home.backend.as_deref(), Some("herdr"));
         // Workspace order kept; each child shows its own (renamed) name.
         assert_eq!(
             ids(&home.children),
-            [
-                "workspace:w-home",
-                "workspace:w-renamed",
-                "workspace:w-slash",
-                "workspace:w-tilde"
-            ]
+            ["workspace:w-renamed", "workspace:w-slash", "workspace:w-tilde"]
         );
-        assert_eq!(home.children[1].title, "notes");
+        assert_eq!(home.children[0].title, "notes");
         assert_eq!(home.counts.workspaces, 4);
     }
 
@@ -2205,9 +2389,8 @@ mod tests {
             let home: Vec<String> = m
                 .children
                 .iter()
-                .filter(|n| n.kind == NodeKind::Home)
-                .flat_map(|n| ids(&n.children))
-                .map(str::to_owned)
+                .filter(|n| n.home)
+                .flat_map(|n| n.workspace_id.iter().map(|w| format!("workspace:{w}")).chain(ids(&n.children).into_iter().map(str::to_owned)))
                 .collect();
             (ids(&m.children).join(" "), home)
         };
@@ -2285,7 +2468,9 @@ mod tests {
             ["machine:A/home/rt-A", "machine:A/home/rt-core", "workspace:w-proj"]
         );
         let homes = &m.children[..2];
-        assert!(homes.iter().all(|h| h.kind == NodeKind::Home));
+        assert!(homes.iter().all(|h| h.home));
+        // rt-A's "~" is its Home row; rt-core has none named so: a row of kind Home.
+        assert_eq!((homes[0].kind, homes[1].kind), (NodeKind::Workspace, NodeKind::Home));
         assert_eq!(
             homes.iter().map(|h| h.runtime_id.as_ref().map(|r| r.as_str())).collect::<Vec<_>>(),
             [Some("rt-A"), Some("rt-core")]
@@ -2294,7 +2479,8 @@ mod tests {
             homes.iter().map(|h| h.backend.as_deref()).collect::<Vec<_>>(),
             [Some("herdr"), Some("herdr-core")]
         );
-        assert_eq!(ids(&homes[0].children), ["workspace:h1"]);
+        assert_eq!(homes[0].workspace_id.as_ref().map(|w| w.as_str()), Some("h1"));
+        assert!(homes[0].children.is_empty());
         assert_eq!(ids(&homes[1].children), ["workspace:h2", "workspace:h3"]);
         let state = |n: &SidebarNode| n.status.as_ref().map(|s| (s.state.clone(), s.terminal_id.to_string()));
         assert_eq!(state(&homes[0]), Some(("working".into(), "t1".into())));

@@ -781,6 +781,7 @@ struct HomeRowIcon: View {
                 Image(systemName: "terminal").foregroundStyle(theme.color(.link))
             }
         case "unplaced": Image(systemName: "rectangle.dashed").foregroundStyle(theme.color(.link))
+        case "house": Image(systemName: "house").foregroundStyle(theme.color(.link))
         default: Image(systemName: "folder").foregroundStyle(theme.color(.link))
         }
     }

@@ -680,10 +680,11 @@ public enum SidebarLeading: Equatable, Sendable {
     /// The row's symbol (folder, worktree glyph, agent mark, …).
     case symbol
 
-    /// A workspace with its own icon keeps it; else one with a hue (a linked worktree too) has its block; else the
+    /// A row with its own icon keeps it; else one with a hue (a workspace, a linked worktree too, a project on several
+    /// machines with its first main workspace's, the Home row that is the home workspace) has its block; else the
     /// symbol (a workspace from an older source keeps the folder).
     public static func of(_ row: SidebarRow, ownIcon: Bool) -> SidebarLeading {
-        of(hue: row.kind == .workspace ? row.hue : nil, ownIcon: ownIcon)
+        of(hue: row.kind == .workspace || row.kind == .project ? row.hue : nil, ownIcon: ownIcon)
     }
 
     /// The rule for a row that stands for a workspace with `hue` (nil: not a workspace's row, or no hue), on the Mac

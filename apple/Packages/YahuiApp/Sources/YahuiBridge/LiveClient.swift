@@ -624,7 +624,7 @@ public final class LiveClient: ClientAPI, @unchecked Sendable {
             marks: n.marks.map(rowAgent), ownMarks: n.ownMarks.map(rowAgent), muted: n.muted,
             actions: n.actions.map { SidebarRowAction(kind: $0.kind, runtimeId: $0.runtimeId) },
             collapsed: n.collapsed, children: n.children.map(row), runtimes: n.runtimes.map(row), hue: n.hue.map(Int.init),
-            conversationTitle: n.conversationTitle)
+            remoteURL: n.kind == .project ? n.remoteUrl : nil, home: n.home, conversationTitle: n.conversationTitle)
     }
 
     static func agentGroup(_ g: SidebarAgentGroup) -> SidebarAgentGroupRow {

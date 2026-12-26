@@ -13823,9 +13823,25 @@ public struct SidebarNode: Equatable, Hashable {
     /**
      * Workspace rows: the workspace's own hue in degrees (catalog
      * `Workspace.hue`); `None` from an older source and on other rows.
-     * Display: the Mac sidebar's colour block.
+     * Display: the row's colour block. A project on several machines: its
+     * first main workspace's.
      */
     public var hue: UInt16?
+    /**
+     * A main workspace's row (not a linked worktree): its repository's
+     * remote; a project on several machines: its first main workspace's;
+     * none on other rows. Display: the project icon (the remote owner's
+     * picture).
+     */
+    public var remoteUrl: String?
+    /**
+     * A runtime's Home row: the home workspace's own row (kind
+     * `Workspace`, titled Home, its children the other workspaces in the
+     * home folder), or the row of kind `Home` holding them when there is
+     * no home workspace. Display: the house glyph where the row has no mark
+     * of its own. Control: the touch lists' and the Mac's Home row rules.
+     */
+    public var home: Bool
     public var counts: SidebarCounts
     /**
      * The most urgent status below and including the row (shown collapsed).
@@ -13887,8 +13903,22 @@ public struct SidebarNode: Equatable, Hashable {
         /**
          * Workspace rows: the workspace's own hue in degrees (catalog
          * `Workspace.hue`); `None` from an older source and on other rows.
-         * Display: the Mac sidebar's colour block.
-         */hue: UInt16?, counts: SidebarCounts, 
+         * Display: the row's colour block. A project on several machines: its
+         * first main workspace's.
+         */hue: UInt16?, 
+        /**
+         * A main workspace's row (not a linked worktree): its repository's
+         * remote; a project on several machines: its first main workspace's;
+         * none on other rows. Display: the project icon (the remote owner's
+         * picture).
+         */remoteUrl: String?, 
+        /**
+         * A runtime's Home row: the home workspace's own row (kind
+         * `Workspace`, titled Home, its children the other workspaces in the
+         * home folder), or the row of kind `Home` holding them when there is
+         * no home workspace. Display: the house glyph where the row has no mark
+         * of its own. Control: the touch lists' and the Mac's Home row rules.
+         */home: Bool, counts: SidebarCounts, 
         /**
          * The most urgent status below and including the row (shown collapsed).
          */status: SidebarStatus?, 
@@ -13939,6 +13969,8 @@ public struct SidebarNode: Equatable, Hashable {
         self.upgradeRequired = upgradeRequired
         self.linkedWorktree = linkedWorktree
         self.hue = hue
+        self.remoteUrl = remoteUrl
+        self.home = home
         self.counts = counts
         self.status = status
         self.ownStatus = ownStatus
@@ -13983,6 +14015,8 @@ public struct FfiConverterTypeSidebarNode: FfiConverterRustBuffer {
                 upgradeRequired: FfiConverterBool.read(from: &buf), 
                 linkedWorktree: FfiConverterBool.read(from: &buf), 
                 hue: FfiConverterOptionUInt16.read(from: &buf), 
+                remoteUrl: FfiConverterOptionString.read(from: &buf), 
+                home: FfiConverterBool.read(from: &buf), 
                 counts: FfiConverterTypeSidebarCounts.read(from: &buf), 
                 status: FfiConverterOptionTypeSidebarStatus.read(from: &buf), 
                 ownStatus: FfiConverterOptionTypeSidebarStatus.read(from: &buf), 
@@ -14013,6 +14047,8 @@ public struct FfiConverterTypeSidebarNode: FfiConverterRustBuffer {
         FfiConverterBool.write(value.upgradeRequired, into: &buf)
         FfiConverterBool.write(value.linkedWorktree, into: &buf)
         FfiConverterOptionUInt16.write(value.hue, into: &buf)
+        FfiConverterOptionString.write(value.remoteUrl, into: &buf)
+        FfiConverterBool.write(value.home, into: &buf)
         FfiConverterTypeSidebarCounts.write(value.counts, into: &buf)
         FfiConverterOptionTypeSidebarStatus.write(value.status, into: &buf)
         FfiConverterOptionTypeSidebarStatus.write(value.ownStatus, into: &buf)

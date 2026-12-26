@@ -56,7 +56,8 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
                                                          ("docs", Pane(title: "Docs", agent: "pi", status: "idle"))],
                  split: ["notes"], second: Pane(title: "Scratch", agent: "claude", status: done ? "done" : nil, chat: true), hue: 140),
             Work(label: "carousel", repo: "carousel", tabs: [("main", Pane(agent: "codex", status: "working", chat: true))], hue: 330),
-        ]),
+        ] + (homes ? [Work(label: "notes", home: true, tabs: [("1", Pane())], hue: 95),
+                      Work(label: "scratch", home: true, tabs: [("1", Pane())], hue: 20)] : [])),
         Machine(id: "m-build", label: long ? "build-box-in-the-north-rack-beside-the-window" : "build-box", reachable: true, route: .viaHub, work: [
             Work(label: "carousel", repo: "carousel", tabs: [("index", Pane(title: "Index build", agent: "codex", status: "blocked"))], hue: 55),
             Work(label: "kingfish", repo: "kingfish", tabs: [("1", Pane(agent: "claude", status: done ? "done" : "idle", chat: true))],
@@ -104,6 +105,10 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
     /// With `YAHUI_UITEST_DEMO_DONE` (SeenTests): kingfish's agent and meadow's Scratch (the notes tab's second pane)
     /// have finished a turn nobody has looked at (`done`), until a `terminal.seen` turns them `idle`.
     private static let done = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_DONE"] != nil
+
+    /// With `YAHUI_UITEST_DEMO_HOMES` (HomeMarkTests): two more workspaces in studio's home folder, notes and scratch,
+    /// beside its home workspace `~`.
+    private static let homes = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_HOMES"] != nil
 
     /// With `YAHUI_UITEST_DEMO_STILL` (HomeFoldTests): no agent works (each working one is idle), so no coin's arc turns
     /// and XCUITest finds the lists at rest.
@@ -386,16 +391,30 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
                 return r
             })
             p.marks = ordered(p.children.flatMap(\.marks))
+            // Rule 9: the mark of its first main workspace.
+            p.hue = p.children.lazy.flatMap(\.children).first { !$0.linkedWorktree }?.hue
             return p
         }
         let machineRows = machines.map { m in
             let own = m.work.indices.filter { !m.work[$0].home && !shared.contains(project(m, m.work[$0])) }
             var children = groups(m, own)
-            // Rule 5: the Home group of the machine's one runtime, first.
-            let home = m.work.indices.filter { m.work[$0].home }
+            // Rule 5: the Home group of the machine's one runtime, first; rule 10: its first workspace named `~` is the row.
+            var home = m.work.indices.filter { m.work[$0].home }
             if !home.isEmpty {
-                let row = SidebarRow(id: "machine:\(m.id)/home/\(m.id)-r", kind: .home, title: "Home", machineId: m.id, runtimeId: m.id + "-r",
+                let id = "machine:\(m.id)/home/\(m.id)-r"
+                var row: SidebarRow
+                if let at = home.firstIndex(where: { m.work[$0].label == "~" }) {
+                    row = node(m, home.remove(at: at))
+                    row.children = home.map { node(m, $0) }
+                    row.attentionCount += row.children.reduce(0) { $0 + $1.attentionCount }
+                    row.marks = ordered(row.ownMarks + row.children.flatMap(\.ownMarks))
+                    row.id = id
+                    row.title = "Home"
+                } else {
+                    row = SidebarRow(id: id, kind: .home, title: "Home", machineId: m.id, runtimeId: m.id + "-r",
                                      backend: "herdr", reachable: m.reachable, stale: !m.reachable, children: home.map { node(m, $0) })
+                }
+                row.home = true
                 if preferences.homeFirst { children.insert(row, at: 0) } else { children.append(row) }
             }
             var row = SidebarRow(id: "machine:\(m.id)", kind: .machine, title: m.label, machineId: m.id, runtimeId: m.id + "-r",

@@ -160,8 +160,20 @@ pub struct SidebarNode {
     pub linked_worktree: bool,
     /// Workspace rows: the workspace's own hue in degrees (catalog
     /// `Workspace.hue`); `None` from an older source and on other rows.
-    /// Display: the Mac sidebar's colour block.
+    /// Display: the row's colour block. A project on several machines: its
+    /// first main workspace's.
     pub hue: Option<u16>,
+    /// A main workspace's row (not a linked worktree): its repository's
+    /// remote; a project on several machines: its first main workspace's;
+    /// none on other rows. Display: the project icon (the remote owner's
+    /// picture).
+    pub remote_url: Option<String>,
+    /// A runtime's Home row: the home workspace's own row (kind
+    /// `Workspace`, titled Home, its children the other workspaces in the
+    /// home folder), or the row of kind `Home` holding them when there is
+    /// no home workspace. Display: the house glyph where the row has no mark
+    /// of its own. Control: the touch lists' and the Mac's Home row rules.
+    pub home: bool,
     pub counts: SidebarCounts,
     /// The most urgent status below and including the row (shown collapsed).
     pub status: Option<SidebarStatus>,
@@ -213,6 +225,8 @@ impl From<sb::SidebarNode> for SidebarNode {
             upgrade_required: n.upgrade_required,
             linked_worktree: n.linked_worktree,
             hue: n.hue,
+            remote_url: n.remote_url,
+            home: n.home,
             counts: SidebarCounts {
                 workspaces: n.counts.workspaces,
                 tabs: n.counts.tabs,
@@ -530,6 +544,8 @@ mod tests {
             upgrade_required: false,
             linked_worktree: false,
             hue: None,
+            remote_url: None,
+            home: false,
             counts: sb::SidebarCounts::default(),
             status: None,
             own_status: None,
@@ -577,6 +593,15 @@ mod tests {
         machine.children.push(child);
         let n = SidebarNode::from(machine);
         assert_eq!((n.hue, n.children[0].hue), (None, Some(285)));
+    }
+
+    #[test]
+    fn a_row_s_remote_and_home_reach_the_record() {
+        let mut row = ws("machine", "home");
+        row.remote_url = Some("https://github.example/org/repo".into());
+        row.home = true;
+        let n = SidebarNode::from(row);
+        assert_eq!((n.remote_url.as_deref(), n.home), (Some("https://github.example/org/repo"), true));
     }
 
     #[test]

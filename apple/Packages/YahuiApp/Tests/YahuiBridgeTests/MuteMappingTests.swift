@@ -23,8 +23,24 @@ struct MuteMappingTests {
     static func agentRow(_ id: String, muted: Bool, children: [SidebarNode] = []) -> SidebarNode {
         SidebarNode(id: id, kind: .agent, title: id, subtitle: nil, machineId: "machine-a", runtimeId: "r1", workspaceId: "w1",
                     terminalId: id, backend: nil, reachable: true, stale: false, upgradeRequired: false, linkedWorktree: false, hue: nil,
-                    counts: SidebarCounts(workspaces: 0, tabs: 0, terminals: 1, agents: 1, attention: 0), status: nil,
+                    remoteUrl: nil, home: false, counts: SidebarCounts(workspaces: 0, tabs: 0, terminals: 1, agents: 1, attention: 0), status: nil,
                     ownStatus: nil, ownAttention: 0, marks: [], ownMarks: [], muted: muted, conversationTitle: nil, actions: [], collapsed: false, children: children, runtimes: [])
+    }
+
+    /// A Home row's flag reaches the app's tree, and a project's remote (its first main workspace's: its picture); a
+    /// workspace row's picture stays the catalog's.
+    @Test func aHomeRowAndAProjectsRemoteReachTheTree() {
+        var p = Self.agentRow("project:app", muted: false)
+        p.kind = .project
+        p.remoteUrl = "https://github.com/example/app"
+        #expect(LiveClient.row(p).remoteURL == "https://github.com/example/app")
+        var h = Self.agentRow("machine:machine-a/home/r1", muted: false)
+        h.kind = .workspace
+        h.home = true
+        h.remoteUrl = "https://github.com/example/dotfiles"
+        let r = LiveClient.row(h)
+        #expect(r.home && r.kind == .workspace && r.remoteURL == nil)
+        #expect(!LiveClient.row(Self.agentRow("agent:t1", muted: false)).home)
     }
 
     /// An Agents row's conversation title and the Agents groups reach the app's tree.

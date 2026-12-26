@@ -49,9 +49,10 @@
 //!    workspace hits, latest first, without the place the window shows;
 //!    so the first line is the place before it.
 //! 9. **Nearby.** Every workspace in the sidebar's order (as the All filter
-//!    lists them: shared projects, then machines), each once; a linked
-//!    worktree the sidebar nests under its workspace follows it one level
-//!    deeper. `current`: the line of the place the window shows.
+//!    lists them: shared projects, then machines), each once; a workspace
+//!    the sidebar nests under a workspace (a linked worktree, a workspace
+//!    under the home workspace's Home row) follows it one level deeper.
+//!    `current`: the line of the place the window shows.
 
 use crate::client::Client;
 use crate::groups::GroupStore;
@@ -416,8 +417,10 @@ impl<'a> Walk<'a> {
             }
             NodeKind::Workspace => {
                 self.workspace(n, project);
+                // The home workspace's children are no project's.
+                let theirs = (!n.home).then_some(n.title.as_str());
                 for c in &n.children {
-                    self.node(c, Some(&n.title));
+                    self.node(c, theirs);
                 }
             }
             NodeKind::Agent => {}

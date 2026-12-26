@@ -232,7 +232,8 @@ extension AppModel {
     /// sidebar (the rows of its parent there: its machine's groups, its Home group, its shared
     /// project), of its runtime and not linked worktrees, in the sidebar's order. A move between
     /// the catalog's neighbours alone could cross a group the sidebar keeps apart (Home first) and
-    /// change nothing on screen. Not in the sidebar yet: the runtime's workspaces in catalog order.
+    /// change nothing on screen. The Home row keeps its place: the home workspace has none, and no
+    /// other workspace moves past it. Not in the sidebar yet: the runtime's workspaces in catalog order.
     public func siblings(_ ws: WorkspaceRef) -> [WorkspaceRef] {
         guard let w = workspace(ws) else { return [] }
         func isRow(_ r: SidebarRow) -> Bool { r.kind == .workspace && r.machineId == ws.machineId && r.workspaceId == ws.workspaceId }
@@ -243,8 +244,9 @@ extension AppModel {
         }
         let shape = sidebar.shape
         if let rows = find(shape.sharedProjects) ?? find(shape.machines) {
+            if rows.first(where: isRow)?.home == true { return [] }
             return rows.compactMap { r in
-                guard r.kind == .workspace, !r.linkedWorktree, r.machineId == ws.machineId, let id = r.workspaceId,
+                guard r.kind == .workspace, !r.linkedWorktree, !r.home, r.machineId == ws.machineId, let id = r.workspaceId,
                       r.runtimeId == nil || r.runtimeId == w.runtimeId else { return nil }
                 return WorkspaceRef(machineId: ws.machineId, workspaceId: id)
             }
@@ -268,7 +270,8 @@ extension AppModel {
         let a = canMoveWorkspace(ws)
         guard a.isEnabled else { return a }
         let s = siblings(ws)
-        guard let i = s.firstIndex(of: ws) else { return a }
+        // Not among its siblings: the Home row, which keeps its place.
+        guard let i = s.firstIndex(of: ws) else { return .hidden }
         if up && i == 0 { return .disabled(L10n.t("availability.alreadyFirst")) }
         if !up && i == s.count - 1 { return .disabled(L10n.t("availability.alreadyLast")) }
         return .enabled

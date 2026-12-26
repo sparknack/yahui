@@ -67,7 +67,7 @@ public struct HomeReorderRow: Equatable, Sendable, Identifiable {
                 out += sets(p.rows, id: p.id, label: RuntimeLabel(machine: m.title, runtime: runtime),
                             runtimes: runtimes, model: model)
                 // A group in one runtime's section (each runtime has its own Home) names that runtime too.
-                for g in p.rows where g.kind != .workspace {
+                for g in p.rows where g.kind != .workspace || g.home {
                     under += sets(g.children, id: g.id, label: RuntimeLabel(machine: m.title, runtime: runtime, after: g.title),
                                   runtimes: runtimes, model: model)
                 }
@@ -93,7 +93,8 @@ public struct HomeReorderRow: Equatable, Sendable, Identifiable {
     /// section's label names its runtime.
     static func sets(_ rows: [SidebarRow], id: String, label: RuntimeLabel, runtimes: [RuntimeInfo], model: AppModel) -> [HomeReorderSet] {
         var parts: [(runtime: String?, rows: [HomeReorderRow])] = []
-        for r in rows where r.kind == .workspace && !r.linkedWorktree {
+        // The Home row keeps its place (`AppModel.siblings`).
+        for r in rows where r.kind == .workspace && !r.linkedWorktree && !r.home {
             guard let m = r.machineId, let w = r.workspaceId, var row = HomeModel.row(r, model: model) else { continue }
             row.children = []
             let entry = HomeReorderRow(ref: WorkspaceRef(machineId: m, workspaceId: w), row: row, movable: false)

@@ -455,6 +455,28 @@ struct AvailabilityTests {
         #expect(c.submits.last?.input == #"{"workspace_id":"w1"}"#, "after w3: the end")
     }
 
+    /// The Home row that is the home workspace keeps its place: no Move Up / Move Down for it, and no workspace
+    /// beside it moves past it; the workspaces under it move among themselves.
+    @Test func theHomeRowKeepsItsPlace() async {
+        let c = managedClient { cat in
+            cat.workspaces.append(WorkspaceInfo(id: "w3", runtimeId: "r1", label: "gamma", order: 3, tabIds: []))
+        }
+        // The sidebar: Home (w2, the home workspace) [w3], then w1.
+        c.tree = SidebarTree(machines: [SidebarRow(id: "n-m1", kind: .machine, title: "mac", machineId: "m1", children: [
+            SidebarRow(id: "n-home", kind: .workspace, title: "Home", machineId: "m1", runtimeId: "r1", workspaceId: "w2", children: [
+                SidebarRow(id: "n-w3", kind: .workspace, title: "gamma", machineId: "m1", runtimeId: "r1", workspaceId: "w3")
+            ], home: true),
+            SidebarRow(id: "n-w1", kind: .workspace, title: "alpha", machineId: "m1", runtimeId: "r1", workspaceId: "w1")
+        ])])
+        let m = await startedModel(c)
+        let w3 = WorkspaceRef(machineId: "m1", workspaceId: "w3")
+        #expect(m.siblings(w2).isEmpty)
+        #expect(m.canMoveWorkspace(w2, up: true) == .hidden && m.canMoveWorkspace(w2, up: false) == .hidden)
+        #expect(m.siblings(w1) == [w1], "not past the Home row")
+        #expect(m.canMoveWorkspace(w1, up: true) == .disabled("Already first"))
+        #expect(m.siblings(w3) == [w3])
+    }
+
     @Test func groupMembersMoveOnlyWithGroupMoves() async {
         // The group as the catalog publishes it (`worktree_group`).
         func grouped(_ cat: inout CatalogSnapshot) {

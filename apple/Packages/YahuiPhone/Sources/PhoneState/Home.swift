@@ -25,7 +25,7 @@ public struct HomeRow: Equatable, Sendable, Identifiable {
     /// of its agents here (the coins say it); a terminal in no pane (no coins) says its agent's state ("Codex idle",
     /// "Shell").
     public var subtitle: String?
-    /// `folder` (project or workspace), `branch` (linked worktree).
+    /// `folder` (project or workspace), `branch` (linked worktree), `house` (a machine's Home row).
     public var icon: String
     /// The row asks for the user (drawn by its coins, else by the attention dot: `showsAttentionDot`).
     public var attention: Bool
@@ -33,11 +33,13 @@ public struct HomeRow: Equatable, Sendable, Identifiable {
     public var disabled: Bool
     /// For a group: the rows it opens; for a machine's header: its rows.
     public var children: [HomeRow]
-    /// A project's origin remote (its icon from GitHub, when on).
+    /// The origin remote whose owner's picture leads the row (a main workspace's, a project's first main workspace's;
+    /// its icon from GitHub, when on).
     public var remoteURL: String? = nil
     /// An agent row's agent (`icon` "agent": its own mark).
     public var agentKind: String? = nil
-    /// A workspace's row (a linked worktree's too): its hue (`SidebarRow.hue`), nil on every other row.
+    /// A workspace's row (a linked worktree's too, the Home row that is the home workspace), a project's: its hue
+    /// (`SidebarRow.hue`), nil on every other row.
     public var hue: Int? = nil
     /// The agents at the row's end (`AgentCoins`, the Mac's stack rule): a workspace's, a project's or a group's,
     /// rolled up as the row stands for them (a group opens a list: everything in it).
@@ -229,7 +231,8 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
     }
 
     /// A sidebar row as a Home row: workspaces open their panes; a row with
-    /// children (a project, a workspace with linked worktrees) opens a list, and so does a workspace
+    /// children (a project, a workspace with linked worktrees, the Home row that is the home workspace with the
+    /// other workspaces in the home folder) opens a list, and so does a workspace
     /// with unplaced terminals (`unplaced`: not in a group's flat list), its Unplaced group last.
     static func row(_ r: SidebarRow, model: AppModel, unplaced: Bool = true) -> HomeRow? {
         switch r.kind {
@@ -238,6 +241,7 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
             let ref = r.kind == .workspace ? r.machineId.flatMap { m in r.workspaceId.map { WorkspaceRef(machineId: m, workspaceId: $0) } } : nil
             let terminals = terminals(of: r, model: model)
             let hue = r.kind == .workspace ? r.hue : nil
+            let icon = r.home ? "house" : r.linkedWorktree ? "branch" : "folder"
             // The workspace's unplaced terminals (their `herdr.space` label names it): its Unplaced group, last under it.
             let loose = unplaced ? ref.flatMap { unplacedGroup(r.id, machineId: $0.machineId,
                                                                model.catalog.unplacedTerminals($0.machineId)[$0.workspaceId] ?? [],
@@ -246,7 +250,7 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
             let attention = Self.attention(r, expanded: false, model: model, placed: terminals) || loose?.attention == true
             if kids.isEmpty, loose == nil, let ref {
                 return HomeRow(id: r.id, kind: .workspace(ref), title: r.title, subtitle: tabs(workspace: ref, model: model),
-                               icon: r.linkedWorktree ? "branch" : "folder", attention: attention, disabled: r.disabled, children: [],
+                               icon: icon, attention: attention, disabled: r.disabled, children: [],
                                remoteURL: model.projectIconRemote(r), hue: hue, coins: AgentCoins.items(r.marks))
             }
             guard !kids.isEmpty || ref != nil else { return nil }
@@ -255,7 +259,7 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
             // own line, so its own line shows its own agents only (expanded).
             if let ref {
                 children.insert(HomeRow(id: r.id + "#self", kind: .workspace(ref), title: r.title,
-                                        subtitle: tabs(workspace: ref, model: model), icon: "folder",
+                                        subtitle: tabs(workspace: ref, model: model), icon: icon,
                                         attention: Self.attention(r, expanded: true, model: model), disabled: r.disabled, children: [],
                                         remoteURL: model.projectIconRemote(r), hue: hue,
                                         coins: AgentCoins.items(r.shown(expanded: true).marks)), at: 0)
@@ -263,7 +267,7 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
             // A workspace that opens a list for its unplaced terminals alone keeps its own line.
             let line2 = kids.isEmpty ? ref.flatMap { Self.tabs(workspace: $0, model: model) } : L10n.count("workspaces", children.count)
             if let loose { children.append(loose) }
-            return HomeRow(id: r.id, kind: .group, title: r.title, subtitle: line2, icon: "folder",
+            return HomeRow(id: r.id, kind: .group, title: r.title, subtitle: line2, icon: icon,
                            attention: attention, disabled: r.disabled, children: children,
                            remoteURL: model.projectIconRemote(r), hue: hue, coins: AgentCoins.items(r.marks))
         case .machine, .agent:
@@ -313,7 +317,7 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
         return HomeRow(id: p.id, kind: .group, title: p.title,
                        subtitle: machines == 1 ? PL10n.t("home.oneMachine") : PL10n.t("home.machines", machines), icon: "folder",
                        attention: attention, disabled: disabled, children: children,
-                       remoteURL: model.remoteURL(forProject: p), coins: AgentCoins.items(p.marks))
+                       remoteURL: model.projectIconRemote(p), hue: p.hue, coins: AgentCoins.items(p.marks))
     }
 
     /// A project's machine as the Mac sidebar heads it (`SidebarItems`, a machine under a project): one header per

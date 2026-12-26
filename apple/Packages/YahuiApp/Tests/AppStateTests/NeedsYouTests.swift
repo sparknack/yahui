@@ -56,7 +56,9 @@ struct NeedsYouTests {
                 SidebarRow(id: "project:carousel/m1", kind: .machine, title: "mbp-studio", machineId: "m1", children: [w("w4", "m1", "carousel")]),
                 SidebarRow(id: "project:carousel/m2", kind: .machine, title: "box", machineId: "m2", children: [w("v1", "m2", "carousel")])])],
             machines: [SidebarRow(id: "m", kind: .machine, title: "mbp-studio", machineId: "m1", children: [
-                           SidebarRow(id: "m/home", kind: .home, title: "Home", machineId: "m1", children: [w("w5", "m1", "~")]),
+                           // The Home row is the home workspace "~" (kind workspace, titled Home).
+                           SidebarRow(id: "m/home", kind: .workspace, title: "Home", machineId: "m1", runtimeId: "r1", workspaceId: "w5",
+                                      home: true),
                            w("w1", "m1", "yahui", [w("w2", "m1", "anchor", linked: true)]),
                            w("w3", "m1", "meadow")]),
                        SidebarRow(id: "mm2", kind: .machine, title: "box", machineId: "m2")],

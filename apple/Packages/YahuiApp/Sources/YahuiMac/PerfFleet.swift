@@ -3,17 +3,24 @@ import AppState
 import Foundation
 
 /// A synthetic fleet for the performance runs (debug builds,
-/// `--perf-fleet=MACHINES,WORKSPACES,PANES[,AGENT_EVERY]`): machines,
+/// `--perf-fleet=MACHINES,WORKSPACES,PANES[,AGENT_EVERY][,marks]`): machines,
 /// workspaces with two tabs each, panes with one terminal each, every
-/// AGENT_EVERY-th terminal an agent. No backend: the catalogs and the
+/// AGENT_EVERY-th terminal an agent. With `marks` (two machines or more), the
+/// rows' marks as the library gives them: each workspace a hue; the first
+/// machine's home folder holds its home workspace `~` (the machine's Home row,
+/// the others under it) and two more; `carousel` is on the first two machines
+/// (one project while projects are grouped, led by the first machine's
+/// workspace's hue). No backend: the catalogs and the
 /// sidebar projection are built here, agents change status on `churn`, and
 /// terminal views stream output on `stream`. Splits, closes and ratios
 /// change the catalog as Herdr would, so the shell reacts as it does live.
 final class PerfFleetClient: ClientAPI, @unchecked Sendable {
     struct Spec {
         var machines = 10, workspaces = 200, panes = 500, agentEvery = 3
+        var marks = false
 
         init(_ text: String) {
+            marks = text.split(separator: ",").contains("marks")
             let n = text.split(separator: ",").compactMap { Int($0) }
             if n.count > 0 { machines = max(1, n[0]) }
             if n.count > 1 { workspaces = max(machines, n[1]) }
@@ -26,6 +33,11 @@ final class PerfFleetClient: ClientAPI, @unchecked Sendable {
     private var catalogs: [String: CatalogSnapshot] = [:]
     private var machineList: [MachineInfo] = []
     private var tree = SidebarTree()
+    private let marks: Bool
+    /// With `marks`: each workspace's hue, the home folder's workspaces, the project's (machine, workspace) pairs.
+    private var hues: [String: Int] = [:]
+    private var homes: [String: [String]] = [:]
+    private var project: [(String, String)] = []
     private var continuation: AsyncStream<ClientSignal>.Continuation?
     /// Agent terminals: (machine, terminal id).
     private var agents: [(String, String)] = []
@@ -41,6 +53,7 @@ final class PerfFleetClient: ClientAPI, @unchecked Sendable {
                                "layout.set_ratio", "workspace.rename", "workspace.move", "workspace.close", "pane.rename"]
 
     init(spec: Spec) {
+        marks = spec.marks && spec.machines > 1
         let perMachine = spec.workspaces / spec.machines
         var extra = spec.panes - 2 * perMachine * spec.machines
         var pane = 0
@@ -75,27 +88,61 @@ final class PerfFleetClient: ClientAPI, @unchecked Sendable {
                 }
                 c.workspaces.append(WorkspaceInfo(id: w, runtimeId: rt, label: "workspace-project-\(mi)-\(wi)", order: wi, tabIds: tabIds,
                                                   activeTabId: tabIds[0], branch: "main", checkoutPath: "/Users/example/project-\(wi)"))
+                if marks { hues[w] = (mi * 97 + wi * 47) % 360 }
+            }
+            if marks && mi < 2 {
+                var order = perMachine
+                func add(_ id: String, _ label: String, _ path: String, hue: Int) {
+                    let t = "\(id)-t0", p = "\(t)-p0"
+                    c.panes.append(PaneInfo(id: p, runtimeId: rt, workspaceId: id, tabId: t, content: .terminal("\(p)-x")))
+                    c.terminals.append(TerminalInfo(id: "\(p)-x", runtimeId: rt, label: "zsh", cwd: path, paneIds: [p], workspaceId: id))
+                    c.tabs.append(TabInfo(id: t, workspaceId: id, runtimeId: rt, label: "main", order: 0, paneIds: [p], layout: .pane(p)))
+                    c.workspaces.append(WorkspaceInfo(id: id, runtimeId: rt, label: label, order: order, tabIds: [t], activeTabId: t,
+                                                      checkoutPath: path))
+                    hues[id] = hue
+                    order += 1
+                }
+                add("\(m)-carousel", "carousel", "/Users/example/carousel", hue: mi == 0 ? 330 : 55)
+                project.append((m, "\(m)-carousel"))
+                if mi == 0 {
+                    for (id, label, hue) in [("home", "~", 200), ("notes", "notes", 95), ("scratch", "scratch", 20)] {
+                        add("\(m)-\(id)", label, "/Users/example", hue: hue)
+                        homes[m, default: []].append("\(m)-\(id)")
+                    }
+                }
             }
             catalogs[m] = c
         }
-        rebuildTree()
+        rebuildTree(groupProjects: false)
     }
 
     // MARK: - The sidebar projection (what the library computes from the catalogs)
 
-    private func rebuildTree() {
+    /// With `marks`, the shape the library gives (`sidebar.rs` rules 5, 9 and 10): the Home row first, the project
+    /// lifted out of its machines while projects are grouped.
+    private func rebuildTree(groupProjects: Bool) {
         var machines: [SidebarRow] = [], agentRows: [SidebarRow] = []
+        let lifted = groupProjects ? Set(project.map(\.1)) : []
+        var projectMachines: [SidebarRow] = []
         for m in machineList {
             guard let c = catalogs[m.id] else { continue }
             let rt = c.runtimes.first?.id
             var rows: [SidebarRow] = []
+            let home = homes[m.id] ?? []
             for w in c.workspaces {
                 let terms = c.terminals.filter { $0.workspaceId == w.id && $0.agentKind != nil }
                 let blocked = terms.filter { $0.status == "blocked" }.count
                 let top = terms.max { Self.rank($0.status) < Self.rank($1.status) }
-                rows.append(SidebarRow(id: "n-\(w.id)", kind: .workspace, title: w.label, machineId: m.id, runtimeId: rt, workspaceId: w.id,
-                                       backend: "herdr", attentionCount: blocked,
-                                       status: top.map { SidebarRowStatus(state: $0.status ?? "idle", attention: $0.status == "blocked", terminalId: $0.id) }))
+                let row = SidebarRow(id: "n-\(w.id)", kind: .workspace, title: w.label, machineId: m.id, runtimeId: rt, workspaceId: w.id,
+                                     backend: "herdr", attentionCount: blocked,
+                                     status: top.map { SidebarRowStatus(state: $0.status ?? "idle", attention: $0.status == "blocked", terminalId: $0.id) },
+                                     hue: hues[w.id])
+                if lifted.contains(w.id) {
+                    projectMachines.append(SidebarRow(id: "project:carousel/\(m.id)", kind: .machine, title: m.label, machineId: m.id,
+                                                      backend: "herdr", children: [row]))
+                } else if !home.contains(w.id) {
+                    rows.append(row)
+                }
                 for t in terms {
                     agentRows.append(SidebarRow(id: "a-\(m.id)-\(t.id)", kind: .agent, title: t.label, subtitle: w.label, machineId: m.id,
                                                 runtimeId: rt, workspaceId: w.id, terminalId: t.id, backend: "herdr",
@@ -103,9 +150,21 @@ final class PerfFleetClient: ClientAPI, @unchecked Sendable {
                                                 status: SidebarRowStatus(state: t.status ?? "idle", attention: t.status == "blocked", terminalId: t.id)))
                 }
             }
+            if let first = home.first, let w = c.workspace(first) {
+                // Rule 10: the home workspace `~` is the Home row, the other home-folder workspaces under it.
+                let kids = home.dropFirst().compactMap { c.workspace($0) }.map {
+                    SidebarRow(id: "n-\($0.id)", kind: .workspace, title: $0.label, machineId: m.id, runtimeId: rt, workspaceId: $0.id,
+                               backend: "herdr", hue: hues[$0.id])
+                }
+                rows.insert(SidebarRow(id: "machine:\(m.id)/home/\(rt ?? "")", kind: .workspace, title: "Home", machineId: m.id, runtimeId: rt,
+                                       workspaceId: w.id, backend: "herdr", children: kids, hue: hues[w.id], home: true), at: 0)
+            }
             machines.append(SidebarRow(id: "n-\(m.id)", kind: .machine, title: m.label, machineId: m.id, backend: "herdr", children: rows))
         }
-        tree = SidebarTree(machines: machines, agents: agentRows)
+        // Rule 9: the project carries its first main workspace's hue.
+        let projects = projectMachines.isEmpty ? [] : [SidebarRow(id: "project:carousel", kind: .project, title: "carousel",
+                                                                  children: projectMachines, hue: projectMachines.first?.children.first?.hue)]
+        tree = SidebarTree(sharedProjects: projects, machines: machines, agents: agentRows)
     }
 
     private static func rank(_ s: String?) -> Int {
@@ -217,11 +276,13 @@ final class PerfFleetClient: ClientAPI, @unchecked Sendable {
 
     private func makeSidebar(_ preferences: SidebarPreferences) -> SidebarTree {
         lock.withLock {
+            if marks { rebuildTree(groupProjects: preferences.groupProjects) }
             var t = tree
             t.machines = t.machines.map { Self.fresh($0) }
             t.agents = t.agents.map { Self.fresh($0) }
             if !preferences.collapsed.isEmpty {
                 let collapsed = Set(preferences.collapsed)
+                for i in t.sharedProjects.indices { t.sharedProjects[i].collapsed = collapsed.contains(t.sharedProjects[i].id) }
                 for i in t.machines.indices {
                     t.machines[i].collapsed = collapsed.contains(t.machines[i].id)
                     for j in t.machines[i].children.indices where collapsed.contains(t.machines[i].children[j].id) {

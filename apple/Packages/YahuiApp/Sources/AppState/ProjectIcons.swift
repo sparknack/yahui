@@ -207,19 +207,10 @@ public protocol IconFetching: Sendable {
 }
 
 extension AppModel {
-    /// The origin remote of a project row (any of its workspaces that reports one).
-    public func remoteURL(forProject row: SidebarRow) -> String? {
-        for r in row.flattened where r.kind == .workspace {
-            guard let m = r.machineId, let w = r.workspaceId else { continue }
-            if let u = catalog.workspace(WorkspaceRef(machineId: m, workspaceId: w))?.remoteURL { return u }
-        }
-        return nil
-    }
-
     /// The project icon's image for the row that stands for a project (nil: none, not on GitHub, off,
-    /// or not fetched yet): a shared project's row (on two or more machines), and the main workspace's
-    /// row under each machine, also inside a shared project; never a linked
-    /// worktree (it keeps the worktree glyph).
+    /// or not fetched yet): a main workspace's row, also inside a shared project and the Home row that is
+    /// the home workspace; a shared project's row (on two or more machines) the picture of its first main
+    /// workspace (`SidebarRow.remoteURL`); never a linked worktree.
     public func projectIcon(_ row: SidebarRow) -> Data? {
         guard let store = projectIcons, let r = projectIconRemote(row) else { return nil }
         return store.image(forRemote: r)
@@ -229,7 +220,7 @@ extension AppModel {
     public func projectIconRemote(_ row: SidebarRow) -> String? {
         switch row.kind {
         case .project:
-            return remoteURL(forProject: row)
+            return row.remoteURL
         case .workspace:
             guard !row.linkedWorktree, let m = row.machineId, let w = row.workspaceId else { return nil }
             return catalog.remoteURL(WorkspaceRef(machineId: m, workspaceId: w))

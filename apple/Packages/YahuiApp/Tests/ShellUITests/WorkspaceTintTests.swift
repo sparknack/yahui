@@ -38,4 +38,19 @@ import Testing
         let machine = SidebarRow(id: "machine:m", kind: .machine, title: "machine-a", machineId: "m", hue: 5)
         #expect(SidebarLeading.of(machine, ownIcon: false) == .symbol)
     }
+
+    /// A project on several machines is led by its first main workspace's mark (its hue from the library), the Home
+    /// row that is the home workspace by that workspace's; without one, both have their symbol.
+    @Test func aProjectAndTheHomeRowCarryAWorkspacesMark() {
+        let project = SidebarRow(id: "project:app", kind: .project, title: "app", hue: 40)
+        #expect(SidebarLeading.of(project, ownIcon: false) == .block(hue: 40))
+        #expect(SidebarLeading.of(project, ownIcon: true) == .ownIcon)
+        var plain = project
+        plain.hue = nil
+        #expect(SidebarLeading.of(plain, ownIcon: false) == .symbol, "its first main without a mark: the folder")
+        let home = SidebarRow(id: "machine:m/home/rt", kind: .workspace, title: "Home", machineId: "m", workspaceId: "h", hue: 210, home: true)
+        #expect(SidebarLeading.of(home, ownIcon: false) == .block(hue: 210))
+        let container = SidebarRow(id: "machine:m/home/rt", kind: .home, title: "Home", machineId: "m", home: true)
+        #expect(SidebarLeading.of(container, ownIcon: false) == .symbol, "no home workspace: the house")
+    }
 }

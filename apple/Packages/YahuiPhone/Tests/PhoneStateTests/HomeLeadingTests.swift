@@ -47,6 +47,41 @@ import Testing
         }
     }
 
+    /// The Home row that is the home workspace: its hue, the house where it has none, it opens a list of itself then
+    /// the other workspaces in the home folder (as a repository with its worktrees); alone, it opens its panes. A
+    /// project on several machines takes its hue and remote from the library's row.
+    @Test func theHomeRowAndAProjectCarryAWorkspacesMark() {
+        let base = HomeTests().model()
+        var tree = base.sidebar.tree
+        let ws = { (id: String, title: String, hue: Int?) in
+            SidebarRow(id: "workspace:\(id)", kind: .workspace, title: title, machineId: "m1", runtimeId: "r1", workspaceId: id, hue: hue)
+        }
+        var home = ws("w1", "Home", 210)
+        home.id = "machine:m1/home/r1"
+        home.home = true
+        home.children = [ws("w3", "notes", 95)]
+        tree.machines[0].children = [home]
+        tree.sharedProjects = [SidebarRow(id: "project:app", kind: .project, title: "app",
+                                          children: [SidebarRow(id: "project:app/machine:m1", kind: .machine, title: "mbp-studio", machineId: "m1",
+                                                                children: [ws("w2", "app", 40)])],
+                                          hue: 40, remoteURL: "https://github.com/example/app")]
+        let m = AppModel(storage: MemoryStorage())
+        m.attach(StaticClient(catalogs: ["m1": base.catalog.catalog("m1")!], tree: tree,
+                              machines: [MachineInfo(id: "m1", label: "mbp-studio", reachable: true)]))
+        m.flushNow()
+        let row = HomeModel.machines(model: m)[0].rows[0]
+        #expect((row.kind, row.title, row.icon, row.hue) == (HomeRow.Kind.group, "Home", "house", 210))
+        #expect(row.leading(ownIcon: false) == .block(hue: 210))
+        #expect(row.children.map(\.title) == ["Home", "notes"], "itself first, then the others; no ~")
+        #expect(row.children[0].kind == .workspace(WorkspaceRef(machineId: "m1", workspaceId: "w1")))
+        var none = row.children[0]
+        none.hue = nil
+        #expect(none.leading(ownIcon: false) == .symbol && none.icon == "house")
+        let project = HomeModel.projects(model: m)[0].rows[0]
+        #expect((project.hue, project.remoteURL) == (40, "https://github.com/example/app"))
+        #expect(project.leading(ownIcon: false) == .block(hue: 40))
+    }
+
     /// A workspace's hit is led as its home row; a tab's or an agent's has no row (its kind's symbol, its mark).
     @Test func aHitIsLedAsItsHomeRow() {
         let m = model()

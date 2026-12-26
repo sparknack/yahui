@@ -1183,7 +1183,7 @@ struct SidebarLabel: View {
         case .project: "folder"
         case .machine: "desktopcomputer"
         case .home: "house"
-        case .workspace: row.linkedWorktree ? "arrow.triangle.branch" : "folder"
+        case .workspace: row.home ? "house" : row.linkedWorktree ? "arrow.triangle.branch" : "folder"
         case .agent: "terminal"
         }
     }

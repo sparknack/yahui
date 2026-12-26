@@ -312,6 +312,18 @@ private struct SidebarTop<Top: View>: ViewModifier {
     }
 }
 
+/// A header as a row of the list: drawn at its own height, on the rows' leading edge (a section header has the list's
+/// own padding around it), flat on the list's ground, never moved.
+private struct HeaderRowLook: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .listRowInsets(.vertical, 0)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .moveDisabled(true)
+    }
+}
+
 /// The compact width class on a view in the iPad's sidebar (`on`).
 private struct CompactColumn: ViewModifier {
     let on: Bool
@@ -456,15 +468,13 @@ struct HomeList: View {
                                         }
                                     }
                                 } else if tab != .projects {
-                                    // The Projects tab's one section: the tab already says "Projects".
-                                    MachineHeader(model: model, title: s.title, words: s.words, machineId: s.machineId)
+                                    // The Projects tab's one section: the tab already says "Projects". A machine's
+                                    // section folds by its header.
+                                    MachineHeader(model: model, title: s.title, words: s.words, machineId: s.machineId, fold: s.header)
                                 }
                             }
-                            .listRowInsets(.vertical, 0)
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                            .moveDisabled(true)
-                            ForEach(s.rows) { row in HomeRowLink(env: env, row: row, listGroup: listGroup) }
+                            .modifier(HeaderRowLook())
+                            ForEach(s.shownRows) { row in HomeRowLink(env: env, row: row, listGroup: listGroup) }
                         } footer: {
                             if let f = s.footer { Text(f) }
                         }
@@ -605,11 +615,13 @@ struct HomeList: View {
     }
 }
 
-/// A Home row: a workspace opens its panes; a group (a project, a machine
-/// under a project, a repository with its worktrees) opens in place, its rows
-/// indented under it (remembered per row); a Needs-you row opens
-/// its agent's tab and pane. Only a group has a chevron (the disclosure's,
-/// which turns as it opens); a row that opens its panes has none.
+/// A Home row: a workspace opens its panes; a group (a project, a repository
+/// with its worktrees) opens in place, its rows indented under it
+/// (remembered per row), and while open shows none of their coins; a
+/// Needs-you row opens its agent's tab and pane. Only a group has a chevron
+/// (the disclosure's, which turns as it opens); a row that opens its panes has
+/// none. A machine's header under a project is its header line
+/// (`MachineHeader`), its workspaces the project's next lines.
 struct HomeRowLink: View {
     let env: PhoneEnvironment
     let row: HomeRow
@@ -618,13 +630,17 @@ struct HomeRowLink: View {
     @Environment(\.homeSidebarPick) private var sidebarPick
 
     var body: some View {
-        if row.expandsInPlace {
+        if case .header(let machineId) = row.kind {
+            MachineHeader(model: env.model, title: row.title, words: row.subtitle, machineId: machineId, fold: row)
+                .modifier(HeaderRowLook())
+        } else if row.expandsInPlace {
             DisclosureGroup(isExpanded: Binding(get: { env.nav.isExpanded(row.id) },
                                                 set: { open in withAnimation(.snappy) { env.nav.setExpanded(row.id, open) } })) {
-                ForEach(row.children) { AnyView(HomeRowLink(env: env, row: $0)) }
+                ForEach(row.lines) { AnyView(HomeRowLink(env: env, row: $0)) }
             } label: {
                 Button { withAnimation(.snappy) { env.nav.setExpanded(row.id, !env.nav.isExpanded(row.id)) } } label: {
-                    face
+                    // Open, its rows show their coins, not it.
+                    HomeRowFace(env: env, row: row.shown(open: env.nav.isExpanded(row.id)))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("home.row.\(row.title)")
@@ -651,13 +667,13 @@ struct HomeRowLink: View {
                 }
                 if row.id.hasPrefix("needs/") { HomeModel.focusAgent(model: env.model, rowId: row.id) }
                 env.nav.openWorkspace(ref)
-            case .group:
-                env.nav.setExpanded(row.id, !env.nav.isExpanded(row.id))
+            case .group, .header:
+                break
             case let .terminal(m, t):
                 // The peek, unless the terminal has just ended or been placed.
                 if env.model.canPeek(terminalId: t, machineId: m) { env.model.showPeek(terminalId: t, machineId: m) }
             }
-        } label: { face }
+        } label: { HomeRowFace(env: env, row: row) }
         .buttonStyle(.plain)
         // While a pane is carried, a workspace it cannot go to takes the unavailable look too.
         .opacity(row.disabled || dropRef.map { env.model.carriedPaneDims(workspace: $0) } == true ? 0.5 : 1)
@@ -669,8 +685,6 @@ struct HomeRowLink: View {
         // The long-press menu and the left swipe (HomeActions.swipes).
         .modifier(HomeRowActions(env: env, row: row, listGroup: listGroup))
     }
-
-    private var face: some View { HomeRowFace(env: env, row: row) }
 
     /// The workspace a carried pane can be let go on through this row: a workspace's row in the window's
     /// sidebar (a Needs you row goes to its agent, and the iPhone's Home carries no pane).
@@ -778,7 +792,6 @@ struct HomeRowIcon: View {
             } else {
                 Image(systemName: "terminal").foregroundStyle(theme.color(.link))
             }
-        case "machine": Image(systemName: "desktopcomputer").foregroundStyle(theme.color(.link))
         case "unplaced": Image(systemName: "rectangle.dashed").foregroundStyle(theme.color(.link))
         default: Image(systemName: "folder").foregroundStyle(theme.color(.link))
         }
@@ -932,7 +945,7 @@ private struct PickedRow: ViewModifier {
     static let inset: CGFloat = 6
 }
 
-/// A project's (or a workspace's with linked worktrees) workspaces.
+/// A project's (or a workspace's with linked worktrees) workspaces, a project's machines as their headers.
 struct GroupView: View {
     let env: PhoneEnvironment
     let rowId: String
@@ -940,7 +953,7 @@ struct GroupView: View {
     @Environment(\.homeSidebarPick) private var sidebarPick
 
     var body: some View {
-        let rows = HomeModel.find(rowId, in: HomeModel.sections(model: env.model))?.children ?? []
+        let rows = HomeModel.find(rowId, in: HomeModel.sections(model: env.model))?.lines ?? []
         List {
             Section { ForEach(rows) { HomeRowLink(env: env, row: $0) } }
                 .listSectionSeparator(.hidden)

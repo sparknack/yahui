@@ -93,7 +93,7 @@ final class PhoneTabsTests: XCTestCase {
             let carousel = wait(el("home.row.carousel"), 10, "the project on two machines")
             XCTAssertEqual(carousel.value as? String, "collapsed")
             carousel.tap()
-            wait(el("home.row.build-box"), 5, "its machines, in place")
+            wait(el("home.section.build-box"), 5, "its machines' headers, in place")
             shot("tabs-2-projects-\(mode)")
 
             app.showHomeTab("Machines")

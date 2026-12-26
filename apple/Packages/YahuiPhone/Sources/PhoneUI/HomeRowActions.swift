@@ -188,22 +188,60 @@ struct NewWorkspaceButton: ToolbarContent {
 /// offline or upgrade needed) in the tertiary colour, then a hairline to the trailing edge; 12 points above, 4 under.
 /// The words give way first, then the name, cut at its end; with a large text size the header grows. New Workspace…
 /// on its machine on a long-press.
+///
+/// A machine's header (`fold`, as the Mac's): a tap anywhere on the line closes or opens its rows, with the list's
+/// own motion (Reduce Motion: at once), in the Mac sidebar's fold store (`SidebarStore.setCollapsed`). A small chevron
+/// stands at its end after the hairline, pointing right while closed and down while open; closed, the coins of its
+/// agents and the attention dot stand before it (`HomeRow.shown`). The line is at least `AgentGroupHeader`'s height
+/// and as high open as closed (`foldLine`: a coin with its arc fits in it). VoiceOver: a header button with its state.
 struct MachineHeader: View {
     let model: AppModel
     let title: String
     var words: String? = nil
     let machineId: String?
+    /// The header's fold (`HomeRow.Kind.header`: its id in the fold store, `open`, its coins and attention as shown);
+    /// nil: a header that does not fold (Projects, a group's name).
+    var fold: HomeRow? = nil
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// A folding header's line inside its padding: a coin with its arc (`HomeAgentCoins`) fits in it.
+    static let foldLine: CGFloat = 32
 
     var body: some View {
         if let machineId, !model.entry(.newWorkspace, on: MenuTarget(machineId: machineId)).availability.isHidden {
-            label.contextMenu { CommandItem(.newWorkspace, model, on: MenuTarget(machineId: machineId)) }
+            header.contextMenu { CommandItem(.newWorkspace, model, on: MenuTarget(machineId: machineId)) }
         } else {
-            label
+            header
         }
     }
 
-    private var label: some View {
+    @ViewBuilder private var header: some View {
+        if let fold {
+            Button {
+                withAnimation(reduceMotion ? nil : .snappy) { model.sidebar.setCollapsed(fold.id, fold.open) }
+            } label: {
+                line(fold)
+                    .frame(minHeight: Self.foldLine)
+                    .padding(.top, 6)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityValue(fold.open ? "expanded" : "collapsed")
+            .modifier(HeaderLook(model: model, title: title, machineId: machineId))
+        } else {
+            line(nil)
+                .padding(.top, 12)
+                .padding(.bottom, 4)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                .modifier(HeaderLook(model: model, title: title, machineId: machineId))
+        }
+    }
+
+    private func line(_ fold: HomeRow?) -> some View {
         HStack(spacing: 8) {
             // The system's grey itself, not one relative to a header's (which made it fainter).
             Text(title).font(.footnote.weight(.semibold)).foregroundStyle(Color(uiColor: .secondaryLabel)).lineLimit(1).layoutPriority(2)
@@ -213,15 +251,36 @@ struct MachineHeader: View {
             Rectangle().fill(Color(uiColor: .separator)).frame(height: 1 / max(displayScale, 1))
                 .frame(minWidth: 0, maxWidth: .infinity)
                 .accessibilityHidden(true)
+            if let fold {
+                if !fold.coins.isEmpty { HomeAgentCoins(coins: fold.coins) }
+                if fold.showsAttentionDot {
+                    Circle().fill(theme.color(.attention)).frame(width: 8, height: 8).accessibilityLabel(L10n.t("status.blocked"))
+                        .accessibilityIdentifier("home.dot.\(title)")
+                }
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .imageScale(.small)
+                    .foregroundStyle(Color(uiColor: .tertiaryLabel))
+                    .rotationEffect(.degrees(fold.open ? 90 : 0))
+                    .accessibilityHidden(true)
+            }
         }
-        .padding(.top, 12)
-        .padding(.bottom, 4)
-        .textCase(nil)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-        // While a pane is carried, a machine other than its own takes the unavailable look.
-        .opacity(machineId.map { model.carriedPaneDims(machine: $0) } == true ? 0.5 : 1)
-        .accessibilityIdentifier("home.section.\(title)")
+    }
+}
+
+/// What every machine header has around its line: no capitals, the unavailable look while a pane of another machine
+/// is carried, its identifier.
+private struct HeaderLook: ViewModifier {
+    let model: AppModel
+    let title: String
+    let machineId: String?
+
+    func body(content: Content) -> some View {
+        content
+            .textCase(nil)
+            // While a pane is carried, a machine other than its own takes the unavailable look.
+            .opacity(machineId.map { model.carriedPaneDims(machine: $0) } == true ? 0.5 : 1)
+            .accessibilityIdentifier("home.section.\(title)")
     }
 }
 

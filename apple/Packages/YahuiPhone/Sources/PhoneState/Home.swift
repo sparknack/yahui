@@ -13,6 +13,9 @@ public struct HomeRow: Equatable, Sendable, Identifiable {
         /// A live terminal shown in no pane (herdr-core, `TerminalInfo.unplaced`), in an Unplaced group: it opens
         /// in the peek.
         case terminal(machineId: String, terminalId: String)
+        /// A machine's header line under a project (the Mac sidebar's machine header, one per runtime as there): its
+        /// workspaces (`children`) follow it at its own level while it is open (`open`); a tap folds them.
+        case header(machineId: String?)
     }
 
     public var id: String
@@ -28,7 +31,7 @@ public struct HomeRow: Equatable, Sendable, Identifiable {
     public var attention: Bool
     /// The machine cannot take it now (offline, upgrade, stale): shown dimmed.
     public var disabled: Bool
-    /// For a group: the rows it opens.
+    /// For a group: the rows it opens; for a machine's header: its rows.
     public var children: [HomeRow]
     /// A project's origin remote (its icon from GitHub, when on).
     public var remoteURL: String? = nil
@@ -45,6 +48,9 @@ public struct HomeRow: Equatable, Sendable, Identifiable {
     public var waits: String? = nil
     /// An agent's row whose status alerts are muted: the muted glyph at its end, no state words.
     public var muted = false
+    /// A machine's header: its rows are listed under it, by the Mac sidebar's fold of its id (`SidebarStore.isCollapsed`,
+    /// one state for both).
+    public var open = true
 
     /// The 8 pt attention dot: only while the row asks for the user and neither a coin (`AgentCoins.showsDot`) nor its
     /// waiting words say it.
@@ -58,9 +64,30 @@ public struct HomeRow: Equatable, Sendable, Identifiable {
     public func leading(ownIcon: Bool) -> SidebarLeading { SidebarLeading.of(hue: hue, ownIcon: ownIcon) }
 
     /// The row opens in place, its rows indented under it (a project, a
-    /// machine under a project, a repository with its worktrees): the only
-    /// rows with a chevron. A row that opens its panes has none.
+    /// repository with its worktrees): the only rows with a chevron. A row
+    /// that opens its panes has none.
     public var expandsInPlace: Bool { kind == .group }
+
+    /// The lines under the row while it is open: its children, a machine's header followed by its own rows while the
+    /// header is open (closed: the header alone).
+    public var lines: [HomeRow] {
+        children.flatMap { c -> [HomeRow] in
+            guard case .header = c.kind else { return [c] }
+            return c.open ? [c] + c.children : [c]
+        }
+    }
+
+    /// What the row shows at its end, by the Mac sidebar's rule (`SidebarRow.shown`): closed, the coins and the
+    /// attention of everything under it (as it is built); open (its rows listed under it), none of them, since its
+    /// rows show their own and a parent's own agents are on its own line among them. A row that opens a pushed list
+    /// is never open in this sense.
+    public func shown(open: Bool) -> HomeRow {
+        guard open else { return self }
+        var r = self
+        r.coins = []
+        r.attention = false
+        return r
+    }
 }
 
 public struct HomeSection: Equatable, Sendable, Identifiable {
@@ -84,9 +111,16 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
     public var count = 0
     /// An agent group is open: its rows are listed (a folded one has none).
     public var open = true
+    /// A machine's section: its header as it folds (`HomeRow.Kind.header`, as `HomeRow.shown` leaves it: closed, the
+    /// coins and the attention of its rows); nil for a header that does not fold (Projects, a group's name).
+    public var header: HomeRow? = nil
 
     /// What the header says after the title, on the same line: the runtime, then the state.
     public var words: String? { HomeModel.line([detail, state]) }
+
+    /// The rows listed under the header: none while a machine's header is closed (`rows` keeps them, so Recent keeps
+    /// the section).
+    public var shownRows: [HomeRow] { header?.open == false ? [] : rows }
 }
 
 /// Builds Home's tabs from the sidebar projection and the catalogs (the same
@@ -177,8 +211,14 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
                 // (still shown when it says why it cannot be reached).
                 let owner = [m.machineId, g.runtimeId].compactMap { $0 }.joined(separator: "#")
                 guard !rows.isEmpty || (parts.count == 1 && (state != nil || !inProjects.contains(owner))) else { continue }
+                let detail = model.preferences.shownRuntime(g.header)
+                // The Mac's header of this section: a runtime's own while "Show backends" splits the machine, else the
+                // machine's one header over every runtime's lines.
+                let runtime = detail == nil ? nil : groups.first { $0.id == g.id }
+                let h = header(id: runtime?.id ?? m.id, row: runtime.map { SidebarGrouping.row(of: m, $0) } ?? m, title: m.title,
+                               words: line([detail, state]), machineId: m.machineId, rows: rows, model: model)
                 out.append(HomeSection(id: g.id, title: m.title, rows: rows, footer: nil, machineId: m.machineId,
-                                       detail: model.preferences.shownRuntime(g.header), state: state))
+                                       detail: detail, state: state, header: h.shown(open: h.open)))
             }
         }
         return out
@@ -261,25 +301,52 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
                 agentKind: t.agentKind)
     }
 
-    /// A project on several machines: project → machine → its workspaces
-    /// (a repository with its linked worktrees opens one level further).
+    /// A project on several machines: under it each machine's header, that machine's workspaces right after it (a
+    /// repository with its linked worktrees opens one level further), as the Mac sidebar lists them.
     static func project(_ p: SidebarRow, model: AppModel) -> HomeRow? {
-        let machines: [HomeRow] = p.children.compactMap { c in
-            guard c.kind == .machine else { return row(c, model: model) }
-            let kids = c.children.compactMap { row($0, model: model) }
-            guard !kids.isEmpty else { return nil }
-            let terminals = terminals(of: c, model: model)
-            let attention = Self.attention(c, expanded: false, model: model, placed: terminals) || kids.contains(where: \.attention)
-            return HomeRow(id: c.id, kind: .group, title: c.title,
-                           subtitle: L10n.count("workspaces", c.flattened.filter { $0.kind == .workspace }.count), icon: "machine",
-                           attention: attention, disabled: c.disabled, children: kids, coins: AgentCoins.items(c.marks))
+        var children: [HomeRow] = [], attention = false, disabled = true, machines = 0
+        for c in p.children {
+            let parts = c.kind == .machine ? headers(c, model: model) : row(c, model: model).map { [$0] } ?? []
+            if !parts.isEmpty { machines += 1 }
+            for r in parts {
+                attention = attention || r.attention
+                disabled = disabled && r.disabled
+                children.append(c.kind == .machine ? r.shown(open: r.open) : r)
+            }
         }
-        guard !machines.isEmpty else { return nil }
-        let n = machines.count
+        guard !children.isEmpty else { return nil }
         return HomeRow(id: p.id, kind: .group, title: p.title,
-                       subtitle: n == 1 ? PL10n.t("home.oneMachine") : PL10n.t("home.machines", n), icon: "folder",
-                       attention: machines.contains(where: \.attention), disabled: machines.allSatisfy(\.disabled), children: machines,
+                       subtitle: machines == 1 ? PL10n.t("home.oneMachine") : PL10n.t("home.machines", machines), icon: "folder",
+                       attention: attention, disabled: disabled, children: children,
                        remoteURL: model.remoteURL(forProject: p), coins: AgentCoins.items(p.marks))
+    }
+
+    /// A project's machine as the Mac sidebar heads it (`SidebarItems`, a machine under a project): one header per
+    /// runtime with rows while "Show backends" is on and the machine has more than one, else one; each header holds
+    /// its workspaces. A header without workspaces is left out.
+    static func headers(_ c: SidebarRow, model: AppModel) -> [HomeRow] {
+        let groups = SidebarGrouping.groups(of: c, runtimes: c.machineId.flatMap { model.catalog.runtimes($0) } ?? [])
+        let split = model.preferences.showBackends && groups.contains { $0.header != nil }
+        let parts: [(id: String, row: SidebarRow, runtime: String?, rows: [SidebarRow])] = split
+            ? groups.map { ($0.id, SidebarGrouping.row(of: c, $0), $0.header, $0.rows) }
+            : [(c.id, c, nil, groups.flatMap(\.rows))]
+        let state = headerState(c, known: c.machineId.flatMap { model.connection.machine($0) } != nil)
+        return parts.compactMap { g in
+            let rows = g.rows.compactMap { row($0, model: model) }
+            guard !rows.isEmpty else { return nil }
+            return header(id: g.id, row: g.row, title: c.title, words: line([g.runtime, state]), machineId: c.machineId,
+                          rows: rows, model: model)
+        }
+    }
+
+    /// A machine's header over `rows` (`row`: the Mac's row of the header, the machine's or a runtime's), open or closed
+    /// by the Mac sidebar's fold of `id`; it stands for everything under it: its row's agents as coins, and whether any
+    /// of it asks for the user (drawn while it is closed, `HomeRow.shown`).
+    static func header(id: String, row r: SidebarRow, title: String, words: String?, machineId: String?, rows: [HomeRow],
+                       model: AppModel) -> HomeRow {
+        HomeRow(id: id, kind: .header(machineId: machineId), title: title, subtitle: words, icon: "",
+                attention: r.attentionCount > 0 || rows.contains(where: \.attention), disabled: r.disabled, children: rows,
+                coins: AgentCoins.items(r.marks), open: !model.sidebar.isCollapsed(id))
     }
 
     /// The home row a search hit's line is led as (`AppModel.leadingRow`: a workspace's or a project's own row), its

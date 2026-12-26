@@ -56,10 +56,11 @@ import Testing
         #expect(sections.map { $0.rows[0].children.map(\.id) } == [["h1"], ["h2"]])
     }
 
-    /// The touch lists keep their own levels and words while the Mac's sidebar draws a machine as a header at its
-    /// rows' level: under Projects a machine is still a row (a group with the machine's icon) holding the project's
-    /// workspaces one level below it, and a machine's section still names its runtime with the session.
-    @Test func theTouchListsKeepTheMachineAsALevelAndTheSessionInTheRuntime() {
+    /// Under Projects a machine is the Mac sidebar's header, not a row: its workspaces follow it at its level; a machine
+    /// with more than one runtime is headed by the runtime of its rows while "Show backends" is on (the Mac's header id
+    /// and words), one header without the runtime while it is off. A machine's section still names its runtime with the
+    /// session.
+    @Test func aProjectsMachineIsTheMacsHeaderAndASectionNamesItsRuntime() {
         let r1 = RuntimeInfo(id: "r1", backend: "herdr", sessionName: "default")
         let r2 = RuntimeInfo(id: "r2", backend: "herdr-core", sessionName: "default")
         let c = CatalogSnapshot(machineId: "m1", runtimes: [r1, r2],
@@ -79,12 +80,18 @@ import Testing
         m.attach(StaticClient(catalogs: ["m1": c], tree: tree, machines: [MachineInfo(id: "m1", label: "machine-a", reachable: true),
                                                                           MachineInfo(id: "m2", label: "machine-b", reachable: true)]))
         m.flushNow()
-        let projects = HomeModel.sections(.projects, model: m)
-        let p = projects.first?.rows.first
+        let p = HomeModel.sections(.projects, model: m).first?.rows.first
         #expect(p?.id == "project:meadow" && p?.kind == .group)
-        #expect(p?.children.map(\.id) == ["project:meadow/machine:m1", "project:meadow/machine:m2"])
-        #expect(p?.children.allSatisfy { $0.kind == .group && $0.icon == "machine" } == true)
-        #expect(p?.children.map { $0.children.map(\.id) } == [["w1"], ["v1"]])
+        #expect(p?.lines.map(\.id) == ["project:meadow/machine:m1#r1", "w1", "project:meadow/machine:m2", "v1"])
+        #expect(p?.children.map(\.kind) == [.header(machineId: "m1"), .header(machineId: "m2")])
+        #expect(p?.children.map(\.subtitle) == [r1.displayName, nil], "the runtime after the name, as the Mac's header")
+        #expect(m.sidebarItems.filter { $0.kind == .machine && $0.section == .projects }.map(\.id) == p?.children.map(\.id),
+                "the Mac's headers")
+        m.preferences.showBackends = false
+        let one = HomeModel.sections(.projects, model: m).first?.rows.first
+        #expect(one?.lines.map(\.id) == ["project:meadow/machine:m1", "w1", "project:meadow/machine:m2", "v1"])
+        #expect(one?.children.map(\.subtitle) == [nil, nil])
+        m.preferences.showBackends = true
         let machines = HomeModel.sections(.machines, model: m)
         #expect(machines.map(\.title) == ["machine-a"])
         #expect(machines.map(\.detail) == ["herdr-core · default"])

@@ -292,12 +292,12 @@ final class StaticClient: ClientAPI, @unchecked Sendable {
         #expect(p.children[0].children.map(\.title) == ["shared"])
         #expect(p.children[0].children[0].children.map(\.title) == ["shared", "anchor"], "the repository, then its worktree")
         #expect(p.children[1].children[0].kind == .workspace(WorkspaceRef(machineId: "m2", workspaceId: "v1")))
-        #expect(p.children[1].subtitle == "1 workspace")
+        #expect(p.children.allSatisfy { if case .header = $0.kind { $0.subtitle == nil } else { false } }, "a machine under a project is a header line")
         #expect(HomeModel.find("project:shared/m2", in: s)?.children.count == 1, "a nested group opens")
         // The tabs: Projects holds the project, Machines the rest; both open in place.
         #expect(HomeModel.sections(.projects, model: model2).map(\.title) == ["Projects"])
         #expect(HomeModel.sections(.machines, model: model2).map(\.title) == ["mbp-studio"])
-        #expect(p.expandsInPlace && p.children.allSatisfy(\.expandsInPlace))
+        #expect(p.expandsInPlace && !p.children.contains(where: \.expandsInPlace), "the project opens in place; its machines are headers, not rows that open")
     }
 
     /// The Mac sidebar's rule: a running machine with no workspace keeps its section (empty, with its

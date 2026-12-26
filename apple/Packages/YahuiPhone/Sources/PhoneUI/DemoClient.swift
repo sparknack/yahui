@@ -105,6 +105,11 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
     /// have finished a turn nobody has looked at (`done`), until a `terminal.seen` turns them `idle`.
     private static let done = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_DONE"] != nil
 
+    /// With `YAHUI_UITEST_DEMO_STILL` (HomeFoldTests): no agent works (each working one is idle), so no coin's arc turns
+    /// and XCUITest finds the lists at rest.
+    private static let still = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_STILL"] != nil
+    private static func status(_ s: String?) -> String? { still && s == "working" ? "idle" : s }
+
     /// With `YAHUI_UITEST_DEMO_RECONNECT` (PadSidebarUsageTests' pictures): the offline machine's route reconnects.
     private static let reconnect = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_RECONNECT"] != nil
 
@@ -230,7 +235,7 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
                         pane2.herdrAddress = "\(herdrTab):p\(herdrPanes)"
                         c.panes.append(pane2)
                         var t2 = TerminalInfo(id: xid2, runtimeId: rt, label: w.second.agent ?? "zsh", cwd: "/Users/example/src/\(w.label)",
-                                              agentKind: w.second.agent, status: w.second.status, paneIds: [pid2], workspaceId: wid)
+                                              agentKind: w.second.agent, status: Self.status(w.second.status), paneIds: [pid2], workspaceId: wid)
                         if w.second.chat, let kind = w.second.agent {
                             t2.chatBinding = .bound(conversationId: w.second.conversation, token: "demo", agentKind: kind, agentName: nil)
                         }
@@ -241,7 +246,7 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
                             pane3.herdrAddress = "\(herdrTab):p\(herdrPanes)"
                             c.panes.append(pane3)
                             var t3 = TerminalInfo(id: xid3, runtimeId: rt, label: p3.agent ?? "zsh", cwd: "/Users/example/src/\(w.label)",
-                                                  agentKind: p3.agent, status: p3.status, paneIds: [pid3], workspaceId: wid)
+                                                  agentKind: p3.agent, status: Self.status(p3.status), paneIds: [pid3], workspaceId: wid)
                             if p3.chat, let kind = p3.agent {
                                 t3.chatBinding = .bound(conversationId: p3.conversation, token: "demo", agentKind: kind, agentName: nil)
                             }
@@ -254,7 +259,7 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
                     pane.herdrAddress = herdrPane
                     c.panes.append(pane)
                     var t = TerminalInfo(id: xid, runtimeId: rt, label: p.agent ?? "zsh", cwd: "/Users/example/src/\(w.label)",
-                                         agentKind: p.agent, status: p.status, paneIds: [pid], workspaceId: wid)
+                                         agentKind: p.agent, status: Self.status(p.status), paneIds: [pid], workspaceId: wid)
                     if p.chat, let kind = p.agent { t.chatBinding = .bound(conversationId: p.conversation, token: "demo", agentKind: kind, agentName: nil) }
                     if let state = Self.launchState, w.label == "kingfish", ti == 0 {
                         t.chatBinding = nil
@@ -393,8 +398,12 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
                                      backend: "herdr", reachable: m.reachable, stale: !m.reachable, children: home.map { node(m, $0) })
                 if preferences.homeFirst { children.insert(row, at: 0) } else { children.append(row) }
             }
-            return SidebarRow(id: "machine:\(m.id)", kind: .machine, title: m.label, machineId: m.id, runtimeId: m.id + "-r",
-                              backend: "herdr", reachable: m.reachable, stale: !m.reachable, children: children)
+            var row = SidebarRow(id: "machine:\(m.id)", kind: .machine, title: m.label, machineId: m.id, runtimeId: m.id + "-r",
+                                 backend: "herdr", reachable: m.reachable, stale: !m.reachable, children: children)
+            // A machine stands for everything under it, as the library rolls it up (its closed header shows it).
+            row.marks = ordered(children.flatMap(\.marks))
+            row.attentionCount = children.reduce(0) { $0 + $1.attentionCount }
+            return row
         }
         var agents: [SidebarRow] = []
         // The agent groups as the library makes them: Active (waiting on the user, then working), Done, Idle.

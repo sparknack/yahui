@@ -82,7 +82,8 @@ import Testing
         #expect(yahui.children[1].coins.map(\.id) == ["x3"])
         #expect(rows[2].coins.isEmpty, "a shell: no coin")
         let project = HomeModel.projects(model: model(shared: true))[0].rows[0]
-        #expect(project.coins.map(\.id) == ["y1"] && project.children[0].coins.map(\.id) == ["y1"], "a project and its machine")
+        #expect(project.coins.map(\.id) == ["y1"], "a project")
+        #expect(project.children[0].open && project.children[0].coins.isEmpty, "its machine's header, open: its rows show theirs")
     }
 
     /// The attention dot goes from a row whose coins say it asks for the user (blocked, error, done); a row whose

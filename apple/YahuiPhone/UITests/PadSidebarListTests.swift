@@ -26,8 +26,11 @@ final class PadSidebarListTests: XCTestCase {
     func launch(long: Bool = false, extra: [String] = []) {
         app.launchArguments = ["-YahuiReset", "-appearanceTheme", "light"] + extra
         app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
-        // build-box with a second Herdr: more rows.
-        if long { app.launchEnvironment["YAHUI_UITEST_DEMO_LONG"] = "1" }
+        // build-box with a second Herdr, and two more workspaces under studio's Home: more rows.
+        if long {
+            app.launchEnvironment["YAHUI_UITEST_DEMO_LONG"] = "1"
+            app.launchEnvironment["YAHUI_UITEST_DEMO_HOMES"] = "1"
+        }
         app.launch()
         showSidebar()
     }
@@ -149,10 +152,11 @@ final class PadSidebarListTests: XCTestCase {
         let home = el("home.row.Home")
         if home.exists, home.isHittable, (home.value as? String) == "collapsed" { home.tap() }
         sleep(1)
-        let kingfish = wait(el("home.row.kingfish"), 5, "build-box's kingfish")
-        let restTop = kingfish.frame.minY
         let start = rows()
         guard let top = start.min(by: { $0.frame.minY < $1.frame.minY }) else { return XCTFail("no rows") }
+        // The row at the list's top at rest: after the fling it has left the view or stands higher.
+        let first = el(top.id)
+        let restTop = top.frame.minY
         let rowHeight = top.frame.height
         let block = topBlock()
         let room = list.frame
@@ -163,7 +167,8 @@ final class PadSidebarListTests: XCTestCase {
         let end = rows()
         print("SIDEBARLIST end list=\(list.frame) rows=\(end.map { "\($0.id) \($0.frame.minY)-\($0.frame.maxY)" })")
         guard let last = end.max(by: { $0.frame.maxY < $1.frame.maxY }) else { return XCTFail("no rows at the end") }
-        XCTAssertLessThan(kingfish.frame.minY, restTop - 20, "a list longer than its room moves: kingfish \(restTop) -> \(kingfish.frame.minY)")
+        XCTAssertTrue(!first.exists || !first.isHittable || first.frame.minY < restTop - 20,
+                      "a list longer than its room moves: \(top.id) at \(restTop) at rest")
         XCTAssertEqual(last.frame.maxY, list.frame.maxY, accuracy: 12,
                        "the last row \(last.id) ends at the list's bottom: row \(last.frame), list \(list.frame)")
         for r in end where el(r.id).isHittable {

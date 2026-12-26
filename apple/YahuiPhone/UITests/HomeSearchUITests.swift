@@ -263,6 +263,9 @@ final class HomeSearchUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(parts.count, 2, "a hit inside a workspace: \(third)")
         let workspace = el("home.row.\(parts[1])")
         field.tap()
+        // The keyboard has come up before the key that puts it away: when the two motions overlap, the runner can
+        // miss the app coming to rest and then waits a minute before every later action.
+        sleep(1)
         escape()
         XCTAssertTrue(waitFor(5) { workspace.exists && workspace.isSelected }, "\(parts[1]) picked in the window")
 

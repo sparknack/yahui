@@ -189,6 +189,9 @@ final class HomeSearchUITests: XCTestCase {
         // A workspace with a hue is led by its colour block, one without by the folder (`SidebarLeading`).
         wait(el("home.icon.block.meadow"), 5, "meadow's colour block")
         shot("search-0-pad-sidebar-light")
+        // Recent under the hits: it lists only the workspaces the window shows, none with a working agent, whose coin
+        // turns while its row is loaded and keeps the app from the idle every action of the runner waits for.
+        wait(el("sidebar.tab.recent"), 5, "Recent's chip").tap()
         app.typeKey("f", modifierFlags: [.command, .shift])
         let field = el("sidebar.search")
         XCTAssertTrue(waitFor(5) { field.exists && self.focused(field) }, "⇧⌘F: the keyboard in the field")
@@ -254,7 +257,7 @@ final class HomeSearchUITests: XCTestCase {
         shot("search-8-pad-highlight-light")
         submit()
         XCTAssertTrue(waitFor(5) { !self.focused(field) }, "the search key: the keyboard out of the field")
-        // The window shows the third hit's workspace: its row marked once the text is gone.
+        // The window shows the third hit's workspace: its row listed under Recent and marked once the text is gone.
         let parts = third.dropFirst("home.hit.".count).split(separator: "/")
         XCTAssertGreaterThanOrEqual(parts.count, 2, "a hit inside a workspace: \(third)")
         let workspace = el("home.row.\(parts[1])")

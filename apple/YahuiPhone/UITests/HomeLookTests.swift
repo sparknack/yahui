@@ -72,19 +72,21 @@ final class HomeLookTests: XCTestCase {
         app.closeSettings()
     }
 
-    /// The least distance from one Home row's top to the next one's on screen: a row's height in the list.
+    /// The least distance from one Home row's top to the next one's on screen: a row's height in the list. One top per
+    /// row: a group's row reports its identifier twice (its cell, and its button inside the row's insets); its cell's
+    /// top, the highest, is where every other row's own element begins.
     func rowPitch() -> CGFloat {
         let a: XCUIApplication = app
         let tops: [CGFloat] = MainActor.assumeIsolated {
             guard let root = try? a.snapshot() else { return [] }
-            var out = Set<CGFloat>()
+            var top: [String: CGFloat] = [:]
             var queue = [root]
             while !queue.isEmpty {
                 let s = queue.removeFirst()
-                if s.identifier.hasPrefix("home.row."), s.frame.height > 0 { out.insert((s.frame.minY * 2).rounded() / 2) }
+                if s.identifier.hasPrefix("home.row."), s.frame.height > 0 { top[s.identifier] = min(top[s.identifier] ?? .infinity, s.frame.minY) }
                 queue += s.children
             }
-            return out.sorted()
+            return Set(top.values.map { ($0 * 2).rounded() / 2 }).sorted()
         }
         return zip(tops, tops.dropFirst()).map { $1 - $0 }.filter { $0 > 1 }.min() ?? 0
     }

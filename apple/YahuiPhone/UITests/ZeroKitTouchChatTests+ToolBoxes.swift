@@ -106,12 +106,24 @@ extension ZeroKitTouchChatTests {
         guard var box = openTool("tr1", chat, box: "tool-scroll:tr1") else { return }
         XCTAssertGreaterThan(box.max, 200, "the read's box scrolls: \(box)")
         XCTAssertEqual(box.offset, 0, accuracy: 0.5)
-        let y0 = num(state(), "y")
+        // A row opened while the chat follows its end keeps the end at the message box, and the read is the last turn:
+        // a drag under the box brings the chat away from its end, the box staying whole between the bars, so the chat
+        // has room to take the drag at the box's end.
+        let travel = min(120, band.bottom - box.frame.maxY - 10)
+        XCTAssertGreaterThan(travel, 90, "room under the box: \(box)")
+        point(chat.frame.midX, box.frame.maxY + 5).press(forDuration: 0.05, thenDragTo: point(chat.frame.midX, box.frame.maxY + 5 + travel),
+                                                         withVelocity: .slow, thenHoldForDuration: 0.3)
+        atRest(chat)
+        var s = state()
+        box = zone("tool-scroll:tr1", s)!
+        let y0 = num(s, "y")
+        XCTAssertGreaterThan(num(s, "max") - y0, 70, "the chat has room past the box: \(s["max"] ?? "")")
+        XCTAssertLessThanOrEqual(box.frame.maxY, band.bottom, "the box still whole above the message box: \(box)")
 
         // Up inside the box: the box moves with the finger, the chat stays.
         drag(in: box, dy: -box.frame.height * 0.5)
         atRest(chat)
-        var s = state()
+        s = state()
         box = zone("tool-scroll:tr1", s)!
         XCTAssertEqual(box.offset, Double(box.frame.height) * 0.5, accuracy: Double(box.frame.height) * 0.2, "the box followed the finger")
         XCTAssertEqual(num(s, "y"), y0, accuracy: 0.5, "the chat stayed")

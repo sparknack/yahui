@@ -19,9 +19,7 @@ struct PadSidebar: View {
     var body: some View {
         let nav = env.nav
         let model = env.model
-        let groups = env.tabGroups
-        let grouped = model.preferences.groupProjects
-        let tab = nav.sidebarTab(grouped: grouped, groups: groups.map(\.id))
+        let tab = nav.sidebarTab(groups: env.tabGroups.map(\.id))
         let slot = ConnectionSlot.of(phase: model.connection.phase, hubs: model.connection.hubs,
                                      machines: model.connection.machines, settled: model.connection.discoverySettled)
         let status = StatusSlot(env: env, slot: slot, fills: false) { env.connectionShown = true }
@@ -36,7 +34,6 @@ struct PadSidebar: View {
         .sheet(isPresented: Binding(get: { env.connectionShown }, set: { env.connectionShown = $0 })) { ConnectionSheet(env: env) }
         // A workspace's new name from a row's menu (the window presents the other dialogs).
         .modifier(HomeDialogs(env: env, phone: false))
-        .onChange(of: grouped, initial: true) { _, on in nav.followProjects(grouped: on) }
         // The search field's list keys while it has the keyboard (a hardware keyboard).
         .onChange(of: nav.searchFocused, initial: true) { _, focused in listKeys(focused) }
         .onDisappear { PadKeyMonitor.fieldKeys = nil }
@@ -121,9 +118,8 @@ struct HomeChipsRow: View {
         let nav = env.nav
         let model = env.model
         let groups = env.tabGroups
-        let grouped = model.preferences.groupProjects
-        let chips = PhoneNavigation.chips(grouped: grouped, groups: groups.map(\.id))
-        let shown = nav.chip(grouped: grouped, groups: groups.map(\.id), group: HomeModel.chosenGroup(model: model, group: nav.group)?.id)
+        let chips = PhoneNavigation.chips(groups: groups.map(\.id))
+        let shown = nav.chip(groups: groups.map(\.id), group: HomeModel.chosenGroup(model: model, group: nav.group)?.id)
         let needs = NeedsYou.count(model: model)
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
@@ -147,14 +143,12 @@ struct HomeChipsRow: View {
         .padding(.bottom, 4)
     }
 
-    /// A list's chip keeps the identifier its tab bar item had ("sidebar.tab.machines"); a group's is named by the group.
+    /// A list's chip keeps the identifier its tab bar item had ("sidebar.tab.recent"); a group's is named by the group.
     static func identifier(_ c: HomeChip, groups: [SidebarGroupRow]) -> String {
         switch c {
         case .all: "sidebar.tab.all"
         case .recent: "sidebar.tab.recent"
         case .needsYou: "sidebar.tab.needsYou"
-        case .projects: "sidebar.tab.projects"
-        case .machines: "sidebar.tab.machines"
         case .group(let id): "sidebar.tab.group.\(groups.first { $0.id == id }?.name ?? id)"
         }
     }
@@ -162,10 +156,8 @@ struct HomeChipsRow: View {
     private func title(_ c: HomeChip, groups: [SidebarGroupRow]) -> String {
         switch c {
         case .all: HomeTab.all.title
-        case .recent: NeedsList.recent.title
+        case .recent: HomeTab.recent.title
         case .needsYou: HomeTab.needsYou.title
-        case .projects: HomeTab.projects.title
-        case .machines: HomeTab.machines.title
         case .group(let id): groups.first { $0.id == id }?.name ?? ""
         }
     }

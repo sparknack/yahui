@@ -260,7 +260,9 @@ extension AppModel {
         for m in catalog.watched { _ = catalog.catalog(m) }
         let own = visits.times
         guard let client else { return [] }
-        return client.search(query, preferences: sidebar.preferences, own: own, limit: limit)
+        let hits = client.search(query, preferences: sidebar.preferences, own: own, limit: limit)
+        // No group is a hit while Workspace Groups are not offered (the sidebar keeps none).
+        return sidebar.groupsOffered ? hits : hits.filter { $0.kind != .group }
     }
 
     /// One of the empty field's lists (`ClientAPI.places`) around the workspace this window shows; follows the

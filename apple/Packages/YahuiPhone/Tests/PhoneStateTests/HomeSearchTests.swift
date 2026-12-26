@@ -31,31 +31,31 @@ import Testing
         let (m, client) = model()
         let nav = PhoneNavigation(storage: MemoryStorage())
         nav.search = "stud notes"
-        for tab in [HomeTab.needsYou, .projects, .machines, .groups] {
+        for tab in [HomeTab.recent, .needsYou, .groups, .all] {
             nav.tab = tab
             #expect(nav.search == "stud notes", "the text stays when the tab changes")
             #expect(HomeModel.content(tab, model: m, search: nav.search) == .hits(Self.hits), "\(tab): the hits")
         }
         #expect(client.searches.allSatisfy { $0 == "stud notes" })
-        for tab in [HomeTab.needsYou, .machines] {
+        for tab in [HomeTab.all, .recent, .needsYou] {
             #expect(HomeModel.content(tab, model: m, search: "") == .sections(HomeModel.sections(tab, model: m)), "\(tab): its list")
             #expect(HomeModel.content(tab, model: m, search: "  ") == .sections(HomeModel.sections(tab, model: m)), "white space")
         }
-        #expect(HomeModel.content(.machines, model: m, search: "").sectionsTitles == ["mbp-studio"])
+        #expect(HomeModel.content(.all, model: m, search: "").sectionsTitles == ["mbp-studio"])
     }
 
     /// Reorder puts the list in its edit state, which lists every workspace: the text goes.
     @Test func reorderClearsTheText() {
         let nav = PhoneNavigation(storage: MemoryStorage())
-        nav.tab = .machines
+        nav.tab = .all
         nav.search = "yahui"
         nav.beginReorder()
-        #expect(nav.reordering == .machines && nav.search.isEmpty)
+        #expect(nav.reordering == .all && nav.search.isEmpty)
     }
 
     /// Each kind of hit: a workspace, tab or pane opens its panes on the shown tab's stack (the text kept for Back),
-    /// its tab and pane chosen; a terminal in no pane the peek; a machine, a project, a group their tab's list at
-    /// them, the text cleared.
+    /// its tab and pane chosen; a terminal in no pane the peek; a machine and a project All at them, a group the
+    /// Groups tab on it, the text cleared.
     @Test func eachKindOfHitOpensItsPlace() throws {
         let (m, _) = model()
         let nav = PhoneNavigation(storage: MemoryStorage())
@@ -84,24 +84,26 @@ import Testing
 
         nav.search = "studio"
         #expect(nav.open(Self.hit(.machine, SearchTarget(machineId: "m1", rowId: "m")), model: m) == .machine("m1"))
-        #expect(nav.tab == .machines && nav.search.isEmpty && nav.reveal == .machine("m1") && nav.path.isEmpty)
+        #expect(nav.tab == .all && nav.search.isEmpty && nav.reveal == .machine("m1") && nav.path.isEmpty, "All at the machine")
         nav.revealed()
         #expect(nav.reveal == nil)
 
-        m.preferences.groupProjects = true
-        nav.search = "shared"
-        #expect(nav.open(Self.hit(.project, SearchTarget(rowId: "project:shared")), model: m) == .project("project:shared"))
-        #expect(nav.tab == .projects && nav.search.isEmpty && nav.reveal == .row("project:shared") && nav.isExpanded("project:shared"))
-        m.preferences.groupProjects = false
-        nav.open(Self.hit(.project, SearchTarget(rowId: "project:shared")), model: m)
-        #expect(nav.tab == .machines, "projects not grouped: no Projects tab")
+        for grouped in [true, false] {
+            m.preferences.groupProjects = grouped
+            nav.tab = .recent
+            nav.search = "shared"
+            #expect(nav.open(Self.hit(.project, SearchTarget(rowId: "project:shared")), model: m) == .project("project:shared"))
+            #expect(nav.tab == .all && nav.search.isEmpty && nav.reveal == .row("project:shared") && nav.isExpanded("project:shared"),
+                    "All at the project, grouped: \(grouped)")
+            nav.revealed()
+        }
 
         nav.search = "release"
         #expect(nav.open(Self.hit(.group, SearchTarget(machineId: "m1", rowId: "group:m1/g1")), model: m) == .group("group:m1/g1"))
         #expect(nav.tab == .groups && nav.group == "group:m1/g1" && nav.search.isEmpty)
 
         // The iPad's window opens panes itself.
-        nav.tab = .machines
+        nav.tab = .recent
         nav.search = "notes"
         #expect(nav.open(Self.hit(.workspace, SearchTarget(machineId: "m1", workspaceId: "w1")), model: m, opensPanes: false)?.workspace == w1)
         #expect(nav.path.isEmpty && nav.search == "notes")

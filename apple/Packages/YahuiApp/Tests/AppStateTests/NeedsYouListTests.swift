@@ -66,7 +66,7 @@ struct NeedsYouListTests {
     /// Before: the filter went to All.
     @Test func revealingAnAgentsRowFromAnotherFilterSelectsNeedsYou() {
         let m = Self.model()
-        m.window.setSidebarFilter(.machines)
+        m.window.setSidebarFilter(.recent)
         m.reveal(rowId: "n-a3")
         #expect(m.window.sidebarFilter == .needsYou)
         #expect(m.sidebar.isAgentGroupOpen(.idle), "its group opened")

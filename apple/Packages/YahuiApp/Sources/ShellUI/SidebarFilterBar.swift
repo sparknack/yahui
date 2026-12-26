@@ -3,7 +3,8 @@ import DesignSystem
 import PaneLayout
 import SwiftUI
 
-/// One button of the sidebar's filter row (docs/01-overview/01.08 › Mac sidebar).
+/// One button of the sidebar's filter row (docs/01-overview/01.08 › Mac sidebar): a segment of the strip,
+/// or (with Workspace Groups offered) a group's button or `+` in the line under it.
 struct SidebarFilterButton: Equatable, Identifiable {
     enum Kind: Equatable {
         case filter(SidebarFilter)
@@ -28,18 +29,36 @@ struct SidebarFilterButton: Equatable, Identifiable {
     func isSelected(_ current: SidebarFilter) -> Bool { kind == .filter(current) }
 }
 
-/// The filter row's buttons and how they wrap (pure; tested).
+/// The filter row's buttons and the strip's geometry (pure; tested).
 enum SidebarFilterRow {
-    /// All, Recent, Needs You (with its count), Projects (only while projects are grouped across
-    /// machines: `projects`), Machines, `+`, then one per group in the projection's order.
-    static func buttons(groups: [SidebarGroupRow], needsYou: Int, projects: Bool = true) -> [SidebarFilterButton] {
-        [SidebarFilterButton(kind: .filter(.all), title: L10n.t("sidebar.filter.all")),
-         SidebarFilterButton(kind: .filter(.recent), title: L10n.t("sidebar.filter.recent")),
-         SidebarFilterButton(kind: .filter(.needsYou), title: L10n.t("sidebar.filter.needsYou"), count: needsYou > 0 ? needsYou : nil)]
-            + (projects ? [SidebarFilterButton(kind: .filter(.projects), title: L10n.t("sidebar.section.projects"))] : [])
-            + [SidebarFilterButton(kind: .filter(.machines), title: L10n.t("sidebar.section.machines")),
-               SidebarFilterButton(kind: .add, title: L10n.t("sidebar.filter.newGroup"))]
+    /// The strip's segments: All, Recent, Needs You (with its count).
+    static func segments(needsYou: Int) -> [SidebarFilterButton] {
+        SidebarFilter.row.map { f in
+            switch f {
+            case .recent: SidebarFilterButton(kind: .filter(f), title: L10n.t("sidebar.filter.recent"))
+            case .needsYou: SidebarFilterButton(kind: .filter(f), title: L10n.t("sidebar.filter.needsYou"),
+                                                count: needsYou > 0 ? needsYou : nil)
+            default: SidebarFilterButton(kind: .filter(f), title: L10n.t("sidebar.filter.all"))
+            }
+        }
+    }
+
+    /// The line under the strip while Workspace Groups are offered (`offered`): `+`, then one per group in the
+    /// projection's order. Not offered: nothing.
+    static func groupButtons(groups: [SidebarGroupRow], offered: Bool) -> [SidebarFilterButton] {
+        guard offered else { return [] }
+        return [SidebarFilterButton(kind: .add, title: L10n.t("sidebar.filter.newGroup"))]
             + groups.map { SidebarFilterButton(kind: .filter(.group($0.id)), title: $0.name, offline: $0.offline) }
+    }
+
+    /// The capsule's frame in a strip `width` wide and `height` high: the chosen one of `count` equal segments
+    /// (`index`), inset by `inset` on every side. Nil when no segment is chosen (a group's list is shown) or the
+    /// strip is not laid out yet (no room for a capsule).
+    static func capsule(index: Int?, count: Int, width: CGFloat, height: CGFloat, inset: CGFloat) -> CGRect? {
+        guard let index, (0..<count).contains(index) else { return nil }
+        let w = width / CGFloat(count)
+        guard w > 2 * inset, height > 2 * inset else { return nil }
+        return CGRect(x: w * CGFloat(index), y: 0, width: w, height: height).insetBy(dx: inset, dy: inset)
     }
 
     /// The buttons' lines, as indices in order: a button goes on the current line while it fits
@@ -64,7 +83,7 @@ enum SidebarFilterRow {
     /// the capsule is placed without travel.
     static func listKey(filter: SidebarFilter, search: String) -> String { filter.key + "\n" + search }
 
-    /// A filter button chosen: only the list changes (the window's selection and content stay).
+    /// A filter chosen: only the list changes (the window's selection and content stay).
     @MainActor static func choose(_ filter: SidebarFilter, model: AppModel) {
         model.window.setSidebarFilter(filter)
     }
@@ -73,6 +92,8 @@ enum SidebarFilterRow {
     static let lineSpacing: CGFloat = 6
     static let buttonHeight: CGFloat = 24
     static let buttonPadding: CGFloat = 10
+    /// Between the strip's edge and the capsule on it.
+    static let capsuleInset: CGFloat = 2
 }
 
 /// Lays its subviews in lines, wrapping when the width runs out (`SidebarFilterRow.lines`).
@@ -208,8 +229,9 @@ struct SidebarSearchField: View {
     }
 }
 
-/// The filter row: glass capsules that wrap onto more lines when the column is narrow; the
-/// selected one raised (`.tabSelected`, as the tab strip's).
+/// The filter row: one strip as wide as the header, its three filters equal segments, a capsule under the chosen
+/// one that slides to the next chosen. While Workspace Groups are offered, their buttons and `+` wrap in lines
+/// under it.
 struct SidebarFilterBar: View {
     let model: AppModel
 
@@ -217,25 +239,108 @@ struct SidebarFilterBar: View {
         let _ = PerfProbe.count("SidebarFilterBar")
         let tree = model.sidebar.shape
         let current = model.sidebarFilter
-        let buttons = SidebarFilterRow.buttons(groups: tree.groups, needsYou: NeedsYou.count(model: model),
-                                               projects: model.sidebar.preferences.groupProjects)
-        GlassEffectContainer(spacing: DesignTokens.Layout.macPlateGlassSpacing) {
-            SidebarFlowLayout(spacing: SidebarFilterRow.spacing, lineSpacing: SidebarFilterRow.lineSpacing) {
-                ForEach(buttons) { b in
-                    switch b.kind {
-                    case .add:
-                        SidebarNewGroupButton(model: model, button: b, groupHome: tree.groupHome)
-                    case .filter(.group(let id)):
-                        if let group = tree.group(id) {
-                            SidebarGroupChip(model: model, button: b, group: group, selected: b.isSelected(current))
+        let groupButtons = SidebarFilterRow.groupButtons(groups: tree.groups, offered: model.sidebar.groupsOffered)
+        VStack(alignment: .leading, spacing: SidebarFilterRow.lineSpacing) {
+            SidebarFilterStrip(buttons: SidebarFilterRow.segments(needsYou: NeedsYou.count(model: model)), current: current) {
+                SidebarFilterRow.choose($0, model: model)
+            }
+            if !groupButtons.isEmpty {
+                GlassEffectContainer(spacing: DesignTokens.Layout.macPlateGlassSpacing) {
+                    SidebarFlowLayout(spacing: SidebarFilterRow.spacing, lineSpacing: SidebarFilterRow.lineSpacing) {
+                        ForEach(groupButtons) { b in
+                            switch b.kind {
+                            case .add:
+                                SidebarNewGroupButton(model: model, button: b, groupHome: tree.groupHome)
+                            case .filter(.group(let id)):
+                                if let group = tree.group(id) {
+                                    SidebarGroupChip(model: model, button: b, group: group, selected: b.isSelected(current))
+                                }
+                            case .filter:
+                                EmptyView()
+                            }
                         }
-                    case .filter(let f):
-                        SidebarFilterChip(button: b, selected: b.isSelected(current)) { SidebarFilterRow.choose(f, model: model) }
                     }
                 }
             }
         }
         .debugFrame("sidebar-filters")
+    }
+}
+
+/// The strip: the search field's capsule look, three equal segments, the chosen one's label raised over the
+/// sidebar's selection capsule (`.sidebarSelection`), which travels to a newly chosen segment (with Reduce Motion
+/// it is placed). Each segment is a button: a click, or Space with the keyboard in it, chooses it; its help tag
+/// is its label.
+struct SidebarFilterStrip: View {
+    let buttons: [SidebarFilterButton]
+    let current: SidebarFilter
+    let choose: (SidebarFilter) -> Void
+    @State private var width: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let height = Platform.touch(SidebarFilterRow.buttonHeight, pad: 36)
+        let index = buttons.firstIndex { $0.isSelected(current) }
+        let capsule = SidebarFilterRow.capsule(index: index, count: buttons.count, width: width, height: height,
+                                               inset: SidebarFilterRow.capsuleInset)
+        HStack(spacing: 0) {
+            ForEach(buttons) { b in
+                SidebarFilterSegment(button: b, selected: b.isSelected(current)) {
+                    if case .filter(let f) = b.kind { choose(f) }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
+        .background(alignment: .topLeading) {
+            if let capsule {
+                Color.clear
+                    .frame(width: capsule.width, height: capsule.height)
+                    .yahuiSurface(.sidebarSelection, in: Capsule())
+                    .yahuiShadow(.sidebarSelection)
+                    .offset(x: capsule.minX, y: capsule.minY)
+                    .animation(reduceMotion ? nil : SidebarSelectionMotion.travelAnimation, value: index)
+                    .debugFrame("sidebar-filter-capsule")
+            }
+        }
+        .yahuiSurface(.tabCapsule, in: Capsule())
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .debugFrame("sidebar-filter-strip")
+    }
+}
+
+/// One segment of the strip: its name (Needs You its count after it in the attention colour), semibold while chosen.
+struct SidebarFilterSegment: View {
+    let button: SidebarFilterButton
+    let selected: Bool
+    let action: () -> Void
+    @Environment(\.theme) private var theme
+
+    private var label: String {
+        if let n = button.count { return L10n.t("sidebar.filter.needsYouCount", n) }
+        return button.title
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Text(button.title).lineLimit(1).truncationMode(.tail)
+                if let n = button.count {
+                    Text("\(n)").monospacedDigit().foregroundStyle(theme.color(.attention))
+                }
+            }
+            .font(.yahui(.macCaption))
+            .fontWeight(selected ? .semibold : .regular)
+            .foregroundStyle(theme.color(selected ? .nativeText : .nativeSecondary))
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(label)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .debugFrame("filter:\(button.id)")
     }
 }
 

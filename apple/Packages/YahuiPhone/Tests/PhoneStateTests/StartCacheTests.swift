@@ -74,7 +74,7 @@ import Testing
         let (m, client) = start()
         #expect(!m.connection.discoverySettled)
         #expect(m.catalog.catalog("m1")?.workspaces.map(\.label) == ["meadow"], "the kept catalog is in the store")
-        let sections = HomeModel.sections(.machines, model: m)
+        let sections = HomeModel.machines(model: m)
         #expect(sections.map(\.title) == ["studio"])
         #expect(sections.first?.rows.map(\.id) == ["w1"])
         #expect(sections.first?.state == nil, "not offline while its first connection is under way")
@@ -82,18 +82,18 @@ import Testing
         client.tree = Self.tree(reachable: false)
         client.settled = true
         m.refreshAll()
-        #expect(HomeModel.sections(.machines, model: m).first?.state == "Offline")
+        #expect(HomeModel.machines(model: m).first?.state == "Offline")
     }
 
     /// The live state replaces the kept one in place: the same sections and rows, in the same order.
     @Test func liveDataReplacesTheKeptRowsInPlace() {
         let (m, client) = start()
-        let kept = HomeModel.sections(.machines, model: m)
+        let kept = HomeModel.machines(model: m)
         client.catalogs = ["m1": Self.catalog(stale: false)]
         client.machineList = [MachineInfo(id: "m1", label: "studio", reachable: true)]
         client.settled = true
         m.refreshAll()
-        let live = HomeModel.sections(.machines, model: m)
+        let live = HomeModel.machines(model: m)
         #expect(live == kept)
         #expect(m.catalog.catalog("m1")?.stale == false)
     }

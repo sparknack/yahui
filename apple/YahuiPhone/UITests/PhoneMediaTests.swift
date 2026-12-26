@@ -102,7 +102,7 @@ final class PhoneMediaTests: XCTestCase {
         if capsule.exists, !["rich", "long", "empty"].contains(capsule.value as? String ?? "") { el("pane.back").tap() }
         if !capsule.waitForExistence(timeout: 2) {
             let row = el("home.row.chat-agents")
-            app.showHomeTab("Machines")
+            app.showHomeTab("All")
             var swipes = 0
             XCTAssertTrue(waitFor(40) {
                 if row.exists { return true }

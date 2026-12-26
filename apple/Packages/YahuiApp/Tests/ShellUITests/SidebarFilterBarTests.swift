@@ -4,8 +4,8 @@ import Testing
 @testable import ShellUI
 
 /// The sidebar's filter row and the lines it picks (docs/01-overview/01.08 › Mac sidebar): the
-/// buttons in order, which one is selected, the Needs You count, the groups' buttons, the
-/// wrapping, and which row a line selects. The look is checked by real clicks, not here.
+/// strip's segments in order, which one is selected, the Needs You count, the capsule's place, the
+/// groups' buttons (only while offered) and their wrapping, and which row a line selects. The look is checked by real clicks, not here.
 @Suite("Sidebar filter row")
 struct SidebarFilterBarTests {
     static let groups = [
@@ -13,45 +13,47 @@ struct SidebarFilterBarTests {
         SidebarGroupRow(id: "group:B/g2", groupId: "g2", storeMachineId: "B", name: "Frontend", editable: false, offline: true),
     ]
 
-    @Test func theButtonsComeInTheirOrder() {
-        let none = SidebarFilterRow.buttons(groups: [], needsYou: 0)
-        #expect(none.map(\.id) == ["all", "recent", "needsYou", "projects", "machines", "add"])
-        #expect(none.map(\.kind) == [.filter(.all), .filter(.recent), .filter(.needsYou), .filter(.projects), .filter(.machines), .add])
-        #expect(none[1].title == "Recent" && none[1].count == nil, "Recent right after All, without a count")
+    @Test func theStripIsAllRecentNeedsYou() {
+        let strip = SidebarFilterRow.segments(needsYou: 0)
+        #expect(strip.map(\.id) == ["all", "recent", "needsYou"])
+        #expect(strip.map(\.kind) == [.filter(.all), .filter(.recent), .filter(.needsYou)])
+        #expect(strip.map(\.title) == ["All", "Recent", "Needs You"])
+        #expect(!strip.contains { $0.kind == .add }, "no `+` in the strip")
+    }
 
-        let some = SidebarFilterRow.buttons(groups: Self.groups, needsYou: 0)
-        #expect(some.map(\.id) == ["all", "recent", "needsYou", "projects", "machines", "add", "group:group:A/g1", "group:group:B/g2"],
-                "a button per group after `+`, in the projection's order")
+    /// Workspace Groups not offered: no line under the strip, whatever groups there are. Offered: `+`, then a
+    /// button per group in the projection's order.
+    @Test func groupButtonsOnlyWhileGroupsAreOffered() {
+        #expect(SidebarFilterRow.groupButtons(groups: Self.groups, offered: false).isEmpty)
+        let some = SidebarFilterRow.groupButtons(groups: Self.groups, offered: true)
+        #expect(some.map(\.id) == ["add", "group:group:A/g1", "group:group:B/g2"])
         #expect(some.suffix(2).map(\.title) == ["Release", "Frontend"])
-        #expect(Set(some.map(\.id)).count == some.count, "one identity per button")
+        #expect(some.map(\.offline) == [false, false, true], "an offline group is marked")
+        #expect(SidebarFilterRow.groupButtons(groups: [], offered: true).map(\.kind) == [.add])
     }
 
-    /// "Group matching projects across machines" off: no Projects button.
-    @Test func projectsIsOfferedOnlyWhileProjectsAreGrouped() {
-        let off = SidebarFilterRow.buttons(groups: Self.groups, needsYou: 0, projects: false)
-        #expect(off.map(\.id) == ["all", "recent", "needsYou", "machines", "add", "group:group:A/g1", "group:group:B/g2"])
-        #expect(SidebarFilterRow.buttons(groups: [], needsYou: 0, projects: true).map(\.id).contains("projects"))
-    }
-
-    @Test func theSelectedButtonIsTheWindowsFilter() {
-        let buttons = SidebarFilterRow.buttons(groups: Self.groups, needsYou: 2)
-        for filter in [SidebarFilter.all, .recent, .needsYou, .projects, .machines, .group("group:B/g2")] {
-            let selected = buttons.filter { $0.isSelected(filter) }
-            #expect(selected.map(\.kind) == [.filter(filter)], "exactly one button selected for \(filter.key)")
+    @Test func theSelectedSegmentIsTheWindowsFilter() {
+        let strip = SidebarFilterRow.segments(needsYou: 2)
+        for filter in SidebarFilter.row {
+            #expect(strip.filter { $0.isSelected(filter) }.map(\.kind) == [.filter(filter)], "exactly one for \(filter.key)")
         }
-        #expect(!buttons.contains { $0.kind == .add && $0.isSelected(.all) }, "`+` is never the selected one")
-        #expect(buttons.filter { $0.isSelected(.group("group:A/gone")) }.isEmpty)
+        #expect(strip.filter { $0.isSelected(.group("group:A/g1")) }.isEmpty, "a group's list: no segment")
     }
 
     @Test func needsYouCountsTheAgentsWaiting() {
-        #expect(SidebarFilterRow.buttons(groups: [], needsYou: 0)[2].count == nil, "no count while nobody waits")
-        #expect(SidebarFilterRow.buttons(groups: [], needsYou: 3)[2].count == 3)
-        #expect(SidebarFilterRow.buttons(groups: [], needsYou: 3).filter { $0.count != nil }.count == 1, "only Needs You counts")
+        #expect(SidebarFilterRow.segments(needsYou: 0)[2].count == nil, "no count while nobody waits")
+        #expect(SidebarFilterRow.segments(needsYou: 3)[2].count == 3)
+        #expect(SidebarFilterRow.segments(needsYou: 3).filter { $0.count != nil }.count == 1, "only Needs You counts")
     }
 
-    @Test func anOfflineGroupIsMarked() {
-        let b = SidebarFilterRow.buttons(groups: Self.groups, needsYou: 0)
-        #expect(b.map(\.offline) == [false, false, false, false, false, false, false, true])
+    /// The capsule lies on the chosen third of the strip, inset on every side; none without a chosen segment or
+    /// before the strip has a width.
+    @Test func theCapsuleIsOnTheChosenSegment() {
+        #expect(SidebarFilterRow.capsule(index: 0, count: 3, width: 240, height: 24, inset: 2) == CGRect(x: 2, y: 2, width: 76, height: 20))
+        #expect(SidebarFilterRow.capsule(index: 2, count: 3, width: 240, height: 24, inset: 2) == CGRect(x: 162, y: 2, width: 76, height: 20))
+        #expect(SidebarFilterRow.capsule(index: nil, count: 3, width: 240, height: 24, inset: 2) == nil)
+        #expect(SidebarFilterRow.capsule(index: 3, count: 3, width: 240, height: 24, inset: 2) == nil)
+        #expect(SidebarFilterRow.capsule(index: 0, count: 3, width: 0, height: 24, inset: 2) == nil)
     }
 
     // MARK: Wrapping
@@ -81,7 +83,7 @@ struct SidebarFilterBarTests {
     @Test func aFilterOrASearchIsANewListForTheCapsule() {
         let all = SidebarFilterRow.listKey(filter: .all, search: "")
         #expect(all == SidebarFilterRow.listKey(filter: .all, search: ""))
-        #expect(all != SidebarFilterRow.listKey(filter: .machines, search: ""))
+        #expect(all != SidebarFilterRow.listKey(filter: .recent, search: ""))
         #expect(all != SidebarFilterRow.listKey(filter: .all, search: "a"))
         #expect(SidebarFilterRow.listKey(filter: .group("g"), search: "x") != SidebarFilterRow.listKey(filter: .group("gx"), search: ""))
     }

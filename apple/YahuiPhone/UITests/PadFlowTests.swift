@@ -55,15 +55,15 @@ final class PadFlowTests: XCTestCase {
         return cond()
     }
 
-    /// The sidebar's chat-agents workspace (Home's Machines list), selected; its rich tab (Claude | shell) shown.
+    /// The sidebar's chat-agents workspace (Home's All list), selected; its rich tab (Claude | shell) shown.
     func openRich() {
         // The window keeps its size across launches (a narrowing check may have left it narrower): the
         // checks expect it to fill the screen.
         fillScreen()
-        let machines = el("sidebar.tab.machines")
-        if !machines.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
-        XCTAssertTrue(machines.waitForExistence(timeout: 10), "Home's tab bar at the sidebar's foot")
-        machines.tap()
+        let allChip = el("sidebar.tab.all")
+        if !allChip.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
+        XCTAssertTrue(allChip.waitForExistence(timeout: 10), "Home's tab bar at the sidebar's foot")
+        allChip.tap()
         let row = el("home.row.chat-agents")
         XCTAssertTrue(row.waitForExistence(timeout: 40), "the workspace in the sidebar")
         row.tap()
@@ -559,17 +559,17 @@ final class PadFlowTests: XCTestCase {
     // (they do not move) and closes after a pick.
     func test7SidebarIsHome() throws {
         app.launch()
-        let machines = el("sidebar.tab.machines")
-        if !machines.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
-        XCTAssertTrue(machines.waitForExistence(timeout: 10), "Home's tab bar")
+        let allChip = el("sidebar.tab.all")
+        if !allChip.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
+        XCTAssertTrue(allChip.waitForExistence(timeout: 10), "Home's tab bar")
         let settings = el("sidebar.settings")
         XCTAssertTrue(settings.exists, "Settings at the bar's end")
-        XCTAssertGreaterThan(machines.frame.midY, win.height * 0.75, "the tab bar at the sidebar's foot: \(machines.frame) in \(win)")
-        XCTAssertGreaterThan(settings.frame.minX, machines.frame.maxX - 1, "Settings after the lists")
-        XCTAssertEqual(settings.frame.midY, machines.frame.midY, accuracy: 20, "Settings on the bar's line")
-        machines.tap()
+        XCTAssertGreaterThan(allChip.frame.midY, win.height * 0.75, "the tab bar at the sidebar's foot: \(allChip.frame) in \(win)")
+        XCTAssertGreaterThan(settings.frame.minX, allChip.frame.maxX - 1, "Settings after the lists")
+        XCTAssertEqual(settings.frame.midY, allChip.frame.midY, accuracy: 20, "Settings on the bar's line")
+        allChip.tap()
         let row = el("home.row.chat-agents")
-        XCTAssertTrue(row.waitForExistence(timeout: 40), "the Machines list's workspace row")
+        XCTAssertTrue(row.waitForExistence(timeout: 40), "the All list's workspace row")
         row.tap()
         XCTAssertTrue(text("rich").waitForExistence(timeout: 15), "the workspace beside the sidebar")
         XCTAssertTrue(row.exists && row.isHittable, "nothing pushed inside the sidebar: the row is still there")
@@ -577,16 +577,16 @@ final class PadFlowTests: XCTestCase {
         shot("pad-11-sidebar-home")
         let toggle = sidebarButton
         XCTAssertTrue(toggle.waitForExistence(timeout: 5), "the sidebar button in the tab row")
-        XCTAssertGreaterThan(toggle.frame.minX, machines.frame.maxX, "the button is in the tab row, beside the sidebar")
+        XCTAssertGreaterThan(toggle.frame.minX, allChip.frame.maxX, "the button is in the tab row, beside the sidebar")
         XCTAssertEqual(toggle.frame.midY, text("rich").frame.midY, accuracy: 24, "on the tab row's line")
         let webBefore = app.webViews.firstMatch.frame
         sidebar(false)
-        XCTAssertTrue(waitFor(5) { !machines.isHittable }, "the sidebar hidden")
+        XCTAssertTrue(waitFor(5) { !allChip.isHittable }, "the sidebar hidden")
         frames("sidebar-hidden")
         shot("pad-12-sidebar-hidden")
         XCTAssertLessThan(app.webViews.firstMatch.frame.minX, webBefore.minX - 100, "the plates take the sidebar's room")
         sidebar(true)
-        XCTAssertTrue(waitFor(5) { machines.isHittable }, "the sidebar back")
+        XCTAssertTrue(waitFor(5) { allChip.isHittable }, "the sidebar back")
         // Portrait, the window filling the screen: one plate at the fold threshold fits beside the card, so
         // the sidebar stays beside the plates and they give it its room.
         let web = app.webViews.firstMatch
@@ -594,19 +594,19 @@ final class PadFlowTests: XCTestCase {
         sleep(3)
         fillScreen()
         sidebar(false)
-        XCTAssertTrue(waitFor(5) { !machines.isHittable }, "portrait: the sidebar hidden")
+        XCTAssertTrue(waitFor(5) { !allChip.isHittable }, "portrait: the sidebar hidden")
         let full = web.frame
         shot("pad-13-portrait")
         sidebar(true)
-        XCTAssertTrue(waitFor(5) { machines.isHittable }, "portrait: the sidebar shown")
+        XCTAssertTrue(waitFor(5) { allChip.isHittable }, "portrait: the sidebar shown")
         frames("portrait-sidebar")
         shot("pad-14-portrait-sidebar-beside")
         XCTAssertFalse(overCard.exists, "portrait at \(win.width) pt: beside the plates, not over them")
         XCTAssertGreaterThan(web.frame.minX, full.minX + 100, "the plates give the card its room: \(full) → \(web.frame)")
-        XCTAssertGreaterThanOrEqual(web.frame.minX, machines.frame.maxX, "the plates start after the card")
+        XCTAssertGreaterThanOrEqual(web.frame.minX, allChip.frame.maxX, "the plates start after the card")
         el("home.row.chat-agents").tap()
         sleep(1)
-        XCTAssertTrue(machines.isHittable, "beside the plates, a pick leaves the sidebar shown")
+        XCTAssertTrue(allChip.isHittable, "beside the plates, a pick leaves the sidebar shown")
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(3)
         // A window narrowed under that line: the sidebar lies over the plates; showing it does not move
@@ -622,7 +622,7 @@ final class PadFlowTests: XCTestCase {
         XCTAssertEqual(web.frame.minX, plates.minX, accuracy: 2, "the plates stay where they were: \(plates) → \(web.frame)")
         XCTAssertEqual(web.frame.width, plates.width, accuracy: 2, "the plates are not resized")
         el("home.row.chat-agents").tap()
-        XCTAssertTrue(waitFor(5) { !self.overCard.exists && !machines.isHittable }, "the overlay closes after a pick")
+        XCTAssertTrue(waitFor(5) { !self.overCard.exists && !allChip.isHittable }, "the overlay closes after a pick")
         shot("pad-16-narrow-after-pick")
     }
 
@@ -953,10 +953,10 @@ final class PadFlowTests: XCTestCase {
         let theme = env["YAHUI_THEME"] ?? "light"
         app.launchArguments = ["-appearanceTheme", theme]
         app.launch()
-        let machines = el("sidebar.tab.machines")
-        if !machines.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
-        XCTAssertTrue(machines.waitForExistence(timeout: 10))
-        machines.tap()
+        let allChip = el("sidebar.tab.all")
+        if !allChip.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
+        XCTAssertTrue(allChip.waitForExistence(timeout: 10))
+        allChip.tap()
         let shell = el("home.row.demo")
         XCTAssertTrue(shell.waitForExistence(timeout: 40), "a shell workspace in the sidebar")
         // The test stack's hub held (stopped, not quit): the view of the shell workspace picked cannot open yet.
@@ -997,9 +997,9 @@ final class PadFlowTests: XCTestCase {
         app.launchArguments = ["-appearanceTheme", theme]
         app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
         app.launch()
-        let machines = el("sidebar.tab.machines")
-        if !machines.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].firstMatch.tap() }
-        if machines.waitForExistence(timeout: 10) { machines.tap() }
+        let allChip = el("sidebar.tab.all")
+        if !allChip.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].firstMatch.tap() }
+        if allChip.waitForExistence(timeout: 10) { allChip.tap() }
         XCTAssertTrue(el("home.row.meadow").waitForExistence(timeout: 20), "the demo workspace in the sidebar")
         el("home.row.meadow").tap()
         XCTAssertTrue(text("logs").waitForExistence(timeout: 15), "meadow's tabs")
@@ -1225,9 +1225,9 @@ final class PadFlowTests: XCTestCase {
         app.launchArguments = ["-YahuiReset", "-appearanceTheme", env["YAHUI_THEME"] ?? "light"]
         app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
         app.launch()
-        let machines = el("sidebar.tab.machines")
-        if !machines.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
-        if machines.waitForExistence(timeout: 10) { machines.tap() }
+        let allChip = el("sidebar.tab.all")
+        if !allChip.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
+        if allChip.waitForExistence(timeout: 10) { allChip.tap() }
         XCTAssertTrue(el("home.row.meadow").waitForExistence(timeout: 20), "the demo workspace in the sidebar")
         el("home.row.meadow").tap()
         XCTAssertTrue(text("notes").waitForExistence(timeout: 15), "meadow's tabs")
@@ -1350,10 +1350,10 @@ final class PadFlowTests: XCTestCase {
     // 9h. A Home row's long-press menu and its swipe actions in the sidebar.
     func test9hHomeRowMenuSwipe() throws {
         app.launch()
-        let machines = el("sidebar.tab.machines")
-        if !machines.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
-        XCTAssertTrue(machines.waitForExistence(timeout: 10))
-        machines.tap()
+        let allChip = el("sidebar.tab.all")
+        if !allChip.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
+        XCTAssertTrue(allChip.waitForExistence(timeout: 10))
+        allChip.tap()
         let row = el("home.row.chat-agents")
         XCTAssertTrue(row.waitForExistence(timeout: 40))
         row.press(forDuration: 1.2)

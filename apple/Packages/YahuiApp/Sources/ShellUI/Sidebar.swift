@@ -502,8 +502,6 @@ private struct SidebarLine: View {
             unplacedLine
         case .terminal:
             if let t = item.terminal, let m = item.machineId { terminalLine(t, machineId: m) }
-        case .noProjects:
-            indented { SidebarEmptyRow(text: L10n.t("empty.sidebar.noProjects")) }
         case .noMembers:
             indented { SidebarEmptyRow(text: L10n.t("empty.sidebar.noWorkspaces")) }
         case .noResults:
@@ -1071,7 +1069,7 @@ public struct WorkspaceMenu: View {
                    symbol: MenuSymbol.copyHerdrAddress) {
             if let a = model.herdrAddress(ref.machineId, workspace: ref.workspaceId) { Platform.copy(a) }
         }
-        if GroupEditing.offersGroups(model.sidebar.shape) {
+        if model.sidebar.groupsOffered, GroupEditing.offersGroups(model.sidebar.shape) {
             Divider()
             AddToGroupMenu(model: model, ref: ref)
             if let g = listGroup {

@@ -69,7 +69,7 @@ final class PadZeroKitChatTests: XCTestCase {
         let settings = el("sidebar.settings")
         if !settings.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
         if !zeroKit {
-            wait(el("sidebar.tab.machines"), 10, "the sidebar").tap()
+            wait(el("sidebar.tab.all"), 10, "the sidebar").tap()
             wait(el("home.row.kingfish"), 20, "kingfish in the sidebar").tap()
             XCTAssertTrue(waitFor(20) { self.pages().count == n }, "\(n) chat page(s): \(pages().map { $0.frame })")
             return
@@ -79,8 +79,8 @@ final class PadZeroKitChatTests: XCTestCase {
         wait(app.buttons["ZeroKit"], 5, "the Renderer setting on the iPad").tap()
         wait(el("settings.showFrameRate"), 5, "Show frame rate under ZeroKit")
         el("settings.done").tap()
-        let machines = el("sidebar.tab.machines")
-        if machines.waitForExistence(timeout: 10) { machines.tap() }
+        let allChip = el("sidebar.tab.all")
+        if allChip.waitForExistence(timeout: 10) { allChip.tap() }
         wait(el("home.row.kingfish"), 20, "kingfish in the sidebar").tap()
         // Three plates beside the sidebar are too narrow to be drawn side by side and too short stacked: without it.
         if n == 3 {

@@ -25,11 +25,11 @@ final class SideBarPaneScreenTests: XCTestCase {
         app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
         app.launch()
         // Home's tabs: side by side along the bottom, or one over the other in the system's bar on a side.
-        let all = app.homeTabButton("All"), machines = app.homeTabButton("Machines")
-        try XCTSkipUnless(all.waitForExistence(timeout: 15) && machines.waitForExistence(timeout: 5), "the window is wide: no tab bar")
-        try XCTSkipUnless(abs(all.frame.midX - machines.frame.midX) < 1 && machines.frame.minY > all.frame.midY,
-                          "the tab bar lies along the bottom: no bar on a side (\(all.frame), \(machines.frame))")
-        bar = all.frame.union(machines.frame)
+        let all = app.homeTabButton("All"), needs = app.homeTabButton("Needs you")
+        try XCTSkipUnless(all.waitForExistence(timeout: 15) && needs.waitForExistence(timeout: 5), "the window is wide: no tab bar")
+        try XCTSkipUnless(abs(all.frame.midX - needs.frame.midX) < 1 && needs.frame.minY > all.frame.midY,
+                          "the tab bar lies along the bottom: no bar on a side (\(all.frame), \(needs.frame))")
+        bar = all.frame.union(needs.frame)
     }
 
     func shot(_ name: String) {

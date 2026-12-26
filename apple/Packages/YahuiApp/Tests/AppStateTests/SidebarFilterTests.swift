@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import AppState
 
-/// The sidebar's filters (All, Needs You, Projects, Machines, a Workspace Group) and its search,
+/// The sidebar's filters (All, Recent, Needs You, a Workspace Group) and its search,
 /// over constructed trees (docs/01-overview/01.08 › Mac sidebar).
 @Suite("Sidebar filters and search")
 struct SidebarFilterTests {
@@ -37,26 +37,16 @@ struct SidebarFilterTests {
         #expect(!Self.flat(.all).contains { $0.section == .group || $0.section == .agents }, "groups and agents are not lines of All")
     }
 
-    @Test func projectsAndMachinesAreTheirSectionAlone() {
-        let projects = Self.flat(.projects)
-        #expect(Self.ids(projects) == ["section:projects", "project:alpha", "project:alpha/machine:A", "workspace:a1", "workspace:a1-wt",
-                                       "project:alpha/machine:B", "workspace:b1"])
+    /// The filter row's filters: All, Recent, Needs You, in this order. A saved Projects or Machines (filters
+    /// that are gone) reads as All, which lists both sections; All without a project on several machines has no
+    /// Projects section.
+    @Test func theFiltersAreAllRecentNeedsYou() {
+        #expect(SidebarFilter.row == [.all, .recent, .needsYou])
+        #expect(SidebarFilter(key: "projects") == .all && SidebarFilter(key: "machines") == .all)
+        #expect(Self.ids(Self.flat(.all)).starts(with: ["section:projects"]) && Self.ids(Self.flat(.all)).contains("section:machines"))
         var none = Self.tree
         none.sharedProjects = []
-        #expect(Self.ids(Self.flat(.projects, tree: none)) == ["section:projects", "empty:projects"], "the empty Projects filter says so")
-
-        let machines = Self.flat(.machines)
-        #expect(machines.first?.id == "section:machines" && machines.allSatisfy { $0.section == .machines })
-        #expect(Self.ids(machines) == Self.ids(Self.flat(.all).filter { $0.section == .machines }))
-    }
-
-    /// Projects not grouped across machines: a saved Projects filter is All (and Projects again once
-    /// the setting is back on).
-    @Test func projectsIsAllWhileProjectsAreNotGrouped() {
-        #expect(SidebarFilter.projects.resolved(in: Self.tree, projects: false) == .all)
-        #expect(SidebarFilter.projects.resolved(in: Self.tree, projects: true) == .projects)
-        #expect(SidebarFilter.machines.resolved(in: Self.tree, projects: false) == .machines)
-        #expect(SidebarFilter.group("group:A/g1").resolved(in: Self.tree, projects: false) == .group("group:A/g1"))
+        #expect(!Self.flat(.all, tree: none).contains { $0.section == .projects }, "no Projects section and no empty line")
     }
 
     @Test func needsYouIsTheAgentGroupsAlone() {
@@ -100,11 +90,11 @@ struct SidebarFilterTests {
     }
 
     /// With text in the field the list is from everything, whatever the filter: a workspace that Needs You,
-    /// Projects, a group or Recent does not list is found. Before: the search narrowed the filter's own lines.
+    /// a group or Recent does not list is found. Before: the search narrowed the filter's own lines.
     @Test func searchListsFromEverythingWhateverTheFilter() {
         let h1 = SidebarSearch(rows: ["workspace:h1"])
         let expected = ["section:machines", "machine:A", "machine:A/home/rt-a", "workspace:h1"]
-        for f in [SidebarFilter.needsYou, .projects, .group("group:A/g1"), .recent, .machines] {
+        for f in [SidebarFilter.needsYou, .group("group:A/g1"), .recent, .all] {
             #expect(Self.ids(Self.flat(f, search: h1)) == expected, "\(f.key)")
         }
         // A hit inside a workspace (a tab, a pane, an agent) keeps that workspace's line.
@@ -119,16 +109,16 @@ struct SidebarFilterTests {
                    RuntimeInfo(id: "rt-b", backend: "herdr-core", sessionName: "default", epoch: "e", live: true, capabilities: [])]
         var t = Self.tree
         t.machines[0].children.append(T.ws("core1", "A", rt: "rt-b"))
-        let headed = Self.flat(.machines, search: SidebarSearch(rows: ["workspace:core1"]), tree: t, runtimes: ["A": rts])
+        let headed = Self.flat(.all, search: SidebarSearch(rows: ["workspace:core1"]), tree: t, runtimes: ["A": rts])
         #expect(Self.ids(headed) == ["section:machines", "machine:A#rt-b", "workspace:core1"])
-        let l1 = Self.flat(.machines, search: SidebarSearch(rows: ["workspace:l1"]), tree: t, runtimes: ["A": rts])
+        let l1 = Self.flat(.all, search: SidebarSearch(rows: ["workspace:l1"]), tree: t, runtimes: ["A": rts])
         #expect(Self.ids(l1) == ["section:machines", "machine:A#rt-a", "workspace:l1"], "not the next runtime's row")
         // A machine that is a hit keeps each of its runtimes' headers.
-        let machine = Self.flat(.machines, search: SidebarSearch(rows: ["machine:A"]), tree: t, runtimes: ["A": rts])
+        let machine = Self.flat(.all, search: SidebarSearch(rows: ["machine:A"]), tree: t, runtimes: ["A": rts])
         #expect(Self.ids(machine) == ["section:machines", "machine:A#rt-a", "machine:A#rt-b"])
 
         let loose: [String: [String?: [TerminalInfo]]] = ["A": [nil: [TerminalInfo(id: "x9", runtimeId: "rt-a", label: "watcher")]]]
-        let found = Self.flat(.machines, search: SidebarSearch(terminals: ["A/x9"]), unplaced: loose)
+        let found = Self.flat(.all, search: SidebarSearch(terminals: ["A/x9"]), unplaced: loose)
         #expect(Self.ids(found) == ["section:machines", "machine:A", "machine:A#unplaced", "terminal:A:x9"], "a closed Unplaced group opens")
     }
 
@@ -169,7 +159,7 @@ struct SidebarFilterTests {
     }
 
     @Test func filterKeys() {
-        for f in [SidebarFilter.all, .recent, .needsYou, .projects, .machines, .group("group:A/g1")] {
+        for f in [SidebarFilter.all, .recent, .needsYou, .group("group:A/g1")] {
             #expect(SidebarFilter(key: f.key) == f)
             let data = try! JSONEncoder().encode(f)
             #expect(try! JSONDecoder().decode(SidebarFilter.self, from: data) == f)
@@ -205,6 +195,7 @@ struct SidebarFilterWindowTests {
         c.tree.groups = [SidebarGroupRow(id: "group:m1/g1", groupId: "g1", storeMachineId: "m1", name: "Release",
                                          members: [Fixture.tree.machines[0].children[1]])]
         let m = AppModel(storage: MemoryStorage())
+        m.sidebar.groupsOffered = true
         m.attach(c)
         m.flushNow()
         m.window.setSidebarFilter(.group("group:m1/g1"))
@@ -227,13 +218,32 @@ struct SidebarFilterWindowTests {
         #expect(m.sidebarFilter == .group("group:m1/g1"))
     }
 
+    /// Workspace Groups not offered (`GroupEditing.offered` off): the store keeps no group and no group home, so a
+    /// saved group filter is All, and no group is a search hit.
+    @Test func groupsNotOfferedAreNotKept() {
+        #expect(!GroupEditing.offered)
+        let c = Fixture.client()
+        c.tree.groups = [SidebarGroupRow(id: "group:m1/g1", groupId: "g1", storeMachineId: "m1", name: "Release",
+                                         members: [Fixture.tree.machines[0].children[1]])]
+        c.tree.groupHome = "m1"
+        let m = AppModel(storage: MemoryStorage())
+        #expect(!m.sidebar.groupsOffered)
+        m.attach(c)
+        m.flushNow()
+        #expect(m.sidebar.tree.groups.isEmpty && m.sidebar.shape.groups.isEmpty && m.sidebar.groupIDs.isEmpty)
+        #expect(m.sidebar.tree.groupHome == nil && !GroupEditing.offersGroups(m.sidebar.shape))
+        #expect(!m.sidebar.tree.machines.isEmpty, "the rest of the projection is kept")
+        m.window.setSidebarFilter(.group("group:m1/g1"))
+        #expect(m.sidebarFilter == .all)
+    }
+
     @Test func changingTheFilterKeepsTheSelection() {
         let m = AppModel(storage: MemoryStorage())
         m.attach(Fixture.client())
         m.flushNow()
         let ref = WorkspaceRef(machineId: "m1", workspaceId: "w2")
         m.window.select(row: m.sidebar.tree.row("n-w2"), workspace: ref)
-        m.window.setSidebarFilter(.projects)
+        m.window.setSidebarFilter(.recent)
         #expect(m.window.selectedWorkspace == ref && m.window.selectedRowId == "n-w2")
     }
 }

@@ -2,7 +2,7 @@ import UIKit
 import XCTest
 
 // Workspace management from the iPhone's Home on the debug build's made-up fleet (YAHUI_UITEST_DEMO,
-// DemoClient): New Workspace… from the navigation bar's "+" (Machines and Projects only) lands in the
+// DemoClient): New Workspace… from the navigation bar's "+" (All only) lands in the
 // new workspace; a row's long-press Rename asks in an alert filled in with the current name; a left
 // swipe's Close asks first; a repository's New Worktree… and Open Worktree… open their sheets; a
 // linked worktree swipes Remove and Close; Reorder puts the list in its edit state, a drag moves a workspace,
@@ -54,16 +54,19 @@ final class HomeManagementTests: XCTestCase {
         XCTAssertTrue(waitFor(5) { !self.el("confirm.primary").exists }, "the confirmation went")
     }
 
-    /// "+" over Machines opens New Workspace…; the workspace it makes opens (its pane screen, its one
-    /// tab) and its row is in the list Back leads to. No "+" over Needs you.
+    /// "+" over All opens New Workspace…; the workspace it makes opens (its pane screen, its one
+    /// tab) and its row is in the list Back leads to. No "+" over Recent or Needs you.
     func test1NewWorkspaceLandsInIt() {
-        app.showHomeTab("Machines")
-        wait(el("home.row.meadow"), 15, "the Machines list")
+        app.showHomeTab("All")
+        wait(el("home.row.meadow"), 15, "the All list")
         let plus = wait(el("home.newWorkspace"), 5, "New Workspace… in the navigation bar")
+        app.showHomeTab("Recent")
+        XCTAssertTrue(app.navigationBars.staticTexts["Recent"].waitForExistence(timeout: 10), "the Recent list")
+        XCTAssertFalse(el("home.newWorkspace").exists, "no New Workspace… over Recent")
         app.showHomeTab("Needs you")
         wait(el("home.row.Tab bar"), 10, "the Needs you list")
         XCTAssertFalse(el("home.newWorkspace").exists, "no New Workspace… over Needs you")
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         plus.tap()
         let form = wait(el("newWorkspace.form"), 5, "the New Workspace sheet")
         let folder = wait(el("newWorkspace.folder"), 5, "the folder field")
@@ -74,13 +77,13 @@ final class HomeManagementTests: XCTestCase {
         let capsule = wait(el("pane.tabCapsule"), 10, "the new workspace's pane screen")
         XCTAssertEqual(capsule.value as? String, "1", "its one tab")
         el("pane.back").tap()
-        wait(el("home.row.scratch"), 10, "its row in the Machines list")
+        wait(el("home.row.scratch"), 10, "its row in the All list")
     }
 
     /// Rename… asks in an alert filled in with the name; the row takes the new name. The left swipe holds
     /// Close alone (no More); Close asks first: Cancel keeps the workspace, the confirmation closes it.
     func test2RenameAndClose() {
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         rowMenu("meadow", "Rename")
         let alert = app.alerts.firstMatch
         let field = wait(alert.textFields.firstMatch, 5, "the rename alert's field")
@@ -108,7 +111,7 @@ final class HomeManagementTests: XCTestCase {
     /// A repository's long-press menu opens New Worktree… and Open Worktree…; a linked worktree's left
     /// swipe holds Remove, then Close at the edge, and Remove asks first.
     func test3WorktreeSheetsAndSwipe() {
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         rowMenu("yahui", "New Worktree")
         let form = wait(el("newWorktree.form"), 5, "the New Worktree sheet")
         el("newWorktree.cancel").tap()
@@ -139,11 +142,11 @@ final class HomeManagementTests: XCTestCase {
 
     /// Reorder (in place of Move Up and Move Down) puts the list in its edit state: Done in place of "+", a drag
     /// handle on each workspace that moves; a drag carries meadow above yahui and the list at rest keeps that
-    /// order. Done, another tab and the app going to the background each end the edit state. A Workspace Group's
-    /// list has no Reorder.
+    /// order. Done, another tab and the app going to the background each end the edit state. Recent has no Reorder; a
+    /// Workspace Group's list neither (while Workspace Groups are offered).
     func test4ReorderEditState() {
-        app.showHomeTab("Machines")
-        let meadow = wait(el("home.row.meadow"), 15, "the Machines list"), yahui = wait(el("home.row.yahui"), 5, "yahui")
+        app.showHomeTab("All")
+        let meadow = wait(el("home.row.meadow"), 15, "the All list"), yahui = wait(el("home.row.yahui"), 5, "yahui")
         XCTAssertLessThan(yahui.frame.minY, meadow.frame.minY, "yahui above meadow at first")
         meadow.press(forDuration: 1.2)
         let reorder = wait(label("Reorder"), 5, "Reorder in meadow's menu")
@@ -178,7 +181,7 @@ final class HomeManagementTests: XCTestCase {
         rowMenu("meadow", "Reorder")
         wait(el("home.reorder.done"), 5, "the edit state again")
         app.showHomeTab("Needs you")
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         wait(el("home.newWorkspace"), 5, "New Workspace… after another tab")
         XCTAssertFalse(el("home.reorder.done").exists, "another tab ends the edit state")
 
@@ -191,7 +194,19 @@ final class HomeManagementTests: XCTestCase {
         wait(el("home.newWorkspace"), 10, "New Workspace… after the background")
         XCTAssertFalse(el("home.reorder.done").exists, "the background ends the edit state")
 
-        // A Workspace Group's list: no Reorder, no Move Up / Move Down.
+        // Recent (meadow shown once): no Reorder, no Move Up / Move Down.
+        el("home.row.meadow").tap()
+        wait(el("pane.back"), 10, "meadow's pane screen").tap()
+        XCTAssertTrue(waitFor(10) { self.app.onHome }, "Home")
+        app.showHomeTab("Recent")
+        wait(el("home.row.meadow"), 5, "meadow under Recent").press(forDuration: 1.2)
+        wait(label("Rename"), 5, "meadow's menu under Recent")
+        XCTAssertFalse(label("Reorder").exists || label("Move Up").exists || label("Move Down").exists, "nothing to reorder there")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88)).tap()
+        XCTAssertTrue(label("Rename").waitForNonExistence(timeout: 5), "the menu closed")
+
+        // A Workspace Group's list: no Reorder, no Move Up / Move Down (only while Workspace Groups are offered).
+        guard app.homeTabButton("Groups").exists else { return }
         app.showHomeTab("Groups")
         wait(el("groups.pick.Release"), 5, "the column of groups").tap()
         wait(el("home.row.meadow"), 5, "meadow in Release").press(forDuration: 1.2)
@@ -235,8 +250,8 @@ final class HomeManagementTests: XCTestCase {
     /// New Workspace from the navigation bar's "+": the form starts at the home.
     @discardableResult
     func openNewWorkspaceAtHome() -> (form: XCUIElement, folder: XCUIElement) {
-        app.showHomeTab("Machines")
-        wait(el("home.row.meadow"), 15, "the Machines list")
+        app.showHomeTab("All")
+        wait(el("home.row.meadow"), 15, "the All list")
         wait(el("home.newWorkspace"), 5, "New Workspace… in the navigation bar").tap()
         let form = wait(el("newWorkspace.form"), 5, "the New Workspace sheet")
         let folder = wait(el("newWorkspace.folder"), 5, "the folder field")
@@ -322,7 +337,7 @@ final class HomeManagementTests: XCTestCase {
     /// New Worktree › Options › Folder: nothing listed while it is empty (the default location); `~/` typed lists the
     /// home's folders with Show hidden folders, and a tap enters one.
     func test7NewWorktreeFolderRows() {
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         rowMenu("yahui", "New Worktree")
         wait(el("newWorktree.form"), 5, "the New Worktree sheet")
         wait(label("Options"), 5, "Options").tap()

@@ -84,9 +84,9 @@ final class PadPlateTests: XCTestCase {
         app.launchEnvironment["YAHUI_UITEST_FRAMES"] = "1"
         if let ctl = env["YAHUI_CTL"] { app.launchEnvironment["YAHUI_CTL"] = ctl }
         app.launch()
-        let machines = el("sidebar.tab.machines")
-        if !machines.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
-        if machines.waitForExistence(timeout: 10) { machines.tap() }
+        let allChip = el("sidebar.tab.all")
+        if !allChip.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
+        if allChip.waitForExistence(timeout: 10) { allChip.tap() }
         XCTAssertTrue(el("home.row.meadow").waitForExistence(timeout: 20), "the demo workspace in the sidebar")
         el("home.row.meadow").tap()
         XCTAssertTrue(text(tab).waitForExistence(timeout: 15), "meadow's tabs")
@@ -520,9 +520,9 @@ final class PadPlateTests: XCTestCase {
         app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
         app.launchEnvironment["YAHUI_UITEST_DEMO_CHATS"] = "1"
         app.launch()
-        let machines = el("sidebar.tab.machines")
-        if !machines.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
-        if machines.waitForExistence(timeout: 10) { machines.tap() }
+        let allChip = el("sidebar.tab.all")
+        if !allChip.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
+        if allChip.waitForExistence(timeout: 10) { allChip.tap() }
         XCTAssertTrue(el("home.row.kingfish").waitForExistence(timeout: 20), "kingfish in the sidebar")
         el("home.row.kingfish").tap()
         let names = ["claude", "Review"]

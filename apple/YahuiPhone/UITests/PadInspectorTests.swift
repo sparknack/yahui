@@ -79,9 +79,9 @@ final class PadInspectorTests: XCTestCase {
         if let ctl = env["YAHUI_CTL"] { app.launchEnvironment["YAHUI_CTL"] = ctl }
         app.launch()
         // A workspace with a tab, so the inspector's Info lists the pane.
-        let machines = el("sidebar.tab.machines")
-        if !machines.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
-        if machines.waitForExistence(timeout: 10) { machines.tap() }
+        let allChip = el("sidebar.tab.all")
+        if !allChip.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
+        if allChip.waitForExistence(timeout: 10) { allChip.tap() }
         let row = el("home.row.\(workspace)")
         XCTAssertTrue(row.waitForExistence(timeout: 20), "the demo workspace in the sidebar")
         row.tap()

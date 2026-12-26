@@ -376,7 +376,6 @@ public enum L10n {
         "empty.sidebar.notConnected": "Not connected",
         "empty.sidebar.connectionSettings": "Connection Settings…",
         "empty.sidebar.noAgents": "No agents",
-        "empty.sidebar.noProjects": "No project is on more than one machine",
         "empty.sidebar.noResults": "No results",
         "empty.detail.noTabs": "No tabs",
         "empty.detail.selectWorkspace": "Select a workspace",

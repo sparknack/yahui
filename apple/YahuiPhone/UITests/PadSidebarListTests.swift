@@ -177,4 +177,79 @@ final class PadSidebarListTests: XCTestCase {
         sleep(1)
         shot("sidebar-list-half-row")
     }
+
+    /// The chips' identifiers on screen, from one snapshot.
+    func chipIds() -> Set<String> {
+        let a: XCUIApplication = app
+        return MainActor.assumeIsolated {
+            guard let root = try? a.snapshot() else { return [] }
+            var ids = Set<String>()
+            var queue = [root]
+            while !queue.isEmpty {
+                let s = queue.removeFirst()
+                if s.identifier.hasPrefix("sidebar.tab.") { ids.insert(s.identifier) }
+                queue += s.children
+            }
+            return ids
+        }
+    }
+
+    /// The chips are exactly All, Recent and Needs you, in that order (no Projects, Machines or group chip: Workspace
+    /// Groups are not offered); each lists its own: All every machine's sections, Recent "No workspaces" until a
+    /// workspace is shown and then that workspace, Needs you the agents in their groups. A row's long-press menu has no
+    /// Workspace Group item.
+    func testCTheChipsAndWhatTheyList() throws {
+        launch()
+        let all = el("sidebar.tab.all"), recent = wait(el("sidebar.tab.recent"), 5, "Recent's chip")
+        let needs = wait(el("sidebar.tab.needsYou"), 5, "Needs you's chip")
+        XCTAssertEqual(chipIds(), ["sidebar.tab.all", "sidebar.tab.recent", "sidebar.tab.needsYou"], "exactly three chips")
+        for gone in ["sidebar.tab.projects", "sidebar.tab.machines", "sidebar.tab.groups"] {
+            XCTAssertFalse(el(gone).exists, "no \(gone)")
+        }
+        XCTAssertTrue(all.frame.midX < recent.frame.midX && recent.frame.midX < needs.frame.midX, "All, Recent, Needs you")
+        XCTAssertTrue(all.isSelected, "All at the first launch")
+
+        // All: every machine's section with its workspaces, no agents.
+        wait(el("home.section.studio"), 10, "studio's section")
+        XCTAssertTrue(el("home.section.build-box").exists, "build-box's section")
+        wait(el("home.row.meadow"), 5, "studio's meadow")
+        XCTAssertTrue(el("home.row.kingfish").exists, "build-box's kingfish")
+        XCTAssertFalse(el("needs.group.active").exists, "no agent groups in All")
+        shot("sidebar-chips-all")
+
+        // Recent: nothing shown yet on this device.
+        recent.tap()
+        XCTAssertTrue(waitFor(5) { recent.isSelected && !all.isSelected }, "Recent's chip selected")
+        wait(app.staticTexts["No workspaces"], 5, "an empty Recent")
+        XCTAssertFalse(el("home.row.meadow").exists, "no workspace listed")
+        shot("sidebar-chips-recent-empty")
+
+        // Needs you: the agents in their groups.
+        needs.tap()
+        XCTAssertTrue(waitFor(5) { needs.isSelected && !recent.isSelected }, "Needs you's chip selected")
+        wait(el("needs.group.active"), 5, "Active's header")
+        wait(el("home.row.Tab bar"), 5, "the waiting yahui agent")
+        XCTAssertFalse(el("home.section.studio").exists, "no machine sections in Needs you")
+        shot("sidebar-chips-needs-you")
+
+        // meadow shown in the window: Recent lists it, alone.
+        all.tap()
+        wait(el("home.row.meadow"), 5, "meadow in All").tap()
+        XCTAssertTrue(waitFor(10) { self.el("tab.capsule.m-studio-w4-t0").exists }, "the window shows meadow")
+        recent.tap()
+        wait(el("home.row.meadow"), 5, "meadow under Recent")
+        XCTAssertFalse(el("home.row.kingfish").exists || app.staticTexts["No workspaces"].exists, "only meadow")
+        shot("sidebar-chips-recent")
+
+        // meadow's long-press menu: its own items, no Workspace Group item.
+        let label = { (prefix: String) in
+            self.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+        }
+        el("home.row.meadow").press(forDuration: 1.2)
+        wait(label("Rename"), 5, "meadow's menu")
+        for item in ["Add to Workspace Group", "New Workspace Group", "Remove from"] {
+            XCTAssertFalse(label(item).exists, "no \(item) in meadow's menu")
+        }
+        shot("sidebar-chips-row-menu")
+    }
 }

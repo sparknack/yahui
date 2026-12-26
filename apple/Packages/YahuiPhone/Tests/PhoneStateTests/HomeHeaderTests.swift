@@ -22,7 +22,7 @@ import Testing
         let m = AppModel(storage: MemoryStorage())
         m.attach(StaticClient(catalogs: ["m1": c], tree: tree, machines: [MachineInfo(id: "m1", label: name, reachable: true)]))
         m.flushNow()
-        let sections = HomeModel.sections(.machines, model: m)
+        let sections = HomeModel.machines(model: m)
         #expect(sections.map(\.title) == [name, name], "the machine's name alone, never joined to the runtime")
         #expect(sections.map(\.detail) == ["herdr · default", "herdr-core · nightly"])
         #expect(sections.map(\.machineId) == ["m1", "m1"])
@@ -50,7 +50,7 @@ import Testing
         let m = AppModel(storage: MemoryStorage())
         m.attach(StaticClient(catalogs: ["m1": c], tree: tree, machines: [MachineInfo(id: "m1", label: "studio", reachable: true)]))
         m.flushNow()
-        let sections = HomeModel.sections(.machines, model: m)
+        let sections = HomeModel.machines(model: m)
         #expect(sections.map(\.detail) == ["herdr · default", "herdr-core · nightly"])
         #expect(sections.map { $0.rows.map(\.id) } == [["m/home/r1"], ["m/home/r2", "w2"]])
         #expect(sections.map { $0.rows[0].children.map(\.id) } == [["h1"], ["h2"]])
@@ -80,7 +80,7 @@ import Testing
         m.attach(StaticClient(catalogs: ["m1": c], tree: tree, machines: [MachineInfo(id: "m1", label: "machine-a", reachable: true),
                                                                           MachineInfo(id: "m2", label: "machine-b", reachable: true)]))
         m.flushNow()
-        let p = HomeModel.sections(.projects, model: m).first?.rows.first
+        let p = HomeModel.projects(model: m).first?.rows.first
         #expect(p?.id == "project:meadow" && p?.kind == .group)
         #expect(p?.lines.map(\.id) == ["project:meadow/machine:m1#r1", "w1", "project:meadow/machine:m2", "v1"])
         #expect(p?.children.map(\.kind) == [.header(machineId: "m1"), .header(machineId: "m2")])
@@ -88,11 +88,11 @@ import Testing
         #expect(m.sidebarItems.filter { $0.kind == .machine && $0.section == .projects }.map(\.id) == p?.children.map(\.id),
                 "the Mac's headers")
         m.preferences.showBackends = false
-        let one = HomeModel.sections(.projects, model: m).first?.rows.first
+        let one = HomeModel.projects(model: m).first?.rows.first
         #expect(one?.lines.map(\.id) == ["project:meadow/machine:m1", "w1", "project:meadow/machine:m2", "v1"])
         #expect(one?.children.map(\.subtitle) == [nil, nil])
         m.preferences.showBackends = true
-        let machines = HomeModel.sections(.machines, model: m)
+        let machines = HomeModel.machines(model: m)
         #expect(machines.map(\.title) == ["machine-a"])
         #expect(machines.map(\.detail) == ["herdr-core · default"])
     }
@@ -111,7 +111,7 @@ import Testing
         let m = AppModel(storage: MemoryStorage())
         m.attach(StaticClient(catalogs: ["m1": c], tree: tree, machines: [MachineInfo(id: "m1", label: "studio", reachable: true)]))
         m.flushNow()
-        let rows = HomeModel.sections(.machines, model: m).flatMap(\.rows)
+        let rows = HomeModel.machines(model: m).flatMap(\.rows)
         #expect(rows.map(\.id) == ["w1", "w2"])
         #expect(rows.map(\.icon) == ["folder", "branch"])
     }
@@ -125,7 +125,7 @@ import Testing
         let m = AppModel(storage: MemoryStorage())
         m.attach(StaticClient(catalogs: ["m1": c], tree: tree, machines: [MachineInfo(id: "m1", label: "studio", reachable: true)]))
         m.flushNow()
-        let sections = HomeModel.sections(.machines, model: m)
+        let sections = HomeModel.machines(model: m)
         #expect(sections.map(\.title) == ["studio"])
         #expect(sections.map(\.detail) == [nil])
     }

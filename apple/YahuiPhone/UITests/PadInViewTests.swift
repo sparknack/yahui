@@ -74,11 +74,11 @@ final class PadInViewTests: XCTestCase {
         fillScreen()
     }
 
-    /// The workspace `row` of Home's Machines list shown, and its tab `tab`.
+    /// The workspace `row` of Home's All list shown, and its tab `tab`.
     func show(_ row: String, tab: String? = nil) {
-        let machines = el("sidebar.tab.machines")
-        if !machines.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].firstMatch.tap() }
-        if machines.waitForExistence(timeout: 10) { machines.tap() }
+        let allChip = el("sidebar.tab.all")
+        if !allChip.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].firstMatch.tap() }
+        if allChip.waitForExistence(timeout: 10) { allChip.tap() }
         let r = el("home.row.\(row)")
         XCTAssertTrue(r.waitForExistence(timeout: 20), "\(row) in the sidebar")
         r.tap()

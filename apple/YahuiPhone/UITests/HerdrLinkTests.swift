@@ -61,7 +61,7 @@ final class HerdrLinkTests: XCTestCase {
     /// kingfish's chat, its link to meadow's logs on the page.
     func openKingfish() {
         if app.onHome {
-            app.showHomeTab("Machines")
+            app.showHomeTab("All")
             wait(el("home.row.kingfish"), 15, "kingfish on build-box").tap()
         }
         wait(app.webViews.firstMatch, 15, "the chat page")
@@ -152,7 +152,7 @@ final class HerdrLinkTests: XCTestCase {
         XCTAssertTrue(waitFor(10) { self.tabTitle() == "1" }, "back on kingfish: \(tabTitle())")
         wait(link(logs), 10, "kingfish's chat again")
         XCTAssertFalse(offersBack(), "used up")
-        // Back leads where it led before the jump: Home's Machines list.
+        // Back leads where it led before the jump: Home's All list.
         back()
         XCTAssertTrue(el("home.row.kingfish").exists)
     }
@@ -249,7 +249,7 @@ final class HerdrLinkTests: XCTestCase {
         XCTAssertTrue(waitFor(5) { toggle.value as? String == "1" }, "on")
         shot("links-5-settings-on")
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         openKingfish()
         link(logs).tap()
         wait(dialog, 5, "asked again")
@@ -279,9 +279,9 @@ final class HerdrLinkTests: XCTestCase {
     func test5PadJumpSelects() throws {
         try XCTSkipIf(!pad, "iPad only")
         app.launch()
-        let machines = el("sidebar.tab.machines")
-        if !machines.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
-        wait(machines, 10).tap()
+        let allChip = el("sidebar.tab.all")
+        if !allChip.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
+        wait(allChip, 10).tap()
         wait(el("home.row.kingfish"), 15, "kingfish in the sidebar").tap()
         let l = wait(link(logs), 20, "the address as a link on kingfish's chat plate")
         sleep(1)

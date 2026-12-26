@@ -3,60 +3,35 @@ import Foundation
 import Testing
 @testable import PhoneState
 
-// Recent in the Needs you tab: the choice in the tab's column, kept with the navigation; the list is
-// the Projects and Machines tabs' with only the workspaces shown in the last 24 hours on any device.
+// Recent, its own tab: the list is All's with only the workspaces shown in the last 24 hours on any device.
 
 @MainActor @Suite struct RecentTests {
-    /// The first tap on Needs you and a tap on it when shown put its column up; another tap takes it
-    /// down, and so does another tab; a pick takes it down and shows the list on top.
-    @Test func tapsOpenAndCloseTheNeedsColumn() {
-        let nav = PhoneNavigation(storage: MemoryStorage())
-        nav.tab = .machines
-        nav.tapTab(.needsYou)
-        #expect(nav.tab == .needsYou && nav.needsPickerOpen && !nav.groupPickerOpen, "first tap")
-        nav.tapTab(.needsYou)
-        #expect(!nav.needsPickerOpen, "tapped again while up")
-        nav.tapTab(.needsYou)
-        #expect(nav.needsPickerOpen, "tapped while shown")
-        nav.tapTab(.groups)
-        #expect(nav.tab == .groups && !nav.needsPickerOpen && nav.groupPickerOpen, "one column at a time")
-        nav.tapTab(.needsYou)
-        #expect(nav.needsPickerOpen && !nav.groupPickerOpen)
-        nav.chooseNeeds(.recent)
-        #expect(nav.tab == .needsYou && !nav.needsPickerOpen && nav.needs == .recent)
-        // A pane screen on the tab's stack: no column over it.
-        nav.openWorkspace(WorkspaceRef(machineId: "m1", workspaceId: "w1"))
-        nav.tab = .machines
-        nav.tapTab(.needsYou)
-        #expect(nav.tab == .needsYou && !nav.needsPickerOpen && nav.workspace != nil)
-        // A pick shows the list, not the workspace opened before.
-        nav.needsPickerOpen = true
-        nav.chooseNeeds(.needsYou)
-        #expect(nav.path.isEmpty && nav.needs == .needsYou)
-        // The list's edit state takes the column down.
-        nav.needsPickerOpen = true
-        nav.tab = .machines
-        nav.beginReorder()
-        #expect(!nav.needsPickerOpen)
-    }
-
-    /// The choice comes back with the app; a navigation saved before it lists Needs you.
-    @Test func theChoiceIsKept() {
+    /// Recent is a tab of the bar, between All and Needs you, with no column over it: a tap shows it, its stack kept;
+    /// chosen another way (an iPad chip) it shows its list on top; it comes back with the app.
+    @Test func recentIsItsOwnTab() {
         let storage = MemoryStorage()
-        #expect(PhoneNavigation(storage: storage).needs == .needsYou)
         let nav = PhoneNavigation(storage: storage)
-        nav.chooseNeeds(.recent)
-        let again = PhoneNavigation(storage: storage)
-        #expect(again.needs == .recent && again.tab == .needsYou && !again.needsPickerOpen)
-        let old = #"{"tab":"machines","modes":{},"group":"group:m1/g1"}"#
-        storage.set(Data(old.utf8), forKey: PhoneNavigation.key)
-        #expect(PhoneNavigation(storage: storage).needs == .needsYou)
+        #expect(nav.barTabs(groups: []) == [.all, .recent, .needsYou])
+        nav.tapTab(.recent)
+        #expect(nav.tab == .recent && !nav.groupPickerOpen, "no column")
+        nav.tapTab(.recent)
+        #expect(nav.tab == .recent && !nav.groupPickerOpen, "tapped again: still no column")
+        nav.openWorkspace(WorkspaceRef(machineId: "m1", workspaceId: "w1"))
+        nav.tapTab(.needsYou)
+        nav.tapTab(.recent)
+        #expect(nav.tab == .recent && nav.path == [.workspace(WorkspaceRef(machineId: "m1", workspaceId: "w1"))], "its stack kept")
+        #expect(PhoneNavigation(storage: storage).tab == .recent, "kept with the navigation")
+        nav.tapTab(.groups)
+        nav.choose(.recent)
+        #expect(nav.tab == .recent && nav.path.isEmpty && !nav.groupPickerOpen, "the list on top, the group column down")
+        nav.beginReorder()
+        #expect(nav.reordering == nil, "no Reorder on Recent")
     }
 
     /// Two machines (studio, build-box) with a workspace each (GroupsTabTests' model).
     func model() -> AppModel { GroupsTabTests().model() }
 
-    /// Only the visited workspaces, in the Machines tab's sections and order; a section left
+    /// Only the visited workspaces, in All's sections and order; a section left
     /// without rows goes; nothing visited, nothing listed.
     @Test func recentListsOnlyTheVisitedWorkspaces() {
         let m = model()
@@ -64,20 +39,21 @@ import Testing
         #expect(HomeModel.recent(model: m, visited: []).isEmpty)
         let one = HomeModel.recent(model: m, visited: [v1])
         #expect(one.map(\.title) == ["build-box"] && one[0].rows.map(\.title) == ["carousel"])
-        #expect(one[0].rows[0].kind == .workspace(v1) && one[0].machineId == "m2", "the Machines tab's row and section")
+        #expect(one[0].rows[0].kind == .workspace(v1) && one[0].machineId == "m2", "All's row and section")
         let both = HomeModel.recent(model: m, visited: [v1, w1])
-        #expect(both == HomeModel.sections(model: m), "everything visited: the Projects and Machines tabs' sections, unchanged")
+        #expect(both == HomeModel.sections(model: m), "everything visited: All's sections, unchanged")
         #expect(HomeModel.recent(model: m, visited: [WorkspaceRef(machineId: "m1", workspaceId: "gone")]).isEmpty)
     }
 
-    /// The Needs you tab lists Recent when chosen, from this device's visits.
-    @Test func theNeedsTabListsRecentWhenChosen() {
+    /// The Recent tab lists this device's visits; Needs you lists its agents.
+    @Test func theRecentTabListsTheVisits() {
         let m = model()
-        #expect(HomeModel.sections(.needsYou, model: m, needs: .recent).isEmpty, "no visit yet")
+        #expect(HomeModel.sections(.recent, model: m).isEmpty, "no visit yet")
         m.visits.visit(WorkspaceRef(machineId: "m1", workspaceId: "w1"))
         m.visits.visit(WorkspaceRef(machineId: "m2", workspaceId: "v1"))
-        #expect(HomeModel.sections(.needsYou, model: m, needs: .recent).map(\.title) == ["studio", "build-box"])
-        #expect(HomeModel.sections(.needsYou, model: m, needs: .needsYou) == HomeModel.needsYou(model: m), "Needs you as before")
+        #expect(HomeModel.sections(.recent, model: m).map(\.title) == ["studio", "build-box"])
+        #expect(HomeModel.sections(.recent, model: m) == HomeModel.recent(model: m, visited: m.recentWorkspaces))
+        #expect(HomeModel.sections(.needsYou, model: m) == HomeModel.needsYou(model: m), "Needs you lists its agents")
     }
 
     /// Recent is the client's projection: a workspace another device showed (its machine's time) is
@@ -85,16 +61,16 @@ import Testing
     @Test func theRecentListTakesTheClientsProjection() throws {
         let m = model()
         let client = try #require(m.client as? StaticClient)
-        #expect(HomeModel.sections(.needsYou, model: m, needs: .recent).isEmpty)
+        #expect(HomeModel.sections(.recent, model: m).isEmpty)
         client.shownElsewhere = [WorkspaceRef(machineId: "m2", workspaceId: "v1")]
-        let s = HomeModel.sections(.needsYou, model: m, needs: .recent)
+        let s = HomeModel.sections(.recent, model: m)
         #expect(s.map(\.title) == ["build-box"] && s[0].rows.map(\.title) == ["carousel"], "the second machine's workspace")
         m.visits.visit(WorkspaceRef(machineId: "m1", workspaceId: "w1"))
-        #expect(HomeModel.sections(.needsYou, model: m, needs: .recent).map(\.title) == ["studio", "build-box"])
+        #expect(HomeModel.sections(.recent, model: m).map(\.title) == ["studio", "build-box"])
     }
 
     /// A project on several machines: under Recent the project, its machine and the visited
-    /// workspace, as the Projects tab draws them.
+    /// workspace, as All's Projects section draws them.
     @Test func aProjectKeepsTheRowsThatLeadToTheVisitedWorkspace() {
         let a = SidebarRow(id: "ws:a", kind: .workspace, title: "alpha", machineId: "m1", runtimeId: "r1", workspaceId: "a")
         let b = SidebarRow(id: "ws:b", kind: .workspace, title: "alpha", machineId: "m2", runtimeId: "r2", workspaceId: "b")

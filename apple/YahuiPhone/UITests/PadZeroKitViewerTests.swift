@@ -80,8 +80,8 @@ final class PadZeroKitViewerTests: XCTestCase {
         wait(el("settings.appearance"), 10, "Settings › Appearance").tap()
         wait(app.buttons["ZeroKit"], 5, "the Renderer setting on the iPad").tap()
         el("settings.done").tap()
-        let machines = el("sidebar.tab.machines")
-        if machines.waitForExistence(timeout: 10) { machines.tap() }
+        let allChip = el("sidebar.tab.all")
+        if allChip.waitForExistence(timeout: 10) { allChip.tap() }
         wait(el("home.row.meadow"), 20, "meadow in the sidebar").tap()
         wait(app.buttons["Show Inspector"], 15, "Show Inspector in the tab row").tap()
         let tabs = wait(el("inspector.tabs"), 5, "the inspector's tabs")

@@ -3,7 +3,7 @@ import XCTest
 
 // Home's one search field on the debug build's made-up fleet (YAHUI_UITEST_DEMO, DemoClient and its search, no hub):
 // typed on one tab, every tab lists the same hits from everything; a tab's hit opens that tab; a machine word with an
-// agent word finds that agent on that machine; a machine's hit shows the Machines tab at it; cleared, the tab's own
+// agent word finds that agent on that machine; a machine's hit shows All at it; cleared, the tab's own
 // list. iPad: the sidebar card's field, the Search command (⇧⌘F) and the keyboard's ↓ ↑ Return ⌘. (Esc). Screenshots of the
 // results (YAHUI_SHOTS: search-*.png).
 
@@ -60,15 +60,15 @@ final class HomeSearchUITests: XCTestCase {
         try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "iPhone only")
         launch()
         app.setGroupProjects(true)
-        app.showHomeTab("Projects")
+        app.showHomeTab("All")
         let field = app.homeSearchField()
         XCTAssertTrue(field.waitForExistence(timeout: 5), "the search field")
         XCTAssertEqual(field.placeholderValue, "Search everything")
         field.tap()
         field.typeText("bench")
-        // A tab's label in the Projects tab: the tab, on its machine and workspace (Projects lists no tab).
+        // A tab's label on All: the tab, on its machine and workspace (All lists no tab).
         let tab = wait(el("home.hit.studio/meadow/bench"), 5, "meadow's bench tab")
-        shot("search-1-projects-light")
+        shot("search-1-all-light")
         // The keyboard put away by its search key (the text stays): a software keyboard covers the tab bar, and with a
         // hardware keyboard the system's dictation bar sits over the tab bar's trailing tabs while the field has the
         // keyboard. Without a software keyboard the search key is a typed Return.
@@ -76,12 +76,12 @@ final class HomeSearchUITests: XCTestCase {
         if searchKey.exists { searchKey.tap() } else { field.typeText("\n") }
         XCTAssertTrue(waitFor(5) { !self.app.keyboardShown && !self.focused(field) }, "the search key: the keyboard away")
         XCTAssertTrue(tab.isHittable, "the hits stay")
-        for name in ["Machines", "Groups", "Needs you"] {
+        for name in ["Recent", "Needs you"] {
             app.showHomeTab(name)
             XCTAssertTrue(el("home.hit.studio/meadow/bench").waitForExistence(timeout: 5), "\(name): the same hit")
             XCTAssertEqual(app.searchFields.firstMatch.value as? String, "bench", "\(name): the same text")
         }
-        app.showHomeTab("Projects")
+        app.showHomeTab("All")
         // The tab's hit opens its workspace on that tab.
         tab.tap()
         let capsule = wait(el("pane.tabCapsule"), 10, "meadow's pane screen")
@@ -99,14 +99,15 @@ final class HomeSearchUITests: XCTestCase {
         XCTAssertEqual(hits().count, hits("build-box/").count, "only build-box's")
         shot("search-2-machine-and-agent-light")
 
-        // A machine's hit: the Machines tab at it, the text gone.
+        // A machine's hit: All at it, the text gone.
         clear(again)
         again.typeText("pi-lab")
         wait(el("home.hit.pi-lab"), 5, "the machine").tap()
         XCTAssertTrue(waitFor(5) { !self.app.searchFields.firstMatch.exists || (self.app.searchFields.firstMatch.value as? String ?? "").isEmpty
                                    || self.app.searchFields.firstMatch.value as? String == "Search everything" },
                       "the text cleared")
-        XCTAssertTrue(waitFor(5) { self.text("pi-lab").isHittable }, "the Machines tab at pi-lab")
+        XCTAssertTrue(waitFor(5) { self.text("pi-lab").isHittable }, "All at pi-lab")
+        XCTAssertTrue(waitFor(5) { self.app.tabBars.buttons["All"].isSelected }, "All shown")
         shot("search-3-machine-opened-light")
         XCTAssertTrue(el("home.row.meadow").exists || el("home.row.sensors").exists, "the tab's own list")
 
@@ -117,7 +118,7 @@ final class HomeSearchUITests: XCTestCase {
         wait(el("home.hit.studio/meadow"), 5, "the workspace")
         clear(f)
         XCTAssertTrue(waitFor(5) { self.hits().count == 0 }, "no hits without text")
-        XCTAssertTrue(el("home.row.meadow").waitForExistence(timeout: 5) || el("home.row.sensors").exists, "the Machines list again")
+        XCTAssertTrue(el("home.row.meadow").waitForExistence(timeout: 5) || el("home.row.sensors").exists, "the All list again")
 
         // A part of a title: its match emphasised in the first line.
         f.typeText("compa")
@@ -184,8 +185,8 @@ final class HomeSearchUITests: XCTestCase {
         try XCTSkipIf(UIDevice.current.userInterfaceIdiom != .pad, "iPad only")
         XCUIDevice.shared.orientation = .landscapeLeft
         launch()
-        wait(app.descendants(matching: .any).matching(identifier: "sidebar.tab.machines").firstMatch, 15, "the sidebar's tabs").tap()
-        wait(el("home.row.meadow"), 10, "the Machines list")
+        wait(app.descendants(matching: .any).matching(identifier: "sidebar.tab.all").firstMatch, 15, "the sidebar's tabs").tap()
+        wait(el("home.row.meadow"), 10, "the All list")
         // A workspace with a hue is led by its colour block, one without by the folder (`SidebarLeading`).
         wait(el("home.icon.block.meadow"), 5, "meadow's colour block")
         shot("search-0-pad-sidebar-light")
@@ -280,9 +281,9 @@ final class HomeSearchUITests: XCTestCase {
 
         // The highlight in dark.
         launch(dark: true)
-        wait(app.descendants(matching: .any).matching(identifier: "sidebar.tab.machines").firstMatch, 15, "the sidebar's tabs").tap()
+        wait(app.descendants(matching: .any).matching(identifier: "sidebar.tab.all").firstMatch, 15, "the sidebar's tabs").tap()
         // The field pulled down and tapped: ⇧⌘F after the app's second launch in one Simulator session brought neither the field nor the keyboard; a person checks ⇧⌘F after a relaunch by hand.
-        wait(el("home.row.meadow"), 10, "the Machines list").swipeDown()
+        wait(el("home.row.meadow"), 10, "the All list").swipeDown()
         wait(field, 5, "the search field").tap()
         XCTAssertTrue(waitFor(5) { self.focused(field) }, "the keyboard in the field")
         app.typeText("claude")

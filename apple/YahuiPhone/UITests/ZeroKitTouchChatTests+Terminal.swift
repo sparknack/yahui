@@ -47,7 +47,7 @@ extension ZeroKitTouchChatTests {
         app.launchEnvironment["YAHUI_UITEST_DEMO_LONG"] = "1"
         for (k, v) in extra { app.launchEnvironment[k] = v }
         app.launch()
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         wait(el("home.row.kingfish"), 15, "kingfish on build-box").tap()
         let chat = wait(el("pane.chat"), 15, "the chat page")
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 15), "the chat page's web view")

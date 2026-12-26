@@ -21,7 +21,7 @@ import Testing
     /// without one too.
     @Test func machinesListsTheSectionsTheWorkspacesMoveAmong() {
         let m = model()
-        let sets = HomeReorder.sets(.machines, model: m)
+        let sets = HomeReorder.machines(model: m)
         #expect(sets.map(\.title) == ["machine-a", "machine-a · Home", "machine-b · herdr · main", "machine-b · herdr · nightly", "machine-c"])
         #expect(sets.map { $0.rows.map(\.ref.workspaceId) } == [["w1", "w2", "w3"], ["h1"], ["v1", "v2"], ["v3"], ["u1", "u2"]])
         #expect(sets.map { $0.rows.map(\.movable) } == [[true, true, true], [false], [true, true], [false], [false, false]])
@@ -36,24 +36,26 @@ import Testing
     /// the machine's name (after a project's) the piece that gives way first, a group after the runtime.
     @Test func headersKeepTheRuntimeWhole() {
         let m = model()
-        let sets = HomeReorder.sets(.machines, model: m)
+        let sets = HomeReorder.machines(model: m)
         #expect(sets[0].label == RuntimeLabel(machine: "machine-a"))
         #expect(sets[1].label == RuntimeLabel(machine: "machine-a", after: "Home"))
         #expect(sets[2].label == RuntimeLabel(machine: "machine-b", runtime: "herdr · main"))
         #expect(sets[2].label.pieces == [RuntimeLabel.Piece(text: "machine-b", fit: .givesFirst),
                                          RuntimeLabel.Piece(text: " · herdr · main", fit: .whole)])
-        #expect(HomeReorder.sets(.projects, model: m).map(\.label) == [RuntimeLabel(machine: "proj · machine-a")])
+        #expect(HomeReorder.projects(model: m).map(\.label) == [RuntimeLabel(machine: "proj · machine-a")])
     }
 
-    /// Projects: each project's machines, after the project's name; the lists without Reorder have no sections.
+    /// Projects: each project's machines, after the project's name; All: the Projects sections, then the machines';
+    /// the lists without Reorder (Recent, Needs you, Groups) have no sections.
     @Test func projectsListsEachProjectsMachines() {
         let m = model()
-        let sets = HomeReorder.sets(.projects, model: m)
+        let sets = HomeReorder.projects(model: m)
         #expect(sets.map(\.title) == ["proj · machine-a"])
         #expect(sets.map { $0.rows.map(\.ref.workspaceId) } == [["p1", "p2"]])
         #expect(m.siblings(ref("m1", "p2")) == [ref("m1", "p1"), ref("m1", "p2")])
-        for t in [HomeTab.needsYou, .groups] { #expect(HomeReorder.sets(t, model: m).isEmpty, "\(t)") }
-        #expect(HomeTab.allCases.filter { HomeReorder.offers(on: $0) } == [.all, .projects, .machines])
+        #expect(HomeReorder.sets(.all, model: m) == sets + HomeReorder.machines(model: m))
+        for t in [HomeTab.recent, .needsYou, .groups] { #expect(HomeReorder.sets(t, model: m).isEmpty, "\(t)") }
+        #expect(HomeTab.allCases.filter { HomeReorder.offers(on: $0) } == [.all])
     }
 
     /// Reorder in a workspace's menu: hidden on a linked worktree and where the runtime has no
@@ -74,7 +76,7 @@ import Testing
     /// A drop (List's onMove) is the workspace and the one it now goes before, and the order drawn meanwhile.
     @Test func aDropIsOneMove() throws {
         let m = model()
-        let rows = try #require(HomeReorder.sets(.machines, model: m).first).rows   // w1, w2, w3
+        let rows = try #require(HomeReorder.machines(model: m).first).rows   // w1, w2, w3
         let ids = rows.map(\.id)
         #expect(HomeReorder.move(rows, from: [2], to: 0) == HomeReorder.Move(ref: ref("m1", "w3"), before: "w1", order: [ids[2], ids[0], ids[1]]))
         #expect(HomeReorder.move(rows, from: [0], to: 2) == HomeReorder.Move(ref: ref("m1", "w1"), before: "w3", order: [ids[1], ids[0], ids[2]]))
@@ -83,7 +85,7 @@ import Testing
         #expect(HomeReorder.move(rows, from: [1], to: 1) == nil && HomeReorder.move(rows, from: [1], to: 2) == nil, "its own place")
         #expect(HomeReorder.move(rows, from: [5], to: 0) == nil && HomeReorder.move(rows, from: [0, 1], to: 3) == nil)
         // The order a drop holds is drawn while it holds the same rows; else the catalog's.
-        let set = try #require(HomeReorder.sets(.machines, model: m).first)
+        let set = try #require(HomeReorder.machines(model: m).first)
         #expect(HomeReorder.rows(set, in: [ids[2], ids[0], ids[1]]).map(\.ref.workspaceId) == ["w3", "w1", "w2"])
         #expect(HomeReorder.rows(set, in: [ids[2], ids[0]]).map(\.ref.workspaceId) == ["w1", "w2", "w3"])
     }
@@ -101,47 +103,48 @@ import Testing
         #expect(c.submits.count == sent)
     }
 
-    /// The edit state: begun from the Machines or Projects list at its own screen, not kept; it ends with
+    /// The edit state: begun from the All list at its own screen, not kept; it ends with
     /// Done, another tab, a screen over the list (a workspace opened by a notice or made from Home), the
     /// layout handed to the window or back, and the app going to the background (`endReorder`).
     @Test func everyWayOutOfTheEditState() {
         let storage = MemoryStorage()
         let nav = PhoneNavigation(storage: storage)
         let w = ref("m1", "w1")
-        for t in [HomeTab.needsYou, .groups] {
+        for t in [HomeTab.recent, .needsYou, .groups] {
             nav.tab = t
             nav.beginReorder()
             #expect(nav.reordering == nil, "no Reorder on \(t)")
         }
-        nav.tab = .projects
+        nav.tab = .all
         nav.beginReorder()
-        #expect(nav.reordering == .projects)
-        nav.tab = .machines
+        #expect(nav.reordering == .all)
+        nav.tab = .recent
         #expect(nav.reordering == nil, "another tab")
+        nav.tab = .all
         nav.beginReorder()
-        #expect(nav.reordering == .machines)
+        #expect(nav.reordering == .all)
         #expect(PhoneNavigation(storage: storage).reordering == nil, "not kept")
-        nav.tapTab(.machines)
-        #expect(nav.reordering == .machines, "a tap on the shown tab stays")
+        nav.tapTab(.all)
+        #expect(nav.reordering == .all, "a tap on the shown tab stays")
         nav.setPath([.workspace(w)], for: .needsYou)
-        #expect(nav.reordering == .machines, "another tab's stack")
+        #expect(nav.reordering == .all, "another tab's stack")
         nav.endReorder()
         #expect(nav.reordering == nil, "Done; the app gone to the background")
         nav.beginReorder()
         nav.tapTab(.needsYou)
         #expect(nav.reordering == nil, "another tab from the bar")
-        nav.tapTab(.machines)
+        nav.tapTab(.all)
         nav.beginReorder()
-        nav.followWindow(w, sidebarTab: .machines)
+        nav.followWindow(w, sidebarTab: .all)
         #expect(nav.reordering == nil, "a workspace opened over the list")
         nav.beginReorder()
         #expect(nav.reordering == nil, "not with a screen over the list")
-        nav.setPath([], for: .machines)
+        nav.setPath([], for: .all)
         nav.beginReorder()
-        nav.layoutChanged(toWindow: true, sidebarTab: .machines)
+        nav.layoutChanged(toWindow: true, sidebarTab: .all)
         #expect(nav.reordering == nil, "the layout handed to the window")
         nav.beginReorder()
-        nav.layoutChanged(toWindow: false, sidebarTab: .machines)
+        nav.layoutChanged(toWindow: false, sidebarTab: .all)
         #expect(nav.reordering == nil, "and back")
         nav.beginReorder()
         nav.openWorkspace(w)

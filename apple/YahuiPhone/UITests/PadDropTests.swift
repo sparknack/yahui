@@ -96,9 +96,9 @@ final class PadDropTests: XCTestCase {
         app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
         for (k, v) in demo { app.launchEnvironment[k] = v }
         app.launch()
-        let machines = el("sidebar.tab.machines")
-        if !machines.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
-        XCTAssertTrue(machines.waitForExistence(timeout: 10), "the sidebar")
+        let allChip = el("sidebar.tab.all")
+        if !allChip.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
+        XCTAssertTrue(allChip.waitForExistence(timeout: 10), "the sidebar")
         if !switches.isEmpty {
             el("sidebar.settings").tap()
             let page = el("settings.paneDrops")
@@ -117,7 +117,7 @@ final class PadDropTests: XCTestCase {
             el("settings.done").tap()
             XCTAssertTrue(waitFor(5) { !self.el("settings.machines").exists }, "Settings closed")
         }
-        machines.tap()
+        allChip.tap()
         XCTAssertTrue(el("home.row.meadow").waitForExistence(timeout: 20), "the demo workspace in the sidebar")
         el("home.row.meadow").tap()
         XCTAssertTrue(text("notes").waitForExistence(timeout: 15), "meadow's tabs")

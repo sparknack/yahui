@@ -10,8 +10,8 @@ import ShellUI
 import SwiftUI
 
 /// Home (the HIG's tab bar): All (the projects on several machines and every machine, as the Mac sidebar's All
-/// without its agents), Needs you (every agent in its group, Active, Done, Idle; or Recent, chosen in its column), Projects (while projects are grouped across
-/// machines), Machines and Groups (while there is a Workspace Group). Settings is the gear at the top trailing corner
+/// without its agents), Recent (All with only the workspaces shown in the last 24 hours), Needs you (every agent in
+/// its group, Active, Done, Idle) and Groups (while there is a Workspace Group). Settings is the gear at the top trailing corner
 /// of the lists, presented as a sheet. Each tab keeps its own stack (a list, then a workspace's panes). Above a list
 /// only the search field, pulled down from the top as in the system's lists: one text for every tab, which searches
 /// everything. The status slot (Network debug, or the connection pill when there is a problem) rides above the tab bar.
@@ -19,8 +19,6 @@ struct HomeTabs: View {
     let env: PhoneEnvironment
     /// The Groups item in the tab bar, window coordinates (`TabItemCenter`).
     @State private var groupsItem: TabColumnPlace.Item?
-    /// The Needs you item in the tab bar, window coordinates.
-    @State private var needsItem: TabColumnPlace.Item?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -32,29 +30,20 @@ struct HomeTabs: View {
         let needs = NeedsYou.count(model: model)
         let needsValue = HomeModel.needsYouValue(needs)
         let groups = env.tabGroups
-        // Through `tapTab`: a tap on the shown tab sets it again, which is how a second tap on Groups or Needs you
-        // reaches its column.
+        // Through `tapTab`: a tap on the shown tab sets it again, which is how a second tap on Groups reaches its column.
         TabView(selection: Binding(get: { nav.tab }, set: { nav.tapTab($0) })) {
             Tab(HomeTab.all.title, systemImage: HomeTab.all.symbol, value: HomeTab.all) {
                 stack(.all, status: status)
             }
-            // The item shows what the tab lists: Needs you or Recent.
-            Tab(nav.needs.title, systemImage: nav.needs.symbol, value: HomeTab.needsYou) {
+            Tab(HomeTab.recent.title, systemImage: HomeTab.recent.symbol, value: HomeTab.recent) {
+                stack(.recent, status: status)
+            }
+            Tab(HomeTab.needsYou.title, systemImage: HomeTab.needsYou.symbol, value: HomeTab.needsYou) {
                 stack(.needsYou, status: status)
-                    .background(TabItemCenter(item: nav.needs.title) { needsItem = $0 }
-                        .frame(width: 0, height: 0).accessibilityHidden(true))
             }
             .badge(needs)
             // iOS 26's tab bar draws the badge without saying it: the tab says it itself.
             .accessibilityValue(needsValue ?? "", isEnabled: needsValue != nil)
-            if nav.showsProjectsTab(grouped: model.preferences.groupProjects) {
-                Tab(HomeTab.projects.title, systemImage: HomeTab.projects.symbol, value: HomeTab.projects) {
-                    stack(.projects, status: status)
-                }
-            }
-            Tab(HomeTab.machines.title, systemImage: HomeTab.machines.symbol, value: HomeTab.machines) {
-                stack(.machines, status: status)
-            }
             if nav.showsGroupsTab(groups: groups.map(\.id)) {
                 Tab(HomeTab.groups.title, systemImage: HomeTab.groups.symbol, value: HomeTab.groups) {
                     stack(.groups, status: status)
@@ -66,8 +55,7 @@ struct HomeTabs: View {
         }
         // Not over a workspace's panes: the pane screen shows its machine's state itself.
         .statusAccessory(status.shows && nav.showsHomeStatus) { status }
-        // The Groups and Needs you tabs' columns, from the tab bar up (a bar on a side of the screen: from it
-        // into the content).
+        // The Groups tab's column, from the tab bar up (a bar on a side of the screen: from it into the content).
         .overlay {
             ZStack {
                 if nav.groupPickerOpen, !groups.isEmpty {
@@ -75,13 +63,8 @@ struct HomeTabs: View {
                                      lifted: status.shows && nav.showsHomeStatus, anchor: groupsItem)
                         .transition(popupTransition(columnEdge(groupsItem), reduceMotion: reduceMotion))
                 }
-                if nav.needsPickerOpen {
-                    TabColumn.needs(env: env, lifted: status.shows && nav.showsHomeStatus, anchor: needsItem)
-                        .transition(popupTransition(columnEdge(needsItem), reduceMotion: reduceMotion))
-                }
             }
             .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.3), value: nav.groupPickerOpen)
-            .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.3), value: nav.needsPickerOpen)
         }
         // The sheets over Home are shown by the environment's word, as the window's are: one up when the layouts
         // change places stays up.
@@ -92,7 +75,6 @@ struct HomeTabs: View {
         .sheet(isPresented: Binding(get: { env.pairingShown }, set: { env.pairingShown = $0 })) { PairingView(env: env) }
         // What Home's row actions and New Workspace… open.
         .modifier(HomeDialogs(env: env, phone: true))
-        .onChange(of: model.preferences.groupProjects, initial: true) { _, on in nav.followProjects(grouped: on) }
         // A workspace made or opened from Home (or a notice's Show) opens, as the iPad's window follows it.
         .onChange(of: model.window.openRequest) { _, r in if let r { nav.followWindow(r.workspace, sidebarTab: env.sidebarTab) } }
     }
@@ -117,9 +99,8 @@ extension HomeTab {
     var title: String {
         switch self {
         case .all: L10n.t("sidebar.filter.all")
+        case .recent: PL10n.t("home.recent")
         case .needsYou: PL10n.t("home.needsYou")
-        case .projects: L10n.t("sidebar.section.projects")
-        case .machines: L10n.t("sidebar.section.machines")
         case .groups: PL10n.t("home.groups")
         }
     }
@@ -128,28 +109,9 @@ extension HomeTab {
     var symbol: String {
         switch self {
         case .all: "list.bullet"
-        case .needsYou: "hand.raised.fill"
-        case .projects: "folder.fill"
-        case .machines: "desktopcomputer"
-        case .groups: "square.stack.3d.up.fill"
-        }
-    }
-}
-
-extension NeedsList {
-    /// Its name in the Needs you tab's column and on the tab's item.
-    var title: String {
-        switch self {
-        case .needsYou: HomeTab.needsYou.title
-        case .recent: PL10n.t("home.recent")
-        }
-    }
-
-    /// Its symbol on the tab's item.
-    var symbol: String {
-        switch self {
-        case .needsYou: HomeTab.needsYou.symbol
         case .recent: "clock"
+        case .needsYou: "hand.raised.fill"
+        case .groups: "square.stack.3d.up.fill"
         }
     }
 }
@@ -218,10 +180,9 @@ struct HomeStack: View {
         .onChange(of: env.nav.searchFocused, initial: true) { _, f in if sidebarPick != nil, fieldFocused != f { fieldFocused = f } }
     }
 
-    /// The iPhone's title: the tab's name (the Needs you tab's list, Recent or Needs you; the Groups tab's group).
+    /// The iPhone's title: the tab's name (the Groups tab's group).
     private var title: String {
         switch tab {
-        case .needsYou: env.nav.needs.title
         case .groups: HomeModel.chosenGroup(model: env.model, group: env.nav.group)?.name ?? tab.title
         default: tab.title
         }
@@ -448,7 +409,7 @@ struct HomeList: View {
         let model = env.model
         let editing = sidebarPick == nil && env.nav.reordering == tab
         let sets = editing ? HomeReorder.sets(tab, model: model) : []
-        let content = editing ? HomeContent.sections([]) : HomeModel.content(tab, model: model, search: search, group: env.nav.group, needs: env.nav.needs)
+        let content = editing ? HomeContent.sections([]) : HomeModel.content(tab, model: model, search: search, group: env.nav.group)
         let sections = if case .sections(let s) = content { s } else { [HomeSection]() }
         let hits: [SearchHit]? = if case .hits(let h) = content { h } else { nil }
         // The keyboard's highlight in the iPad's sidebar while the field has the keyboard (a hardware keyboard's ↓ ↑).
@@ -488,9 +449,8 @@ struct HomeList: View {
                                             model.sidebar.setAgentGroupOpen(kind, !model.sidebar.isAgentGroupOpen(kind))
                                         }
                                     }
-                                } else if tab != .projects {
-                                    // The Projects tab's one section: the tab already says "Projects". A machine's
-                                    // section folds by its header.
+                                } else {
+                                    // A machine's section folds by its header.
                                     MachineHeader(env: env, title: s.title, words: s.words, machineId: s.machineId, fold: s.header)
                                 }
                             }
@@ -577,9 +537,8 @@ struct HomeList: View {
     @ViewBuilder private func empty(searching: Bool) -> some View {
         switch tab {
         case _ where searching: ContentUnavailableView.search(text: search)
-        case .needsYou where env.nav.needs == .recent: ContentUnavailableView(L10n.t("empty.sidebar.noWorkspaces"), systemImage: "clock")
+        case .recent: ContentUnavailableView(L10n.t("empty.sidebar.noWorkspaces"), systemImage: "clock")
         case .needsYou: ContentUnavailableView(L10n.t("empty.sidebar.noAgents"), systemImage: "tray")
-        case .projects: ContentUnavailableView(PL10n.t("home.noProjects"), systemImage: "folder")
         case .groups: EmptyView()
         default: ContentUnavailableView(PL10n.t("home.noMachines"), systemImage: "desktopcomputer")
         }

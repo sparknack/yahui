@@ -2,9 +2,10 @@ import UIKit
 import XCTest
 
 // Home's tab bar on the debug build's made-up fleet (YAHUI_UITEST_DEMO, DemoClient:
-// no hub, no gateway): the five tabs (Settings detached at the end; Projects only while Settings › Appearance ›
-// Group matching projects across machines is on), the search field over every list, Needs you by project with "pane · tab" titles, rows that open in
-// place, the machine order dragged in Settings › Machines (each row with its versions line) and followed by the Machines tab, an agent switched
+// no hub, no gateway): the three tabs All, Recent and Needs you (Settings the gear above the lists; All with the Projects
+// section while Settings › Appearance › Group matching projects across machines is on), the search field over every
+// list, Needs you by project with "pane · tab" titles, rows that open in place, a row's menu without Workspace Group
+// items, the machine order dragged in Settings › Machines (each row with its versions line) and followed by All, an agent switched
 // off in Settings › Account Usage left out of a chat's context popover, the status
 // slot above the tab bar; a screenshot of every tab, light and dark (YAHUI_SHOTS, tabs-*.png).
 
@@ -41,19 +42,30 @@ final class PhoneTabsTests: XCTestCase {
 
     func text(_ s: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", s)).firstMatch }
 
-    /// The tabs, All first, Settings the gear at the top trailing corner of the lists, each screen in light and dark;
-    /// the Projects tab only while projects are grouped across machines (the setting set here, both ways); the search
-    /// field, from the Machines tab.
+    /// The tab bar: exactly All, Recent and Needs you, in that order, whether or not projects are grouped across
+    /// machines (no Projects, Machines or Groups tab).
+    func checkTheBar(_ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        let names = ["All", "Recent", "Needs you"]
+        for name in names {
+            XCTAssertTrue(app.tabBars.buttons[name].waitForExistence(timeout: 15), "\(what): the \(name) tab", file: file, line: line)
+        }
+        let buttons = app.tabBars.firstMatch.buttons
+        XCTAssertEqual(buttons.count, 3, "\(what): three tabs: \(buttons.allElementsBoundByIndex.map { $0.label })", file: file, line: line)
+        let x = names.map { app.tabBars.buttons[$0].frame.midX }
+        XCTAssertTrue(x[0] < x[1] && x[1] < x[2], "\(what): All, Recent, Needs you: \(x)", file: file, line: line)
+        for gone in ["Projects", "Machines", "Groups", "Search", "Settings", "More"] {
+            XCTAssertFalse(app.tabBars.buttons[gone].exists, "\(what): no \(gone) tab", file: file, line: line)
+        }
+    }
+
+    /// The tabs, exactly All, Recent and Needs you, Settings the gear at the top trailing corner of the lists, each
+    /// screen in light and dark; Recent empty at the first launch; All with the Projects section while projects are
+    /// grouped across machines (the setting set here), the tab bar unchanged; the search field, from All.
     func test1EveryTab() {
         for dark in [false, true] {
             let mode = dark ? "dark" : "light"
             launch(dark: dark)
-            for name in ["All", "Needs you", "Machines", "Groups"] {
-                XCTAssertTrue(app.homeTabButton(name).waitForExistence(timeout: 15), "the \(name) tab")
-            }
-            XCTAssertFalse(app.tabBars.buttons["Search"].exists, "no search tab: each list has its field")
-            XCTAssertFalse(app.tabBars.buttons["Settings"].exists, "no Settings tab")
-            XCTAssertLessThan(app.homeTabButton("All").frame.midX, app.homeTabButton("Needs you").frame.midX, "All first")
+            checkTheBar("at launch")
             // The first launch opens All: the machines with their workspaces under their headers, no agents.
             wait(el("home.section.studio"), 15, "All: studio's header")
             XCTAssertTrue(el("home.row.yahui").exists, "All: studio's workspaces")
@@ -61,6 +73,12 @@ final class PhoneTabsTests: XCTestCase {
             let gear = wait(el("home.settings"), 5, "the Settings gear above the list")
             XCTAssertGreaterThan(gear.frame.midX, app.windows.firstMatch.frame.midX, "at the top trailing corner")
             shot("tabs-0-all-\(mode)")
+            // Recent: nothing shown yet on this device.
+            app.showHomeTab("Recent")
+            XCTAssertTrue(app.navigationBars.staticTexts["Recent"].waitForExistence(timeout: 5), "the tab's name above the list")
+            wait(text("No workspaces"), 5, "an empty Recent")
+            XCTAssertFalse(el("home.row.yahui").exists || el("home.row.Tab bar").exists, "neither All's rows nor the agents")
+            shot("tabs-0b-recent-\(mode)")
             app.showHomeTab("Needs you")
             // Needs you: every agent in its group (Active, then Idle folded), the waiting ones first, saying so at their end.
             wait(el("home.row.Tab bar"), 15, "the yahui agent waiting on the user")
@@ -76,27 +94,20 @@ final class PhoneTabsTests: XCTestCase {
             XCTAssertTrue(app.searchFields.firstMatch.exists && app.searchFields.firstMatch.isHittable, "the search field shown")
             XCTAssertLessThan(app.searchFields.firstMatch.frame.maxY, active.frame.minY, "the list under the field")
 
-            // Projects not grouped: no Projects tab. The bar is read from Needs you, not from Settings.
-            app.setGroupProjects(false)
-            app.showHomeTab("Needs you")
-            XCTAssertTrue(app.homeTabButton("Machines").waitForExistence(timeout: 5), "the tab bar")
-            XCTAssertFalse(app.homeTabButton("Projects").exists, "no Projects tab while projects are not grouped")
-            // Grouped: the Projects tab, between Needs you and Machines.
+            // Projects grouped: All's Projects section holds the project on two machines, the bar stays as it was.
+            // The bar is read from Needs you, not from Settings.
             app.setGroupProjects(true)
             app.showHomeTab("Needs you")
-            let projects = app.homeTabButton("Projects")
-            XCTAssertTrue(projects.waitForExistence(timeout: 15), "the Projects tab")
-            XCTAssertLessThan(app.homeTabButton("Needs you").frame.midX, projects.frame.midX, "Projects after Needs you")
-            XCTAssertLessThan(projects.frame.midX, app.homeTabButton("Machines").frame.midX, "Projects before Machines")
+            checkTheBar("projects grouped")
 
-            app.showHomeTab("Projects")
+            app.showHomeTab("All")
+            wait(el("home.section.Projects"), 10, "All's Projects section")
             let carousel = wait(el("home.row.carousel"), 10, "the project on two machines")
             XCTAssertEqual(carousel.value as? String, "collapsed")
             carousel.tap()
             wait(el("home.section.build-box"), 5, "its machines' headers, in place")
             shot("tabs-2-projects-\(mode)")
 
-            app.showHomeTab("Machines")
             let yahui = wait(el("home.row.yahui"), 10, "the repository with its worktrees")
             yahui.tap()
             wait(el("home.row.tab-bar"), 5, "its worktrees, in place")
@@ -109,7 +120,7 @@ final class PhoneTabsTests: XCTestCase {
             shot("tabs-4-settings-\(mode)")
             XCTAssertFalse(app.searchFields.firstMatch.exists && app.searchFields.firstMatch.isHittable, "no search field in Settings")
 
-            app.showHomeTab("Machines")
+            app.showHomeTab("All")
             let field = app.homeSearchField()
             if field.waitForExistence(timeout: 5) {
                 field.tap()
@@ -126,19 +137,20 @@ final class PhoneTabsTests: XCTestCase {
     /// A row that opens its panes goes straight to them (no chevron); the pane screen has no tab bar.
     func test2RowsOpenPanesOrInPlace() {
         launch()
-        el("home.row.Compaction").tap()
+        app.showHomeTab("Needs you")
+        wait(el("home.row.Compaction"), 10, "Compaction in Needs you").tap()
         let capsule = wait(el("pane.tabCapsule"), 10, "the pane screen")
         XCTAssertEqual(capsule.value as? String, "bench", "the agent's tab")
-        XCTAssertFalse(app.homeTabButton("Machines").isHittable, "no tab bar over the pane")
+        XCTAssertFalse(app.homeTabButton("All").isHittable, "no tab bar over the pane")
         el("pane.back").tap()
         wait(el("home.row.Compaction"), 5, "back in Needs you")
         app.terminate()
     }
 
-    /// Settings › Machines: dragged to the top, build-box leads the Machines tab; kept across a relaunch.
+    /// Settings › Machines: dragged to the top, build-box leads All; kept across a relaunch.
     func test3MachineOrder() {
         launch()
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         let studio = wait(el("home.row.meadow"), 10), build = wait(el("home.row.kingfish"), 10)
         XCTAssertLessThan(studio.frame.minY, build.frame.minY, "studio first by default")
         app.showHomeTab("Settings")
@@ -158,14 +170,14 @@ final class PhoneTabsTests: XCTestCase {
         grip.press(forDuration: 0.6, thenDragTo: first, withVelocity: .slow, thenHoldForDuration: 0.4)
         XCTAssertTrue(waitFor(5) { self.el("machine.build-box").frame.minY < self.el("machine.studio").frame.minY }, "dragged above studio")
         shot("tabs-6-machine-order")
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         XCTAssertTrue(waitFor(5) { self.el("home.row.kingfish").frame.minY < self.el("home.row.meadow").frame.minY },
-                      "build-box leads the Machines tab")
+                      "build-box leads All")
         shot("tabs-7-machines-reordered")
         app.terminate()
         app.launchArguments = ["-appearanceTheme", "light"]
         app.launch()
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         wait(el("home.row.kingfish"), 10)
         XCTAssertLessThan(el("home.row.kingfish").frame.minY, el("home.row.meadow").frame.minY, "kept")
         app.terminate()
@@ -176,22 +188,22 @@ final class PhoneTabsTests: XCTestCase {
         for dark in [false, true] {
             launch(dark: dark, netDebug: true)
             let cap = wait(el("netCapsule"), 10, "the Network debug capsule")
-            let bar = app.homeTabButton("Machines")
+            let bar = app.homeTabButton("All")
             XCTAssertLessThan(cap.frame.maxY, bar.frame.minY + 1, "above the tab bar")
             shot("tabs-8-network-debug-\(dark ? "dark" : "light")")
-            app.showHomeTab("Machines")
+            app.showHomeTab("Recent")
             XCTAssertTrue(el("netCapsule").waitForExistence(timeout: 5), "on the other tabs too")
             app.terminate()
         }
     }
 
-    /// The search field over Needs you, pulled down from the top of the list: the hits from everything in place of its rows.
+    /// The search field over Needs you, shown under the title: the hits from everything in place of its rows.
     func test5NeedsYouSearches() {
         launch()
         app.showHomeTab("Needs you")
         wait(el("home.row.Tab bar"), 15, "Needs you")
         sleep(1)
-        XCTAssertFalse(app.searchFields.firstMatch.exists && app.searchFields.firstMatch.isHittable, "at rest after launch: the search field hidden")
+        XCTAssertTrue(app.searchFields.firstMatch.exists && app.searchFields.firstMatch.isHittable, "at rest: the search field shown under the title")
         let field = app.homeSearchField()
         XCTAssertTrue(field.waitForExistence(timeout: 5), "the search field, pulled down")
         XCTAssertTrue(waitFor(3) { field.isHittable }, "a pull-down shows it")
@@ -217,7 +229,7 @@ final class PhoneTabsTests: XCTestCase {
         else { claude.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap() }
         XCTAssertTrue(waitFor(5) { claude.value as? String == "0" }, "Claude Code switched off")
         shot("tabs-10-account-usage")
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         wait(el("home.row.kingfish"), 15, "kingfish on build-box").tap()
         let ring = wait(el("composer.ring"), 15, "the context ring")
         XCTAssertTrue(waitFor(10) { ring.isEnabled }, "the ring can be pressed")
@@ -234,7 +246,7 @@ final class PhoneTabsTests: XCTestCase {
     }
 
     /// A muted tab (`YAHUI_UITEST_DEMO_MUTED`: meadow's bench, its Claude waiting): its agent stays in Needs you without
-    /// saying it waits and is out of the tab's badge, while the other agents still wait; meadow's row in Machines has no dot and no
+    /// saying it waits and is out of the tab's badge, while the other agents still wait; meadow's row in All has no dot and no
     /// "needs you"; on its pane screen the capsule and the tab list's row carry the muted glyph ("Muted").
     func test7AMutedTabIsLeftOut() {
         launch()
@@ -251,7 +263,7 @@ final class PhoneTabsTests: XCTestCase {
         XCTAssertTrue(el("home.row.Index build").label.contains("Needs you"), "the others still wait")
         needsBadge(is: 3, "the badge without it")
         shot("tabs-12-needs-you-muted")
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         let meadow = wait(el("home.row.meadow"), 10, "meadow")
         XCTAssertFalse(meadow.label.localizedCaseInsensitiveContains("needs you"), "no dot and no state: \(meadow.label)")
         meadow.tap()
@@ -271,6 +283,7 @@ final class PhoneTabsTests: XCTestCase {
     /// Tab, which brings the agent back.
     func test8MuteByTouch() {
         launch()
+        app.showHomeTab("Needs you")
         let bench = wait(el("home.row.Compaction"), 15, "bench's agent in Needs you")
         needsBadge(is: 4, "four agents wait")
         bench.press(forDuration: 1.2)
@@ -296,6 +309,32 @@ final class PhoneTabsTests: XCTestCase {
         el("pane.back").tap()
         wait(el("home.row.Index build"), 5, "back in Needs you, its agent there again")
         needsBadge(is: 3, "bench's agent still muted")
+        app.terminate()
+    }
+
+    /// Workspace Groups are not offered: a workspace's long-press menu (meadow on All, and again under Recent once it was
+    /// shown) has its own items but no Add to Workspace Group, New Workspace Group… or Remove from.
+    func test9RowMenuHasNoWorkspaceGroupItems() {
+        launch()
+        func label(_ prefix: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+        }
+        func checkMenu(_ what: String) {
+            wait(el("home.row.meadow"), 10, "meadow \(what)").press(forDuration: 1.2)
+            wait(label("Rename"), 5, "meadow's menu \(what)")
+            for item in ["Add to Workspace Group", "New Workspace Group", "Remove from"] {
+                XCTAssertFalse(label(item).exists, "no \(item) in meadow's menu \(what)")
+            }
+            shot("tabs-16-row-menu-\(what.replacingOccurrences(of: " ", with: "-"))")
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88)).tap()
+            XCTAssertTrue(label("Rename").waitForNonExistence(timeout: 5), "the menu closed \(what)")
+        }
+        checkMenu("on All")
+        el("home.row.meadow").tap()
+        wait(el("pane.back"), 10, "meadow's pane screen").tap()
+        XCTAssertTrue(waitFor(10) { self.app.onHome }, "Home")
+        app.showHomeTab("Recent")
+        checkMenu("under Recent")
         app.terminate()
     }
 

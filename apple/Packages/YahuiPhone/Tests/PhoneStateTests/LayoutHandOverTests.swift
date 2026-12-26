@@ -63,22 +63,22 @@ import Testing
         nav.tab = .groups
         nav.followWindow(w1, sidebarTab: .needsYou)
         #expect(nav.tab == .needsYou && nav.path == [.workspace(w1)])
-        nav.setPath([.group(rowId: "g", title: "yahui"), .workspace(w1)], for: .machines)
-        nav.followWindow(w2, sidebarTab: .machines)
-        #expect(nav.tab == .machines && nav.path == [.group(rowId: "g", title: "yahui"), .workspace(w2)])
-        #expect(PhoneNavigation(storage: storage).path(for: .machines) == nav.path, "kept for the next launch")
-        #expect(PhoneNavigation(storage: storage).tab == .machines)
+        nav.setPath([.group(rowId: "g", title: "yahui"), .workspace(w1)], for: .all)
+        nav.followWindow(w2, sidebarTab: .all)
+        #expect(nav.tab == .all && nav.path == [.group(rowId: "g", title: "yahui"), .workspace(w2)])
+        #expect(PhoneNavigation(storage: storage).path(for: .all) == nav.path, "kept for the next launch")
+        #expect(PhoneNavigation(storage: storage).tab == .all)
     }
 
     /// A list pushed or popped in the sidebar after the pick sets the stack to its lists (the
     /// workspace goes with them): the fold puts the workspace back on top of the lists shown.
     @Test func theFoldOpensThePickUnderTheListsShown() {
         let nav = PhoneNavigation(storage: MemoryStorage())
-        nav.tab = .machines
-        nav.layoutChanged(toWindow: true, sidebarTab: .machines)
-        nav.followWindow(w1, sidebarTab: .machines)
-        nav.setPath([.group(rowId: "g", title: "yahui")], for: .machines)
-        nav.layoutChanged(toWindow: false, sidebarTab: .machines)
+        nav.tab = .all
+        nav.layoutChanged(toWindow: true, sidebarTab: .all)
+        nav.followWindow(w1, sidebarTab: .all)
+        nav.setPath([.group(rowId: "g", title: "yahui")], for: .all)
+        nav.layoutChanged(toWindow: false, sidebarTab: .all)
         #expect(nav.path == [.group(rowId: "g", title: "yahui"), .workspace(w1)])
     }
 
@@ -86,16 +86,16 @@ import Testing
     /// window does not carry into the next.
     @Test func withoutAPickTheIPhoneOpensWhereItWas() {
         let nav = PhoneNavigation(storage: MemoryStorage())
-        nav.tab = .machines
-        nav.layoutChanged(toWindow: true, sidebarTab: .machines)
-        nav.layoutChanged(toWindow: false, sidebarTab: .machines)
+        nav.tab = .all
+        nav.layoutChanged(toWindow: true, sidebarTab: .all)
+        nav.layoutChanged(toWindow: false, sidebarTab: .all)
         #expect(nav.path == [])
-        nav.layoutChanged(toWindow: true, sidebarTab: .machines)
-        nav.followWindow(w1, sidebarTab: .machines)
-        nav.layoutChanged(toWindow: false, sidebarTab: .machines)
+        nav.layoutChanged(toWindow: true, sidebarTab: .all)
+        nav.followWindow(w1, sidebarTab: .all)
+        nav.layoutChanged(toWindow: false, sidebarTab: .all)
         nav.popToHome()
-        nav.layoutChanged(toWindow: true, sidebarTab: .machines)
-        nav.layoutChanged(toWindow: false, sidebarTab: .machines)
+        nav.layoutChanged(toWindow: true, sidebarTab: .all)
+        nav.layoutChanged(toWindow: false, sidebarTab: .all)
         #expect(nav.path == [])
     }
 }

@@ -76,7 +76,7 @@ final class SeenTests: XCTestCase {
         wait(el("home.row.Tab bar"), 15, "Needs you's list")
         if !scratchRow.waitForExistence(timeout: 5) { print("NEEDS ROWS \(rows())") }
         wait(scratchRow, 1, "Scratch, done, in Needs you")
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         let kingfish = wait(el("home.row.kingfish"), 10, "kingfish")
         XCTAssertTrue(kingfish.label.contains("done"), "kingfish done: \(kingfish.label)")
         XCTAssertTrue(keeps(self.el("home.row.kingfish"), "done"), "listed on Home: still done: \(kingfish.label)")
@@ -122,12 +122,12 @@ final class SeenTests: XCTestCase {
     func test2PadWindowTab() throws {
         try XCTSkipIf(!pad, "iPad only")
         app.launch()
-        let machines = el("sidebar.tab.machines")
-        if !machines.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
+        let all = el("sidebar.tab.all")
+        if !all.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
         wait(el("sidebar.tab.needsYou"), 5, "the Needs you chip").tap()
         wait(el("needs.group.active"), 15, "Needs you's list")
         XCTAssertTrue(reveal(scratchRow), "Scratch, done, in Needs you: \(rows())")
-        machines.tap()
+        all.tap()
         let kingfish = wait(el("home.row.kingfish"), 10, "kingfish")
         XCTAssertTrue(kingfish.label.contains("done"), "kingfish done: \(kingfish.label)")
 
@@ -137,7 +137,6 @@ final class SeenTests: XCTestCase {
         XCTAssertTrue(waitFor(5) { self.el("tab.capsule.m-studio-w4-t0").isSelected }, "bench displayed")
         XCTAssertTrue(keeps(self.el("home.row.kingfish"), "done"), "kingfish not in the window: still done")
         el("sidebar.tab.needsYou").tap()
-        if el("needs.picker").waitForExistence(timeout: 3) { el("needs.pick.needsYou").tap() }
         wait(el("needs.group.active"), 5, "Needs you's list")
         XCTAssertTrue(reveal(scratchRow), "Scratch in Needs you's list: \(rows())")
         XCTAssertTrue(keeps(self.scratchRow, "Scratch", for: 3), "another tab's pane: still done")
@@ -148,7 +147,7 @@ final class SeenTests: XCTestCase {
         XCTAssertTrue(waitFor(5) { notes.isSelected }, "notes displayed")
         XCTAssertTrue(scratchRow.waitForNonExistence(timeout: 10), "Scratch idle: gone from Needs you")
         shot("seen-5-pad-tab-shown-idle")
-        machines.tap()
+        all.tap()
         XCTAssertTrue(el("home.row.kingfish").label.contains("done"), "kingfish still done: \(el("home.row.kingfish").label)")
         // kingfish in the window: idle, its done coin gone (an idle agent has no coin).
         el("home.row.kingfish").tap()

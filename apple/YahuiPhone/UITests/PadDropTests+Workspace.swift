@@ -2,7 +2,7 @@ import UIKit
 import XCTest
 
 // A plate carried onto a workspace's row in the iPad's sidebar, on the debug build's made-up fleet (YAHUI_UITEST_DEMO,
-// DemoClient: its runtime lists `pane.move:other_workspace`): meadow's notes shown beside the sidebar's Machines list,
+// DemoClient: its runtime lists `pane.move:other_workspace`): meadow's notes shown beside the sidebar's All list,
 // the repository yahui opened in place so its worktree tab-bar (studio's, the runtime meadow is on) shows; kingfish is
 // build-box's, another machine. Let go on tab-bar's row, the chat plate goes into a new tab there and the window
 // follows it. Resting there, tab-bar opens and the drag goes on onto its plate or its ＋; let go over nothing after
@@ -18,10 +18,10 @@ extension PadDropTests {
         app.launchArguments = ["-YahuiReset", "-appearanceTheme", env["YAHUI_THEME"] ?? "light"]
         app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
         app.launch()
-        let machines = el("sidebar.tab.machines")
-        if !machines.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
-        XCTAssertTrue(machines.waitForExistence(timeout: 10), "the sidebar")
-        machines.tap()
+        let allChip = el("sidebar.tab.all")
+        if !allChip.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
+        XCTAssertTrue(allChip.waitForExistence(timeout: 10), "the sidebar")
+        allChip.tap()
         XCTAssertTrue(el("home.row.meadow").waitForExistence(timeout: 20), "the demo workspace in the sidebar")
         el("home.row.meadow").tap()
         XCTAssertTrue(text("notes").waitForExistence(timeout: 15), "meadow's tabs")
@@ -309,12 +309,12 @@ extension PadDropTests {
         app.launchArguments = ["-YahuiReset", "-appearanceTheme", env["YAHUI_THEME"] ?? "light"]
         app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
         app.launch()
-        let machines = el("sidebar.tab.machines")
+        let allChip = el("sidebar.tab.all")
         let toggle = app.buttons.matching(NSPredicate(format: "label == 'Hide Sidebar' OR label == 'Show Sidebar'")).firstMatch
-        if !machines.waitForExistence(timeout: 20), toggle.exists, toggle.label == "Show Sidebar" { toggle.tap() }
-        XCTAssertTrue(machines.waitForExistence(timeout: 10), "the sidebar")
+        if !allChip.waitForExistence(timeout: 20), toggle.exists, toggle.label == "Show Sidebar" { toggle.tap() }
+        XCTAssertTrue(allChip.waitForExistence(timeout: 10), "the sidebar")
         largestTerminalFont()
-        machines.tap()
+        allChip.tap()
         XCTAssertTrue(el("home.row.meadow").waitForExistence(timeout: 20), "the demo workspace in the sidebar")
         el("home.row.meadow").tap()
         XCTAssertTrue(text("notes").waitForExistence(timeout: 15), "meadow's tabs")

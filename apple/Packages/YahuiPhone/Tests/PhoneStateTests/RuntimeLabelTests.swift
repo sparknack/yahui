@@ -75,8 +75,8 @@ import Testing
     @Test func onTheRuntimeFollowsTheMachine() {
         let m = model()
         #expect(m.preferences.showBackends, "on by default")
-        #expect(HomeModel.sections(.machines, model: m).map(\.detail) == ["herdr · default", "herdr-core · main"])
-        #expect(HomeReorder.sets(.machines, model: m).map(\.label) == [RuntimeLabel(machine: "machine-a", runtime: "herdr · default"),
+        #expect(HomeModel.machines(model: m).map(\.detail) == ["herdr · default", "herdr-core · main"])
+        #expect(HomeReorder.machines(model: m).map(\.label) == [RuntimeLabel(machine: "machine-a", runtime: "herdr · default"),
                                                                        RuntimeLabel(machine: "machine-a", runtime: "herdr-core · main")])
         #expect(RecentWorkspaces.entry(WorkspaceRef(machineId: "m1", workspaceId: "w3"), model: m).label
                 == RuntimeLabel(machine: "machine-a", runtime: "herdr-core · main"))
@@ -85,12 +85,12 @@ import Testing
     @Test func offTheMachineAloneInTwoSections() {
         let m = model()
         m.preferences.showBackends = false
-        let sections = HomeModel.sections(.machines, model: m)
+        let sections = HomeModel.machines(model: m)
         #expect(sections.map(\.title) == ["machine-a", "machine-a"])
         #expect(sections.map(\.detail) == [nil, nil])
         #expect(sections.map(\.id) == ["m#r1", "m#r2"], "still one section per runtime")
         #expect(sections.map { $0.rows.map(\.id) } == [["w1", "w2"], ["w3"]])
-        let sets = HomeReorder.sets(.machines, model: m)
+        let sets = HomeReorder.machines(model: m)
         #expect(sets.map(\.label) == [RuntimeLabel(machine: "machine-a"), RuntimeLabel(machine: "machine-a")])
         #expect(sets.map { $0.rows.map(\.id) } == [["w1", "w2"], ["w3"]])
         let a = RecentWorkspaces.entry(WorkspaceRef(machineId: "m1", workspaceId: "w1"), model: m)
@@ -99,7 +99,7 @@ import Testing
         #expect(a.workspace != b.workspace, "two entries, not one")
         // Back on: written again.
         m.preferences.showBackends = true
-        #expect(HomeModel.sections(.machines, model: m).map(\.detail) == ["herdr · default", "herdr-core · main"])
+        #expect(HomeModel.machines(model: m).map(\.detail) == ["herdr · default", "herdr-core · main"])
     }
 
     @Test func theRule() {

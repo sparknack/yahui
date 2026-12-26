@@ -61,9 +61,9 @@ final class PadDialogsTests: XCTestCase {
         app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
         if agents { app.launchEnvironment["YAHUI_UITEST_DEMO_AGENTS"] = "1" }
         app.launch()
-        let machines = el("sidebar.tab.machines")
-        if !machines.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
-        if machines.waitForExistence(timeout: 10) { machines.tap() }
+        let allChip = el("sidebar.tab.all")
+        if !allChip.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
+        if allChip.waitForExistence(timeout: 10) { allChip.tap() }
         XCTAssertTrue(el("home.row.meadow").waitForExistence(timeout: 20), "the demo workspaces in the sidebar")
         // The simulator drops the first key the runner types after a launch: a key that does nothing.
         app.typeKey(XCUIKeyboardKey.F1, modifierFlags: [])
@@ -308,10 +308,16 @@ final class PadDialogsTests: XCTestCase {
             rowMenu("meadow", "Rename")
             take("renameWorkspace", app.alerts.firstMatch) { cancelAlert() }
 
+            // New Workspace Group…: only while Workspace Groups are offered (else the menu has no group item: closed).
             el("home.row.meadow").press(forDuration: 1.2)
-            if label("Add to Workspace Group").waitForExistence(timeout: 4) { label("Add to Workspace Group").tap() }
-            if label("New Workspace Group").waitForExistence(timeout: 4) { label("New Workspace Group").tap() }
-            take("newGroup", app.alerts.firstMatch) { cancelAlert() }
+            if label("Add to Workspace Group").waitForExistence(timeout: 4) {
+                label("Add to Workspace Group").tap()
+                if label("New Workspace Group").waitForExistence(timeout: 4) { label("New Workspace Group").tap() }
+                take("newGroup", app.alerts.firstMatch) { cancelAlert() }
+            } else {
+                outside()
+                sleep(1)
+            }
 
             el("home.row.meadow").tap()
             sleep(1)

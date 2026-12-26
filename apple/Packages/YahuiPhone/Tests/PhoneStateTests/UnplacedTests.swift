@@ -32,7 +32,7 @@ import Testing
 
     @Test func theMachinesOwnAreItsSectionsLastGroupLiveOnly() throws {
         let m = model()
-        let s = try #require(HomeModel.sections(.machines, model: m).first)
+        let s = try #require(HomeModel.machines(model: m).first)
         let group = try #require(s.rows.last)
         #expect(group.id == SidebarItem.unplacedId(s.id))
         #expect(group.title == L10n.t("sidebar.unplaced") && group.expandsInPlace)
@@ -45,7 +45,7 @@ import Testing
     /// its Unplaced group last; a workspace without any stays a row that opens its panes.
     @Test func aWorkspacesOwnAreUnderIt() throws {
         let m = model()
-        let rows = try #require(HomeModel.sections(.machines, model: m).first).rows
+        let rows = try #require(HomeModel.machines(model: m).first).rows
         let w1 = try #require(rows.first { $0.id == "w1" })
         #expect(w1.kind == .group)
         #expect(w1.children.map(\.id) == ["w1#self", SidebarItem.unplacedId("w1")])
@@ -57,13 +57,13 @@ import Testing
     /// A runtime that cannot unplace lists none (the derived list's rule).
     @Test func noneWhereTheRuntimeCannotUnplace() throws {
         let m = model(capabilities: [])
-        let rows = try #require(HomeModel.sections(.machines, model: m).first).rows
+        let rows = try #require(HomeModel.machines(model: m).first).rows
         #expect(rows.map(\.id) == ["w1", "w2"])
     }
 
     @Test func theMenus() throws {
         let m = model()
-        let group = try #require(HomeModel.sections(.machines, model: m).first?.rows.last)
+        let group = try #require(HomeModel.machines(model: m).first?.rows.last)
         #expect(HomeActions.menu(for: group, sidebar: nil, agentPane: nil) == .empty)
         #expect(HomeActions.menu(for: group.children[0], sidebar: nil, agentPane: nil) == .terminal(machineId: "m1", terminalId: "t1"))
         #expect(HomeActions.terminalItems == [.openInNewTab, .openBeside, .openBelow, .end])

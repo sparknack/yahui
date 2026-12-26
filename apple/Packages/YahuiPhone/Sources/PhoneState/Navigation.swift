@@ -3,18 +3,12 @@ import Foundation
 import Observation
 
 /// Home's tabs (the tab bar of the HIG; the iPad sidebar's filter chips, `HomeChip`): everything (the projects on
-/// several machines and every machine's workspaces), the agents that wait on the user, projects on several machines,
-/// every machine's own workspaces, a Workspace Group's members (only while there is a group). Settings is not a tab
-/// (the gear above the lists on iPhone, in the sidebar's foot on iPad), nor is search: one search field over every
-/// list searches everything.
+/// several machines and every machine's workspaces), the workspaces shown in the last 24 hours on any device
+/// (`AppModel.recentWorkspaces`), the agents that wait on the user, a Workspace Group's members (only while there is a
+/// group: none while Workspace Groups are not offered). Settings is not a tab (the gear above the lists on iPhone, in
+/// the sidebar's foot on iPad), nor is search: one search field over every list searches everything.
 public enum HomeTab: String, Codable, CaseIterable, Sendable {
-    case all, needsYou, projects, machines, groups
-}
-
-/// What the Needs you tab lists, chosen in the column over its tab bar item: the agents that wait
-/// on the user, or the workspaces shown in the last 24 hours on any device (`AppModel.recentWorkspaces`).
-public enum NeedsList: String, Codable, CaseIterable, Sendable {
-    case needsYou, recent
+    case all, recent, needsYou, groups
 }
 
 /// One screen of a Home tab's navigation stack (design: Workspace window ›
@@ -33,8 +27,7 @@ public enum PhoneRoute: Hashable, Codable, Sendable {
 /// reopening the app returns to the same tab and pane.
 @MainActor @Observable public final class PhoneNavigation {
     struct Saved: Codable, Equatable {
-        /// The tab's raw value: one that is not a tab (an earlier build's search or settings tab) reads as All, and
-        /// the rest of the saved state is kept.
+        /// The tab's raw value: one that is not a tab reads as All, and the rest of the saved state is kept.
         var tab: String?
         /// Each tab's stack, by the tab's raw value.
         var paths: [String: [PhoneRoute]]?
@@ -44,8 +37,6 @@ public enum PhoneRoute: Hashable, Codable, Sendable {
         var expanded: [String]?
         /// The Groups tab's group (`SidebarGroupRow.id`).
         var group: String?
-        /// What the Needs you tab lists (absent: Needs you).
-        var needs: NeedsList?
     }
 
     /// The Home tab shown. Another tab ends the list's edit state (`reordering`).
@@ -77,10 +68,6 @@ public enum PhoneRoute: Hashable, Codable, Sendable {
     public private(set) var group: String?
     /// The Groups tab's column of groups is up.
     public var groupPickerOpen = false
-    /// What the Needs you tab lists; its tab bar item shows the choice.
-    public private(set) var needs: NeedsList
-    /// The Needs you tab's column (Needs you, Recent) is up.
-    public var needsPickerOpen = false
     /// The tab list (pull down on the tab capsule) is open.
     public var tabListOpen = false
     /// The pane switcher (Switch Pane…, or a drag from the pane button) is open.
@@ -123,7 +110,6 @@ public enum PhoneRoute: Hashable, Codable, Sendable {
         modes = s.modes
         expanded = Set(s.expanded ?? [])
         group = s.group
-        needs = s.needs ?? .needsYou
     }
 
     public func path(for tab: HomeTab) -> [PhoneRoute] { paths[tab] ?? [] }
@@ -145,50 +131,38 @@ public enum PhoneRoute: Hashable, Codable, Sendable {
         search = ""
         closePopups()
         groupPickerOpen = false
-        needsPickerOpen = false
         reordering = tab
     }
 
     /// Done, or the app gone to the background: the list leaves its edit state.
     public func endReorder() { reordering = nil }
 
-    /// A tap on a tab bar item, the shown one too: Groups and Needs you put their column up (or,
-    /// up, take it down); any other tab takes them down. Needs you's column goes up only over its
-    /// list, not over a pane screen its stack ends in.
+    /// A tap on a tab bar item, the shown one too: Groups puts its column up (or, up, takes it
+    /// down); any other tab takes it down.
     public func tapTab(_ t: HomeTab) {
         groupPickerOpen = t == .groups && !(tab == .groups && groupPickerOpen)
-        needsPickerOpen = t == .needsYou && path(for: .needsYou).isEmpty && !(tab == .needsYou && needsPickerOpen)
         tab = t
     }
 
-    /// Needs you or Recent picked in the Needs you tab's column: the tab lists it, its list on top.
-    public func chooseNeeds(_ list: NeedsList) {
-        needsPickerOpen = false
-        if needs != list {
-            needs = list
-            save()
-        }
-        tab = .needsYou
-        setPath([], for: .needsYou)
+    /// A list chosen another way than its tab bar item (an iPad chip): it is shown, its list on top.
+    public func showList(_ t: HomeTab) {
+        groupPickerOpen = false
+        tab = t
+        setPath([], for: t)
     }
 
     /// The Groups tab is in the bar: with at least one group (cached ones count), and while it
     /// is the tab shown (until `followGroups` moves it once the catalogs are current).
     public func showsGroupsTab(groups: [String]) -> Bool { !groups.isEmpty || tab == .groups }
 
-    /// The Projects tab is in the bar only while projects are grouped across machines
-    /// (`AppPreferences.groupProjects`).
-    public func showsProjectsTab(grouped: Bool) -> Bool { grouped }
-
-    /// The lists in the tab bar, in order: All first.
-    public func barTabs(grouped: Bool, groups: [String]) -> [HomeTab] {
-        [.all, .needsYou] + (showsProjectsTab(grouped: grouped) ? [.projects] : []) + [.machines]
-            + (showsGroupsTab(groups: groups) ? [.groups] : [])
+    /// The lists in the tab bar, in order: All, Recent, Needs you, then Groups while it shows.
+    public func barTabs(groups: [String]) -> [HomeTab] {
+        [.all, .recent, .needsYou] + (showsGroupsTab(groups: groups) ? [.groups] : [])
     }
 
     /// The list Home shows in the iPad's sidebar: the shown tab while it is in the bar, else the bar's first.
-    public func sidebarTab(grouped: Bool, groups: [String]) -> HomeTab {
-        let bar = barTabs(grouped: grouped, groups: groups)
+    public func sidebarTab(groups: [String]) -> HomeTab {
+        let bar = barTabs(groups: groups)
         return bar.contains(tab) ? tab : bar[0]
     }
 
@@ -224,12 +198,6 @@ public enum PhoneRoute: Hashable, Codable, Sendable {
         reordering = nil
         guard !toWindow, let ref = windowPick else { return }
         followWindow(ref, sidebarTab: sidebarTab)
-    }
-
-    /// Projects not grouped: a Projects tab shown moves to Machines, where its workspaces
-    /// are now. Its stack is kept for when the setting comes back on.
-    public func followProjects(grouped: Bool) {
-        if !grouped, tab == .projects { tab = .machines }
     }
 
     /// A group picked in the column: the Groups tab shows it, its list on top.
@@ -338,7 +306,7 @@ public enum PhoneRoute: Hashable, Codable, Sendable {
 
     private func save() {
         let saved = Dictionary(uniqueKeysWithValues: paths.map { ($0.key.rawValue, $0.value) })
-        storage.save(Saved(tab: tab.rawValue, paths: saved, modes: modes, expanded: expanded.sorted(), group: group, needs: needs),
+        storage.save(Saved(tab: tab.rawValue, paths: saved, modes: modes, expanded: expanded.sorted(), group: group),
                      forKey: Self.key)
     }
 }

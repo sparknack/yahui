@@ -1,11 +1,10 @@
 import UIKit
 import XCTest
 
-// The columns that grow from a tab's item (Needs you: the two lists; Groups: the groups) on an iPhone whose tab bar
-// stands upright on a side of the screen: each stands in the content, beside its item and at its height, grows from
-// the bar's side, and leaves the bar free, so another tab is one tap away while a column is open. A tap beside a
-// column closes it. On the debug build's made-up fleet (YAHUI_UITEST_DEMO). Skipped where the tab bar lies along
-// the bottom.
+// The column that grows from the Groups item on an iPhone whose tab bar stands upright on a side of the screen: it
+// stands in the content, beside its item and at its height, grows from the bar's side, and leaves the bar free, so
+// another tab is one tap away while it is open. A tap beside it closes it. Recent and Needs you are plain tabs, with
+// no column. On the debug build's made-up fleet (YAHUI_UITEST_DEMO). Skipped where the tab bar lies along the bottom.
 
 final class SideBarTabColumnTests: XCTestCase {
     let env = ProcessInfo.processInfo.environment
@@ -20,11 +19,12 @@ final class SideBarTabColumnTests: XCTestCase {
         app.launchArguments = ["-YahuiReset", "-appearanceTheme", "light"]
         app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
         app.launch()
-        let all = app.homeTabButton("All"), machines = app.homeTabButton("Machines")
-        try XCTSkipUnless(all.waitForExistence(timeout: 15) && machines.waitForExistence(timeout: 5), "the window is wide: no tab bar")
-        try XCTSkipUnless(abs(all.frame.midX - machines.frame.midX) < 1 && machines.frame.minY > all.frame.midY,
-                          "the tab bar lies along the bottom: no bar on a side (\(all.frame), \(machines.frame))")
-        bar = all.frame.union(app.homeTabButton("Groups").frame)
+        let all = app.homeTabButton("All"), needs = app.homeTabButton("Needs you")
+        try XCTSkipUnless(all.waitForExistence(timeout: 15) && needs.waitForExistence(timeout: 5), "the window is wide: no tab bar")
+        try XCTSkipUnless(abs(all.frame.midX - needs.frame.midX) < 1 && needs.frame.minY > all.frame.midY,
+                          "the tab bar lies along the bottom: no bar on a side (\(all.frame), \(needs.frame))")
+        let groups = app.homeTabButton("Groups")
+        bar = all.frame.union(groups.exists ? groups.frame : needs.frame)
     }
 
     func shot(_ name: String) {
@@ -34,7 +34,7 @@ final class SideBarTabColumnTests: XCTestCase {
 
     func el(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
 
-    /// The open column of `name` (`needs`, `groups`) stands beside the item of `tab`.
+    /// The open column of `name` (`groups`) stands beside the item of `tab`.
     func checkColumn(_ name: String, tab: String) {
         let column = el("\(name).picker")
         XCTAssertTrue(column.waitForExistence(timeout: 5), "missing the column of \(tab)")
@@ -49,28 +49,35 @@ final class SideBarTabColumnTests: XCTestCase {
         XCTAssertLessThanOrEqual(el("\(name).outside").frame.maxX, bar.minX, "the bar stays free: \(el("\(name).outside").frame)")
     }
 
-    func test1TheColumnsStandBesideTheirItems() {
-        app.homeTabButton("Needs you").tap()
-        checkColumn("needs", tab: "Needs you")
-        shot("sidebar-column-1-needs")
-        // Another tab, one tap away.
-        app.homeTabButton("All").tap()
-        XCTAssertTrue(el("needs.picker").waitForNonExistence(timeout: 5), "the column goes with its tab")
-        XCTAssertTrue(app.navigationBars["All"].waitForExistence(timeout: 5), "All is shown")
-
+    func test1TheColumnsStandBesideTheirItems() throws {
+        throw XCTSkip("Workspace Groups are not offered")
         app.homeTabButton("Groups").tap()
         checkColumn("groups", tab: "Groups")
         shot("sidebar-column-2-groups")
+        // Another tab, one tap away.
+        app.homeTabButton("All").tap()
+        XCTAssertTrue(el("groups.picker").waitForNonExistence(timeout: 5), "the column goes with its tab")
+        XCTAssertTrue(app.navigationBars["All"].waitForExistence(timeout: 5), "All is shown")
         // A tap beside it, in the content.
+        app.homeTabButton("Groups").tap()
+        checkColumn("groups", tab: "Groups")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).tap()
         XCTAssertTrue(el("groups.picker").waitForNonExistence(timeout: 5), "a tap beside the column closes it")
+    }
 
-        // The second list of Needs you, picked from the column.
-        app.homeTabButton("Needs you").tap()
-        let recent = el("needs.pick.recent")
-        XCTAssertTrue(recent.waitForExistence(timeout: 5), "missing Recent in the column")
+    /// The bar on the side holds All, Recent and Needs you, one over the other; Recent and Needs you show their lists
+    /// at once, with no column.
+    func test2RecentAndNeedsYouAreTabsWithoutAColumn() {
+        let all = app.homeTabButton("All"), recent = app.homeTabButton("Recent"), needs = app.homeTabButton("Needs you")
+        XCTAssertTrue(recent.waitForExistence(timeout: 5), "the Recent item")
+        XCTAssertTrue(all.frame.midY < recent.frame.midY && recent.frame.midY < needs.frame.midY, "All, Recent, Needs you, top down")
+        XCTAssertFalse(app.homeTabButton("Groups").exists, "no Groups item: Workspace Groups are not offered")
         recent.tap()
         XCTAssertTrue(app.navigationBars["Recent"].waitForExistence(timeout: 5), "Recent is shown")
-        XCTAssertTrue(el("needs.picker").waitForNonExistence(timeout: 5), "the column closed with the pick")
+        XCTAssertFalse(el("groups.picker").exists, "no column over Recent")
+        needs.tap()
+        XCTAssertTrue(app.navigationBars["Needs you"].waitForExistence(timeout: 5), "Needs you is shown")
+        XCTAssertTrue(el("needs.group.active").waitForExistence(timeout: 5), "its agents")
+        shot("sidebar-column-1-none")
     }
 }

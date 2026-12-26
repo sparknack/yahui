@@ -231,7 +231,7 @@ private struct AppearancePage: View {
                     Text(L10n.t("settings.groupProjectsDetail"))
                 }
                 .debugFrame("settings-group-projects")
-                GroupHomePicker(model: model)
+                if model.sidebar.groupsOffered { GroupHomePicker(model: model) }
             }
             // Drops the runtime carries out in several steps (`PaneDropSetting`): offered only while on.
             Section(PaneDropSetting.sectionTitle) {

@@ -248,7 +248,7 @@ extension ZeroKitTouchChatTests {
         wait(el("settings.appearance"), 10, "Settings › Appearance").tap()
         wait(app.buttons["ZeroKit"], 5, "the ZeroKit segment").tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         wait(el("home.row.meadow"), 15, "meadow on studio").tap()
         wait(el("pane.map"), 10, "the pane button").tap()
         wait(el("pane.menu.changes"), 5, "the pane menu's Changes").tap()

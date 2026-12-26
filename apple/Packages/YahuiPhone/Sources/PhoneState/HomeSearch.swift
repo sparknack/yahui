@@ -19,9 +19,9 @@ public enum HomeHitOpening: Equatable, Sendable {
     case tab(WorkspaceRef, tabId: String)
     case pane(PaneLocation)
     case peek(TerminalPeek)
-    /// The Machines tab at the machine's section (its machine id).
+    /// All at the machine's section (its machine id).
     case machine(String)
-    /// The Projects tab at the project's row.
+    /// All at the project's row.
     case project(String)
     /// The Groups tab on the group (`SidebarGroupRow.id`).
     case group(String)
@@ -89,10 +89,10 @@ extension PhoneNavigation {
         case .peek(let p):
             if model.canPeek(terminalId: p.terminalId, machineId: p.machineId) { model.showPeek(terminalId: p.terminalId, machineId: p.machineId) }
         case .machine(let m):
-            showList(.machines, reveal: .machine(m))
+            showList(.all, reveal: .machine(m))
         case .project(let id):
             setExpanded(id, true)
-            showList(showsProjectsTab(grouped: model.preferences.groupProjects) ? .projects : .machines, reveal: .row(id))
+            showList(.all, reveal: .row(id))
         case .group(let id):
             search = ""
             chooseGroup(id)
@@ -105,7 +105,6 @@ extension PhoneNavigation {
         search = ""
         closePopups()
         groupPickerOpen = false
-        needsPickerOpen = false
         tab = t
         setPath([], for: t)
         reveal = r

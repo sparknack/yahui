@@ -2,9 +2,10 @@ import UIKit
 import XCTest
 
 // The home lists as drawn, on the debug build's made-up fleet (YAHUI_UITEST_DEMO, DemoClient, with a done agent:
-// YAHUI_UITEST_DEMO_DONE): the iPhone's All, Needs you and Machines in the three row densities and at a large text size;
-// the iPad's sidebar with a workspace shown (the selection capsule), Needs you, a group, the chips scrolled, portrait and
-// landscape, the foot with three usage providers, one and none (YAHUI_UITEST_DEMO_USAGE). Each picture is checked by a
+// YAHUI_UITEST_DEMO_DONE): the iPhone's All, Recent and Needs you in the three row densities and at a large text size;
+// the iPad's sidebar with a workspace shown (the selection capsule), Needs you, Recent, portrait and landscape, the foot
+// with three usage providers, one and none (YAHUI_UITEST_DEMO_USAGE); a group and the chips scrolled while Workspace
+// Groups are offered. Each picture is checked by a
 // person (YAHUI_SHOTS: look-*.png; YAHUI_THEME=dark: the dark ones); the tests hold what can be measured: the chips under
 // the status bar, the foot above the home indicator, the group headers on the rows' leading edge.
 
@@ -113,9 +114,14 @@ final class HomeLookTests: XCTestCase {
         wait(el("home.row.Docs"), 5, "Idle open")
         app.swipeUp()
         shot("look-phone-needs-idle")
-        app.showHomeTab("Machines")
-        wait(el("home.section.pi-lab"), 10, "the offline machine")
-        shot("look-phone-machines")
+        app.showHomeTab("Recent")
+        wait(app.staticTexts["No workspaces"], 10, "an empty Recent")
+        shot("look-phone-recent")
+        app.showHomeTab("All")
+        let piLab = el("home.section.pi-lab")
+        for _ in 0..<4 where !(piLab.exists && piLab.isHittable) { app.swipeUp() }
+        wait(piLab, 10, "the offline machine in All")
+        shot("look-phone-all-end")
         for (d, tag) in [("Compact", "compact"), ("Roomy", "roomy")] {
             setDensity(d)
             app.showHomeTab("All")
@@ -181,6 +187,38 @@ final class HomeLookTests: XCTestCase {
         XCTAssertTrue(waitFor(10) { self.el("tab.capsule.m-studio-w4-t0").exists }, "the window shows meadow")
         sleep(1)
         shot("look-pad-needs-picked")
+        // Recent: the workspaces the window showed (meadow, kingfish, tab-bar).
+        el("sidebar.tab.recent").tap()
+        wait(el("home.row.kingfish"), 5, "kingfish under Recent")
+        XCTAssertFalse(el("home.row.carousel").exists, "carousel was not shown")
+        shot("look-pad-recent")
+        XCTAssertTrue(inSidebar(el("sidebar.tab.needsYou")), "the three chips fit the card: \(el("sidebar.tab.needsYou").frame)")
+        el("sidebar.tab.all").tap()
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
+        showSidebar()
+        shot("look-pad-all-portrait")
+        el("sidebar.tab.needsYou").tap()
+        wait(el("needs.group.active"), 5)
+        shot("look-pad-needs-portrait")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        for usage in ["claude", "none"] {
+            app.terminate()
+            launch(usage: usage)
+            showSidebar()
+            sleep(2)
+            XCTAssertEqual(el("sidebar.usage").exists, usage != "none", "usage meters with \(usage)")
+            shot("look-pad-foot-\(usage)")
+        }
+    }
+
+    /// iPad, while Workspace Groups are offered: a group's chip lists its members; the chips row moves under the finger
+    /// to its end and back.
+    func test5PadGroupChipAndChipsScrolled() throws {
+        throw XCTSkip("Workspace Groups are not offered")
+        try XCTSkipIf(!pad, "iPad only")
+        launch()
+        showSidebar()
         el("sidebar.tab.group.Release").tap()
         wait(el("home.row.carousel"), 5, "Release's members")
         shot("look-pad-group")
@@ -201,22 +239,6 @@ final class HomeLookTests: XCTestCase {
         shot("look-pad-chips-scrolled")
         for _ in 0..<3 where !inSidebar(el("sidebar.tab.all")) { drag(260) }
         el("sidebar.tab.all").tap()
-        XCUIDevice.shared.orientation = .portrait
-        sleep(2)
-        showSidebar()
-        shot("look-pad-all-portrait")
-        el("sidebar.tab.needsYou").tap()
-        wait(el("needs.group.active"), 5)
-        shot("look-pad-needs-portrait")
-        XCUIDevice.shared.orientation = .landscapeLeft
-        for usage in ["claude", "none"] {
-            app.terminate()
-            launch(usage: usage)
-            showSidebar()
-            sleep(2)
-            XCTAssertEqual(el("sidebar.usage").exists, usage != "none", "usage meters with \(usage)")
-            shot("look-pad-foot-\(usage)")
-        }
     }
 
     /// iPad: a tap on a workspace's row in the sidebar opens it in the window, its row marked; a tap on another row

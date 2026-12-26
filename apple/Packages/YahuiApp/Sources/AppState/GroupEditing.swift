@@ -3,7 +3,8 @@ import Foundation
 // Editing Workspace Groups on the Mac and the iPad (docs/01-overview/01.08 › Mac sidebar): `+`,
 // the group button's menu, the workspace menu's Add to Workspace Group and Remove from, the sheets,
 // and Settings › Sidebar › Keep New Groups On. Every write goes through `SidebarStore` (a toast on
-// failure); nothing changes on screen until the store's snapshot arrives.
+// failure); nothing changes on screen until the store's snapshot arrives. None of it is offered
+// while `GroupEditing.offered` is off.
 
 /// A Workspace Group name as the protocol takes it (`validate_name`): trimmed, 1 to 64 Unicode
 /// scalars, no control characters.
@@ -46,6 +47,11 @@ public struct GroupHomeChoice: Equatable, Sendable, Identifiable {
 
 /// The rules of the group menus (pure; tested).
 public enum GroupEditing {
+    /// Workspace Groups are offered: off, the sidebar store keeps no group of the projection
+    /// (`SidebarStore.groupsOffered`), so no group filter, chip, tab, list or search hit is shown, and
+    /// no way into the feature (`+`, the menus' group items, Keep New Groups On) is drawn.
+    public static let offered = false
+
     /// Rename, Delete, Add/Remove and Remove Closed: enabled while the group is editable, else
     /// disabled with why (its store is offline, or this device can only view it).
     public static func availability(_ g: SidebarGroupRow) -> Availability {

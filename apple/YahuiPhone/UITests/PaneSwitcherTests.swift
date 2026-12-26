@@ -145,14 +145,54 @@ final class PaneSwitcherTests: XCTestCase {
         XCTAssertTrue(waitFor(3) { !self.el("switcher.done").exists }, "a tap switches and closes")
     }
 
+    /// Workspace Groups not offered: the recent capsules under "Recent Workspaces", each with its machine, most recent
+    /// first, in one column across the panel (no group's column); the content behind the switcher dimmed a little. A
+    /// tap on a capsule opens that workspace on the pane it showed last, without Home in between.
+    func test2aRecentCapsulesInOneColumn() {
+        launch()
+        // kingfish (build-box), fix-sync (studio, under yahui), then meadow.
+        app.showHomeTab("All")
+        wait(el("home.row.kingfish"), 15, "kingfish").tap()
+        wait(el("pane.tabCapsule"), 10)
+        back()
+        if !el("home.row.fix-sync").waitForExistence(timeout: 3) { el("home.row.yahui").tap() }
+        wait(el("home.row.fix-sync"), 10, "fix-sync on studio").tap()
+        wait(el("pane.tabCapsule"), 10)
+        back()
+        openMeadow()
+        openSwitcher()
+        let recent = wait(el("switcher.recent.all"), 5, "the recent column")
+        let fixSync = wait(el("switcher.recent.all.fix-sync"), 5, "fix-sync under Recent")
+        let kingfish = wait(el("switcher.recent.all.kingfish"), 5, "kingfish under Recent")
+        XCTAssertFalse(el("switcher.recent.group").exists, "no group's column")
+        XCTAssertGreaterThan(recent.frame.width, window.width * 0.7, "one column across the panel: \(recent.frame) in \(window)")
+        XCTAssertFalse(el("switcher.recent.all.meadow").exists, "not the current workspace")
+        XCTAssertLessThan(fixSync.frame.minY, kingfish.frame.minY, "most recent first")
+        let title = recent.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Recent Workspaces")).firstMatch
+        XCTAssertTrue(title.exists, "the section's title")
+        XCTAssertTrue(fixSync.label.contains("studio"), "fix-sync with its machine: \(fixSync.label)")
+        XCTAssertTrue(kingfish.label.contains("build-box"), "kingfish with its machine: \(kingfish.label)")
+        XCTAssertGreaterThan(Double(debugState("dim")) ?? 0, 0, "the content behind the switcher dimmed")
+        shot("switcher-2-recents-one-column")
+        // A capsule: its workspace at once, Home not shown on the way.
+        kingfish.tap()
+        XCTAssertTrue(waitFor(5) { self.tabTitle() == "1" && !self.el("switcher.done").exists }, "kingfish: \(tabTitle())")
+        XCTAssertFalse(app.onHome, "not through Home")
+        XCTAssertEqual(Double(debugState("dim")) ?? -1, 0, accuracy: 0.001, "no dim once the switcher closed")
+        // Back from the workspace opened in place: where the replaced one led (Needs you's list).
+        back()
+        XCTAssertTrue(el("home.row.Compaction").waitForExistence(timeout: 5), "Needs you's list")
+    }
+
     /// The recent capsules under "Recent Workspaces", each with its machine: one column outside any group; in a
     /// group, the group's column beside it, none when the group has nothing else to show; the content behind the
     /// switcher dimmed a little. A tap on a capsule opens that workspace on the pane it showed last, without Home
     /// in between.
-    func test2RecentCapsules() {
+    func test2RecentCapsules() throws {
+        throw XCTSkip("Workspace Groups are not offered")
         launch()
         // sensors is not reachable; kingfish (Lab), carousel (Release), then meadow (Release).
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         wait(el("home.row.kingfish"), 15, "kingfish").tap()
         wait(el("pane.tabCapsule"), 10)
         back()
@@ -203,7 +243,7 @@ final class PaneSwitcherTests: XCTestCase {
         launch()
         openMeadow()
         back()
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         wait(el("home.row.kingfish"), 15, "kingfish").tap()
         let field = wait(el("composer.field"), 15, "kingfish's message box")
         field.tap()

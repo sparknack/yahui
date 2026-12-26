@@ -103,9 +103,9 @@ final class PadWindowTests: XCTestCase {
         // The window keeps its size across launches: an earlier test may have left it narrow.
         if win.width < 1000 { resize(width: 2000) }
         XCTAssertGreaterThan(win.width, 1000, "a wide window to start with")
-        let machines = el("sidebar.tab.machines")
-        if !machines.waitForExistence(timeout: 20), sidebarButton.exists { sidebarButton.tap() }
-        if machines.waitForExistence(timeout: 10) { machines.tap() }
+        let allChip = el("sidebar.tab.all")
+        if !allChip.waitForExistence(timeout: 20), sidebarButton.exists { sidebarButton.tap() }
+        if allChip.waitForExistence(timeout: 10) { allChip.tap() }
         let row = el("home.row.meadow")
         XCTAssertTrue(row.waitForExistence(timeout: 20), "the demo workspace in the sidebar")
         row.tap()
@@ -235,7 +235,7 @@ final class PadWindowTests: XCTestCase {
         // The card's top: the search field, then the filter chips under it.
         let field = el("sidebar.search")
         XCTAssertTrue(field.waitForExistence(timeout: 5), "the search field at the card's top")
-        let chips = el("sidebar.tab.machines")
+        let chips = el("sidebar.tab.all")
         XCTAssertTrue(chips.waitForExistence(timeout: 5), "the filter chips under the search field")
         print("PADWINDOW card=\(card.frame) field=\(field.frame) header=\(header.frame) chips=\(chips.frame)")
         shot("window-controls-sidebar-shown")

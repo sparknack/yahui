@@ -114,9 +114,9 @@ final class PadChatPlateTests: XCTestCase {
         app.launchEnvironment["YAHUI_UITEST_DEMO_CHATS"] = two ? "1" : nil
         if let ctl = env["YAHUI_CTL"] { app.launchEnvironment["YAHUI_CTL"] = ctl }
         app.launch()
-        let machines = el("sidebar.tab.machines")
-        if !machines.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
-        if machines.waitForExistence(timeout: 10) { machines.tap() }
+        let allChip = el("sidebar.tab.all")
+        if !allChip.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
+        if allChip.waitForExistence(timeout: 10) { allChip.tap() }
         let row = el("home.row.kingfish")
         XCTAssertTrue(row.waitForExistence(timeout: 20), "kingfish in the sidebar")
         row.tap()

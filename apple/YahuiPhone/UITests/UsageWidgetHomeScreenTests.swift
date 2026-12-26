@@ -103,7 +103,7 @@ extension PhoneComposerTests {
 
         // A tap on the widget opens the app where it was: the list the app showed before, not Account Usage.
         app.activate()
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(widget.waitForExistence(timeout: 5), "the placed widget")
         widget.tap()

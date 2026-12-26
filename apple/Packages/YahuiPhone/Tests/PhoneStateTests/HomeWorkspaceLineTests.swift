@@ -39,6 +39,7 @@ import Testing
             groups: [SidebarGroupRow(id: "group:m1/g1", groupId: "g1", storeMachineId: "m1", name: "Release",
                                      members: [feature, release, ws("w1", "repo", "main", false)])])
         let m = AppModel(storage: MemoryStorage())
+        m.sidebar.groupsOffered = true
         m.attach(StaticClient(catalogs: ["m1": c], tree: tree, machines: [MachineInfo(id: "m1", label: "studio", reachable: true)]))
         m.flushNow()
         return m

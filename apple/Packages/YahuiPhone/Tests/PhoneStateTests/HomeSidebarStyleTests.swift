@@ -141,7 +141,7 @@ import Testing
         let m = model(shared: true)
         let all = HomeModel.sections(.all, model: m)
         #expect(all.map(\.title) == ["Projects", "machine-a"])
-        #expect(all == HomeModel.sections(.projects, model: m) + HomeModel.sections(.machines, model: m))
+        #expect(all == HomeModel.projects(model: m) + HomeModel.machines(model: m))
         #expect(!all.flatMap(\.rows).contains { $0.icon == "agent" }, "no agent rows")
         #expect(HomeModel.sections(.all, model: model()).map(\.title) == ["machine-a"], "no project on several machines: no Projects")
     }
@@ -152,31 +152,31 @@ import Testing
     @Test func allOpensFirstThenTheTabTheUserWasIn() {
         let storage = MemoryStorage()
         #expect(PhoneNavigation(storage: storage).tab == .all)
-        PhoneNavigation(storage: storage).tab = .machines
-        #expect(PhoneNavigation(storage: storage).tab == .machines)
-        #expect(PhoneNavigation(storage: MemoryStorage()).barTabs(grouped: true, groups: []).first == .all)
+        PhoneNavigation(storage: storage).tab = .recent
+        #expect(PhoneNavigation(storage: storage).tab == .recent)
+        #expect(PhoneNavigation(storage: MemoryStorage()).barTabs(groups: []).first == .all)
     }
 
-    /// The iPad's chips: the Mac filter bar's filters in its order, Projects only while grouped, a chip per group;
-    /// a chip tapped lists it, and the chip of what is listed is the shown one.
+    /// The iPad's chips: All, Recent, Needs you, then a chip per group (none without a group); a chip tapped lists
+    /// it with its list on top, and the chip of what is listed is the shown one.
     @Test func theChipsAndTheirOrder() {
-        #expect(PhoneNavigation.chips(grouped: true, groups: ["g1", "g2"]) ==
-                [.all, .recent, .needsYou, .projects, .machines, .group("g1"), .group("g2")])
-        #expect(PhoneNavigation.chips(grouped: false, groups: []) == [.all, .recent, .needsYou, .machines])
+        #expect(PhoneNavigation.chips(groups: []) == [.all, .recent, .needsYou])
+        #expect(PhoneNavigation.chips(groups: ["g1", "g2"]) == [.all, .recent, .needsYou, .group("g1"), .group("g2")])
         let nav = PhoneNavigation(storage: MemoryStorage())
-        func shown() -> HomeChip { nav.chip(grouped: true, groups: ["g1", "g2"], group: nav.group) }
+        func shown() -> HomeChip { nav.chip(groups: ["g1", "g2"], group: nav.group) }
         #expect(shown() == .all)
+        nav.tab = .recent
+        nav.openWorkspace(WorkspaceRef(machineId: "m1", workspaceId: "w1"))
+        nav.tab = .all
         nav.choose(.recent)
-        #expect(nav.tab == .needsYou && nav.needs == .recent && shown() == .recent)
+        #expect(nav.tab == .recent && nav.path.isEmpty && shown() == .recent, "Recent's list, not the workspace opened before")
         nav.choose(.needsYou)
-        #expect(nav.tab == .needsYou && nav.needs == .needsYou && shown() == .needsYou)
+        #expect(nav.tab == .needsYou && nav.path.isEmpty && shown() == .needsYou)
         nav.choose(.group("g2"))
         #expect(nav.tab == .groups && nav.group == "g2" && shown() == .group("g2"))
-        nav.choose(.projects)
-        #expect(shown() == .projects)
-        #expect(nav.chip(grouped: false, groups: [], group: nil) == .all, "Projects not grouped: not in the bar, All")
         nav.groupPickerOpen = true
-        nav.choose(.machines)
-        #expect(shown() == .machines && !nav.groupPickerOpen, "the tab columns go down")
+        nav.choose(.all)
+        #expect(nav.tab == .all && shown() == .all && !nav.groupPickerOpen, "the group column goes down")
+        #expect(nav.chip(groups: [], group: nil) == .all)
     }
 }

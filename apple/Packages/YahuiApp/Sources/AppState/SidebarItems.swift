@@ -26,8 +26,6 @@ public struct SidebarItem: Identifiable, Equatable, Sendable {
         case unplaced
         /// A terminal of an Unplaced group (`terminal`).
         case terminal
-        /// The Projects filter without a project on several machines.
-        case noProjects
         /// A group's list: the line under it, `count` members not reachable.
         case groupUnavailable
         /// A group with no member to show (and none unavailable); Recent with no workspace.
@@ -95,7 +93,7 @@ public enum SidebarItems {
     }
 
     /// The lines of one filter (`SidebarFilter`), or of a search (`search`: the client's hits).
-    /// - All: Projects (shared), Machines. Projects, Machines: that section alone.
+    /// - All: Projects (shared), Machines.
     /// - Recent: All's Projects and Machines with only the workspaces in `recent` and the rows that
     ///   lead to them (`SidebarTree.keeping`); no machine's own Unplaced group.
     ///   Nothing left: one "No workspaces" line.
@@ -134,7 +132,7 @@ public enum SidebarItems {
                         backends: backends, everyRuntime: true, inProjects: inProjects)
         switch searching ? .all : filter.resolved(in: tree) {
         case .all:
-            b.projects(tree, always: false)
+            b.projects(tree)
             b.machines(tree)
             if searching { b.agents(tree, waiting: waiting, pin: agentPin, flipped: collapsed, search: true) }
         case .recent:
@@ -147,14 +145,10 @@ public enum SidebarItems {
                 var r = Builder(isOpen: isOpen, isUnplacedOpen: isUnplacedOpen, runtimes: runtimes,
                                 unplaced: { unplaced($0).filter { $0.key != nil } }, backends: backends, everyRuntime: false,
                                 inProjects: inProjects)
-                r.projects(kept, always: false)
+                r.projects(kept)
                 r.machines(kept)
                 b = r
             }
-        case .projects:
-            b.projects(tree, always: true)
-        case .machines:
-            b.machines(tree)
         case .needsYou:
             b.agents(tree, waiting: waiting, pin: agentPin, flipped: collapsed, search: false)
         case .group(let id):
@@ -233,12 +227,11 @@ public enum SidebarItems {
             if let m = row.machineId { unplacedGroup(row.id, machineId: m, loose, section, depth + 1) }
         }
 
-        /// The Projects section; `always`: also without projects (the Projects filter).
-        mutating func projects(_ tree: SidebarTree, always: Bool) {
-            guard always || !tree.sharedProjects.isEmpty else { return }
+        /// The Projects section, while there is a project on several machines.
+        mutating func projects(_ tree: SidebarTree) {
+            guard !tree.sharedProjects.isEmpty else { return }
             add(SidebarItem(id: "section:projects", kind: .section, section: .projects, depth: 0))
             for p in tree.sharedProjects { node(p, .projects, 0) }
-            if tree.sharedProjects.isEmpty { add(SidebarItem(id: "empty:projects", kind: .noProjects, section: .projects, depth: 0)) }
         }
 
         mutating func machines(_ tree: SidebarTree) {
@@ -325,7 +318,7 @@ public enum SidebarItems {
             // Above the rows at its depth: a machine's or a workspace's Unplaced group.
             case .unplaced: return Double(i.depth) - 0.5
             case .row, .terminal: return Double(i.depth)
-            case .noWorkspaces, .noMachines, .noAgents, .noProjects, .groupUnavailable, .noMembers, .noResults: return nil
+            case .noWorkspaces, .noMachines, .noAgents, .groupUnavailable, .noMembers, .noResults: return nil
             }
         }
         var keep = Set<Int>()
@@ -417,7 +410,7 @@ extension AppModel {
 
     /// The list shows the agent groups: under Needs You, and in a search.
     func listsAgents(filter: SidebarFilter, search: String) -> Bool {
-        filter.resolved(in: sidebar.shape, projects: sidebar.preferences.groupProjects) == .needsYou
+        filter.resolved(in: sidebar.shape) == .needsYou
             || !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
@@ -428,7 +421,7 @@ extension AppModel {
     /// `recentWorkspaces`: a visit on any device recomputes it, and a time older than 24 hours goes
     /// at the next recompute for any reason (no timer).
     public func sidebarItems(filter: SidebarFilter, search: String) -> [SidebarItem] {
-        let filter = filter.resolved(in: sidebar.shape, projects: sidebar.preferences.groupProjects)
+        let filter = filter.resolved(in: sidebar.shape)
         return SidebarItems.flatten(sidebar.shape, filter: filter, search: sidebarSearch(search), collapsed: Set(sidebar.preferences.collapsed),
                                     expandedUnplaced: sidebar.expandedUnplaced,
                                     runtimes: { catalog.runtimes($0) }, unplaced: { catalog.unplacedTerminals($0) },
@@ -440,7 +433,7 @@ extension AppModel {
     /// This window's filter as the list applies it (a group that is gone is All; so is
     /// Projects while projects are not grouped).
     public var sidebarFilter: SidebarFilter {
-        window.sidebarFilter.resolved(in: sidebar.shape, projects: sidebar.preferences.groupProjects)
+        window.sidebarFilter.resolved(in: sidebar.shape)
     }
 }
 

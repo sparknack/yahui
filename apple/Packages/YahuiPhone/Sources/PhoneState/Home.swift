@@ -97,9 +97,9 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
     public var rows: [HomeRow]
     /// A group's members not reachable (the line under its rows).
     public var footer: String?
-    /// A machine's section (Machines tab): its machine, for New Workspace… on its header.
+    /// A machine's section: its machine, for New Workspace… on its header.
     public var machineId: String? = nil
-    /// A machine's section of one runtime (Machines tab, a machine with more than one): the runtime
+    /// A machine's section of one runtime (a machine with more than one): the runtime
     /// and its instance, drawn with the machine's name (`title`); nil while "Show backends" is off
     /// (`AppPreferences.shownRuntime`), the section still its runtime's.
     public var detail: String? = nil
@@ -129,22 +129,17 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
 @MainActor public enum HomeModel {
     /// What a tab's list shows: with text in Home's one search field, the hits of the search over everything
     /// (`AppModel.search`), the same on every tab, in the library's order; with none, the tab's own sections.
-    public static func content(_ tab: HomeTab, model: AppModel, search: String, group: String? = nil,
-                               needs: NeedsList = .needsYou) -> HomeContent {
+    public static func content(_ tab: HomeTab, model: AppModel, search: String, group: String? = nil) -> HomeContent {
         if HomeContent.searches(search) { return .hits(model.search(search)) }
-        return .sections(sections(tab, model: model, group: group, needs: needs))
+        return .sections(sections(tab, model: model, group: group))
     }
 
-    /// A tab's sections (Settings has none; Groups: the group `group`, `PhoneNavigation.group`; Needs you: what it
-    /// lists, `PhoneNavigation.needs`).
-    public static func sections(_ tab: HomeTab, model: AppModel, group: String? = nil,
-                                needs: NeedsList = .needsYou) -> [HomeSection] {
+    /// A tab's sections (Groups: the group `group`, `PhoneNavigation.group`).
+    public static func sections(_ tab: HomeTab, model: AppModel, group: String? = nil) -> [HomeSection] {
         switch tab {
         case .all: all(model: model)
-        case .needsYou where needs == .recent: recent(model: model, visited: model.recentWorkspaces)
+        case .recent: recent(model: model, visited: model.recentWorkspaces)
         case .needsYou: needsYou(model: model)
-        case .projects: projects(model: model)
-        case .machines: machines(model: model)
         case .groups: groups(model: model, group: group)
         }
     }
@@ -171,7 +166,7 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
         return [HomeSection(id: g.id, title: g.name, rows: rows, footer: footer)]
     }
 
-    /// Everything on Home's Projects and Machines tabs: Projects, then every machine.
+    /// Everything: Projects (while there is a project on several machines), then every machine.
     public static func sections(model: AppModel) -> [HomeSection] {
         projects(model: model) + machines(model: model)
     }
@@ -452,7 +447,7 @@ public struct HomeSection: Equatable, Sendable, Identifiable {
         return state == "blocked" || state == "error" ? L10n.t("sidebar.needsYou") : nil
     }
 
-    /// Recent: the Projects and Machines tabs' sections, one after the other, with only the
+    /// Recent: All's sections, one after the other, with only the
     /// workspaces in `visited` and the rows that lead to them, in their places and order (a section
     /// left without rows goes). Read at each redraw: a visit older than 24 hours goes at the next
     /// one (no timer).

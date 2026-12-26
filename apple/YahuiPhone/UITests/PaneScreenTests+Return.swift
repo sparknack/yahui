@@ -119,7 +119,7 @@ extension PaneScreenTests {
         let touch2 = try through.start(in: app)
         frames("return-edge-through", while: touch2, after: 0.8)
         try touch2.wait()
-        XCTAssertTrue(waitFor(5) { self.app.onHome && self.app.homeTabButton("Machines").isHittable }, "carried through: Home with its bar")
+        XCTAssertTrue(waitFor(5) { self.app.onHome && self.app.homeTabButton("All").isHittable }, "carried through: Home with its bar")
         sleep(1)
         let log = returnFrames(file)
         XCTAssertTrue(log.last { $0.phase == "done" }?.barShown(height: height) == true, "the bar there once back: \(log.last?.line ?? "")")

@@ -5,30 +5,33 @@ import Testing
 
 /// Home in the iPad's sidebar: the same lists and tab bar as on iPhone; a workspace opens beside it.
 @MainActor @Suite struct PadSidebarTests {
+    /// The bar: exactly All, Recent and Needs you; Groups after them only with a group.
     @Test func theBarListsTheShownLists() {
         let nav = PhoneNavigation(storage: MemoryStorage())
-        #expect(nav.barTabs(grouped: false, groups: []) == [.all, .needsYou, .machines])
-        #expect(nav.barTabs(grouped: true, groups: ["g"]) == [.all, .needsYou, .projects, .machines, .groups])
+        #expect(nav.barTabs(groups: []) == [.all, .recent, .needsYou])
+        #expect(nav.barTabs(groups: ["g"]) == [.all, .recent, .needsYou, .groups])
     }
 
-    /// A tab no longer in the bar (Projects while projects are not grouped, Groups without a group) shows the bar's
-    /// first, All.
+    /// The sidebar lists the shown tab: each of the bar's lists, and Groups while it is shown (it stays in the bar
+    /// until `followGroups` moves it).
     @Test func theSidebarShowsATabOfTheBar() {
         let nav = PhoneNavigation(storage: MemoryStorage())
-        nav.tab = .projects
-        #expect(nav.sidebarTab(grouped: false, groups: []) == .all)
-        #expect(nav.sidebarTab(grouped: true, groups: []) == .projects)
-        nav.tab = .machines
-        #expect(nav.sidebarTab(grouped: false, groups: []) == .machines)
+        for t in [HomeTab.all, .recent, .needsYou] {
+            nav.tab = t
+            #expect(nav.sidebarTab(groups: []) == t, "\(t)")
+        }
+        nav.tab = .groups
+        #expect(nav.sidebarTab(groups: ["g"]) == .groups)
+        #expect(nav.sidebarTab(groups: []) == .groups, "shown: until followGroups moves it")
     }
 
     /// An iPhone stack that ends in a workspace keeps its lists in the sidebar.
     @Test func theSidebarStackStopsAtTheWorkspace() {
         let nav = PhoneNavigation(storage: MemoryStorage())
-        nav.tab = .machines
+        nav.tab = .all
         nav.open(.group(rowId: "n-p", title: "yahui"))
         nav.openWorkspace(WorkspaceRef(machineId: "m1", workspaceId: "w1"))
-        #expect(nav.sidebarPath(for: .machines) == [.group(rowId: "n-p", title: "yahui")])
+        #expect(nav.sidebarPath(for: .all) == [.group(rowId: "n-p", title: "yahui")])
         #expect(nav.sidebarPath(for: .needsYou) == [])
     }
 

@@ -39,14 +39,13 @@ final class PhoneListEndTests: XCTestCase {
         app.launchArguments = ["-YahuiReset", "-appearanceTheme", "light"]
         app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
         app.launch()
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         for name in ["kingfish", "meadow"] {
             wait(el("home.row.\(name)"), 10, name).tap()
             wait(el("pane.back"), 10, "\(name)'s pane screen").tap()
             XCTAssertTrue(waitFor(10) { self.app.onHome }, "Home")
         }
-        app.homeTabButton("Needs you").tap()
-        wait(el("needs.pick.recent"), 5, "the column").tap()
+        app.showHomeTab("Recent")
         let first = wait(el("home.row.meadow"), 5, "meadow under Recent")
         wait(el("home.row.kingfish"), 5, "kingfish under Recent")
         XCTAssertTrue(waitFor(5) { first.isHittable }, "the first row in view")

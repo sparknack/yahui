@@ -519,7 +519,7 @@ public final class KeychainVault: InviteVault {
     var tabGroups: [SidebarGroupRow] { model.sidebar.shape.groups }
 
     /// The list the iPad's sidebar shows.
-    var sidebarTab: HomeTab { nav.sidebarTab(grouped: model.preferences.groupProjects, groups: tabGroups.map(\.id)) }
+    var sidebarTab: HomeTab { nav.sidebarTab(groups: tabGroups.map(\.id)) }
 
     /// The window shows its selected workspace (picked in its sidebar, or reached another way):
     /// the iPhone's screens open on it after a fold, from the list the sidebar shows.

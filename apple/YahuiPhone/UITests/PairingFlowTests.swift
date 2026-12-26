@@ -164,7 +164,7 @@ final class PairingFlowTests: XCTestCase {
         wait(el("pairing.done"), 40, "paired")
         shot("p1-paired")
         el("pairing.close").tap()
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         wait(app.descendants(matching: .any).matching(identifier: "home.row.chat-agents").firstMatch, 60,
              "the Mac's workspaces on Home (catalog through the new device key)")
         shot("p1-home")
@@ -186,7 +186,7 @@ final class PairingFlowTests: XCTestCase {
             format: "identifier == 'settings.unpair.confirm' OR (elementType == %d AND label == %@ AND NOT (identifier BEGINSWITH 'settings.unpair.'))",
             XCUIElement.ElementType.button.rawValue, unpair.label)).firstMatch
         wait(confirm, 5, "the confirmation naming the hub").tap()
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         wait(el("home.pair"), 15, "the not-paired state after unpairing the last hub")
         shot("p1-unpaired")
     }
@@ -278,9 +278,9 @@ final class PairingFlowTests: XCTestCase {
         el("pair.submit").tap()
         wait(el("pairing.done"), 40, "paired")
         el("pairing.close").tap()
-        // The Projects tab is there only while projects are grouped across machines (off in a reset app).
+        // All's Projects section is there only while projects are grouped across machines (off in a reset app).
         app.setGroupProjects(true)
-        app.showHomeTab("Projects")
+        app.showHomeTab("All")
         // The project row: on two machines (its line says so) once the second machine's catalog is in.
         let project = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'home.row.chat-agents' AND label CONTAINS '2 machines'")).firstMatch
         if !project.waitForExistence(timeout: 120) { shot("p5-home-no-projects") }
@@ -329,7 +329,7 @@ final class PairingFlowTests: XCTestCase {
         shot("p5-opened")
     }
 
-    // 7. One name per machine: Home › Machines titles its sections, the Projects tab its machine rows and
+    // 7. One name per machine: Home › All titles its machine sections, its Projects section its machine rows and
     //    Recent Workspaces its capsules with the same names (the hub's own machine as Herdr names it, never
     //    This Mac or an id); relaunched while the Mac does not listen, the pane it showed says the connection's
     //    state, and back on Home the connection pill and Home show no id.
@@ -360,20 +360,20 @@ final class PairingFlowTests: XCTestCase {
         shot("p7-settings-machines")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         wait(el("settings.machines"), 5, "back on the Settings list")
-        // Home › Machines: a section per machine, titled by its name.
-        app.showHomeTab("Machines")
+        // Home › All: a section per machine, titled by its name (and Projects while projects are grouped).
+        app.showHomeTab("All")
         wait(el("home.section.Fake box"), 120, "the second machine's section")
         let sections = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'home.section.'"))
         let prefix = "home.section."
         let titles = Set(sections.allElementsBoundByIndex.map { String($0.identifier.dropFirst(prefix.count)) })
-        let hubName = titles.first { $0 != "Fake box" } ?? ""
+        let hubName = titles.first { $0 != "Fake box" && $0 != "Projects" } ?? ""
         print("p7 sections: \(titles.sorted())")
         XCTAssertFalse(hubName.isEmpty || hubName == "This Mac" || hubName.hasPrefix("gw_"),
                        "the hub's own machine titled by its Herdr name, never This Mac or an id: \(titles.sorted())")
         shot("p7-machines")
-        // Projects: the same names on the project's machine rows.
+        // All's Projects section: the same names on the project's machine rows.
         app.setGroupProjects(true)
-        app.showHomeTab("Projects")
+        app.showHomeTab("All")
         let project = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'home.row.chat-agents' AND label CONTAINS '2 machines'")).firstMatch
         wait(project, 120, "the chat-agents project on two machines").tap()
         let box = wait(el("home.row.Fake box"), 10, "Fake box under the project")
@@ -498,7 +498,7 @@ final class PairingFlowTests: XCTestCase {
         el("pair.submit").tap()
         wait(el("pairing.done"), 40, "paired")
         el("pairing.close").tap()
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         wait(app.descendants(matching: .any).matching(identifier: "home.row.chat-agents").firstMatch, 60,
              "the Mac's workspaces on Home")
         request("listen-off", "")

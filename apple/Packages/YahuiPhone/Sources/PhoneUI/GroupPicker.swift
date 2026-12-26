@@ -53,9 +53,8 @@ struct TabColumn: View {
     static let tallest: CGFloat = 420
     /// How far a capsule's glass shadow reaches past it.
     static let shadow: CGFloat = 24
-    /// The Groups item: the fourth of four equal slots; Needs you: the first.
+    /// The Groups item: the fourth of four equal slots.
     static let groupsSlot: CGFloat = 3.5 / 4
-    static let needsSlot: CGFloat = 0.5 / 4
 
     /// The bar is on a side of the screen: the column stands beside its item.
     static func onSide(_ anchor: TabColumnPlace.Item?) -> Bool { anchor?.onSide == true }
@@ -182,21 +181,12 @@ extension TabColumn {
                   prefix: "groups", lifted: lifted, anchor: anchor, slot: groupsSlot, barHeight: barHeight, margin: margin,
                   pick: { env.nav.chooseGroup($0) }, close: { env.nav.groupPickerOpen = false })
     }
-
-    /// The Needs you tab's column: Needs you and Recent, the listed one current.
-    static func needs(env: PhoneEnvironment, lifted: Bool, anchor: TabColumnPlace.Item?, barHeight: CGFloat = TabColumn.bar,
-                      margin: CGFloat = TabColumnPlace.barMargin) -> TabColumn {
-        TabColumn(items: NeedsList.allCases.map { Item(id: $0.rawValue, name: $0.title, key: $0.rawValue) },
-                  current: env.nav.needs.rawValue, prefix: "needs", lifted: lifted, anchor: anchor, slot: needsSlot,
-                  barHeight: barHeight, margin: margin,
-                  pick: { NeedsList(rawValue: $0).map(env.nav.chooseNeeds) }, close: { env.nav.needsPickerOpen = false })
-    }
 }
 
 /// The tab bar item titled `item` and its bar, in window coordinates, from the UIKit tab bar
 /// controller the TabView runs on (reached as `TabBarAlongsideBack` reaches it): the item's own
 /// view, found by its accessibility label; nil when the bar has none (GroupPicker's estimate).
-/// Placed in the Groups and Needs you tabs, so each column stands over its real item.
+/// Placed in the Groups tab, so its column stands over its real item.
 struct TabItemCenter: UIViewControllerRepresentable {
     let item: String
     let report: (TabColumnPlace.Item?) -> Void

@@ -12,8 +12,10 @@ private func settle(_ model: AppModel, until: () -> Bool = { false }) async {
 }
 
 @MainActor
-private func started(_ client: FakeClient = Fixture.client(), storage: MemoryStorage = MemoryStorage()) async -> AppModel {
+private func started(_ client: FakeClient = Fixture.client(), storage: MemoryStorage = MemoryStorage(),
+                     groups: Bool = false) async -> AppModel {
     let model = AppModel(storage: storage)
+    model.sidebar.groupsOffered = groups
     model.attach(client)
     await settle(model) { model.refreshCount > 0 }
     return model
@@ -48,6 +50,7 @@ struct BridgeTests {
         c.tree = SidebarTree(machines: [SidebarRow(id: "m", kind: .machine, title: "machine", children: [row], runtimes: [runtime])],
                              groups: [SidebarGroupRow(id: "g", groupId: "g", storeMachineId: "m", name: "group", members: [row])])
         let store = SidebarStore(storage: MemoryStorage())
+        store.groupsOffered = true
         store.refresh(from: c)
         let shape = store.shape
         store.apply([1, 2, 3].map { .init(index: $0, status: nil, ownStatus: nil, attention: $0, ownAttention: 0) })
@@ -55,6 +58,21 @@ struct BridgeTests {
         #expect(store.live(row).attentionCount == 2)
         #expect(store.tree.groups[0].members[0].attentionCount == 3)
         #expect(store.shape == shape)
+    }
+
+    /// Workspace Groups not offered: the store keeps no group, and the marks of the group members (the last in the
+    /// projection's order) are dropped; the other rows' still arrive.
+    @Test func groupsNotOfferedDropTheMembersMarks() {
+        let c = FakeClient()
+        let row = SidebarRow(id: "w", kind: .workspace, title: "workspace")
+        c.tree = SidebarTree(machines: [SidebarRow(id: "m", kind: .machine, title: "machine", children: [row])],
+                             groups: [SidebarGroupRow(id: "g", groupId: "g", storeMachineId: "m", name: "group", members: [row])],
+                             groupHome: "m")
+        let store = SidebarStore(storage: MemoryStorage())
+        store.refresh(from: c)
+        #expect(store.tree.groups.isEmpty && store.tree.groupHome == nil && store.groupIDs.isEmpty)
+        store.apply([1, 2].map { .init(index: $0, status: nil, ownStatus: nil, attention: $0, ownAttention: 0) })
+        #expect(store.live(row).attentionCount == 1)
     }
 
     @Test func commandOutcomeAloneDoesNotReadSidebar() async {
@@ -178,20 +196,16 @@ struct PreferenceTests {
     }
 
     /// "Group matching projects across machines" (Settings › Appearance › Sidebar): off by default,
-    /// kept with the appearance toggles, passed to the projection, and while off the window's
-    /// Projects filter reads as All.
+    /// kept with the appearance toggles, and passed to the projection.
     @Test func groupProjectsIsOffByDefaultPersistsAndReachesTheProjection() async {
         let storage = MemoryStorage()
         let c = Fixture.client()
         let m = await started(c, storage: storage)
         #expect(!m.preferences.groupProjects)
         #expect(c.sidebarPrefs.last?.groupProjects == false)
-        m.window.setSidebarFilter(.projects)
-        #expect(m.sidebarFilter == .all, "no Projects view while projects are not grouped")
         m.preferences.groupProjects = true
         #expect(m.sidebar.preferences.groupProjects)
         #expect(c.sidebarPrefs.last?.groupProjects == true, "the toggle refreshes the sidebar at once")
-        #expect(m.sidebarFilter == .projects, "the saved filter comes back")
         let again = AppModel(storage: storage)
         #expect(again.preferences.groupProjects && again.sidebar.preferences.groupProjects)
         again.preferences.groupProjects = false
@@ -474,7 +488,7 @@ struct GroupWriteTests {
 
     @Test func writesGoToTheGroupsStoreAndChangeNothingOnScreen() async {
         let c = Self.client()
-        let m = await started(c)
+        let m = await started(c, groups: true)
         let before = m.sidebar.tree
         let w2 = WorkspaceRef(machineId: "m1", workspaceId: "w2")
         #expect(await m.sidebar.createGroup(name: "Frontend", members: [w2]) == "grp_new")
@@ -498,7 +512,7 @@ struct GroupWriteTests {
 
     @Test func theSnapshotIsWhatShows() async {
         let c = Self.client()
-        let m = await started(c)
+        let m = await started(c, groups: true)
         var renamed = Self.release
         renamed.name = "Ship"
         c.tree.groups = [renamed]
@@ -512,7 +526,7 @@ struct GroupWriteTests {
 
     @Test func aRefusalIsAToastThatSaysWhy() async {
         let c = Self.client()
-        let m = await started(c)
+        let m = await started(c, groups: true)
         c.groupError = GroupsError(code: "group_not_found")
         #expect(await m.sidebar.renameGroup(Self.release, to: "Ship") == false)
         #expect(m.commands.toasts.toasts.map(\.message) == ["Couldn’t rename the group “Release”: it was deleted on another device"])
@@ -532,7 +546,7 @@ struct GroupWriteTests {
     @Test func nothingIsCreatedWithoutAPlaceForIt() async {
         let c = Self.client()
         c.tree.groupHome = nil
-        let m = await started(c)
+        let m = await started(c, groups: true)
         #expect(await m.sidebar.createGroup(name: "Frontend") == nil)
         #expect(c.groupCalls.isEmpty)
         #expect(m.commands.toasts.toasts.map(\.message) == ["Couldn’t create the group “Frontend”: no reachable machine can keep groups"])

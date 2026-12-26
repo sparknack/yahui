@@ -5,7 +5,7 @@ import XCTest
 // works, so no coin's arc turns and the lists rest): under the project on two machines (carousel, on studio and
 // build-box) each machine is a header line with its workspace right after it; every machine header folds its rows on a
 // tap, closed it shows its agents' coins, and the fold stays across a launch. A row opened in place shows no coins of
-// its children. iPhone (the Projects and Machines tabs) and iPad (the sidebar's chips). Pictures (YAHUI_SHOTS:
+// its children. iPhone (the All tab) and iPad (the sidebar's All chip). Pictures (YAHUI_SHOTS:
 // header-*.png).
 
 final class MachineHeaderTests: XCTestCase {
@@ -99,8 +99,8 @@ final class MachineHeaderTests: XCTestCase {
 
     func test1AProjectsMachinesAreHeadersThatFold() throws {
         launch()
-        // The Machines list: build-box's header folds its rows, closed it shows their agents' coins.
-        show("Machines")
+        // All, projects not grouped: build-box's header folds its rows, closed it shows their agents' coins.
+        show("All")
         let box = wait(el("home.section.build-box"), 20, "build-box's header")
         wait(el("home.row.kingfish"), 5, "build-box's rows")
         print("MACHINEHEADER height \(box.frame.height)")
@@ -118,9 +118,12 @@ final class MachineHeaderTests: XCTestCase {
         XCTAssertTrue(waitFor(5) { self.el("home.row.kingfish").exists }, "open again: its rows back")
         XCTAssertEqual(coins(on: el("home.section.build-box").frame), 0)
 
-        // The project on two machines: each machine a header, its workspace right after it, no machine row.
+        // The project on two machines, in All's Projects section (before the machines' own sections, so the first
+        // studio and build-box headers are the project's): each machine a header, its workspace right after it, no
+        // machine row.
         groupProjects()
-        show("Projects")
+        show("All")
+        wait(el("home.section.Projects"), 15, "All's Projects section")
         let project = wait(el("home.row.carousel"), 15, "the project on two machines")
         XCTAssertEqual(project.value as? String, "collapsed")
         project.tap()
@@ -156,14 +159,14 @@ final class MachineHeaderTests: XCTestCase {
             let capsule = wait(el("pane.tabCapsule"), 10, "build-box's carousel")
             XCTAssertEqual(capsule.value as? String, "index", "its tab")
             el("pane.back").tap()
-            wait(el("home.section.build-box"), 5, "back in Projects")
+            wait(el("home.section.build-box"), 5, "back in All")
         }
         // Closed, the fold stays across a launch.
         el("home.section.build-box").tap()
         XCTAssertTrue(waitFor(5) { (self.el("home.section.build-box").value as? String) == "collapsed" })
         app.terminate()
         launch(reset: false)
-        show("Projects")
+        show("All")
         let again = wait(el("home.row.carousel"), 15, "the project after a launch")
         if (again.value as? String) == "collapsed" { again.tap() }
         let kept = wait(el("home.section.build-box"), 5, "build-box's header after a launch")
@@ -176,7 +179,7 @@ final class MachineHeaderTests: XCTestCase {
     /// A parent row (yahui: its worktrees' agents) shows their coins while closed, none while open, again when closed.
     func test2ARowOpenInPlaceShowsNoCoinsOfItsChildren() throws {
         launch()
-        show("Machines")
+        show("All")
         let yahui = wait(el("home.row.yahui"), 20, "the repository with its worktrees")
         XCTAssertEqual(yahui.value as? String, "collapsed")
         // The repository's row: the top line titled yahui (open, its own line under it has the same title).

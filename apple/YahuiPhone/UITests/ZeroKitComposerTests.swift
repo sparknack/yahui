@@ -123,7 +123,7 @@ final class ZeroKitComposerTests: XCTestCase {
         wait(el("settings.appearance"), 10, "Settings › Appearance").tap()
         wait(app.buttons["ZeroKit"], 5, "the ZeroKit segment").tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         wait(el("home.row.kingfish"), 15, "kingfish on build-box").tap()
         wait(chat, 15, "the ZeroKit chat")
         wait(box, 15, "the message box")

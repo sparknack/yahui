@@ -2,12 +2,12 @@ import UIKit
 import XCTest
 
 // The Groups tab on the debug build's made-up fleet (YAHUI_UITEST_DEMO, DemoClient: "Release" kept on studio
-// with a member on a machine not in the list, "Lab" kept on the offline pi-lab): the tab after Machines with
+// with a member on a machine not in the list, "Lab" kept on the offline pi-lab): the tab after Needs you with
 // Settings detached after it, all in the bar (no More); the column of groups over the Groups button on the
 // first tap and on a tap when shown (moved in no further than keeps it inside the tab bar's edges), a tap beside
 // it; picking a group shows its members with their machine as line 2; the search field lists hits from everything instead. On the
 // iPad the same column over the sidebar's Groups item, inside its bar's edges, in landscape and portrait
-// (YAHUI_SHOTS: groups-*.png).
+// (YAHUI_SHOTS: groups-*.png). Skipped while Workspace Groups are not offered (no Groups tab, no group chip).
 
 final class GroupsTabUITests: XCTestCase {
     let env = ProcessInfo.processInfo.environment
@@ -79,14 +79,15 @@ final class GroupsTabUITests: XCTestCase {
     func placement(_ item: XCUIElement) -> String { "capsules \(capsules), item \(item.frame), bar \(bar)" }
 
     func test1PickAGroup() throws {
+        throw XCTSkip("Workspace Groups are not offered")
         try XCTSkipIf(pad, "iPhone: the iPad's column is test2")
         // Every tab in the bar itself: a sixth destination would put one under More.
         let groups = wait(app.homeTabButton("Groups"), 15, "the Groups tab")
-        let machines = app.tabBars.buttons["Machines"]
-        XCTAssertTrue(machines.exists, "the Machines tab in the bar")
+        let needs = app.tabBars.buttons["Needs you"]
+        XCTAssertTrue(needs.exists, "the Needs you tab in the bar")
         XCTAssertFalse(app.tabBars.buttons["More"].exists, "no More tab")
         XCTAssertFalse(app.tabBars.buttons["Search"].exists, "no search tab: each list has its field")
-        XCTAssertLessThan(machines.frame.midX, groups.frame.midX, "after Machines, last")
+        XCTAssertLessThan(needs.frame.midX, groups.frame.midX, "after Needs you, last")
 
         // First tap: the tab and its column, one capsule per group in the projection's order, the first shown.
         groups.tap()
@@ -145,15 +146,16 @@ final class GroupsTabUITests: XCTestCase {
         XCTAssertTrue(app.homeTabButton("Groups").waitForNonExistence(timeout: 10), "the pane screen, no tab bar")
     }
 
-    /// The iPad: the sidebar's filter chips under its search field: All, Recent, Needs you, Machines, then one per group
+    /// The iPad: the sidebar's filter chips under its search field: All, Recent, Needs you, then one per group
     /// in the projection's order (Lab's store offline: marked); a group's chip lists its members, the shown chip
     /// selected; in landscape and in portrait.
     func test2PadChips() throws {
+        throw XCTSkip("Workspace Groups are not offered")
         try XCTSkipIf(!pad, "iPad only")
         let all = el("sidebar.tab.all")
         if !all.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
         wait(all, 10, "the sidebar's chips")
-        let chips = ["sidebar.tab.all", "sidebar.tab.recent", "sidebar.tab.needsYou", "sidebar.tab.machines",
+        let chips = ["sidebar.tab.all", "sidebar.tab.recent", "sidebar.tab.needsYou",
                      "sidebar.tab.group.Release", "sidebar.tab.group.Lab"].map { el($0) }
         XCTAssertTrue(chips.allSatisfy { $0.exists }, "every chip: \(chips.map { $0.exists })")
         XCTAssertTrue(zip(chips, chips.dropFirst()).allSatisfy { $0.frame.midX < $1.frame.midX }, "the Mac filter bar's order")
@@ -163,19 +165,19 @@ final class GroupsTabUITests: XCTestCase {
         XCTAssertFalse(el("sidebar.tab.groups").exists, "no tab bar: the chips are the lists")
         shot("groups-4-pad-chips")
 
-        let lab = chips[5]
+        let lab = chips[4]
         lab.tap()
         wait(el("home.row.sensors"), 5, "Lab's members")
         XCTAssertTrue(lab.isSelected && !all.isSelected, "Lab's chip selected")
-        chips[4].tap()
+        chips[3].tap()
         wait(el("home.row.carousel"), 5, "Release's members")
         XCTAssertTrue(text("1 workspace not reachable").exists, "the member on a machine not in the list")
 
         XCUIDevice.shared.orientation = .portrait
         sleep(2)
-        if !(chips[4].exists && chips[4].isHittable), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
-        wait(chips[4], 5, "the chips in portrait")
-        XCTAssertTrue(chips[4].isSelected, "Release still shown")
+        if !(chips[3].exists && chips[3].isHittable), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
+        wait(chips[3], 5, "the chips in portrait")
+        XCTAssertTrue(chips[3].isSelected, "Release still shown")
         shot("groups-5-pad-chips-portrait")
         XCUIDevice.shared.orientation = .landscapeLeft
     }

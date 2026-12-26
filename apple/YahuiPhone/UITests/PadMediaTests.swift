@@ -95,10 +95,10 @@ final class PadMediaTests: XCTestCase {
     func openVideo() {
         let open = app.buttons["Open Invite…"]
         XCTAssertFalse(open.waitForExistence(timeout: 3), "the app paired with the stack first (PadFlowTests/test1)")
-        let machines = el("sidebar.tab.machines")
-        if !machines.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
-        XCTAssertTrue(machines.waitForExistence(timeout: 10), "Home's tab bar at the sidebar's foot")
-        machines.tap()
+        let allChip = el("sidebar.tab.all")
+        if !allChip.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
+        XCTAssertTrue(allChip.waitForExistence(timeout: 10), "Home's tab bar at the sidebar's foot")
+        allChip.tap()
         let row = el("home.row.chat-agents")
         XCTAssertTrue(row.waitForExistence(timeout: 40), "the workspace in the sidebar")
         row.tap()

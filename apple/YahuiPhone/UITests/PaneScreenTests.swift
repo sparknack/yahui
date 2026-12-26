@@ -258,7 +258,7 @@ final class PaneScreenTests: XCTestCase {
         XCTAssertTrue(waitFor(5) { self.app.onHome && self.el("home.row.Compaction").isHittable }, "swiped back to Needs you")
         shot("panescreen-4-swiped-back")
         // Over the chat page (kingfish's agent): the web view does not take the edge.
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         wait(el("home.row.kingfish"), 10).tap()
         wait(app.webViews.firstMatch, 15, "the chat page")
         edge(to: 0.9, .fast)
@@ -270,7 +270,7 @@ final class PaneScreenTests: XCTestCase {
     func test6TabBarAlongsideBack() {
         launch()
         openMeadow()
-        let bar = app.homeTabButton("Machines")
+        let bar = app.homeTabButton("All")
         XCTAssertFalse(bar.exists && bar.isHittable, "no tab bar over the pane")
         func edge(to x: CGFloat, _ v: XCUIGestureVelocity) {
             let y = window.height * 0.55
@@ -307,7 +307,7 @@ final class PaneScreenTests: XCTestCase {
     func test7TabListRecentWorkspaces() {
         launch()
         // kingfish shown, then meadow: kingfish is one of meadow's recent workspaces.
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         wait(el("home.row.kingfish"), 15, "kingfish").tap()
         wait(el("pane.tabCapsule"), 10, "kingfish's pane screen")
         el("pane.back").tap()

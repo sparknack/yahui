@@ -73,9 +73,10 @@ import Testing
         }
     }
 
-    /// New Workspace… ("+") in the navigation bar of the iPhone's All, Machines and Projects lists only.
-    @Test func newWorkspaceIsOnAllMachinesAndProjects() {
-        #expect(HomeTab.allCases.filter { HomeActions.offersNewWorkspace(on: $0) } == [.all, .projects, .machines])
+    /// New Workspace… ("+") in the navigation bar of the iPhone's All list only: Recent lists only some workspaces,
+    /// Needs you agents, Groups a group's members.
+    @Test func newWorkspaceIsOnAllOnly() {
+        #expect(HomeTab.allCases.filter { HomeActions.offersNewWorkspace(on: $0) } == [.all])
     }
 
     // MARK: - A workspace made from Home opens
@@ -102,13 +103,13 @@ import Testing
         #expect(m.dialogs.newWorkspace == nil, "done: the sheet closed")
         #expect(m.window.openRequest?.workspace == made)
         let nav = PhoneNavigation(storage: MemoryStorage())
-        nav.followWindow(made, sidebarTab: .machines)
-        #expect(nav.path(for: .machines) == [.workspace(made)])
+        nav.followWindow(made, sidebarTab: .all)
+        #expect(nav.path(for: .all) == [.workspace(made)])
         #expect(m.catalog.catalog("m1")?.workspace("w9") == nil, "not in the catalog yet")
         let known = HomeModel.knownWorkspaces(model: m, open: [made, WorkspaceRef(machineId: "m1", workspaceId: "gone")])
         #expect(known == [alpha, WorkspaceRef(machineId: "m1", workspaceId: "w2"), made])
         nav.prune(knownWorkspaces: known, knownRows: [], current: true)
-        #expect(nav.path(for: .machines) == [.workspace(made)], "the screen stays")
+        #expect(nav.path(for: .all) == [.workspace(made)], "the screen stays")
     }
 
     /// A selection that moves for another reason (the shown workspace closed) opens nothing: the

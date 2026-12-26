@@ -31,9 +31,9 @@ public struct HomeReorderRow: Equatable, Sendable, Identifiable {
 /// `workspace.move` (`AppModel.moveWorkspace(_:before:)`). Done, leaving the list and the app going to the
 /// background end it (`PhoneNavigation.reordering`).
 @MainActor public enum HomeReorder {
-    /// The lists with Reorder: those that show workspaces in their order, All, Machines and Projects. Needs you
-    /// lists agents, and a Workspace Group its members by machine.
-    public static func offers(on tab: HomeTab) -> Bool { tab == .all || tab == .machines || tab == .projects }
+    /// The list with Reorder: the one that shows workspaces in their order, All. Recent lists only some of them,
+    /// Needs you lists agents, and a Workspace Group its members by machine.
+    public static func offers(on tab: HomeTab) -> Bool { tab == .all }
 
     /// Reorder in `ref`'s menu: hidden where it does not move (a linked worktree moves with its main
     /// workspace; a runtime without `workspace.move`), disabled with the reason while it cannot move now
@@ -45,13 +45,11 @@ public struct HomeReorderRow: Equatable, Sendable, Identifiable {
     }
 
     /// A tab's sections in its edit state, in the list's order: each machine's own workspaces, then the
-    /// groups under it (Home); on Projects each project's machines; on All the Projects sections, then the Machines ones.
+    /// groups under it; each project's machines; on All the Projects sections, then the Machines ones.
     public static func sets(_ tab: HomeTab, model: AppModel) -> [HomeReorderSet] {
         switch tab {
         case .all: projects(model: model) + machines(model: model)
-        case .machines: machines(model: model)
-        case .projects: projects(model: model)
-        case .needsYou, .groups: []
+        case .recent, .needsYou, .groups: []
         }
     }
 

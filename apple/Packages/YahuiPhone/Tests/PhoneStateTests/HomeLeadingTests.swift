@@ -42,7 +42,7 @@ import Testing
         #expect(anchor.icon == "branch" && anchor.leading(ownIcon: false) == .block(hue: 35), "a worktree has its block")
         #expect(rows[1].icon == "folder" && rows[1].leading(ownIcon: false) == .symbol, "neither: the folder")
         for r in m.sidebar.tree.machines[0].flattened where r.kind == .workspace {
-            let home = HomeModel.find(r.id, in: HomeModel.sections(.machines, model: m))
+            let home = HomeModel.find(r.id, in: HomeModel.machines(model: m))
             #expect(home?.leading(ownIcon: false) == SidebarLeading.of(r, ownIcon: false), "\(r.title): as the Mac's row")
         }
     }

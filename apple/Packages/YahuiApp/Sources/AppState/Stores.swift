@@ -131,6 +131,10 @@ public enum SidebarRead {
         didSet { reader = client?.makeSidebarReader() }
     }
     @ObservationIgnored private var reader: SidebarReader?
+    /// Whether the projection's Workspace Groups are kept (`GroupEditing.offered`; tests of the
+    /// group behaviour turn it on before the first refresh). Off: `tree` and `shape` have no group and
+    /// no group home, and every entry point of the feature reads it.
+    @ObservationIgnored public var groupsOffered = GroupEditing.offered
 
     public init(storage: PreferenceStorage) {
         self.storage = storage
@@ -140,7 +144,9 @@ public enum SidebarRead {
     func refresh(from client: any ClientAPI) {
         let tree: SidebarTree
         switch reader?(preferences) ?? .snapshot(client.sidebar(preferences: preferences)) {
-        case .snapshot(let snapshot): tree = snapshot
+        case .snapshot(let snapshot):
+            tree = groupsOffered ? snapshot : SidebarTree(sharedProjects: snapshot.sharedProjects, machines: snapshot.machines,
+                                                          agents: snapshot.agents, agentGroups: snapshot.agentGroups)
         case .marks(let marks):
             apply(marks)
             return
@@ -206,7 +212,8 @@ public enum SidebarRead {
         visit(&updated.machines)
         visit(&updated.agents)
         for i in updated.groups.indices where !remaining.isEmpty { visit(&updated.groups[i].members, group: true) }
-        assert(remaining.isEmpty)
+        // Groups not kept: the marks left are their members' (they come last).
+        assert(remaining.isEmpty || !groupsOffered)
         tree = updated
     }
 

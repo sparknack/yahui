@@ -778,7 +778,7 @@ struct SidebarListTests {
         let ref = WorkspaceRef(machineId: "B", workspaceId: "b1")
         #expect(model.window.selectedWorkspace == ref)
 
-        for filter in [SidebarFilter.needsYou, .projects, .machines, .group("group:A/none"), .all] {
+        for filter in [SidebarFilter.needsYou, .recent, .group("group:A/none"), .all] {
             SidebarFilterRow.choose(filter, model: model)
             await pump()
             #expect(model.window.sidebarFilter == filter)
@@ -788,10 +788,10 @@ struct SidebarListTests {
         SidebarFilterRow.choose(.needsYou, model: model)
         await pump()
         #expect(DebugFrames.shared.frames["row:workspace:b1"] == nil, "Needs You does not list workspaces")
-        SidebarFilterRow.choose(.machines, model: model)
+        SidebarFilterRow.choose(.all, model: model)
         await pump()
-        #expect(DebugFrames.shared.frames["row:workspace:b1"] != nil, "Machines lists it again")
-        #expect(DebugFrames.shared.frames["agents-header"] == nil, "Machines alone: no Agents section")
+        #expect(DebugFrames.shared.frames["row:workspace:b1"] != nil, "All lists it again")
+        #expect(DebugFrames.shared.frames["agents-header"] == nil, "All: no Agents section")
     }
 
     /// Needs You lists the agents in their groups, without a section title; All lists none. An agent's row selects

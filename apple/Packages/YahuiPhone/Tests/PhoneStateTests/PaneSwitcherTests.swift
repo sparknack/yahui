@@ -10,8 +10,10 @@ import Testing
     func ws(_ m: String, _ w: String) -> WorkspaceRef { WorkspaceRef(machineId: m, workspaceId: w) }
 
     /// studio (m1): yahui (w1: tabs t1 with p1, t2 with p2a and p2b), notes (w2), meadow (w3); build-box (m2):
-    /// carousel (v1). Groups: Release (yahui, carousel), Docs (yahui, meadow), Lab (carousel).
-    func model(capabilities: [String] = ["pane.split", "pane.rename", "pane.close"], reachable: Bool = true) -> AppModel {
+    /// carousel (v1). Groups: Release (yahui, carousel), Docs (yahui, meadow), Lab (carousel); kept while `groups`
+    /// (Workspace Groups offered, `SidebarStore.groupsOffered`).
+    func model(capabilities: [String] = ["pane.split", "pane.rename", "pane.close"], reachable: Bool = true,
+               groups: Bool = true) -> AppModel {
         func row(_ m: String, _ w: String, _ title: String) -> SidebarRow {
             SidebarRow(id: "ws:\(w)", kind: .workspace, title: title, machineId: m, runtimeId: m == "m1" ? "r1" : "r2", workspaceId: w)
         }
@@ -50,6 +52,7 @@ import Testing
             panes: [PaneInfo(id: "q1", runtimeId: "r2", workspaceId: "v1", tabId: "u1", content: .terminal("y1"))],
             terminals: [TerminalInfo(id: "y1", runtimeId: "r2", paneIds: ["q1"])])
         let m = AppModel(storage: MemoryStorage())
+        m.sidebar.groupsOffered = groups
         m.attach(StaticClient(catalogs: ["m1": c1, "m2": c2], tree: tree,
                               machines: [MachineInfo(id: "m1", label: "studio", reachable: reachable),
                                          MachineInfo(id: "m2", label: "build-box", reachable: true)]))
@@ -107,6 +110,9 @@ import Testing
         #expect(docs.group?.name == "Docs" && docs.inGroup.map(\.workspace.workspaceId) == ["w3"])
         let lab = r.columns(current: ws("m1", "w1"), model: m, chosenGroup: "group:m2/lab")
         #expect(lab.group?.name == "Release", "Lab does not hold yahui: the first that does")
+        // Workspace Groups not offered: one column.
+        let off = r.columns(current: ws("m1", "w1"), model: model(groups: false), chosenGroup: "group:m1/docs")
+        #expect(off.group == nil && off.inGroup.isEmpty && off.all.map(\.workspace.workspaceId) == ["w2", "v1", "w3"])
     }
 
     /// A group with no recent workspace to show besides the current one has no column: one column, across the

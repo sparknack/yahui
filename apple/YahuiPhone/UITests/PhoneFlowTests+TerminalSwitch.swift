@@ -77,7 +77,7 @@ extension PhoneFlowTests {
         wait(el("settings.appearance"), 10, "Settings › Appearance").tap()
         wait(el("settings.renderer").buttons.element(boundBy: index), 5, "the renderer's segment \(index)").tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         workspaceRow("chat-agents").tap()
         wait(el("pane.tabCapsule"), 10, "the tab capsule")
         select(tab: "rich")

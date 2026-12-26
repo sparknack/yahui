@@ -98,7 +98,7 @@ final class PhoneComposerTests: XCTestCase {
     /// its own state, within a frame of the page loading: the box draws the last of them.
     /// `scrolling`: the list is dragged until the row is on screen (the largest text sizes put it further down).
     func openChat(scrolling: Bool = false) {
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         let row = el("home.row.kingfish")
         if scrolling {
             wait(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'home.row.'")).firstMatch, 15, "the machines' rows")
@@ -473,7 +473,7 @@ final class PhoneComposerTests: XCTestCase {
     /// every agent, the pane's first.
     func test5dAccountUsageNotConfirmed() {
         launch()
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         wait(el("home.row.carousel"), 10, "carousel on studio").tap()
         let ring = wait(el("composer.ring"), 15, "the ring of the agent's box")
         ring.tap()
@@ -498,7 +498,7 @@ final class PhoneComposerTests: XCTestCase {
     /// The popover of fix-sync's Antigravity CLI pane (studio; agy is read on build-box).
     @discardableResult
     func agyPopover() -> XCUIElement {
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         if !el("home.row.fix-sync").waitForExistence(timeout: 3) { el("home.row.yahui").tap() }
         wait(el("home.row.fix-sync"), 10, "fix-sync on studio").tap()
         let ring = wait(el("composer.ring"), 15, "the ring of the agent's box")

@@ -61,13 +61,13 @@ final class PhoneFlowTests: XCTestCase {
         wait(el("pane.tabCapsule"), 10, "the tab capsule")
     }
 
-    /// Home's row of workspace `label` on the Machines tab: test1Pair turns grouping across machines off,
+    /// Home's row of workspace `label` on the All tab: test1Pair turns grouping across machines off,
     /// so every workspace stays under its machine.
     func workspaceRow(_ label: String, _ timeout: TimeInterval = 40) -> XCUIElement {
         let ws = el("home.row.\(label)")
         // Home's list makes rows as they scroll in: further down, swipe up while waiting.
         var swipes = 0
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         XCTAssertTrue(waitFor(timeout) {
             if ws.exists { return true }
             if swipes < 6, app.onHome { app.swipeUp(); swipes += 1 }
@@ -145,7 +145,7 @@ final class PhoneFlowTests: XCTestCase {
         wait(el("pair.found"), 5, "what the invite names")
         for _ in 0..<2 where !el("pair.submit").isHittable { app.swipeUp() }
         el("pair.submit").tap()
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         wait(el("home.row.chat-agents"), 40, "the chat-agents workspace on Home")
         XCTAssertFalse(el("home.status").exists, "no connection problem shown when healthy")
         shot("01-home")
@@ -168,9 +168,9 @@ final class PhoneFlowTests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         wait(el("settings.machines"), 5, "back in Settings")
         // Grouping across machines off, whatever the default: the tests after this one open their
-        // workspaces' rows on the Machines tab (workspaceRow).
+        // workspaces' rows on the All tab (workspaceRow).
         app.setGroupProjects(false)
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         wait(el("home.row.chat-agents"), 10, "back on Home")
     }
 
@@ -272,7 +272,7 @@ final class PhoneFlowTests: XCTestCase {
         app.launchEnvironment["YAHUI_UITEST_ICONS"] = "1"
         launch()
         if el("pane.back").waitForExistence(timeout: 3) { el("pane.back").tap() }
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         wait(el("home.row.chat-agents"), 40, "the chat-agents workspace on Home")
         let icon = el("home.icon.project.chat-agents")
         let ok = icon.waitForExistence(timeout: 20)
@@ -318,10 +318,10 @@ final class PhoneFlowTests: XCTestCase {
         XCTAssertTrue(needsOK, "the blocked agent's row in Needs you")
         let agent = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'home.icon.agent.'")).firstMatch
         XCTAssertTrue(agent.waitForExistence(timeout: 10), "its row with the agent's mark")
-        // Read while it is on the screen: on the Machines tab the query has no match (and reading it fails).
+        // Read while it is on the screen: on the All tab the query has no match (and reading it fails).
         let agentMark = agent.identifier
         // The repository's group, the linked worktree's row in it, then its mark.
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         let group = el("home.row.wt-repo")
         var n = 0
         while !(group.exists && group.isHittable) && n < 6 { app.swipeUp(); n += 1 }
@@ -523,7 +523,7 @@ final class PhoneFlowTests: XCTestCase {
         }
     }
 
-    /// Settings > Network debug: its switch tapped once, then back to the Machines tab. The switch is
+    /// Settings > Network debug: its switch tapped once, then back to the All tab. The switch is
     /// hidden until the version number is tapped five times in a row.
     func setNetworkDebug() {
         app.showHomeTab("Settings", 20)
@@ -540,7 +540,7 @@ final class PhoneFlowTests: XCTestCase {
         wait(sw, 10, "the Network debug switch")
         if !sw.isHittable { app.swipeUp() }
         if sw.switches.firstMatch.exists { sw.switches.firstMatch.tap() } else { sw.tap() }
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
     }
 
     /// The shown chat page's list: items, rows drawn inside the list's box, its mask and opacity.

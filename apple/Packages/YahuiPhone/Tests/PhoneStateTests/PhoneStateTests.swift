@@ -71,16 +71,16 @@ import Testing
         let nav = PhoneNavigation(storage: storage)
         #expect(nav.tab == .all, "All first")
         let a = WorkspaceRef(machineId: "m1", workspaceId: "w1"), b = WorkspaceRef(machineId: "m2", workspaceId: "w2")
-        nav.tab = .machines
+        nav.tab = .recent
         nav.openWorkspace(a)
         nav.tab = .needsYou
         #expect(nav.path.isEmpty && nav.workspace == nil, "another tab, its own stack")
         nav.openWorkspace(b)
         let again = PhoneNavigation(storage: storage)
         #expect(again.tab == .needsYou && again.workspace == b)
-        #expect(again.path(for: .machines) == [.workspace(a)])
+        #expect(again.path(for: .recent) == [.workspace(a)])
         again.prune(knownWorkspaces: [b], knownRows: [], current: true)
-        #expect(again.path(for: .machines).isEmpty && again.path == [.workspace(b)])
+        #expect(again.path(for: .recent).isEmpty && again.path == [.workspace(b)])
         again.popToHome()
         #expect(HomeTab.allCases.allSatisfy { again.path(for: $0).isEmpty })
         #expect(PhoneNavigation(storage: storage).path.isEmpty)
@@ -95,7 +95,7 @@ import Testing
         #expect(nav.showsHomeStatus, "a group of workspaces is a list too")
         nav.openWorkspace(WorkspaceRef(machineId: "m", workspaceId: "w"))
         #expect(!nav.showsHomeStatus, "a workspace's panes")
-        nav.tab = .machines
+        nav.tab = .recent
         #expect(nav.showsHomeStatus, "another tab's list")
         nav.tab = .all
         nav.path.removeLast()
@@ -198,15 +198,16 @@ final class StaticClient: ClientAPI, @unchecked Sendable {
         return m
     }
 
-    @Test func needsYouAndMachinesHaveTheirOwnTabs() {
+    @Test func needsYouAndAllHaveTheirOwnTabs() {
         let m = model()
         let needs = HomeModel.sections(.needsYou, model: m)
         #expect(needs.map(\.title) == ["Active"], "the agent in its group")
         #expect(needs[0].rows.map(\.title) == ["pi"])
         #expect(needs[0].rows[0].subtitle == "anchor" && needs[0].rows[0].waits == "Needs you")
         #expect(needs[0].rows[0].kind == .workspace(WorkspaceRef(machineId: "m1", workspaceId: "w2")))
-        #expect(HomeModel.sections(.machines, model: m).map(\.title) == ["mbp-studio"])
-        #expect(HomeModel.sections(.projects, model: m).isEmpty)
+        #expect(HomeModel.sections(.all, model: m).map(\.title) == ["mbp-studio"], "no project on several machines: the machine")
+        #expect(HomeModel.projects(model: m).isEmpty)
+        #expect(HomeModel.sections(.recent, model: m).isEmpty, "nothing shown yet")
     }
 
     // Needs you's groups, words, fold and focus: HomeNeedsYouTests.
@@ -294,9 +295,10 @@ final class StaticClient: ClientAPI, @unchecked Sendable {
         #expect(p.children[1].children[0].kind == .workspace(WorkspaceRef(machineId: "m2", workspaceId: "v1")))
         #expect(p.children.allSatisfy { if case .header = $0.kind { $0.subtitle == nil } else { false } }, "a machine under a project is a header line")
         #expect(HomeModel.find("project:shared/m2", in: s)?.children.count == 1, "a nested group opens")
-        // The tabs: Projects holds the project, Machines the rest; both open in place.
-        #expect(HomeModel.sections(.projects, model: model2).map(\.title) == ["Projects"])
-        #expect(HomeModel.sections(.machines, model: model2).map(\.title) == ["mbp-studio"])
+        // All: the Projects section holds the project, the machines' sections the rest; both open in place.
+        #expect(HomeModel.projects(model: model2).map(\.title) == ["Projects"])
+        #expect(HomeModel.machines(model: model2).map(\.title) == ["mbp-studio"])
+        #expect(HomeModel.sections(.all, model: model2) == s)
         #expect(p.expandsInPlace && !p.children.contains(where: \.expandsInPlace), "the project opens in place; its machines are headers, not rows that open")
     }
 
@@ -319,14 +321,14 @@ final class StaticClient: ClientAPI, @unchecked Sendable {
                                                                     MachineInfo(id: "m2", label: "b", reachable: true),
                                                                     MachineInfo(id: "m3", label: "c", reachable: true)]))
         m.flushNow()
-        let s = HomeModel.sections(.machines, model: m)
+        let s = HomeModel.machines(model: m)
         #expect(s.map(\.title) == ["a", "c"], "b's only workspace is in Projects")
         #expect(s.first?.rows.isEmpty == true && s.first?.machineId == "m1" && s.first?.footer == nil)
     }
 
-    /// Settings › Machines reorders the Machines tab: the list in the tab's order, a
-    /// drag there saved in the client's machine order (this device's settings), the tab following it.
-    @Test func machineOrderFromSettingsReordersTheMachinesTab() {
+    /// Settings › Machines reorders Home's machines: the list in Home's order, a
+    /// drag there saved in the client's machine order (this device's settings), Home following it.
+    @Test func machineOrderFromSettingsReordersHomesMachines() {
         let storage = MemoryStorage()
         let infos = [MachineInfo(id: "m1", label: "a", reachable: true), MachineInfo(id: "m2", label: "b", reachable: true),
                      MachineInfo(id: "m3", label: "c", reachable: true)]
@@ -367,7 +369,7 @@ final class StaticClient: ClientAPI, @unchecked Sendable {
 
 @MainActor @Suite struct MachineNameTests {
     /// Home names a machine as every screen does (its `name`: Herdr's, else Yahui's label): the
-    /// Machines tab's section and its offline footer, a group member's line 2, a Recent Workspaces
+    /// machine's section and its offline footer, a group member's line 2, a Recent Workspaces
     /// entry; once the machine left the list, and after a relaunch, the name this device showed last;
     /// a machine never named here: "Unknown machine", never its id.
     @Test func homeSectionsGroupsAndRecentsNameMachinesAlike() {
@@ -384,6 +386,7 @@ final class StaticClient: ClientAPI, @unchecked Sendable {
         let client = StaticClient(catalogs: ["m1": c1], tree: tree,
                                   machines: [MachineInfo(id: "m1", label: "me@build", reachable: false, herdrName: "Build box")])
         let m = AppModel(storage: storage)
+        m.sidebar.groupsOffered = true
         m.attach(client)
         m.flushNow()
         let yahui = WorkspaceRef(machineId: "m1", workspaceId: "w1")
@@ -409,8 +412,9 @@ final class StaticClient: ClientAPI, @unchecked Sendable {
 
 @MainActor @Suite struct GroupsTabTests {
     /// Two machines, a group kept on m1 with a member on each and one on a machine not in the list,
-    /// and an offline group kept on m2.
-    func model(groups: Bool = true) -> AppModel {
+    /// and an offline group kept on m2. `offered`: Workspace Groups are offered (`SidebarStore.groupsOffered`, off
+    /// by default in the product; on for the tests of the group behaviour).
+    func model(groups: Bool = true, offered: Bool = true) -> AppModel {
         let w1 = SidebarRow(id: "ws:w1", kind: .workspace, title: "yahui", machineId: "m1", runtimeId: "r1", workspaceId: "w1")
         let v1 = SidebarRow(id: "ws:v1", kind: .workspace, title: "carousel", machineId: "m2", runtimeId: "r2", workspaceId: "v1")
         let tree = SidebarTree(
@@ -432,6 +436,7 @@ final class StaticClient: ClientAPI, @unchecked Sendable {
                                  panes: [PaneInfo(id: "q1", runtimeId: "r2", workspaceId: "v1", tabId: "u1", content: .terminal("y1"))],
                                  terminals: [TerminalInfo(id: "y1", runtimeId: "r2", paneIds: ["q1"])])
         let m = AppModel(storage: MemoryStorage())
+        m.sidebar.groupsOffered = offered
         m.attach(StaticClient(catalogs: ["m1": c1, "m2": c2], tree: tree,
                               machines: [MachineInfo(id: "m1", label: "studio", reachable: true),
                                          MachineInfo(id: "m2", label: "build-box", reachable: true)]))
@@ -439,10 +444,27 @@ final class StaticClient: ClientAPI, @unchecked Sendable {
         return m
     }
 
-    /// The Groups tab sits between Machines and Settings, and is in the bar only with a group
-    /// (or while it is the tab shown, until the catalogs say there is none).
+    /// Workspace Groups are not offered by default: with a projection that has groups, a default model keeps none (no
+    /// Groups tab, no group chip, no group list); switched on, it keeps them.
+    @Test func groupsAreNotOfferedByDefault() {
+        #expect(!GroupEditing.offered)
+        #expect(!AppModel(storage: MemoryStorage()).sidebar.groupsOffered)
+        let off = model(offered: false)
+        #expect(off.sidebar.tree.groups.isEmpty && off.sidebar.shape.groups.isEmpty)
+        #expect(off.sidebar.tree.machines.map(\.title) == ["studio", "build-box"], "the machines stay")
+        let ids = off.sidebar.shape.groups.map(\.id)
+        let nav = PhoneNavigation(storage: MemoryStorage())
+        #expect(nav.barTabs(groups: ids) == [.all, .recent, .needsYou] && PhoneNavigation.chips(groups: ids) == [.all, .recent, .needsYou])
+        #expect(HomeModel.sections(.groups, model: off, group: "group:m1/g1").isEmpty)
+        let on = model()
+        #expect(on.sidebar.tree.groups.map(\.name) == ["Release", "Lab"])
+        #expect(nav.barTabs(groups: on.sidebar.shape.groups.map(\.id)) == [.all, .recent, .needsYou, .groups])
+    }
+
+    /// Home's lists: All, Recent, Needs you, and Groups, which is in the bar only with a group (or while it is the
+    /// tab shown, until the catalogs say there is none).
     @Test func tabOnlyWithGroups() {
-        #expect(HomeTab.allCases == [.all, .needsYou, .projects, .machines, .groups], "no search or settings tab")
+        #expect(HomeTab.allCases == [.all, .recent, .needsYou, .groups], "no search or settings tab")
         let nav = PhoneNavigation(storage: MemoryStorage())
         #expect(nav.showsGroupsTab(groups: ["group:m1/g1"]))
         #expect(!nav.showsGroupsTab(groups: []))
@@ -450,21 +472,17 @@ final class StaticClient: ClientAPI, @unchecked Sendable {
         #expect(nav.showsGroupsTab(groups: []), "the shown tab stays until followGroups moves it")
     }
 
-    /// The Projects tab is in the bar only while projects are grouped across machines; switched
-    /// off while shown, Home moves to Machines (where those workspaces are now).
-    @Test func projectsTabOnlyWhileProjectsAreGrouped() {
-        let storage = MemoryStorage()
-        let nav = PhoneNavigation(storage: storage)
-        #expect(nav.showsProjectsTab(grouped: true) && !nav.showsProjectsTab(grouped: false))
-        nav.tab = .projects
-        nav.followProjects(grouped: true)
-        #expect(nav.tab == .projects)
-        nav.followProjects(grouped: false)
-        #expect(nav.tab == .machines)
-        #expect(PhoneNavigation(storage: storage).tab == .machines)
-        nav.tab = .needsYou
-        nav.followProjects(grouped: false)
-        #expect(nav.tab == .needsYou, "another tab stays")
+    /// A saved tab of an earlier build that is no tab any more (Projects, Machines) reads as All; the earlier
+    /// Needs you tab's choice of list is ignored; the rest of the saved state stays.
+    @Test func savedProjectsOrMachinesTabReadsAsAll() {
+        for old in ["projects", "machines"] {
+            let storage = MemoryStorage()
+            let saved = #"{"tab":"\#(old)","paths":{"\#(old)":[]},"modes":{"m1/p1":"terminal"},"expanded":["project:alpha"],"needs":"recent"}"#
+            storage.set(Data(saved.utf8), forKey: PhoneNavigation.key)
+            let nav = PhoneNavigation(storage: storage)
+            #expect(nav.tab == .all, "\(old)")
+            #expect(nav.path.isEmpty && nav.mode(machineId: "m1", paneId: "p1") == .terminal && nav.isExpanded("project:alpha"), "\(old)")
+        }
     }
 
     /// A saved Groups tab with no group left falls back to Needs you, only once the catalogs are current
@@ -507,8 +525,8 @@ final class StaticClient: ClientAPI, @unchecked Sendable {
         #expect(!nav.groupPickerOpen, "tapped again while up")
         nav.tapTab(.groups)
         #expect(nav.groupPickerOpen, "tapped while shown")
-        nav.tapTab(.machines)
-        #expect(nav.tab == .machines && !nav.groupPickerOpen)
+        nav.tapTab(.recent)
+        #expect(nav.tab == .recent && !nav.groupPickerOpen)
         nav.tapTab(.groups)
         nav.openWorkspace(WorkspaceRef(machineId: "m1", workspaceId: "w1"))
         nav.tapTab(.groups)

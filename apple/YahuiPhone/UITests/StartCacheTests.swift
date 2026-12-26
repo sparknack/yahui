@@ -40,7 +40,7 @@ final class StartCacheTests: XCTestCase {
             .allElementsBoundByIndex.map { String($0.identifier.dropFirst("home.section.".count)) }
     }
 
-    /// The second start, the app left on Home's Machines tab: the kept state at once.
+    /// The second start, the app left on Home's All tab: the kept state at once.
     func startAgain() -> Date {
         app.terminate()
         app.launchArguments = ["-appearanceTheme", "light"]
@@ -52,13 +52,13 @@ final class StartCacheTests: XCTestCase {
 
     func test1HomeAtTheSecondStart() throws {
         app.launch()
-        app.showHomeTab("Machines")
-        XCTAssertTrue(el("home.row.kingfish").waitForExistence(timeout: 15), "the first start's Machines tab")
+        app.showHomeTab("All")
+        XCTAssertTrue(el("home.row.kingfish").waitForExistence(timeout: 15), "the first start's All tab")
         let before = homeRows()
         shot("start-0-home-first")
 
         let started = startAgain()
-        if !el("home.row.kingfish").waitForExistence(timeout: 3) { app.showHomeTab("Machines") }
+        if !el("home.row.kingfish").waitForExistence(timeout: 3) { app.showHomeTab("All") }
         XCTAssertTrue(el("home.row.kingfish").waitForExistence(timeout: 3), "the kept rows at once")
         shot("start-1-home-held")
         let held = homeRows()
@@ -105,7 +105,7 @@ final class StartCacheTests: XCTestCase {
         XCTAssertTrue(app.buttons["ZeroKit"].waitForExistence(timeout: 5), "the ZeroKit segment")
         app.buttons["ZeroKit"].tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         XCTAssertTrue(el("home.row.kingfish").waitForExistence(timeout: 15), "kingfish on build-box")
         el("home.row.kingfish").tap()
         let chat = el("pane.chat.zerokit")

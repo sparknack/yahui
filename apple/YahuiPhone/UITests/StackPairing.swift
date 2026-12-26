@@ -38,11 +38,11 @@ extension XCTestCase {
         // The reset test's window state outlives the launch: a sidebar it hid stays hidden, and with no workspace
         // chosen the window then offers Show Sidebar twice (the toolbar's and the empty window's). Shown, as
         // test1's pairing leaves it.
-        let machines = el("sidebar.tab.machines")
-        if !machines.waitForExistence(timeout: 10) {
+        let allChip = el("sidebar.tab.all")
+        if !allChip.waitForExistence(timeout: 10) {
             let show = app.buttons["Show Sidebar"].firstMatch
             if show.exists { show.tap() }
-            XCTAssertTrue(machines.waitForExistence(timeout: 20), "paired again: the sidebar shown")
+            XCTAssertTrue(allChip.waitForExistence(timeout: 20), "paired again: the sidebar shown")
         }
     }
 }

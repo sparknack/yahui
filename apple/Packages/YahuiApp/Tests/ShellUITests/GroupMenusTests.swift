@@ -88,6 +88,7 @@ struct GroupMenusTests {
 
     private func started(_ stub: Stub) async -> AppModel {
         let model = AppModel(storage: MemoryStorage())
+        model.sidebar.groupsOffered = true
         model.attach(stub)
         for _ in 0..<100 where model.sidebar.shape.groups.isEmpty { try? await Task.sleep(for: .milliseconds(20)) }
         return model

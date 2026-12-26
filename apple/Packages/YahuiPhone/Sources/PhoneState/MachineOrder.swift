@@ -1,8 +1,8 @@
 import AppState
 import Foundation
 
-/// Settings › Machines lists the machines in the Machines tab's order and a
-/// drag there reorders that tab. The order is the
+/// Settings › Machines lists the machines in Home's order and a
+/// drag there reorders them. The order is the
 /// client's own preference (`SidebarPreferences.machineOrder`, saved on this
 /// device with the other settings): the saved machines first, the others
 /// after them in the hub's order (the projection's rule 4).

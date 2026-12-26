@@ -131,7 +131,7 @@ struct WorkspaceSteppingTests {
         m.select(rowId: "n-w2")
         #expect(m.capsuleRowId(filter: .needsYou, searching: false) == nil, "a pane without an agent")
         #expect(m.capsuleRowId(filter: .all, searching: false) == "n-w2")
-        #expect(m.capsuleRowId(filter: .machines, searching: false) == "n-w2")
+        #expect(m.capsuleRowId(filter: .recent, searching: false) == "n-w2")
         #expect(m.capsuleRowId(filter: .needsYou, searching: true) == "n-w2", "a search's list")
     }
 }

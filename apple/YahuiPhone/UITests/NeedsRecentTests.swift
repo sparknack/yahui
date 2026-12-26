@@ -1,14 +1,11 @@
 import UIKit
 import XCTest
 
-// The Needs you tab's column on the debug build's made-up fleet (YAHUI_UITEST_DEMO, DemoClient): a tap on the Needs
-// you item (from another tab, or when shown over its list) selects it and puts up the column of Needs you and
-// Recent over the item, moved in no further than keeps it inside the tab bar's edges; a second tap and a tap beside
-// it take it down. Recent renames the item, with the clock symbol, and lists only the workspaces this device showed,
-// by machine; the search field lists hits from everything instead; with none it says "No workspaces"; the choice comes back after a
-// relaunch. On the iPad the same column stands over the sidebar's Needs you item, inside its bar's edges, before and
-// after a rotation, and a workspace picked in the window is listed under Recent (YAHUI_SHOTS: needs-*.png;
-// YAHUI_THEME=dark: the dark shots).
+// Recent and Needs you on the debug build's made-up fleet (YAHUI_UITEST_DEMO, DemoClient): Recent is its own tab
+// (iPhone) and chip (iPad), with the clock symbol and no column over it; it lists only the workspaces this device
+// showed, by machine; the search field lists hits from everything instead; with none it says "No workspaces"; the tab
+// comes back after a relaunch. Needs you lists every agent in its group. On the iPad a workspace picked in the window
+// is listed under Recent, before and after a rotation (YAHUI_SHOTS: needs-*.png; YAHUI_THEME=dark: the dark shots).
 
 final class NeedsRecentTests: XCTestCase {
     let env = ProcessInfo.processInfo.environment
@@ -59,119 +56,54 @@ final class NeedsRecentTests: XCTestCase {
 
     func text(_ s: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", s)).firstMatch }
 
-    var column: XCUIElement { el("needs.picker") }
-
-    /// The column's capsules, together.
-    var capsules: CGRect {
-        app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'needs.pick.'"))
-            .allElementsBoundByIndex.reduce(CGRect.null) { $0.union($1.frame) }
-    }
-
-    /// The tab bar's capsule's edges, the column's limits: the iPhone's floating bar 21 pt inside the screen; the iPad's
-    /// sidebar bar from its first item's capsule edge to the Settings button's.
-    var bar: (lead: CGFloat, trail: CGFloat) {
-        if pad { return (el("sidebar.tab.needsYou").frame.minX - 4, el("sidebar.settings").frame.maxX) }
-        let w = app.windows.firstMatch.frame
-        return (w.minX + 21, w.maxX - 21)
-    }
-
-    /// The column stands over `item`, as close to its centre as the bar's edges let it: centred on it, or its edge at
-    /// the bar's edge.
-    func standsOver(_ item: XCUIElement) -> Bool {
-        let c = capsules, (lead, trail) = bar
-        guard !c.isNull else { return false }
-        let want = min(max(item.frame.midX, lead + c.width / 2), trail - c.width / 2)
-        return abs(c.midX - want) <= 4 && c.minX >= lead - 1 && c.maxX <= trail + 1
-    }
-
-    func placement(_ item: XCUIElement) -> String { "capsules \(capsules), item \(item.frame), bar \(bar)" }
-
     /// The item shows the clock symbol: an image in it named so (the system tab bar names its images by symbol).
     func showsClock(_ item: XCUIElement) -> Bool {
         item.images.allElementsBoundByIndex.contains { $0.identifier == "clock" || $0.label.localizedCaseInsensitiveContains("clock") }
             || item.debugDescription.contains("clock")
     }
 
-    /// Check 1: the column over the item, every way it goes, Recent picked and Needs you picked back.
-    func test1NeedsColumn() throws {
-        try XCTSkipIf(pad, "iPhone: the iPad's column is test3")
+    /// Check 1: Recent is a tab of its own between All and Needs you, with the clock symbol: a tap shows its list (nothing
+    /// shown yet: "No workspaces"), with no column over it; a second tap leaves it shown; Needs you lists the agents.
+    func test1RecentTab() throws {
+        try XCTSkipIf(pad, "iPhone: the iPad's chips are test3")
         launch()
         wait(el("home.row.yahui"), 15, "All's list, the first launch's")
-        app.showHomeTab("Machines")
-        wait(el("home.row.kingfish"), 10, "the Machines list")
-        XCTAssertFalse(column.exists, "no column over another tab")
-
-        // From another tab: the tab shown, its column over its item.
-        let needs = app.homeTabButton("Needs you")
-        needs.tap()
-        wait(column, 5, "the column on a tap from another tab")
-        XCTAssertTrue(waitFor(5) { needs.isSelected }, "Needs you selected")
-        let pickNeeds = wait(el("needs.pick.needsYou"), 3, "Needs you in the column")
-        let pickRecent = wait(el("needs.pick.recent"), 3, "Recent in the column")
-        XCTAssertEqual(pickNeeds.value as? String, "current")
-        XCTAssertNotEqual(pickRecent.value as? String, "current")
-        XCTAssertLessThan(pickNeeds.frame.midY, pickRecent.frame.midY, "Needs you on top")
-        XCTAssertTrue(waitFor(3) { self.standsOver(needs) }, "over the item, inside the bar's edges: \(placement(needs))")
-        XCTAssertLessThan(pickRecent.frame.maxY, needs.frame.minY, "above the tab bar")
-        for p in [pickNeeds, pickRecent] { XCTAssertGreaterThanOrEqual(p.frame.height, 44, "a 44 pt target: \(p.frame)") }
-        shot("needs-1-column")
-
-        // A second tap on the item takes it down, the list stays.
-        needs.tap()
-        gone(column, 5, "the column after a second tap")
-        wait(el("home.row.Tab bar"), 5, "Needs you's list under it")
-        // Shown: a tap puts it up again; a tap beside it takes it down.
-        needs.tap()
-        wait(column, 5, "the column on a tap when shown")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.25)).tap()
-        gone(column, 5, "the column after a tap beside it")
-        XCTAssertTrue(el("home.row.Tab bar").exists, "the list unchanged")
-        // A tap on another tab takes it down too.
-        needs.tap()
-        wait(column, 5)
-        app.homeTabButton("Machines").tap()
-        gone(column, 5, "the column after a tap on another tab")
-        app.homeTabButton("Needs you").tap()
-        wait(column, 5)
-
-        // Recent: the item renamed, the clock symbol; nothing shown yet: "No workspaces".
-        el("needs.pick.recent").tap()
-        gone(column, 5, "the column after a pick")
-        let recent = wait(app.homeTabButton("Recent"), 5, "the item named Recent")
-        XCTAssertFalse(app.homeTabButton("Needs you").exists, "no item named Needs you")
+        let all = app.homeTabButton("All"), recent = wait(app.homeTabButton("Recent"), 5, "the Recent tab")
+        let needs = wait(app.homeTabButton("Needs you"), 5, "the Needs you tab")
+        XCTAssertTrue(all.frame.midX < recent.frame.midX && recent.frame.midX < needs.frame.midX, "All, Recent, Needs you")
         if !showsClock(recent) { print("RECENT ITEM \(recent.debugDescription)") }
         XCTAssertTrue(showsClock(recent), "the clock symbol on the item")
-        wait(text("No workspaces"), 5, "an empty Recent")
-        XCTAssertFalse(el("home.row.Tab bar").exists, "not the agents")
-        shot("needs-2-recent-empty")
+        XCTAssertFalse(showsClock(needs), "Needs you keeps its own symbol")
 
-        // Needs you picked back: the item and the list as before.
         recent.tap()
-        wait(column, 5, "the column over the Recent item")
-        XCTAssertEqual(el("needs.pick.recent").value as? String, "current")
-        XCTAssertTrue(waitFor(3) { self.standsOver(recent) }, "over the item: \(placement(recent))")
-        el("needs.pick.needsYou").tap()
-        gone(column, 5, "the column after a pick")
-        wait(app.homeTabButton("Needs you"), 5, "the item named Needs you again")
-        XCTAssertFalse(showsClock(app.homeTabButton("Needs you")), "its own symbol")
+        XCTAssertTrue(waitFor(5) { recent.isSelected }, "Recent selected")
+        wait(text("No workspaces"), 5, "an empty Recent")
+        XCTAssertTrue(app.navigationBars.staticTexts["Recent"].exists, "its name above the list")
+        XCTAssertFalse(el("home.row.yahui").exists || el("home.row.Tab bar").exists, "neither All's rows nor the agents")
+        XCTAssertFalse(el("groups.picker").exists, "no column over the tab")
+        shot("needs-2-recent-empty")
+        recent.tap()
+        XCTAssertTrue(waitFor(3) { recent.isSelected } && text("No workspaces").exists, "a second tap: Recent still shown")
+
+        needs.tap()
         wait(el("home.row.Tab bar"), 5, "Needs you's list")
+        XCTAssertTrue(waitFor(5) { needs.isSelected } && !recent.isSelected)
+        XCTAssertFalse(text("No workspaces").exists, "not Recent's list")
     }
 
     /// Check 2: a workspace opened and left is listed under Recent, under its machine; the search field filters;
-    /// the choice and the list come back after a relaunch.
+    /// the tab and the list come back after a relaunch.
     func test2RecentLists() throws {
         try XCTSkipIf(pad, "iPhone: the iPad's list is test3")
         launch()
-        app.showHomeTab("Machines")
+        app.showHomeTab("All")
         for name in ["kingfish", "meadow"] {
             wait(el("home.row.\(name)"), 10, name).tap()
             wait(el("pane.tabCapsule"), 10, "\(name)'s pane screen")
             wait(el("pane.back"), 5).tap()
             XCTAssertTrue(waitFor(10) { self.app.onHome }, "Home")
         }
-        app.homeTabButton("Needs you").tap()
-        wait(el("needs.pick.recent"), 5, "the column").tap()
-        gone(column, 5, "the column after a pick")
+        app.showHomeTab("Recent")
         let kingfish = wait(el("home.row.kingfish"), 5, "kingfish under Recent")
         let meadow = wait(el("home.row.meadow"), 5, "meadow under Recent")
         XCTAssertTrue(text("build-box").exists && text("studio").exists, "each under its machine")
@@ -191,11 +123,10 @@ final class NeedsRecentTests: XCTestCase {
 
         app.terminate()
         launch(reset: false)
-        let item = wait(app.homeTabButton("Recent"), 15, "the item still Recent after a relaunch")
-        XCTAssertTrue(showsClock(item), "with the clock")
+        let item = wait(app.homeTabButton("Recent"), 15, "the Recent tab after a relaunch")
+        XCTAssertTrue(waitFor(5) { item.isSelected }, "Recent still the tab shown")
         wait(el("home.row.kingfish"), 10, "kingfish under Recent after a relaunch")
         XCTAssertTrue(el("home.row.meadow").exists, "meadow too")
-        XCTAssertFalse(column.exists, "no column at launch")
     }
 
     /// The Needs you list (iPhone tab, iPad chip): every agent in its group, Active, Done, Idle (folded at first), the
@@ -265,7 +196,7 @@ final class NeedsRecentTests: XCTestCase {
         return e
     }
 
-    /// Needs you's list shown: the iPad's chip, the iPhone's tab (its column taken down).
+    /// Needs you's list shown: the iPad's chip, the iPhone's tab.
     func showNeedsYou() {
         if pad {
             let needs = el("sidebar.tab.needsYou")
@@ -281,9 +212,9 @@ final class NeedsRecentTests: XCTestCase {
     func test3PadRecentChip() throws {
         try XCTSkipIf(!pad, "iPad only")
         launch()
-        let machines = el("sidebar.tab.machines")
-        if !machines.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
-        wait(machines, 10, "the sidebar's chips").tap()
+        let all = el("sidebar.tab.all")
+        if !all.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
+        wait(all, 10, "the sidebar's chips").tap()
         wait(el("home.row.kingfish"), 15, "kingfish in the sidebar").tap()
         XCTAssertTrue(app.buttons["New Tab"].waitForExistence(timeout: 15), "the window shows kingfish")
 
@@ -291,7 +222,6 @@ final class NeedsRecentTests: XCTestCase {
         XCTAssertLessThan(recent.frame.midX, needs.frame.midX, "Recent before Needs you, as on the Mac")
         XCTAssertTrue(needs.label.contains("waiting"), "Needs you says its count: \(needs.label)")
         needs.tap()
-        XCTAssertFalse(column.waitForExistence(timeout: 2), "no column on the iPad")
         wait(el("home.row.Tab bar"), 5, "the agents waiting")
         XCTAssertTrue(needs.isSelected)
         shot("needs-5-pad-chips")
@@ -301,8 +231,8 @@ final class NeedsRecentTests: XCTestCase {
         wait(el("home.row.kingfish"), 5, "kingfish under Recent")
         XCTAssertFalse(el("home.row.meadow").exists, "meadow was not shown")
         XCTAssertTrue(recent.isSelected && !needs.isSelected)
-        // meadow picked in the window (from Machines) joins it.
-        machines.tap()
+        // meadow picked in the window (from All) joins it.
+        all.tap()
         wait(el("home.row.meadow"), 10).tap()
         XCTAssertTrue(waitFor(10) { self.el("tab.capsule.m-studio-w4-t0").exists }, "the window shows meadow")
         XCUIDevice.shared.orientation = .portrait

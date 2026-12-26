@@ -10,10 +10,16 @@ import UIKit
 /// disc (`SidebarAgentDisc`), stacked like avatars, the first on top at the trailing edge and each one lying directly
 /// on the next and covering part of it, its ring included. Working: the Mac sidebar's ring on the disc's edge
 /// (`AgentWorkingRing`; Reduce Motion: the full ring pulsing); blocked and error: a dot at the disc's top trailing edge
-/// in the attention or danger colour; done: the disc alone. No hover and no taps of their own: the row is the target.
-/// VoiceOver reads each agent and its state with the row.
+/// in the attention or danger colour; done: the disc alone. The row draws its stack (`HomeCoinsSlot`); in a list a clear
+/// target of its own lies over it (`HomeCoinsTarget`); elsewhere (a list being reordered, under a carried pane) the row
+/// is the target.
 struct HomeAgentCoins: View {
     let coins: [AgentCoins.Item]
+
+    /// What VoiceOver says for the stack: each agent and its state.
+    static func spoken(_ coins: [AgentCoins.Item]) -> String {
+        coins.map { "\($0.label), \(SidebarCaption.statusWord($0.look.rawValue))" }.joined(separator: "; ")
+    }
 
     static let diameter: CGFloat = 24
     /// From one disc's centre to the next: each covers about a third of the one under it.
@@ -36,9 +42,118 @@ struct HomeAgentCoins: View {
         }
         .frame(width: Self.width(coins.count), height: Self.outer, alignment: .trailing)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(coins.map { "\($0.label), \(SidebarCaption.statusWord($0.look.rawValue))" }.joined(separator: "; "))
+        .accessibilityLabel(Self.spoken(coins))
         .accessibilityIdentifier("home.coins")
     }
+}
+
+/// Where a row draws its coins (`HomeCoinsSlot`), for the target laid over them (`HomeCoinsTarget`).
+struct HomeCoinsPlace: SwiftUI.PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
+}
+
+extension EnvironmentValues {
+    /// A target lies over the row's coins (`HomeCoinsTarget`): it is what VoiceOver reads for them.
+    @Entry var homeCoinsTarget = false
+}
+
+/// A row's coins in its line: the stack, drawn by the row itself always, and its place for a target laid over it
+/// (`HomeCoinsTarget`, which then speaks for it).
+struct HomeCoinsSlot: View {
+    let coins: [AgentCoins.Item]
+    @Environment(\.homeCoinsTarget) private var target
+
+    var body: some View {
+        HomeAgentCoins(coins: coins)
+            .anchorPreference(key: HomeCoinsPlace.self, value: .bounds) { $0 }
+            .accessibilityHidden(target)
+    }
+}
+
+/// A row's coins as a touch target of their own, over the row (`row` as it shows: an open parent has no coins and so
+/// no target): a tap puts up the system's menu of their agents (`HomeAgentMenuItems`), one item for one agent. The
+/// target is the stack's width but at least 44 points, the row's whole height (`reach`: how far the row reaches above
+/// and below its line), at the stack's place. It is clear: the stack stays the row's own drawing, so nothing of it is
+/// lifted out of the list while the menu is open, and it has no pressed look. None while a pane is carried: the row
+/// takes the drop. VoiceOver: one button named by the agents and their states.
+struct HomeCoinsTarget: ViewModifier {
+    let env: PhoneEnvironment
+    let row: HomeRow
+    var reach: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        if !row.coins.isEmpty, env.model.window.carriedPane == nil {
+            content
+                .environment(\.homeCoinsTarget, true)
+                .overlayPreferenceValue(HomeCoinsPlace.self) { place in
+                    GeometryReader { g in
+                        if let place {
+                            let r = g[place]
+                            let w = max(r.width, DesignTokens.Layout.touchTarget)
+                            Menu { HomeAgentMenuItems(env: env, row: row) } label: {
+                                Color.clear.contentShape(Rectangle())
+                            }
+                            .menuStyle(.button)
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(HomeAgentCoins.spoken(row.coins))
+                            .accessibilityIdentifier("home.coins")
+                            .frame(width: w, height: g.size.height + 2 * reach)
+                            .position(x: r.maxX - w / 2, y: g.size.height / 2)
+                        }
+                    }
+                }
+        } else {
+            content
+        }
+    }
+}
+
+/// A row's agents as menu items (`HomeAgentChoices`: those that ask for the user first): each its mark, its name and
+/// under it its state in the lists' words; a pick goes to the agent's pane (`PhoneEnvironment.openAgent`). The coins'
+/// menu and the first section of the row's long-press menu.
+struct HomeAgentMenuItems: View {
+    let env: PhoneEnvironment
+    let row: HomeRow
+    @Environment(\.homeSidebarPick) private var pick
+    @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        ForEach(HomeAgentChoices.of(row, model: env.model)) { c in
+            Button { env.openAgent(c.agent, pick: pick) } label: {
+                Label {
+                    Text(c.name)
+                } icon: {
+                    Image(uiImage: HomeAgentMark.image(c.kind, theme: theme, dark: colorScheme == .dark, scale: displayScale))
+                        .renderingMode(.original)
+                }
+                if let w = c.words { Text(w) }
+            }
+            .accessibilityIdentifier("home.agent.\(c.name)")
+        }
+    }
+}
+
+/// An agent's mark as a menu item's image: its disc (`SidebarAgentDisc`) drawn into a picture kept in its own colours (a
+/// menu draws a template image in its text colour, which would leave every disc the same grey circle).
+enum HomeAgentMark {
+    static let diameter: CGFloat = 24
+
+    @MainActor static func image(_ kind: String?, theme: Theme, dark: Bool, scale: CGFloat) -> UIImage {
+        let key = "\(kind ?? "-")|\(theme.id)|\(dark)|\(scale)"
+        if let image = images[key] { return image }
+        let r = ImageRenderer(content: SidebarAgentDisc(kind: kind, diameter: diameter)
+            .environment(\.theme, theme)
+            .environment(\.colorScheme, dark ? .dark : .light))
+        r.scale = max(scale, 1)
+        let image = (r.uiImage ?? UIImage()).withRenderingMode(.alwaysOriginal)
+        images[key] = image
+        return image
+    }
+
+    @MainActor private static var images: [String: UIImage] = [:]
 }
 
 /// An agent's row's leading coin (Needs you, `HomeRow.icon` "coin"): its agent's disc at the leading marks' size, the

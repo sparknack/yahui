@@ -44,8 +44,10 @@ struct PadSidebar: View {
 
     private var pick: HomeSidebarPick {
         let model = env.model
-        return HomeSidebarPick(open: { [env, overlays] row, ref in
-            Self.open(row, ref, env: env, overlays: overlays)
+        return HomeSidebarPick(open: { [env, overlays] ref in
+            Self.show(ref, agent: nil, env: env, overlays: overlays)
+        }, openAgent: { [env, overlays] agent, ref in
+            Self.show(ref, agent: agent, env: env, overlays: overlays)
         }, isPicked: { row in
             guard case .workspace(let ref) = row.kind else { return false }
             if let agent = HomeModel.needsAgent(row.id) { return model.window[selected: agent] }
@@ -92,11 +94,12 @@ struct PadSidebar: View {
         return r.taken
     }
 
-    /// A workspace row picked: the window shows it. A Needs-you row goes to the request: its
-    /// agent's tab, the pane unfolded and focused (`AppModel.select(rowId:)`), as on iPhone.
-    private static func open(_ row: HomeRow, _ ref: WorkspaceRef, env: PhoneEnvironment, overlays: Bool) {
+    /// A workspace row picked: the window shows it. An agent (a Needs-you row, a pick of a row's coin,
+    /// `PhoneEnvironment.openAgent`: its Agents row) goes to its pane: its tab, the pane unfolded and
+    /// focused (`AppModel.select(rowId:)`), as on iPhone. The sidebar hides where it lies over the window.
+    private static func show(_ ref: WorkspaceRef, agent: String?, env: PhoneEnvironment, overlays: Bool) {
         let model = env.model
-        if let agent = HomeModel.needsAgent(row.id), model.sidebar.tree.row(agent) != nil {
+        if let agent, model.sidebar.tree.row(agent) != nil {
             model.select(rowId: agent)
         }
         if model.window.selectedWorkspace != ref { model.select(workspace: ref) }

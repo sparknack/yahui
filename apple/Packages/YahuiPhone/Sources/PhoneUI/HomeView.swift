@@ -336,12 +336,33 @@ private struct CompactColumn: ViewModifier {
 /// Home in the iPad's sidebar: a workspace row opens the workspace in the window beside the
 /// sidebar instead of pushing its panes on Home's stack, and stays marked while it is shown.
 struct HomeSidebarPick: Sendable {
-    let open: @MainActor @Sendable (HomeRow, WorkspaceRef) -> Void
+    let open: @MainActor @Sendable (WorkspaceRef) -> Void
+    /// An agent's pane (its Agents row, its workspace): the window shows it (`PhoneEnvironment.openAgent`).
+    let openAgent: @MainActor @Sendable (String, WorkspaceRef) -> Void
     let isPicked: @MainActor @Sendable (HomeRow) -> Bool
     /// A search hit picked.
     let openHit: @MainActor @Sendable (SearchHit) -> Void
     /// The search field submitted (the keyboard's search key): the highlighted hit opens, as Return does.
     let submit: @MainActor @Sendable () -> Void
+}
+
+extension PhoneEnvironment {
+    /// Goes to an agent's pane (`agent`: its row in the sidebar's Agents), as a Needs-you row and a pick of a row's coin
+    /// do: in the iPad's sidebar (`pick`) the window shows the agent's workspace on its tab, the pane unfolded and
+    /// focused; on iPhone the workspace's screen is pushed at that pane. False, nothing moving, when the agent has no
+    /// pane here.
+    @discardableResult func openAgent(_ agent: String, pick: HomeSidebarPick?) -> Bool {
+        guard let row = model.sidebar.tree.row(agent), let t = row.terminalId,
+              let at = model.agentPane(terminalId: t, machineId: row.machineId) else { return false }
+        let ref = WorkspaceRef(machineId: at.machineId, workspaceId: at.workspaceId)
+        if let pick {
+            pick.openAgent(agent, ref)
+        } else {
+            HomeModel.focusAgent(model: model, rowId: agent)
+            nav.openWorkspace(ref)
+        }
+        return true
+    }
 }
 
 extension EnvironmentValues {
@@ -470,7 +491,7 @@ struct HomeList: View {
                                 } else if tab != .projects {
                                     // The Projects tab's one section: the tab already says "Projects". A machine's
                                     // section folds by its header.
-                                    MachineHeader(model: model, title: s.title, words: s.words, machineId: s.machineId, fold: s.header)
+                                    MachineHeader(env: env, title: s.title, words: s.words, machineId: s.machineId, fold: s.header)
                                 }
                             }
                             .modifier(HeaderRowLook())
@@ -621,7 +642,8 @@ struct HomeList: View {
 /// Needs-you row opens its agent's tab and pane. Only a group has a chevron
 /// (the disclosure's, which turns as it opens); a row that opens its panes has
 /// none. A machine's header under a project is its header line
-/// (`MachineHeader`), its workspaces the project's next lines.
+/// (`MachineHeader`), its workspaces the project's next lines. The coins at
+/// a row's end are a target of their own (`HomeCoinsTarget`).
 struct HomeRowLink: View {
     let env: PhoneEnvironment
     let row: HomeRow
@@ -631,21 +653,24 @@ struct HomeRowLink: View {
 
     var body: some View {
         if case .header(let machineId) = row.kind {
-            MachineHeader(model: env.model, title: row.title, words: row.subtitle, machineId: machineId, fold: row)
+            MachineHeader(env: env, title: row.title, words: row.subtitle, machineId: machineId, fold: row)
                 .modifier(HeaderRowLook())
         } else if row.expandsInPlace {
+            // Open, its rows show their coins, not it.
+            let shown = row.shown(open: env.nav.isExpanded(row.id))
             DisclosureGroup(isExpanded: Binding(get: { env.nav.isExpanded(row.id) },
                                                 set: { open in withAnimation(.snappy) { env.nav.setExpanded(row.id, open) } })) {
                 ForEach(row.lines) { AnyView(HomeRowLink(env: env, row: $0)) }
             } label: {
                 Button { withAnimation(.snappy) { env.nav.setExpanded(row.id, !env.nav.isExpanded(row.id)) } } label: {
-                    // Open, its rows show their coins, not it.
-                    HomeRowFace(env: env, row: row.shown(open: env.nav.isExpanded(row.id)))
+                    HomeRowFace(env: env, row: shown)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("home.row.\(row.title)")
                 .accessibilityValue(env.nav.isExpanded(row.id) ? "expanded" : "collapsed")
-                .modifier(HomeRowActions(env: env, row: row, listGroup: listGroup))
+                // Over the row's own element, so it keeps its identifier and the row keeps its own.
+                .modifier(HomeCoinsTarget(env: env, row: shown, reach: env.model.preferences.rowDensity.metrics.homeInset))
+                .modifier(HomeRowActions(env: env, row: row, shown: shown, listGroup: listGroup))
             }
             .opacity(row.disabled ? 0.5 : 1)
             // The row's own: flat on the list's ground like every other row, its height.
@@ -661,11 +686,12 @@ struct HomeRowLink: View {
         Button {
             switch row.kind {
             case .workspace(let ref):
+                // A Needs-you row: its agent's pane.
+                if let agent = HomeModel.needsAgent(row.id), env.openAgent(agent, pick: sidebarPick) { return }
                 if let sidebarPick {
-                    sidebarPick.open(row, ref)
+                    sidebarPick.open(ref)
                     return
                 }
-                if row.id.hasPrefix("needs/") { HomeModel.focusAgent(model: env.model, rowId: row.id) }
                 env.nav.openWorkspace(ref)
             case .group, .header:
                 break
@@ -675,15 +701,17 @@ struct HomeRowLink: View {
             }
         } label: { HomeRowFace(env: env, row: row) }
         .buttonStyle(.plain)
-        // While a pane is carried, a workspace it cannot go to takes the unavailable look too.
-        .opacity(row.disabled || dropRef.map { env.model.carriedPaneDims(workspace: $0) } == true ? 0.5 : 1)
         .modifier(OptionalRowDrop(model: env.model, ref: dropRef))
         .accessibilityIdentifier("home.row.\(row.title)")
         .modifier(PickedRow(picked: sidebarPick?.isPicked(row) == true))
+        // Over the row's own element, so it keeps its identifier and the row keeps its own.
+        .modifier(HomeCoinsTarget(env: env, row: row, reach: env.model.preferences.rowDensity.metrics.homeInset))
+        // While a pane is carried, a workspace it cannot go to takes the unavailable look too.
+        .opacity(row.disabled || dropRef.map { env.model.carriedPaneDims(workspace: $0) } == true ? 0.5 : 1)
         .listRowInsets(.vertical, env.model.preferences.rowDensity.metrics.homeInset)
         .listRowSeparator(.hidden)
         // The long-press menu and the left swipe (HomeActions.swipes).
-        .modifier(HomeRowActions(env: env, row: row, listGroup: listGroup))
+        .modifier(HomeRowActions(env: env, row: row, shown: row, listGroup: listGroup))
     }
 
     /// The workspace a carried pane can be let go on through this row: a workspace's row in the window's
@@ -734,7 +762,7 @@ struct HomeRowFace: View {
                 Text(w).font(.subheadline.weight(.semibold)).foregroundStyle(theme.color(.attention)).lineLimit(1).fixedSize()
             }
             if row.muted { StatusMarkView(Self.mutedMark) }
-            if !row.coins.isEmpty { HomeAgentCoins(coins: row.coins) }
+            if !row.coins.isEmpty { HomeCoinsSlot(coins: row.coins) }
             if row.showsAttentionDot, row.icon != "dot" {
                 Circle().fill(theme.color(.attention)).frame(width: 8, height: 8).accessibilityLabel(L10n.t("status.blocked"))
                     .accessibilityIdentifier("home.dot.\(row.title)")

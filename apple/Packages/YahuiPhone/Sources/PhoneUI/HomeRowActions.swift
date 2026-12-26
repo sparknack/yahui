@@ -11,10 +11,13 @@ import SwiftUI
 /// (design: Context menus; Touch › Sidebar). The menus are the Mac sidebar's, through the same
 /// commands (`AppModel.entry`): an item the source cannot do now is disabled, one it lacks absent.
 /// On iPhone a workspace's Move Up and Move Down are one item, Reorder: the Machines and Projects
-/// lists' edit state (`HomeReorder`); the other lists have none.
+/// lists' edit state (`HomeReorder`); the other lists have none. The long-press menu's first section is the agents of
+/// the row's coins, as their own menu lists them (`HomeAgentMenuItems`).
 struct HomeRowActions: ViewModifier {
     let env: PhoneEnvironment
     let row: HomeRow
+    /// The row as it shows (`HomeRow.shown`): its coins' agents lead the menu (an open parent has none).
+    let shown: HomeRow
     /// The group whose list the row is in (the Groups tab): the menu offers Remove from it.
     let listGroup: SidebarGroupRow?
     @State private var showsMore = false
@@ -25,11 +28,14 @@ struct HomeRowActions: ViewModifier {
     func body(content: Content) -> some View {
         let model = env.model
         let menu = Self.menu(row, model: model)
-        if case .empty = menu {
+        if case .empty = menu, shown.coins.isEmpty {
             content
         } else {
             content
-                .contextMenu { items(menu) }
+                .contextMenu {
+                    Section { HomeAgentMenuItems(env: env, row: shown) }
+                    items(menu)
+                }
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) { swipes(menu) }
                 .confirmationDialog(row.title, isPresented: $showsMore, titleVisibility: .visible) { more(menu) }
         }
@@ -57,7 +63,7 @@ struct HomeRowActions: ViewModifier {
         case let .agent(_, m, p):
             ActionItem(PL10n.t("pane.menu.renamePane"), model.canRenamePane(m, p), symbol: ShortcutCommand.renamePane.symbol) {
                 // In the iPad's sidebar the window shows the pane first, so its header takes the new name.
-                if let sidebarPick, case .workspace(let ref) = row.kind { sidebarPick.open(row, ref) }
+                if let sidebarPick, let agent = HomeModel.needsAgent(row.id) { env.openAgent(agent, pick: sidebarPick) }
                 model.beginRename(.pane, machineId: m, id: p)
             }
             ForEach(HomeActions.agentCommands, id: \.self) { c in
@@ -194,8 +200,9 @@ struct NewWorkspaceButton: ToolbarContent {
 /// stands at its end after the hairline, pointing right while closed and down while open; closed, the coins of its
 /// agents and the attention dot stand before it (`HomeRow.shown`). The line is at least `AgentGroupHeader`'s height
 /// and as high open as closed (`foldLine`: a coin with its arc fits in it). VoiceOver: a header button with its state.
+/// Its coins are a target of their own (`HomeCoinsTarget`), and its long-press menu begins with their agents.
 struct MachineHeader: View {
-    let model: AppModel
+    let env: PhoneEnvironment
     let title: String
     var words: String? = nil
     let machineId: String?
@@ -209,9 +216,15 @@ struct MachineHeader: View {
     /// A folding header's line inside its padding: a coin with its arc (`HomeAgentCoins`) fits in it.
     static let foldLine: CGFloat = 32
 
+    private var model: AppModel { env.model }
+
     var body: some View {
-        if let machineId, !model.entry(.newWorkspace, on: MenuTarget(machineId: machineId)).availability.isHidden {
-            header.contextMenu { CommandItem(.newWorkspace, model, on: MenuTarget(machineId: machineId)) }
+        let newWorkspace = machineId.map { !model.entry(.newWorkspace, on: MenuTarget(machineId: $0)).availability.isHidden } ?? false
+        if newWorkspace || fold?.coins.isEmpty == false {
+            header.contextMenu {
+                if let fold { Section { HomeAgentMenuItems(env: env, row: fold) } }
+                if newWorkspace, let machineId { CommandItem(.newWorkspace, model, on: MenuTarget(machineId: machineId)) }
+            }
         } else {
             header
         }
@@ -231,6 +244,8 @@ struct MachineHeader: View {
             .accessibilityAddTraits(.isHeader)
             .accessibilityValue(fold.open ? "expanded" : "collapsed")
             .modifier(HeaderLook(model: model, title: title, machineId: machineId))
+            // Over the header's own element, so it keeps its identifier and the header keeps its own.
+            .modifier(HomeCoinsTarget(env: env, row: fold))
         } else {
             line(nil)
                 .padding(.top, 12)
@@ -252,7 +267,7 @@ struct MachineHeader: View {
                 .frame(minWidth: 0, maxWidth: .infinity)
                 .accessibilityHidden(true)
             if let fold {
-                if !fold.coins.isEmpty { HomeAgentCoins(coins: fold.coins) }
+                if !fold.coins.isEmpty { HomeCoinsSlot(coins: fold.coins) }
                 if fold.showsAttentionDot {
                     Circle().fill(theme.color(.attention)).frame(width: 8, height: 8).accessibilityLabel(L10n.t("status.blocked"))
                         .accessibilityIdentifier("home.dot.\(title)")

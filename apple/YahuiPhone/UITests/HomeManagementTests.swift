@@ -55,18 +55,11 @@ final class HomeManagementTests: XCTestCase {
     }
 
     /// "+" over All opens New Workspace…; the workspace it makes opens (its pane screen, its one
-    /// tab) and its row is in the list Back leads to. No "+" over Recent or Needs you.
+    /// tab) and its row is in the list Back leads to ("+" over the other tabs: PhoneTabsTests.test10).
     func test1NewWorkspaceLandsInIt() {
         app.showHomeTab("All")
         wait(el("home.row.meadow"), 15, "the All list")
         let plus = wait(el("home.newWorkspace"), 5, "New Workspace… in the navigation bar")
-        app.showHomeTab("Recent")
-        XCTAssertTrue(app.navigationBars.staticTexts["Recent"].waitForExistence(timeout: 10), "the Recent list")
-        XCTAssertFalse(el("home.newWorkspace").exists, "no New Workspace… over Recent")
-        app.showHomeTab("Needs you")
-        wait(el("home.row.Tab bar"), 10, "the Needs you list")
-        XCTAssertFalse(el("home.newWorkspace").exists, "no New Workspace… over Needs you")
-        app.showHomeTab("All")
         plus.tap()
         let form = wait(el("newWorkspace.form"), 5, "the New Workspace sheet")
         let folder = wait(el("newWorkspace.folder"), 5, "the folder field")

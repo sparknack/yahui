@@ -3,7 +3,8 @@ import PhoneState
 import SwiftUI
 import UIKit
 
-/// Home's tab bar on the way back from the pane screen (`PaneTabBar`). The pane screen hides the bar
+/// Home's tab bar and its top (the navigation bar: the title, the search field, "+" and Settings) on the way back from
+/// the pane screen (`PaneTabBar`). The pane screen hides both bars
 /// (`toolbar(.hidden, for: .tabBar)`); SwiftUI shows it again only once the screen is off the stack, so it
 /// appeared at once after the transition, and Home's list came back without the bar's room at its bottom
 /// (the room arrived with the bar). Placed in the screens the way back leads to (Home's list, a group's
@@ -12,7 +13,9 @@ import UIKit
 ///   made opaque in the transition coordinator's alongside animation, which the transition drives: with the
 ///   back circle it comes in with the pop's animation; with the edge swipe it follows the finger, stops and
 ///   reverses with it, and when the swipe is let go short it goes back with the pane, hidden again. (The
-///   bar's own animated show runs on its own clock, not the finger's.) The leaving screen keeps its bottom
+///   bar's own animated show runs on its own clock, not the finger's.) The navigation bar, which the system puts
+///   up whole as the transition begins, comes in the same way in the same animation, so the top and the bottom of
+///   the list arrive together; on a push both go as it begins. The leaving screen keeps its bottom
 ///   inset meanwhile, so the pane's composer does not rise by the bar's height as it slides away.
 /// - The list always keeps the bar's room at its bottom: while the bar is hidden (a pane screen over it, a
 ///   return under way) the room is added to its safe area, so its last row is never under the bar and
@@ -70,13 +73,23 @@ struct TabBarAlongsideBack: UIViewControllerRepresentable {
             guard PaneTabBar.revealsAlongside(inTransition: true, barHidden: tabs.isTabBarHidden) else { return }
             let held = leaving.additionalSafeAreaInsets.bottom
             let before = leaving.view.safeAreaInsets.bottom
+            let top = screen.navigationController?.navigationBar
             tabs.setTabBarHidden(false, animated: false)
             tabs.tabBar.alpha = 0
             tabs.view.layoutIfNeeded()
             leaving.additionalSafeAreaInsets.bottom = held - PaneTabBar.heldInset(before: before, after: leaving.view.safeAreaInsets.bottom)
-            coordinator.animate(alongsideTransition: { _ in tabs.tabBar.alpha = 1 }, completion: { c in
+            coordinator.animate(alongsideTransition: { _ in
+                tabs.tabBar.alpha = 1
+                // The navigation bar is put up opaque as the transition begins (an alpha set before that is undone):
+                // it is made clear here, in the transition's own animation, and brought in from there.
+                if let top {
+                    UIView.performWithoutAnimation { top.alpha = 0 }
+                    top.alpha = 1
+                }
+            }, completion: { c in
                 if PaneTabBar.hiddenAfter(cancelled: c.isCancelled) { tabs.setTabBarHidden(true, animated: false) }
                 tabs.tabBar.alpha = 1
+                top?.alpha = 1
                 leaving.additionalSafeAreaInsets.bottom = held
             })
         }
@@ -93,8 +106,8 @@ struct TabBarAlongsideBack: UIViewControllerRepresentable {
 
 #if DEBUG
 /// UI tests (`YAHUI_UITEST_RETURN_LOG`: a file): a line for every frame of the pane screen's push and of its way
-/// back (PaneScreenTests+Return): where the pane is, the tab bar's state and place, and Home's list's bottom inset
-/// and offset, all as drawn (the layers' presentation).
+/// back (PaneScreenTests+Return): where the pane is, the tab bar's state and place, Home's list's bottom inset and
+/// offset, and Home's top's place and opacity, all as drawn (the layers' presentation).
 @MainActor final class ReturnLog: NSObject {
     static let shared = ReturnLog()
     private let file = ProcessInfo.processInfo.environment["YAHUI_UITEST_RETURN_LOG"]
@@ -136,12 +149,17 @@ struct TabBarAlongsideBack: UIViewControllerRepresentable {
         let root = nav?.viewControllers.first?.view
         let list = root.flatMap(Self.scrollView)
         let opacity = (tabs.tabBar.layer.presentation() ?? tabs.tabBar.layer).opacity
-        let line = String(format: "t=%.3f phase=%@ pane=%.1f tbHidden=%d barHidden=%d alpha=%.2f bar=%.1f,%.1f,%.1f,%.1f inset=%.1f offset=%.1f content=%.1f height=%.1f safe=%.1f rootIn=%d\n",
+        // Home's top (the navigation bar: the title, the search field, the buttons): where it is drawn and how opaque.
+        let top = drawn(nav?.navigationBar)
+        var line = String(format: "t=%.3f phase=%@ pane=%.1f tbHidden=%d barHidden=%d alpha=%.2f bar=%.1f,%.1f,%.1f,%.1f inset=%.1f offset=%.1f content=%.1f height=%.1f safe=%.1f rootIn=%d",
                           Date().timeIntervalSince(start), phase, shown.isNull ? -1 : shown.minX, tabs.isTabBarHidden ? 1 : 0,
                           tabs.tabBar.isHidden ? 1 : 0, opacity * Float(tabs.tabBar.alpha),
                           bar.isNull ? -1 : bar.minX, bar.isNull ? -1 : bar.minY, bar.isNull ? 0 : bar.width, bar.isNull ? 0 : bar.height,
                           list?.adjustedContentInset.bottom ?? -1, list?.contentOffset.y ?? -1, list?.contentSize.height ?? -1,
                           list?.bounds.height ?? -1, root?.safeAreaInsets.bottom ?? -1, root?.window != nil ? 1 : 0)
+        line += String(format: " top=%.1f,%.1f,%.1f,%.1f topAlpha=%.2f\n",
+                       top.isNull ? -1 : top.minX, top.isNull ? -1 : top.minY, top.isNull ? 0 : top.width, top.isNull ? 0 : top.height,
+                       Self.drawnOpacity(nav?.navigationBar))
         if let h = FileHandle(forWritingAtPath: file) {
             h.seekToEndOfFile()
             h.write(Data(line.utf8))
@@ -149,6 +167,19 @@ struct TabBarAlongsideBack: UIViewControllerRepresentable {
         } else {
             FileManager.default.createFile(atPath: file, contents: Data(line.utf8))
         }
+    }
+
+    /// How opaque `v` is drawn: its and its ancestors' opacity as drawn (0: it or one of them hidden, or not in a window).
+    private static func drawnOpacity(_ v: UIView?) -> Float {
+        guard let v, v.window != nil else { return 0 }
+        var o: Float = 1
+        var c: UIView? = v
+        while let x = c {
+            if x.isHidden { return 0 }
+            o *= (x.layer.presentation() ?? x.layer).opacity
+            c = x.superview
+        }
+        return o
     }
 
     private static func scrollView(in v: UIView) -> UIScrollView? {

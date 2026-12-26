@@ -95,8 +95,4 @@ public enum HomeSwipe: Equatable, Sendable {
     }
 
     public static let terminalItems: [TerminalItem] = [.openInNewTab, .openBeside, .openBelow, .end]
-
-    /// The iPhone Home lists with New Workspace… ("+") in the navigation bar: Machines and Projects.
-    /// Needs you lists agents and Groups a group's members; the iPad's sidebar has it over every list.
-    public static func offersNewWorkspace(on tab: HomeTab) -> Bool { tab == .all }
 }

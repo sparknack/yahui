@@ -126,6 +126,63 @@ extension PaneScreenTests {
         assertListHeld(log, "the edge swipe")
     }
 
+    /// How far Home's top (the navigation bar: the title, the search field, "+" and Settings) is drawn in a frame: its
+    /// opacity, 0 while it is hidden or off the screen.
+    func topShown(_ f: ReturnFrame) -> Double {
+        let top = (f.words["top"] ?? "").split(separator: ",").compactMap { Double($0) }
+        guard top.count == 4, top[2] > 0, top[0] < Double(window.width), top[0] + top[2] > 0 else { return 0 }
+        return f.number("topAlpha")
+    }
+
+    /// How far the tab bar is drawn in a frame: its opacity, 0 while it is hidden or off the screen.
+    func barShown(_ f: ReturnFrame) -> Double { f.barShown(height: Double(window.height)) ? f.number("alpha") : 0 }
+
+    /// Home's top comes in with the tab bar, from the same progress: the edge swipe held at a tenth, half and nine
+    /// tenths of the way draws the top as far in as the bar, and let go short both go again with the pane coming
+    /// back, the top not drawn over the pane screen once it is back; the back circle brings both in step with the pop.
+    func test19HomeTopComesInWithTheTabBar() throws {
+        // Each held point and each frame is checked on its own: the report names every one that is off.
+        continueAfterFailure = true
+        let file = returnLogFile("top")
+        app.launchEnvironment["YAHUI_UITEST_RETURN_LOG"] = file.path
+        launch()
+        openMeadow()
+        sleep(2)
+        let width = Double(window.width)
+        let y = window.height * 0.55
+        var path = TouchPath(down: screen(CGPoint(x: 1, y: y)), hold: 0.05)
+        for f in [0.1, 0.5, 0.9] as [CGFloat] {
+            path.move(to: screen(CGPoint(x: window.width * f, y: y)), speed: 250, rest: 1.2)
+        }
+        path.move(to: screen(CGPoint(x: window.width * 0.04, y: y)), speed: 500, rest: 0.3)
+        try path.start(in: app).wait()
+        XCTAssertTrue(waitFor(3) { self.el("pane.tabCapsule").isHittable }, "let go short: still the pane screen")
+        sleep(1)
+        let swipe = returnFrames(file)
+        let all = swipe.map(\.line).joined(separator: "\n")
+        for f in [0.1, 0.5, 0.9] {
+            guard let held = swipe.last(where: { $0.phase == "back" && abs($0.pane - width * f) < width * 0.05 }) else {
+                XCTFail("no frame held at \(f): \(all)")
+                continue
+            }
+            XCTAssertEqual(topShown(held), barShown(held), accuracy: 0.12, "held at \(f): the top as far in as the tab bar: \(held.line)")
+        }
+        XCTAssertTrue(swipe.contains { $0.phase == "back" && topShown($0) > 0.2 && topShown($0) < 0.8 }, "the top part way in: \(all)")
+        let back = swipe.filter { $0.phase == "cancelled" }
+        XCTAssertFalse(back.isEmpty, "the swipe cancelled: \(all)")
+        for f in back { XCTAssertLessThan(topShown(f), 0.05, "let go short: the top not drawn over the pane screen: \(f.line)") }
+
+        let circle = wait(el("pane.back"), 5, "the back circle").frame
+        try TouchPath(down: screen(CGPoint(x: circle.midX, y: circle.midY)), hold: 0.05).start(in: app).wait()
+        XCTAssertTrue(waitFor(5) { self.app.onHome }, "Home")
+        sleep(1)
+        let pop = returnFrames(file).dropFirst(swipe.count).filter { $0.phase == "back" && $0.pane > width * 0.15 && $0.pane < width * 0.85 }
+        XCTAssertFalse(pop.isEmpty, "frames while the pane slides away")
+        for f in pop { XCTAssertEqual(topShown(f), barShown(f), accuracy: 0.12, "the back circle: the top in step with the tab bar: \(f.line)") }
+        XCTAssertTrue(pop.contains { topShown($0) < 0.9 }, "the back circle: the top part way in while the pane slides away")
+        XCTAssertGreaterThan(returnFrames(file).last.map(topShown) ?? 0, 0.95, "back on Home: its top drawn")
+    }
+
     /// A start on a pane screen (the stack kept from the last run, Home never shown in this one): the edge swipe goes
     /// back to Home, as from a pane screen opened from Home.
     func test18StartOnAPaneScreenSwipesBack() {

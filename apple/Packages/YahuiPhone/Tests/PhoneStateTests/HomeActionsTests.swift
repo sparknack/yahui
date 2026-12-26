@@ -73,12 +73,6 @@ import Testing
         }
     }
 
-    /// New Workspace… ("+") in the navigation bar of the iPhone's All list only: Recent lists only some workspaces,
-    /// Needs you agents, Groups a group's members.
-    @Test func newWorkspaceIsOnAllOnly() {
-        #expect(HomeTab.allCases.filter { HomeActions.offersNewWorkspace(on: $0) } == [.all])
-    }
-
     // MARK: - A workspace made from Home opens
 
     private let alpha = WorkspaceRef(machineId: "m1", workspaceId: "w1")

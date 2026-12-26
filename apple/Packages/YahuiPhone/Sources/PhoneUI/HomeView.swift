@@ -479,8 +479,9 @@ struct HomeList: View {
             }
         }
         .toolbar {
-            // The iPad's sidebar has New Workspace and Settings in its foot.
-            NewWorkspaceButton(model: model, shown: !editing && sidebarPick == nil && HomeActions.offersNewWorkspace(on: tab))
+            // New Workspace and Settings over every tab's list, in the same places (the iPad's sidebar has them in
+            // its foot).
+            NewWorkspaceButton(model: model, shown: !editing && sidebarPick == nil)
             ToolbarItem(placement: .topBarTrailing) {
                 // The system's Done of a list in its edit state.
                 if editing { EditButton().accessibilityIdentifier("home.reorder.done") }

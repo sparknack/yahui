@@ -278,9 +278,9 @@ final class PhoneTabsTests: XCTestCase {
         app.terminate()
     }
 
-    /// Muting by touch: a Needs you row's long-press › Mute Pane, and the row leaves and the badge drops; on a pane
-    /// screen the pane button's menu › Mute Tab, and the capsule carries the glyph and the menu then says Unmute
-    /// Tab, which brings the agent back.
+    /// Muting by touch: a Needs you row's long-press › Mute Pane, and the row stays listed without saying it waits and
+    /// the badge drops; on a pane screen the pane button's menu › Mute Tab, and the capsule carries the glyph and the
+    /// menu then says Unmute Tab, which brings the agent back.
     func test8MuteByTouch() {
         launch()
         app.showHomeTab("Needs you")
@@ -288,8 +288,9 @@ final class PhoneTabsTests: XCTestCase {
         needsBadge(is: 4, "four agents wait")
         bench.press(forDuration: 1.2)
         wait(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Mute Pane")).firstMatch, 5, "Mute Pane in the row's menu").tap()
-        XCTAssertTrue(bench.waitForNonExistence(timeout: 5), "the row leaves")
         needsBadge(is: 3, "the badge drops")
+        XCTAssertTrue(bench.exists, "the muted agent stays listed")
+        XCTAssertFalse(bench.label.contains("Needs you"), "it does not say it waits: \(bench.label)")
         shot("tabs-14-muted-from-needs-you")
 
         el("home.row.Index build").tap()
@@ -326,8 +327,11 @@ final class PhoneTabsTests: XCTestCase {
                 XCTAssertFalse(label(item).exists, "no \(item) in meadow's menu \(what)")
             }
             shot("tabs-16-row-menu-\(what.replacingOccurrences(of: " ", with: "-"))")
-            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88)).tap()
+            // Over the list's title, which the menu (below the row) never covers: a tap low on the screen lands on
+            // the menu's last item, Close Workspace…, and puts up its confirmation over the list.
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.1)).tap()
             XCTAssertTrue(label("Rename").waitForNonExistence(timeout: 5), "the menu closed \(what)")
+            XCTAssertFalse(el("confirm.primary").exists, "no confirmation put up \(what)")
         }
         checkMenu("on All")
         el("home.row.meadow").tap()
@@ -335,6 +339,34 @@ final class PhoneTabsTests: XCTestCase {
         XCTAssertTrue(waitFor(10) { self.app.onHome }, "Home")
         app.showHomeTab("Recent")
         checkMenu("under Recent")
+        app.terminate()
+    }
+
+    /// New Workspace… ("+") and Settings are the top bar's buttons on every tab, in the same places, so the bar's end
+    /// does not change when the tab does; "+" over Needs you opens New Workspace.
+    func test10SameTopBarButtonsOnEveryTab() {
+        launch()
+        var places: [String: [CGRect]] = [:]
+        for name in ["All", "Recent", "Needs you"] {
+            app.showHomeTab(name)
+            XCTAssertTrue(app.navigationBars.staticTexts[name].waitForExistence(timeout: 10), "the \(name) list")
+            let plus = wait(el("home.newWorkspace"), 5, "New Workspace… over \(name)")
+            let gear = wait(el("home.settings"), 5, "Settings over \(name)")
+            XCTAssertLessThan(plus.frame.maxX, gear.frame.minX + 1, "\(name): + before the gear")
+            places[name] = [plus.frame, gear.frame]
+            shot("tabs-17-top-bar-\(name.replacingOccurrences(of: " ", with: "-"))")
+        }
+        for name in ["Recent", "Needs you"] {
+            for (i, what) in ["+", "the gear"].enumerated() {
+                let a = places["All"]?[i] ?? .null, b = places[name]?[i] ?? .null
+                XCTAssertTrue(abs(a.minX - b.minX) < 0.5 && abs(a.maxX - b.maxX) < 0.5 && abs(a.minY - b.minY) < 0.5,
+                              "\(name): \(what) where it is on All: \(b) against \(a)")
+            }
+        }
+        app.showHomeTab("Needs you")
+        wait(el("home.newWorkspace"), 5, "New Workspace… over Needs you").tap()
+        wait(el("newWorkspace.form"), 5, "the New Workspace sheet from Needs you")
+        shot("tabs-18-new-workspace-from-needs-you")
         app.terminate()
     }
 

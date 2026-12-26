@@ -55,7 +55,7 @@ public struct ZeroKitTouchChatView: UIViewRepresentable {
         if changed { controller.requestRender(immediateWake: true) }
     }
 
-    public static func dismantleUIView(_ view: ZeroKitTouchChatHostView, coordinator: ()) { view.host(nil, isLight: false) }
+    public static func dismantleUIView(_ view: ZeroKitTouchChatHostView, coordinator: ()) { view.takeDown() }
 }
 
 
@@ -291,11 +291,23 @@ public final class ZeroKitTouchChatHostView: UIView {
         didSet { if drawn != oldValue { updateSuspended() } }
     }
 
-    /// Suspends the canvas (no frame, no GPU work; requests are dropped) in the background or while it is not drawn,
-    /// or resumes it (one frame of the content now). A motion of the scroll view ends where it is on suspend (within
-    /// the ends), so it does not run on unseen and jump on return.
+    /// The view was taken down (`TouchCanvasLife`).
+    private var takenDown = false
+
+    /// SwiftUI takes the view down (its plate or page goes): the canvas stops drawing first, so what stays on screen
+    /// until the view leaves the window is its last picture of the conversation; then the chat lets go of it, its
+    /// appearance as it was.
+    func takeDown() {
+        takenDown = true
+        updateSuspended()
+        host(nil, isLight: canvas?.isLightMode ?? true)
+    }
+
+    /// Suspends the canvas (no frame, no GPU work; requests are dropped) by `TouchCanvasLife`, or resumes it (one frame
+    /// of the content now). A motion of the scroll view ends where it is on suspend (within the ends), so it does not
+    /// run on unseen and jump on return.
     private func updateSuspended() {
-        let suspended = inBackground || !drawn
+        let suspended = TouchCanvasLife.suspended(inBackground: inBackground, drawn: drawn, takenDown: takenDown)
         guard let canvas, canvas.isSuspended != suspended else { return }
         if suspended { adapter.stopMotion() }
         #if DEBUG
@@ -1278,3 +1290,13 @@ final class ZeroKitTouchStateProbe: UIView {
 }
 #endif
 #endif
+
+/// When a chat's canvas on touch draws: not while the app is in the background (no GPU work there), not while its view
+/// is not drawn on screen (an iPad plate hidden over the keyboard), and never again once its view was taken down. A view
+/// taken down stays on screen until the window's next update removes it; its canvas keeps the last picture it presented,
+/// so the conversation shows until the next content is drawn, never an empty canvas in between.
+enum TouchCanvasLife {
+    static func suspended(inBackground: Bool, drawn: Bool, takenDown: Bool) -> Bool {
+        inBackground || !drawn || takenDown
+    }
+}

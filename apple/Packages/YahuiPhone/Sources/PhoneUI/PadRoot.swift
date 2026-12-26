@@ -40,8 +40,7 @@ struct PadRoot: View {
     var body: some View {
         if let shell = env.terminals.shell {
             MainWindow(shell: shell) {
-                PadSidebar(env: env, openSettings: { env.settingsShown = true },
-                           openUsage: { env.settingsPage = .accountUsage; env.settingsShown = true })
+                PadSidebar(env: env, openSettings: { env.settingsShown = true })
             } notice: {
                 NoticeBanner(center: env.model.commands.toasts)
             }

@@ -4,8 +4,7 @@ import Testing
 @testable import PhoneState
 
 /// The touch home lists in the Mac sidebar's style: a row's agent coins and its attention dot, line 2 without the
-/// agents' words, the one-line row, the machine header's words, All, the iPad's filter chips, the first tab, and the
-/// iPad sidebar foot's usage lines and their one reading age.
+/// agents' words, the one-line row, the machine header's words, All, the iPad's filter chips and the first tab.
 @MainActor @Suite struct HomeSidebarStyleTests {
     static func mark(_ t: String, _ state: String, kind: String? = "claude") -> SidebarRowAgent {
         SidebarRowAgent(terminalId: t, kind: kind, state: state, title: t)
@@ -178,34 +177,5 @@ import Testing
         nav.groupPickerOpen = true
         nav.choose(.machines)
         #expect(shown() == .machines && !nav.groupPickerOpen, "the tab columns go down")
-    }
-
-    // MARK: Foot
-
-    /// The foot's usage lines are the providers the Mac's footer meters show (only while all is well), each with
-    /// its two shortest windows and the lead figure; its one age is the oldest shown reading.
-    @Test func theFootsProvidersAndItsOneReadingAge() {
-        let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
-        let early = now.addingTimeInterval(-720), late = now.addingTimeInterval(-60)
-        let claude = ProviderUsageInfo(machineId: "m1", agentKind: "claude", windows: [
-            RateLimitWindowInfo(window: "seven_day", usedPercent: 63, resetsAt: now.addingTimeInterval(86_400), period: 604_800),
-            RateLimitWindowInfo(window: "five_hour", usedPercent: 42, resetsAt: now.addingTimeInterval(3_600), period: 18_000),
-            RateLimitWindowInfo(window: "1440m", usedPercent: 10)], observedAt: late)
-        let codex = ProviderUsageInfo(machineId: "m1", agentKind: "codex", windows: [
-            RateLimitWindowInfo(window: "300m", usedPercent: 86, resetsAt: now.addingTimeInterval(-10)),
-            RateLimitWindowInfo(window: "10080m", usedPercent: 31, resetsAt: now.addingTimeInterval(86_400))], observedAt: early)
-        let lines = HomeUsage.lines([claude, codex], slot: .meters, now: now)
-        #expect(lines.map(\.kind) == ["claude", "codex"])
-        #expect(lines[0].bars.map(\.window) == ["five_hour", "1440m"], "the two shortest windows")
-        #expect(lines[0].figure == 42 && lines[0].level == .normal && lines[0].bars[0].elapsed != nil)
-        #expect(lines[1].bars[0].reset && lines[1].bars[0].elapsed == nil, "a window whose reset passed reads empty, no mark")
-        #expect(lines[1].figure == 31, "the lead is the window nearest its limit that has not reset")
-        #expect(HomeUsage.readAt([claude, codex], slot: .meters) == early, "the oldest shown reading")
-        for slot in [UsageSlot.ring, .hidden] {
-            #expect(HomeUsage.lines([claude], slot: slot, now: now).isEmpty && HomeUsage.readAt([claude], slot: slot) == nil, "\(slot)")
-        }
-        let hot = ProviderUsageInfo(machineId: "m1", agentKind: "codex", windows: [RateLimitWindowInfo(window: "300m", usedPercent: 86)])
-        let h = HomeUsage.lines([hot], slot: .meters, now: now).first
-        #expect(h?.figure == 86 && h?.level == .attention, "from 80 %: the warning")
     }
 }

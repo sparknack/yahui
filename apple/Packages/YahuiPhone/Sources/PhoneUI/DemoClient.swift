@@ -105,6 +105,9 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
     /// have finished a turn nobody has looked at (`done`), until a `terminal.seen` turns them `idle`.
     private static let done = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_DONE"] != nil
 
+    /// With `YAHUI_UITEST_DEMO_RECONNECT` (PadSidebarUsageTests' pictures): the offline machine's route reconnects.
+    private static let reconnect = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_RECONNECT"] != nil
+
     /// With `YAHUI_UITEST_DEMO_LONG` (PadWindowTests' screenshots): build-box has a long name and a second Herdr
     /// instance, `nightly`, which runs its last workspace, so its sections' headers carry the instance.
     private static let long = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_LONG"] != nil
@@ -459,7 +462,8 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
         return Self.fleet.map { m in
             // Kept: listed with its name and nothing else (no route, not reachable) until its hub answers.
             let live = m.reachable && !kept
-            return MachineInfo(id: m.id, label: m.label, reachable: live, link: live ? "online" : "offline",
+            return MachineInfo(id: m.id, label: m.label, reachable: live,
+                               link: live ? "online" : Self.reconnect && !kept ? "reconnecting" : "offline",
                                route: live ? m.route : nil, routeAddress: live ? "192.168.1.\(m.label.count + 10):7480" : nil,
                                gatewayVersion: "0.0.8 (1a2b3c4d5e6f)")
         }

@@ -8,14 +8,12 @@ import SwiftUI
 
 /// Home in the window's sidebar card (iPad at regular width, the iPhone Duo laid flat), in the Mac sidebar's style: the
 /// search field (`HomeStack`, one search text for every list), the filter chips under it (`HomeChipsRow`), the list,
-/// then the foot (`PadSidebarFoot`): the usage meters, the connection's state, the readings' age, New Workspace and
-/// Settings. A workspace opens in the window beside it, and its row stays marked. With a hardware keyboard, ↓ ↑ in the
+/// then the foot (`PadSidebarFoot`): one row of the connection's state, the usage meters, New Workspace and Settings.
+/// A workspace opens in the window beside it, and its row stays marked. With a hardware keyboard, ↓ ↑ in the
 /// search field move a highlight through the hits, Return opens it, Esc clears the text, then leaves the field.
 struct PadSidebar: View {
     let env: PhoneEnvironment
     let openSettings: () -> Void
-    /// A tap on the usage meters: what the app has for account usage (Settings at Account Usage).
-    let openUsage: () -> Void
     @Environment(\.sidebarOverlays) private var overlays
 
     var body: some View {
@@ -32,7 +30,7 @@ struct PadSidebar: View {
                       search: Binding(get: { nav.search }, set: { nav.search = $0 }))
                 // Each list its own stack, as in the iPhone's tab bar.
                 .id(tab)
-            PadSidebarFoot(env: env, status: status, usage: UsageMeters.slot(slot), openSettings: openSettings, openUsage: openUsage)
+            PadSidebarFoot(env: env, status: status, usage: UsageMeters.slot(slot), openSettings: openSettings)
         }
         .environment(\.homeSidebarPick, pick)
         .sheet(isPresented: Binding(get: { env.connectionShown }, set: { env.connectionShown = $0 })) { ConnectionSheet(env: env) }
@@ -201,53 +199,84 @@ private struct HomeChipButton: View {
     }
 }
 
-/// The sidebar's foot, under a hairline: one line per usage meter the Mac's footer would show (`HomeUsage.lines`: the
-/// provider's disc, its two windows as bars with their period marks, the lead figure; a tap opens account usage), then
-/// one line: the connection's state (the status slot's), the readings' one age (`HomeUsage.readAt`, ticking), New
-/// Workspace and Settings. The keyboard and the home indicator keep clear of it (the sidebar's safe area).
+
+/// The sidebar's foot, under a hairline: one row. The connection's state (the status slot's) while something is not
+/// well; the usage meters while all is well (`UsageMeters.slot`, `HomeUsage.meters`), side by side at equal widths in
+/// the room the row leaves them (`HomeUsageRow`), one touch target; New Workspace; Settings. A tap on the meters shows
+/// every shown provider's readings in a popover anchored on them (`PadUsagePopover`). The keyboard and the home
+/// indicator keep clear of it (the sidebar's safe area).
 struct PadSidebarFoot: View {
     let env: PhoneEnvironment
     let status: StatusSlot
     let usage: UsageSlot
     let openSettings: () -> Void
-    let openUsage: () -> Void
+    @State private var readingsShown = false
+    /// The room the row leaves the meters, and the widest number ("100%") as the meters draw it.
+    @State private var room: CGFloat = 0
+    @State private var numberWidth: CGFloat = 0
     @Environment(\.theme) private var theme
     @Environment(\.displayScale) private var displayScale
 
+    /// The provider's disc in a meter.
+    static let mark: CGFloat = 20
+
     var body: some View {
         let model = env.model
-        let shown = model.usage.shown
-        VStack(alignment: .leading, spacing: 6) {
-            if usage == .meters, !shown.isEmpty {
-                Button(action: openUsage) {
-                    // The bars' period marks and a reset move with the minutes.
-                    TimelineView(.periodic(from: .now, by: 60)) { t in
-                        VStack(spacing: 6) {
-                            ForEach(HomeUsage.lines(shown, slot: usage, now: t.date)) { HomeUsageLineView(line: $0) }
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("sidebar.usage")
-            }
-            HStack(spacing: 8) {
-                if status.shows { status }
+        let shown = usage == .meters ? Array(model.usage.shown.prefix(UsageMeters.maxProviders)) : []
+        HStack(spacing: HomeUsageRow.spacing) {
+            if status.shows { status }
+            if shown.isEmpty {
                 Spacer(minLength: 4)
-                if let at = HomeUsage.readAt(shown, slot: usage) {
-                    UsageAgeText(date: at).accessibilityIdentifier("sidebar.usageAge")
-                }
-                if !model.canNewWorkspace.isHidden {
-                    roundButton("plus", label: ShortcutCommand.newWorkspace.title, id: "home.newWorkspace") { model.openNewWorkspace() }
-                }
-                roundButton("gearshape", label: PL10n.t("settings.title"), id: "sidebar.settings", action: openSettings)
+            } else {
+                meters(shown)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
             }
+            if !model.canNewWorkspace.isHidden {
+                roundButton("plus", label: ShortcutCommand.newWorkspace.title, id: "home.newWorkspace") { model.openNewWorkspace() }
+            }
+            roundButton("gearshape", label: PL10n.t("settings.title"), id: "sidebar.settings", action: openSettings)
         }
         .padding(.horizontal, 14)
-        .padding(.top, 8)
-        .padding(.bottom, 8)
+        .padding(.vertical, 8)
+        .background {
+            PadUsageMeterView.numberText(UsageMeters.percentText(100)).hidden().fixedSize()
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { numberWidth = $0 }
+        }
         .overlay(alignment: .top) {
             Rectangle().fill(Color(uiColor: .separator)).frame(height: 1 / max(displayScale, 1)).accessibilityHidden(true)
+        }
+        .onChange(of: shown.isEmpty) { _, empty in if empty { readingsShown = false } }
+    }
+
+    /// The meters: one button that shows the readings. The numbers only while the room holds one in every meter
+    /// (`HomeUsageRow.numbers`).
+    private func meters(_ shown: [ProviderUsageInfo]) -> some View {
+        let model = env.model
+        let numbers = HomeUsageRow.numbers(width: room, meters: shown.count, mark: Self.mark, numberWidth: numberWidth)
+        let column = numbers ? numberWidth : nil
+        return Button { readingsShown = true } label: {
+            // The bars and their period marks move at the readings' moments (`HomeUsageTicks`).
+            TimelineView(HomeUsageTicks(providers: shown)) { t in
+                let meters = HomeUsage.meters(shown, slot: .meters, now: t.date) { [model] in model.machineName($0) }
+                HStack(spacing: HomeUsageRow.spacing) {
+                    ForEach(meters) { m in
+                        PadUsageMeterView(meter: m, mark: Self.mark, number: column)
+                            .frame(minWidth: HomeUsageRow.least(mark: Self.mark, numberWidth: column),
+                                   maxWidth: HomeUsageRow.greatest(mark: Self.mark, numberWidth: column))
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(meters.map(\.spoken).joined(separator: "; "))
+            }
+            .frame(minHeight: DesignTokens.Layout.touchTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("sidebar.usage")
+        .popover(isPresented: $readingsShown, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+            PadUsagePopover(model: model)
+                .presentationCompactAdaptation(.popover)
         }
     }
 
@@ -268,49 +297,36 @@ struct PadSidebarFoot: View {
     }
 }
 
-/// One provider's usage line: its disc, its windows' bars (`UsageBarTrack`, each in its level's colour with its period
-/// mark), the lead figure in a right-aligned column as wide as "100%", in its level's colour from 80 %.
-private struct HomeUsageLineView: View {
-    let line: HomeUsageLine
+/// One provider's meter in the foot's row: its disc, its bars one over the other, the shorter window on top (each in
+/// its level's colour with its period mark, `UsageBarTrack`), and, while the row holds numbers, a column as wide as
+/// "100%" with the meter's number from 80 % in its level's colour.
+private struct PadUsageMeterView: View {
+    let meter: HomeUsageMeter
+    let mark: CGFloat
+    /// The number column's width; nil: the row holds no numbers.
+    let number: CGFloat?
     @Environment(\.theme) private var theme
 
     var body: some View {
-        HStack(spacing: 9) {
-            SidebarAgentDisc(kind: line.kind, diameter: 20)
+        HStack(spacing: HomeUsageRow.gap) {
+            SidebarAgentDisc(kind: meter.kind, diameter: mark)
             VStack(spacing: 4) {
-                ForEach(line.bars, id: \.window) { b in
+                ForEach(meter.bars, id: \.window) { b in
                     UsageBarTrack(percent: b.percent, level: b.level, elapsed: b.elapsed).frame(height: 5)
                 }
             }
-            ZStack(alignment: .trailing) {
-                figure(UsageMeters.percentText(100)).hidden()
-                if let f = line.figure {
-                    figure(UsageMeters.percentText(f))
-                        .foregroundStyle(line.level == .normal ? theme.color(.text) : theme.color(UsageBarTrack.fill(line.level)))
-                }
+            .frame(minWidth: HomeUsageRow.barMinWidth, maxWidth: .infinity)
+            if let number {
+                Self.numberText(meter.number ?? "")
+                    .foregroundStyle(theme.color(UsageBarTrack.fill(meter.level)))
+                    .frame(width: number, alignment: .trailing)
             }
         }
-        .frame(minHeight: 24)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L10n.agentName(line.kind))
-        .accessibilityValue(line.figure.map(UsageMeters.percentText) ?? "")
     }
 
-    private func figure(_ text: String) -> some View {
+    /// A number as the meter draws it: on one line, at its own width.
+    static func numberText(_ text: String) -> some View {
         Text(text).font(.footnote.weight(.semibold)).monospacedDigit().lineLimit(1).fixedSize()
-    }
-}
-
-/// The readings' one age, worded as the usage widget's label ("Updated 12 minutes ago"), ticked by the system.
-struct UsageAgeText: View {
-    let date: Date
-
-    var body: some View {
-        // The app's "Updated %@" around the ticking part.
-        let parts = L10n.t("usage.updated", "\u{0}").components(separatedBy: "\u{0}")
-        let ago = Text(.currentDate, format: SystemFormatStyle.DateReference(to: date, allowedFields: [.minute, .hour, .day], maxFieldCount: 1))
-        Text("\(parts[0])\(ago)\(parts.count > 1 ? parts[1] : "")")
-            .font(.footnote).foregroundStyle(.tertiary).lineLimit(1).minimumScaleFactor(0.8)
     }
 }
 #endif

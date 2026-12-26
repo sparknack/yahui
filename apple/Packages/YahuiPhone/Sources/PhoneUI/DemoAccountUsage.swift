@@ -9,13 +9,14 @@ import Foundation
 /// not the protocol's default, is the one called. The readings were taken a minute before the client was made, so a
 /// client made later (the usage widget's background refresh after the client ended) brings a newer reading. With
 /// `YAHUI_UITEST_DEMO_USAGE` (a comma-separated list of agent kinds, or `none`; the sidebar foot's pictures) only those
-/// agents have a reading.
+/// agents have a reading; with `YAHUI_UITEST_DEMO_USAGE_HOT` Claude Code and Codex's first account have used 86 % of their 5-hour windows.
 extension DemoClient {
     func accountUsage() -> AccountUsageInfo { DemoAccountUsage.info(readAt: made.addingTimeInterval(-60)) }
 }
 
 enum DemoAccountUsage {
     static let readKinds: Set<String>? = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_USAGE"].map { Set($0.split(separator: ",").map(String.init)) }
+    static let hot = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_USAGE_HOT"] != nil
 
     /// The demo's clock: the first reading. The windows reset at fixed times after it, so their words are the same in
     /// every run at the same moment of it.
@@ -41,9 +42,9 @@ enum DemoAccountUsage {
             toolVersion: "4.25.0",
             agents: [
                 AgentAccountUsageInfo(kind: "claude", name: "Claude Code", assignment: assigned("claude", studio),
-                                      reading: read([UsageAccountInfo(label: "first@example.com", plan: "Max", windows: windows(40, 62))])),
+                                      reading: read([UsageAccountInfo(label: "first@example.com", plan: "Max", windows: windows(hot ? 86 : 40, 62))])),
                 AgentAccountUsageInfo(kind: "codex", name: "Codex", assignment: assigned("codex", studio),
-                                      reading: read([UsageAccountInfo(label: "second@example.com", plan: "Pro", windows: windows(12, 30)),
+                                      reading: read([UsageAccountInfo(label: "second@example.com", plan: "Pro", windows: windows(hot ? 86 : 12, 30)),
                                                      UsageAccountInfo(label: "third@example.com", plan: "Plus", windows: windows(8, 3))])),
                 AgentAccountUsageInfo(kind: "agy", name: "Antigravity CLI", assignment: assigned("agy", build),
                                       reading: read([UsageAccountInfo(windows: windows(55, 20, group: "gemini-models", name: "Gemini Models")

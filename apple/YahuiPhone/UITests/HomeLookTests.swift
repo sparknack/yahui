@@ -137,7 +137,9 @@ final class HomeLookTests: XCTestCase {
 
     /// Wholly inside the sidebar's card (its foot's edges), where a finger reaches it.
     func inSidebar(_ e: XCUIElement) -> Bool {
-        let card = el("sidebar.usageAge").exists ? el("sidebar.settings").frame.maxX + 14 : window.width
+        // The foot's Settings stands at the card's trailing end, the foot's padding inside it.
+        let gear = el("sidebar.settings")
+        let card = gear.exists ? gear.frame.maxX + 14 : window.width
         return e.exists && e.frame.minX >= 8 && e.frame.maxX <= card
     }
 
@@ -208,7 +210,7 @@ final class HomeLookTests: XCTestCase {
             launch(usage: usage)
             showSidebar()
             sleep(2)
-            XCTAssertEqual(el("sidebar.usage").exists, usage != "none", "usage lines with \(usage)")
+            XCTAssertEqual(el("sidebar.usage").exists, usage != "none", "usage meters with \(usage)")
             shot("look-pad-foot-\(usage)")
         }
     }

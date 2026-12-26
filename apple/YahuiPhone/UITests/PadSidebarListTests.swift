@@ -23,8 +23,8 @@ final class PadSidebarListTests: XCTestCase {
         super.tearDown()
     }
 
-    func launch(long: Bool = false) {
-        app.launchArguments = ["-YahuiReset", "-appearanceTheme", "light"]
+    func launch(long: Bool = false, extra: [String] = []) {
+        app.launchArguments = ["-YahuiReset", "-appearanceTheme", "light"] + extra
         app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
         // build-box with a second Herdr: more rows.
         if long { app.launchEnvironment["YAHUI_UITEST_DEMO_LONG"] = "1" }
@@ -138,11 +138,12 @@ final class PadSidebarListTests: XCTestCase {
         staysPut(first, "portrait")
     }
 
-    /// A long list (All with a second Herdr on build-box and the groups open): the list's room begins under the chips;
+    /// A long list (All with a second Herdr on build-box and the groups open, at the largest text size short of the
+    /// accessibility sizes, so its rows are taller than the room above the one-row foot): the list's room begins under the chips;
     /// scrolled to its end its last row's bottom is at the list's bottom and no row in view lies in the field's or the
     /// chips' room. Pictures at its end, and half a row back from it.
     func testBLongListEndsAtItsLastRow() throws {
-        launch(long: true)
+        launch(long: true, extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"])
         wait(el("home.row.yahui"), 10, "All's yahui").tap()
         wait(el("home.row.tab-bar"), 5, "yahui's workspaces")
         let home = el("home.row.Home")

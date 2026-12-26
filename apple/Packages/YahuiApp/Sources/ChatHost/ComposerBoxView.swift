@@ -48,12 +48,26 @@ public struct ComposerBoxView: View {
     private var box: ComposerBox { model.box }
 
     public var body: some View {
-        // Show or Hide Composer: hidden, the page's messages take its place.
-        Group {
+        // Show or Hide Composer, or an appearance rule: hidden, the conversation takes its place. A stack, not a group:
+        // the modifiers below stay while nothing is drawn.
+        VStack(spacing: 0) {
             if !link.isHidden { content }
         }
         .onChange(of: link.isHidden) { _, hidden in
-            if hidden { focused = false }
+            if hidden { focused = false; return }
+            // Shown as its plate took the focus (`automaticallyHidden`): a focus request that came just before is
+            // taken now.
+            let waiting = focusWaiting.map { -$0.timeIntervalSinceNow < 0.5 } ?? false
+            focusWaiting = nil
+            if waiting, active { focused = true }
+        }
+        // The box follows its link while it is hidden too: its draft and state are there when it is shown.
+        .onAppear { model.attach(link) }
+        .onChange(of: ObjectIdentifier(link)) { model.attach(link) }
+        .onChange(of: model.text) { model.edited() }
+        // A request while the box is hidden waits for it to be shown.
+        .onChange(of: model.focusTick) {
+            if active, !link.isHidden { focused = true } else if interactive { focusWaiting = Date() }
         }
         .onChange(of: focused) { _, on in
             // Which chat holds the keyboard (KeyboardHandoff): the box is not inside the page's web view.
@@ -151,12 +165,6 @@ public struct ComposerBoxView: View {
                 .accessibilityIdentifier("composer.anyway.cancel")
         }
         .onChange(of: box.anywayQuestion) { _, q in if q == nil { anywayAnswered = false } }
-        .onAppear { model.attach(link) }
-        .onChange(of: ObjectIdentifier(link)) { model.attach(link) }
-        .onChange(of: model.text) { model.edited() }
-        .onChange(of: model.focusTick) {
-            if active { focused = true } else if interactive { focusWaiting = Date() }
-        }
         // Another plate took the focus: the keyboard leaves this box unless that pane took it already. This plate
         // took it: a request that came just before is taken now.
         .onChange(of: focusedPane) { _, f in
@@ -265,7 +273,7 @@ public struct ComposerBoxView: View {
             .contentShape(Rectangle())
     }
 
-    /// Right of the ring: how many tasks run; a tap opens the tasks sheet. None while there is no task.
+    /// Right of the ring: how many tasks run; a tap opens the tasks sheet. None while no task runs.
     @ViewBuilder private var tasksButton: some View {
         if let n = box.tasksButton {
             TasksButton(running: n) { model.tasksOpen = true }
@@ -274,27 +282,12 @@ public struct ComposerBoxView: View {
 
     private func capsule(_ c: ComposerBox.Capsule) -> some View {
         Button { model.sheet = true } label: {
-            // Without room for both values the model stays whole and the effort gives way: cut at its end, then
-            // left out. A model too long for the capsule alone is cut at its `cut` end.
+            // The first of the capsule's forms that fits whole, else the last, cut (`Capsule.forms`): the model's
+            // broad word gives way first, then the effort.
             HStack(spacing: 6) {
                 if c.busy { ProgressView().controlSize(.mini) }
-                if let m = c.model {
-                    CapsuleValue(value: m).foregroundStyle(.primary).layoutPriority(1)
-                        #if DEBUG
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { ComposerGeometry.capsuleModel.shown = $0 }
-                        .background {
-                            CapsuleValue(value: m).fixedSize().hidden()
-                                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { ComposerGeometry.capsuleModel.whole = $0 }
-                        }
-                        #endif
-                }
-                if let e = c.effort {
-                    ViewThatFits(in: .horizontal) {
-                        CapsuleValue(value: e)
-                        CapsuleValue(value: e).frame(width: CapsuleValue.shortestCut, alignment: .leading)
-                        Color.clear.frame(width: 0, height: 0)
-                    }
-                    .foregroundStyle(.secondary)
+                ViewThatFits(in: .horizontal) {
+                    ForEach(Array(c.forms.enumerated()), id: \.offset) { _, f in capsuleForm(f, whole: c.model) }
                 }
             }
             .font(.body)
@@ -316,6 +309,24 @@ public struct ComposerBoxView: View {
         .accessibilityHint(L10n.t("composer.selectModel"))
         .accessibilityShowsLargeContentViewer { Text(verbatim: c.spoken) }
         .accessibilityIdentifier("composer.models")
+    }
+
+    private func capsuleForm(_ f: ComposerBox.Capsule.Form, whole: ComposerBox.Capsule.Value?) -> some View {
+        HStack(spacing: 6) {
+            if let m = f.model {
+                CapsuleValue(value: m).foregroundStyle(.primary)
+                    #if DEBUG
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { ComposerGeometry.capsuleModel.shown = $0 }
+                    .background {
+                        if let whole {
+                            CapsuleValue(value: whole).fixedSize().hidden()
+                                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { ComposerGeometry.capsuleModel.whole = $0 }
+                        }
+                    }
+                    #endif
+            }
+            if let e = f.effort { CapsuleValue(value: e).foregroundStyle(.secondary) }
+        }
     }
 
     /// The session's links (its pull request): one is its label, several a menu.
@@ -639,8 +650,6 @@ private struct HintLine: View {
 /// when there is no room for all of it.
 private struct CapsuleValue: View {
     let value: ComposerBox.Capsule.Value
-    /// The narrowest a value is cut to; with less room than this it is left out instead (the effort).
-    static let shortestCut: CGFloat = 44
 
     var body: some View {
         HStack(spacing: 1) {
@@ -691,7 +700,7 @@ private struct SendButton: View {
 }
 
 /// The tasks button: the number of tasks that run, in a circle (those waiting on background work and the
-/// finished ones are not counted); a tap opens the tasks sheet.
+/// finished ones are not counted; drawn only while one runs); a tap opens the tasks sheet.
 private struct TasksButton: View {
     let running: Int
     let open: () -> Void
@@ -702,9 +711,9 @@ private struct TasksButton: View {
             Text(verbatim: "\(running)")
                 .font(.system(size: 12, weight: .semibold)).monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.6)
-                .foregroundStyle(running > 0 ? Color.primary : Color.secondary)
+                .foregroundStyle(Color.primary)
                 .frame(width: 22, height: 22)
-                .overlay { Circle().stroke(running > 0 ? theme.color(.link) : Color.secondary.opacity(0.5), lineWidth: 1.5) }
+                .overlay { Circle().stroke(theme.color(.link), lineWidth: 1.5) }
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }

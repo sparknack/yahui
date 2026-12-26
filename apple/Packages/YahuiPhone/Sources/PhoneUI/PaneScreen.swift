@@ -895,7 +895,10 @@ struct PaneBody: View {
             } else if model.paneMode(machineId, paneId) == .chat, model.chatRenderer(machineId, paneId) == .zerokit {
                 // ZeroKit draws the conversation above the native message box, below the top bar as the chat page is:
                 // nothing of it is drawn under the status bar or the bar.
-                ZeroKitTouchChatPane(model: model, machineId: machineId, paneId: paneId, interactive: active)
+                ZeroKitTouchChatPane(model: model, machineId: machineId, paneId: paneId, interactive: active,
+                                     automaticallyHideComposer: model.preferences.automaticallyHidesInput(
+                                         paneMuted: model.isPaneMuted(machineId, paneId), tabMuted: tab.muted,
+                                         multiPaneOnTouch: false, focused: true))
             } else if model.paneMode(machineId, paneId) == .chat {
                 // A bound conversation, or an agent being started (the page draws its launch):
                 // the page above, the native message box under it.

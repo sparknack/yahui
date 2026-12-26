@@ -25,6 +25,9 @@ public struct ZeroKitTouchChatPane: View {
     /// The points of a docked keyboard over the pane's bottom that its container does not avoid (0: none, or the
     /// container lets the keyboard push the box up, as the iPhone's pane does).
     let keyboardLift: CGFloat
+    /// The box is hidden by an appearance rule (`Preferences.automaticallyHidesInput`: a muted pane, a pane not
+    /// focused among several), apart from Show or Hide Composer; its draft stays.
+    let automaticallyHideComposer: Bool
     @State private var composerHeight: CGFloat = 0
     @State private var findBarHeight: CGFloat = 0
     /// A text entry of the request dock holds the keyboard: the message box steps aside.
@@ -35,10 +38,11 @@ public struct ZeroKitTouchChatPane: View {
     private static let keyboardMotion = Animation.interpolatingSpring(mass: 3, stiffness: 1000, damping: 500)
 
     public init(model: AppModel, machineId: String, paneId: String, interactive: Bool = true, focused: Bool = true,
-                keyboardLift: CGFloat = 0) {
+                keyboardLift: CGFloat = 0, automaticallyHideComposer: Bool = false) {
         self.model = model; self.machineId = machineId; self.paneId = paneId
         self.controller = ZeroKitChatRegistry.shared.controller(machineId: machineId, paneId: paneId, model: model)
         self.interactive = interactive; self.focused = focused; self.keyboardLift = keyboardLift
+        self.automaticallyHideComposer = automaticallyHideComposer
     }
 
     public var body: some View {
@@ -50,7 +54,7 @@ public struct ZeroKitTouchChatPane: View {
                                  launchJSON: model.paneLaunch(machineId, paneId)?.json, theme: theme,
                                  settings: ZeroKitChatSettings(model.preferences), showFrameRate: model.preferences.showFrameRate,
                                  interactive: interactive, bottomOverlay: finding ? findBarHeight : composerHeight,
-                                 scrollsToTop: interactive && focused)
+                                 scrollsToTop: interactive && focused, automaticallyHideComposer: automaticallyHideComposer)
                 .ignoresSafeArea(.keyboard, edges: .bottom)
             VStack(spacing: 6) {
                 ZeroKitTouchRequestDock(requests: controller.requests, theme: theme, editing: $requestEditing)

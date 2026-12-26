@@ -1199,7 +1199,8 @@ struct PanePlate: View {
                 // holds the keyboard. Over a docked keyboard the box rides on its edge (the grid lets no keyboard
                 // push the plates' content).
                 ZeroKitTouchChatPane(model: model, machineId: machineId, paneId: paneId, focused: focused && model.focusArea == .panes,
-                                     keyboardLift: max(0, keyboardUnder - PaneGrid.contentInset))
+                                     keyboardLift: max(0, keyboardUnder - PaneGrid.contentInset),
+                                     automaticallyHideComposer: automaticallyHideChatInput)
                     .debugFrame("chat:\(paneId)")
                     .accessibilityLabel(L10n.t("plate.chat"))
             } else {
@@ -1287,7 +1288,7 @@ struct PanePlate: View {
     private var automaticallyHideChatInput: Bool {
         model.preferences.automaticallyHidesInput(
             paneMuted: model.isPaneMuted(machineId, paneId), tabMuted: tab.muted,
-            multiPaneOnTouch: tab.paneIds.count > 1, focused: focused)
+            multiPaneOnTouch: tab.paneIds.count > 1 && !maximized, focused: focused)
     }
 
     /// The chat page by touch, the native box under it.

@@ -440,8 +440,7 @@ final class ZeroKitComposerTests: XCTestCase {
 
     /// The tasks sheet's actions, in light and dark: a finished row's ↑ closes the sheet and brings the call that
     /// launched its task into view (the demo's benchmark, launched by the Read call `lt1`); ✕ dismisses a finished
-    /// row; Dismiss Completed (under Finished) takes the other finished ones and leaves the running sub-agent. With
-    /// every task finished (YAHUI_UITEST_DEMO_TASKS_DONE) it is Dismiss All, which leaves no task and closes the sheet.
+    /// row; Dismiss Completed (under Finished) takes the other finished ones and leaves the running sub-agent.
     func testTaskSheetActions() {
         for dark in [false, true] {
             let theme = dark ? "dark" : "light"
@@ -504,19 +503,37 @@ final class ZeroKitComposerTests: XCTestCase {
             el("taskSheet.close").tap()
             XCTAssertTrue(waitFor(5) { !self.el("taskSheet").exists }, "closed")
             app.terminate()
+        }
+    }
 
-            // Every task finished: Dismiss All leaves none and closes the sheet.
-            openChat(dark: dark, demo: ["TASKS_DONE"])
-            wait(tasks, 10, "the tasks button")
-            openSheet()
-            XCTAssertFalse(el("taskSheet.running").exists, "nothing runs")
-            revealDismissFinished()
-            XCTAssertEqual(dismissFinished.label, "Dismiss All")
-            shot("zkc-28-dismiss-all-\(theme)")
-            dismissFinished.tap()
-            XCTAssertTrue(waitFor(5) { !self.el("taskSheet").exists }, "the sheet closed")
-            XCTAssertTrue(waitFor(5) { !tasks.exists }, "no task left: no tasks button")
-            shot("zkc-29-all-dismissed-\(theme)")
+    /// The tasks button only while a task runs: with every task finished (YAHUI_UITEST_DEMO_TASKS_DONE) the row has
+    /// no button and no "0", its other controls in their places; with the sub-agent running it is there with 1.
+    func testTasksButtonOnlyWhileATaskRuns() {
+        openChat(demo: ["TASKS_DONE"])
+        let tasks = el("composer.tasks")
+        XCTAssertTrue(el("composer.ring").exists && sendButton.exists, "the ring and Send")
+        XCTAssertFalse(waitFor(3) { tasks.exists }, "every task finished: no tasks button: \(tasks.debugDescription)")
+        XCTAssertLessThan(el("composer.ring").frame.maxX, sendButton.frame.minX, "the ring beside Send")
+        shot("zkc-30-no-task-runs")
+        app.terminate()
+
+        openChat()
+        wait(tasks, 10, "the tasks button while the sub-agent runs")
+        XCTAssertTrue(tasks.label.contains("1"), "one task runs: \(tasks.label)")
+        shot("zkc-31-a-task-runs")
+    }
+
+    /// A capsule too narrow for the model's name and the effort (YAHUI_UITEST_DEMO_FAMILY: "Claude Opus 5.5") drops
+    /// the family's name first, then the effort (`ComposerBox.Capsule.forms`); VoiceOver still says them whole.
+    /// Pictures: without the tasks button (room for "Opus 5.5  Medium") and with it ("Opus 5.5").
+    func testTheCapsuleGivesUpTheBroadWordFirst() {
+        for (demo, tag) in [(["FAMILY", "TASKS_DONE"], "wider"), (["FAMILY"], "narrower")] {
+            openChat(demo: demo)
+            let models = el("composer.models")
+            XCTAssertTrue(waitFor(10) { models.label.contains("Claude Opus 5.5") && models.label.contains("Medium") },
+                          "said whole: \(models.label)")
+            sleep(1)
+            shot("zkc-32-capsule-\(tag)")
             app.terminate()
         }
     }

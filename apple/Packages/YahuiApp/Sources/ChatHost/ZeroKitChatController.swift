@@ -1140,6 +1140,14 @@ import simd
     /// The draft's key: the conversation's, else the pane's.
     private var composerDraftKey: String { "\(machineId)/\(session?.conversationId ?? paneId)" }
 
+    /// An appearance rule hides the touch message box (`Preferences.automaticallyHidesInput`), apart from Show or
+    /// Hide Composer: a focus request waiting for it is dropped, its draft stays.
+    func setAutomaticallyHidden(_ hidden: Bool) {
+        guard composerLink.automaticallyHidden != hidden else { return }
+        composerLink.automaticallyHidden = hidden
+        if hidden { composerLink.focusPending = false }
+    }
+
     /// The composer model behind the touch message box: its state goes to the box, its effects to the app.
     private func wireComposer() {
         composerLink.backend = ZeroKitComposerBackend(

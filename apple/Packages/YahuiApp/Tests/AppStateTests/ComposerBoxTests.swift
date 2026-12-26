@@ -470,15 +470,15 @@ import Testing
         task("mon-1", kind: "monitor", label: "Monitor", state: "pending"),
     ] }
 
-    @Test func theTasksButtonCountsTheRunningOnesAndIsHiddenWithoutTasks() {
+    @Test func theTasksButtonCountsTheRunningOnesAndIsHiddenWhileNoneRuns() {
         // No `tasks` (an older page), null, or none at all: no button.
         #expect(Self.state().tasksButton == nil)
         #expect(Self.state { $0["tasks"] = NSNull() }.tasksButton == nil)
         #expect(Self.state(Self.tasks([])).tasksButton == nil)
         // The running ones only (pending counts as running; the finished ones do not).
         #expect(Self.state(Self.tasks(Self.someTasks)).tasksButton == 3)
-        // Only finished ones: the button stays, with 0.
-        #expect(Self.state(Self.tasks(Array(Self.someTasks[2...3]))).tasksButton == 0)
+        // Only finished ones: none runs, no button.
+        #expect(Self.state(Self.tasks(Array(Self.someTasks[2...3]))).tasksButton == nil)
     }
 
     /// A row offers ✕ and ↑ only where it says so; a backend that sends neither (the chat page) gets neither, and no

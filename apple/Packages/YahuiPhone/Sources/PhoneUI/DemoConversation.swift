@@ -671,6 +671,9 @@ final class DemoConversation: ConversationHandle, @unchecked Sendable {
         + "{\"text\":\"/review-plan\",\"origin\":\"project\",\"argument_hint\":\"[partition]\",\"description\":\"Review a compaction plan\"},"
         + "{\"text\":\"/tidy-imports\",\"origin\":\"skill\",\"description\":\"Sort and group the imports\"}"
 
+    /// With `YAHUI_UITEST_DEMO_FAMILY` the models' labels lead with their family's name ("Claude Opus 5.5").
+    static let family = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_FAMILY"] != nil ? "Claude " : ""
+
     func commandsJSON() async throws -> String {
         "{\"agent\":\"claude\",\"commands\":["
             + "{\"text\":\"/compact\",\"origin\":\"builtin\",\"description\":\"Compact the conversation\"},"
@@ -679,9 +682,9 @@ final class DemoConversation: ConversationHandle, @unchecked Sendable {
             + (Self.long ? Self.moreCommands : "") + "],"
             + "\"settings\":["
             + "{\"category\":\"model\",\"switch\":\"command\",\"terminal_command\":\"/model\",\"options\":["
-            + "{\"value\":\"opus\",\"label\":\"Opus 5.5\",\"description\":\"For complex work and everyday tasks\"},"
-            + "{\"value\":\"sonnet\",\"label\":\"Sonnet 5.5\",\"description\":\"Most efficient for simpler tasks\"},"
-            + "{\"value\":\"haiku\",\"label\":\"Haiku 5.5\"}]},"
+            + "{\"value\":\"opus\",\"label\":\"\(Self.family)Opus 5.5\",\"description\":\"For complex work and everyday tasks\"},"
+            + "{\"value\":\"sonnet\",\"label\":\"\(Self.family)Sonnet 5.5\",\"description\":\"Most efficient for simpler tasks\"},"
+            + "{\"value\":\"haiku\",\"label\":\"\(Self.family)Haiku 5.5\"}]},"
             + "{\"category\":\"effort\",\"switch\":\"command\",\"options\":["
             + "{\"value\":\"low\",\"label\":\"Low\"},{\"value\":\"medium\",\"label\":\"Medium\"},{\"value\":\"high\",\"label\":\"High\"}]}],"
             + "\"notes\":[]}"

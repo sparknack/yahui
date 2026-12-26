@@ -28,13 +28,16 @@ public struct ZeroKitTouchChatView: UIViewRepresentable {
     let scrollsToTop: Bool?
     /// The chat's accessibility identifier while it is touchable (a neighbour's is it with `.neighbour`).
     let identifier: String
+    /// The message box is hidden by an appearance rule (`ZeroKitChatController.setAutomaticallyHidden`).
+    let automaticallyHideComposer: Bool
 
     public init(controller: ZeroKitChatController, session: ChatSession?, launchJSON: String?, theme: Theme,
                 settings: ZeroKitChatSettings, showFrameRate: Bool, interactive: Bool = true, bottomOverlay: CGFloat = 0,
-                scrollsToTop: Bool? = nil, identifier: String = "pane.chat.zerokit") {
+                scrollsToTop: Bool? = nil, identifier: String = "pane.chat.zerokit", automaticallyHideComposer: Bool = false) {
         self.controller = controller; self.session = session; self.launchJSON = launchJSON
         self.theme = theme; self.settings = settings; self.showFrameRate = showFrameRate; self.interactive = interactive
         self.bottomOverlay = bottomOverlay; self.scrollsToTop = scrollsToTop; self.identifier = identifier
+        self.automaticallyHideComposer = automaticallyHideComposer
     }
 
     public func makeUIView(context: Context) -> ZeroKitTouchChatHostView { ZeroKitTouchChatHostView() }
@@ -49,6 +52,7 @@ public struct ZeroKitTouchChatView: UIViewRepresentable {
         controller.attach(session: session, launchJSON: launchJSON)
         if settings.apply(to: controller) { changed = true }
         controller.hostComposer()
+        controller.setAutomaticallyHidden(automaticallyHideComposer)
         view.host(controller, isLight: theme.appearance == .light)
         view.bottomOverlay = bottomOverlay
         view.drawn = context.environment.canvasDrawn

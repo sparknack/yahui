@@ -428,6 +428,31 @@ public struct ComposerBox: Decodable, Equatable, Sendable {
 
         /// The values whole ("Opus 5.5, Medium"): what VoiceOver and the large content viewer say.
         public var spoken: String { [model, effort].compactMap { $0?.label }.joined(separator: ", ") }
+
+        /// A form of the capsule's text: the values it shows. The last form (`cut`) is cut to the room it is given.
+        public struct Form: Equatable, Sendable {
+            public var model: Value?
+            public var effort: Value?
+            public var cut: Bool
+        }
+
+        /// What the capsule shows, widest first: the model and the effort whole; the model without its broad word
+        /// (`ModelNameForms.short`) and the effort; that model alone; last, that model cut at its `cut` end (the
+        /// effort cut instead when there is no model). A form the one before it already is, is left out.
+        public var forms: [Form] {
+            let short = model.map { m in ModelNameForms.short(m.label).map { Value(label: $0, unconfirmed: m.unconfirmed, cut: m.cut) } ?? m }
+            var out = [Form(model: model, effort: effort, cut: false)]
+            if short != model { out.append(Form(model: short, effort: effort, cut: false)) }
+            if short != nil, effort != nil { out.append(Form(model: short, effort: nil, cut: false)) }
+            out.append(Form(model: short, effort: short == nil ? effort : nil, cut: true))
+            return out
+        }
+
+        /// The form shown in `room` points, `width` giving each form's width whole: the first that fits, else the
+        /// last, cut.
+        public func form(in room: Double, width: (Form) -> Double) -> Form {
+            forms.first { !$0.cut && width($0) <= room } ?? forms[forms.count - 1]
+        }
     }
 
     public func chip(_ cat: String) -> Chip? { chips.first { $0.cat == cat } }
@@ -563,11 +588,11 @@ public enum ComposerMetrics {
 }
 
 extension ComposerBox {
-    /// The tasks button's number: how many tasks run (`Tasks.runningCount`); nil (no button) while there is no
-    /// task at all.
+    /// The tasks button's number: how many tasks run (`Tasks.runningCount`); nil (no button) while none runs, as
+    /// when every task listed has finished.
     public var tasksButton: Int? {
-        guard let t = tasks, !t.rows.isEmpty else { return nil }
-        return t.runningCount
+        guard let n = tasks?.runningCount, n > 0 else { return nil }
+        return n
     }
 }
 

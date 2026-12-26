@@ -25,6 +25,8 @@ struct PaneScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.screenPlaces) private var places
     @Environment(\.inSplitView) private var inSplitView
+    /// The safe area's top as the screen gives it (0 where the system's bar on a side holds the status items).
+    @State private var safeTop: CGFloat = 0
 
     var body: some View {
         let model = env.model
@@ -106,6 +108,10 @@ struct PaneScreen: View {
                 PaneMenu(env: env, ref: ref, tab: tab, pane: pane, stage: stage, reduceMotion: rm)
             }
         }
+        // Where the safe area reaches the screen's top, the top row and what opens under it start lower, clear of
+        // the display's rounded corner (`TopBar.cornerRoom`).
+        .safeAreaPadding(.top, TopBar.cornerRoom(safeTop: safeTop))
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { safeTop = $0 }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { stage.width = $0 }
         .coordinateSpace(.named(PopupStage.space))
         .background(theme.color(.nativeCanvas).ignoresSafeArea())
@@ -379,6 +385,14 @@ struct TopBar: View {
 
     /// Back (44) and the bar's spacing: the room the strip leaves at the leading end.
     static let buttonRoom: CGFloat = 52
+    /// The row's inset from the screen's sides, and its gap under the safe area's top.
+    static let sideInset: CGFloat = 12
+    static let topGap: CGFloat = 4
+
+    /// The room added over the safe area's top so that the row keeps at least its side inset from the screen's top
+    /// edge, clear of the display's rounded corner, where the safe area reaches that edge (the system's bar on a side
+    /// holds the status items). None under a status bar.
+    static func cornerRoom(safeTop: CGFloat) -> CGFloat { max(0, sideInset - topGap - safeTop) }
 
     var body: some View {
         // The capsule strip runs the bar's whole width under the two buttons;
@@ -401,8 +415,8 @@ struct TopBar: View {
         // iPadOS's window controls (top leading) in a window narrow enough for this layout: the row
         // starts after them, narrower by as much (none on iPhone and in a window filling the screen).
         .containerCornerOffset(.leading, sizeToFit: true)
-        .padding(.horizontal, 12)
-        .padding(.top, 4)
+        .padding(.horizontal, Self.sideInset)
+        .padding(.top, Self.topGap)
     }
 }
 
@@ -876,10 +890,12 @@ struct PaneBody: View {
     /// Its slot in the tab pager (`TabPagerPages`; 0: the shown tab's).
     var slot = 0
     @Environment(\.theme) private var theme
+    @Environment(\.screenPlaces) private var places
 
     var body: some View {
         let model = env.model
         let pane = model.catalog.catalog(machineId)?.pane(paneId)
+        let sideBar = places.sideBar != nil
         Group {
             if pane == nil, model.pendingPane(machineId, paneId) != nil, model.paneMode(machineId, paneId) != .chat {
                 // A shell pane being created here: its terminal, still empty.
@@ -899,6 +915,7 @@ struct PaneBody: View {
                                      automaticallyHideComposer: model.preferences.automaticallyHidesInput(
                                          paneMuted: model.isPaneMuted(machineId, paneId), tabMuted: tab.muted,
                                          multiPaneOnTouch: false, focused: true))
+                .modifier(BoxBottomAsSide(on: sideBar))
             } else if model.paneMode(machineId, paneId) == .chat {
                 // A bound conversation, or an agent being started (the page draws its launch):
                 // the page above, the native message box under it.
@@ -915,11 +932,35 @@ struct PaneBody: View {
                         .accessibilityIdentifier(active ? "pane.chat" : "pane.chat.neighbour")
                     ComposerBoxView(app: model, link: controller.composerLink, interactive: active)
                 }
+                .modifier(BoxBottomAsSide(on: sideBar))
             } else {
                 TerminalPane(env: env, machineId: machineId, tab: tab, paneId: paneId, active: active, previewing: previewing, slot: slot)
             }
         }
         .id("\(machineId)/\(paneId)")
+    }
+}
+
+/// A chat's bottom where the system keeps its bar on a side: no home indicator is drawn at the screen's bottom
+/// edge there, so the message box's glass keeps the distance from that edge that it keeps from the screen's side
+/// (`ComposerMetrics.sideInset`) instead of standing over the bottom safe area. A docked keyboard's inset stays as
+/// it is: the box rides on the keyboard. A terminal is not given this: its background already reaches the edge.
+struct BoxBottomAsSide: ViewModifier {
+    let on: Bool
+    /// The docked keyboard's part of the bottom safe area (0 while none is shown).
+    @State private var keyboard: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        if on {
+            content
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    Color.clear.frame(height: max(0, ComposerMetrics.sideInset - ComposerMetrics.bottomInset - keyboard))
+                }
+                .background { Color.clear.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { keyboard = $0 } }
+                .ignoresSafeArea(.container, edges: .bottom)
+        } else {
+            content
+        }
     }
 }
 #endif

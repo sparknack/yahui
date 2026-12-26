@@ -143,9 +143,9 @@ public struct ComposerBoxView: View {
         }
         .onDrop(of: [.item], isTargeted: $dropTargeted) { link.drop($0) }
         .frame(maxWidth: maxWidth ?? .infinity)
-        .padding(.horizontal, 10)
+        .padding(.horizontal, ComposerMetrics.sideInset)
         .padding(.top, 4)
-        .padding(.bottom, 6)
+        .padding(.bottom, ComposerMetrics.bottomInset)
         #if DEBUG
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { if active { ComposerGeometry.box = $0 } }
         #endif

@@ -135,12 +135,47 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             // A page pushed by value.
             .navigationDestination(for: SettingsPage.self) { $0.page(env: env) }
+            .modifier(SettingsDone { env.settingsShown = false })
+        }
+    }
+}
+
+/// Settings' Done, on the page it opens on: in Settings' top bar, or, while the system keeps its bar on a side
+/// (`ScreenPlaces.SideBar`), in that bar where the system stands the bar's first button (a pushed page's back button
+/// stands there), and not in the top bar. A pushed page has no Done: its back button leads to it. The bar is the
+/// root's reading, in the window's coordinates: a sheet over the root has its bar buttons in the same place.
+struct SettingsDone: ViewModifier {
+    let done: () -> Void
+    @Environment(\.screenPlaces) private var places
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        let at = places.sideBar?.middles(1)?.first
+        content
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(PL10n.t("pane.done")) { env.settingsShown = false }.accessibilityIdentifier("settings.done")
+                if at == nil {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(PL10n.t("pane.done"), action: done).accessibilityIdentifier("settings.done")
+                    }
                 }
             }
-        }
+            .overlay {
+                if let at {
+                    GeometryReader { g in
+                        // This view's origin in the window (a sheet stands inset in it), whose coordinates the bar is in.
+                        let o = g.frame(in: .global).origin
+                        Button(action: done) {
+                            GlassCircle {
+                                Image(systemName: "checkmark").font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.color(.text))
+                            }
+                        }
+                        .accessibilityLabel(PL10n.t("pane.done"))
+                        .accessibilityIdentifier("settings.done")
+                        .position(x: at.x - o.x, y: at.y - o.y)
+                    }
+                    .ignoresSafeArea()
+                }
+            }
     }
 }
 
@@ -165,11 +200,7 @@ struct PadSettingsView: View {
         } detail: {
             NavigationStack {
                 (page ?? .machines).page(env: env)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(PL10n.t("pane.done"), action: done).accessibilityIdentifier("settings.done")
-                        }
-                    }
+                    .modifier(SettingsDone(done: done))
             }
             // A new page starts at its top, not inside the last page's pushed screen.
             .id(page)

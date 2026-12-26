@@ -575,6 +575,9 @@ public enum ComposerMetrics {
     public static let controlsBottom = 10.0
     /// The part of a button's target that draws nothing, above and below it.
     public static var buttonSlack: Double { (buttonTarget - buttonDrawn) / 2 }
+    /// The box's own margins around its glass: at each side, and under it.
+    public static let sideInset = 10.0
+    public static let bottomInset = 6.0
     /// The visible space between the buttons' bottom and the box's edge.
     public static var edge: Double { controlsBottom + buttonSlack }
     /// Padding above the message: its first line sits `edge` below the box's top (or the line over it).

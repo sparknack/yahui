@@ -715,17 +715,14 @@ public struct ZeroKitChatPaneContent: View {
                         .foregroundStyle(theme.color(.danger))
                         .lineLimit(2)
                     Spacer(minLength: 0)
-                    if let o = overridableRefusal, o.text == sendError {
+                    // The refusal it says, when that may be overridden; else the send gate's.
+                    let refusal = overridableRefusal.flatMap { $0.text == sendError ? $0 : nil }
+                    let gateAnyway = composerState.sendReason != nil && headerState.capabilities.overridable.contains("prompt.submit")
+                    if ZeroKitSend.offersAnyway(sendBox, overridable: refusal != nil || gateAnyway) {
                         Button("Send anyway") {
-                            askAnyway(ZeroKitAnywayAsk(target: .box, question: ZeroKitSend.anywayQuestion(reason: o.reason, agentName: agentDisplayName)),
+                            askAnyway(refusal.map { ZeroKitAnywayAsk(target: .box, question: ZeroKitSend.anywayQuestion(reason: $0.reason, agentName: agentDisplayName)) }
+                                          ?? boxAnyway,
                                       controller: ctrl)
-                        }
-                        .buttonStyle(.plain)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(theme.color(.link))
-                    } else if composerState.sendReason != nil, headerState.capabilities.overridable.contains("prompt.submit") {
-                        Button("Send anyway") {
-                            askAnyway(boxAnyway, controller: ctrl)
                         }
                         .buttonStyle(.plain)
                         .font(.caption.weight(.medium))
@@ -829,7 +826,7 @@ public struct ZeroKitChatPaneContent: View {
                         .font(.caption.weight(.medium))
                         .foregroundStyle(theme.color(.link))
                     }
-                    if headerState.capabilities.overridable.contains("prompt.submit") {
+                    if ZeroKitSend.offersAnyway(sendBox, overridable: headerState.capabilities.overridable.contains("prompt.submit")) {
                         Button("Send anyway") {
                             askAnyway(boxAnyway, controller: ctrl)
                         }

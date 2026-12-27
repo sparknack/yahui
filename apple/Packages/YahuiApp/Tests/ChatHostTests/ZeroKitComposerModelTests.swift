@@ -329,6 +329,10 @@ struct ZeroKitComposerModelTests {
             #expect(b.status?.bad == true && b.status?.head == "Not sent")
             #expect(b.status?.words == "A menu is open in Agent's terminal")
             #expect(b.status?.acts.map(\.act) == ["open-terminal"] + (overridable ? ["anyway"] : []) + ["dismiss-receipt"])
+            // The box emptied by the user: nothing to send anyway; Dismiss stays.
+            m.input("")
+            #expect(box(m).status?.acts.map(\.act) == ["open-terminal", "dismiss-receipt"])
+            m.input("hello")
             // Withdrawn: its bubble goes and its entry is let go.
             #expect(bubbles.ended.map(\.withdraw) == [true])
             #expect(s.calls == ["send:hello:false", "dismiss:c9"])

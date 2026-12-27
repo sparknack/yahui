@@ -542,6 +542,26 @@ struct ZeroKitSessionViewsTests {
                 && !ZeroKitSend.takes(box(files: true, launch: Self.starting)))
     }
 
+    /// Send anyway for the box's text, one rule for every line that offers it (the Mac's refused send and the sentence
+    /// above its box, the touch box's status line and hint): only for a send that may be overridden, from a device
+    /// that sends, while the box holds text or a file. An empty box, or one of white space only, offers nothing.
+    @Test func sendAnywayIsOfferedOnlyWithSomethingInTheBox() {
+        let gated = ComposerState(mode: "send", canSend: false, sendReason: "draft_present")
+        func box(_ text: String, files: Bool = false, readOnly: Bool = false, mode: String = "send") -> ZeroKitSend.Box {
+            var c = gated
+            c.mode = mode
+            return ZeroKitSend.Box(text: text, hasFiles: files, busy: false, readOnly: readOnly, dialogOpen: false, launch: nil,
+                                   composer: c, hasSession: true, agentName: "Example")
+        }
+        #expect(!ZeroKitSend.offersAnyway(box(""), overridable: true), "an empty box")
+        #expect(!ZeroKitSend.offersAnyway(box(" \n "), overridable: true), "white space only")
+        #expect(ZeroKitSend.offersAnyway(box("Fix it"), overridable: true), "text")
+        #expect(ZeroKitSend.offersAnyway(box("", files: true), overridable: true), "a file alone")
+        #expect(!ZeroKitSend.offersAnyway(box("Fix it"), overridable: false), "a send that may not be overridden")
+        #expect(!ZeroKitSend.offersAnyway(box("Fix it", readOnly: true), overridable: true), "a device that only views")
+        #expect(!ZeroKitSend.offersAnyway(box("Fix it", mode: "readonly"), overridable: true), "a box that does not send")
+    }
+
     // MARK: - Send anyway, held messages
 
     /// A launch that needs the terminal on Yahui's own reading of the screen offers Send anyway on its card: the box's

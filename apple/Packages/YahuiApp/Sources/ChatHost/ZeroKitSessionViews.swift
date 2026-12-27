@@ -262,6 +262,15 @@ public enum ZeroKitSend: Equatable, Sendable {
         c.mode == "send" && !c.canSend && c.sendReason == "signed_out"
     }
 
+    /// Send anyway for the box's text, on every line that offers it (the refused send's, the sentence above the box):
+    /// only for a send that may be overridden (`overridable`: the refusal's, or the capabilities' for `prompt.submit`),
+    /// from a device that sends, while the box holds something to send (text or an attachment). An empty box has
+    /// nothing to send anyway.
+    public static func offersAnyway(_ b: Box, overridable: Bool) -> Bool {
+        overridable && !b.readOnly && b.composer.mode == "send"
+            && (b.hasFiles || !b.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
     /// The question before sending anyway, one sentence: the screen is not checked; for a draft in the terminal's
     /// input box, the text is added to it.
     public static func anywayQuestion(reason: String?, agentName: String) -> String {

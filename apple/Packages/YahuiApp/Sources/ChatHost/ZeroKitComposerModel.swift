@@ -324,8 +324,9 @@ public struct ComposerPrimaryButton: Equatable, Sendable {
     private func may(_ act: String) -> Bool {
         !(["retry", "check", "resolve", "resolve-gate", "open-terminal"].contains(act) && unreachable)
     }
-    var capsAnyway: Bool { !readOnly && caps.overridable.contains("prompt.submit") }
-    var receiptAnyway: Bool { (receipt?.overridable ?? false) && !readOnly && composer.mode == "send" && !unreachable }
+    /// Send anyway on the hint and on the status line (`ZeroKitSend.offersAnyway`: only with something in the box).
+    var capsAnyway: Bool { ZeroKitSend.offersAnyway(sendBox, overridable: caps.overridable.contains("prompt.submit")) }
+    var receiptAnyway: Bool { ZeroKitSend.offersAnyway(sendBox, overridable: receipt?.overridable ?? false) && !unreachable }
 
     struct SendState: Equatable {
         var kind: String, busy: Bool, halting: Bool, disabled: Bool, why: String, off: String?, label: String
@@ -402,7 +403,7 @@ public struct ComposerPrimaryButton: Equatable, Sendable {
         if gated, g.map(ownGate) ?? ownWrite { return nil }
         guard var h = composerHint(composer.sendReason) else { return nil }
         if let g, composer.sendReason == "outcome_unknown", !readOnly { h.unblock = g }
-        if capsAnyway { h.anyway = true }
+        h.anyway = capsAnyway
         return h
     }
 

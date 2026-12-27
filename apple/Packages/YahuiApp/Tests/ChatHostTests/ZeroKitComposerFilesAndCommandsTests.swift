@@ -86,6 +86,27 @@ struct ZeroKitComposerFilesAndCommandsTests {
 
     private func bytes(_ n: Int) -> Data { Data(repeating: 7, count: n) }
 
+    // MARK: - Send anyway
+
+    /// A send held back for a reason the user may override offers Send anyway only with something to send: text or a
+    /// file. An empty box offers it not (its tap would send nothing).
+    @Test func sendAnywayIsOfferedOnlyWithTextOrFiles() {
+        var h = header(available: [])
+        h.capabilities.unavailable = ["prompt.submit": "draft_present"]
+        h.capabilities.overridable = ["prompt.submit"]
+        let (m, _) = make(header: h, composer: ComposerState(mode: "send", canSend: false, sendReason: "draft_present"))
+        let offered = { (self.box(m).hint?.acts.map(\.act) ?? []).contains("anyway") }
+        #expect(box(m).hint != nil, "the sentence above the box says why Send is off")
+        #expect(!offered(), "an empty box")
+        m.input("fix it")
+        #expect(offered(), "the box holds text")
+        m.input("  ")
+        #expect(!offered(), "white space only")
+        m.addFile(name: "a.png", mime: "image/png", data: bytes(20))
+        #expect(!m.attachments.chips.isEmpty)
+        #expect(offered(), "a file alone")
+    }
+
     // MARK: - "+"
 
     @Test func plusIsOfferedWhileTheConversationTakesAttachmentsAndTheBoxSends() {

@@ -134,6 +134,7 @@ public enum RowDensity: String, Codable, CaseIterable, Identifiable, Sendable {
         var showHomeFirst = true
         var showBackends = true
         var groupProjects = false
+        var markdownTheme = MarkdownTheme.standard
         var messageWidth = MessageWidth.standard
         var reducedPreloadOnCellular = true
         var rowDensity = RowDensity.standard
@@ -146,7 +147,7 @@ public enum RowDensity: String, Codable, CaseIterable, Identifiable, Sendable {
              hideInputOfMutedPanes: Bool = false, showInputOnlyInFocusedPane: Bool = false,
              showMessageTimes: Bool = false, keepInnerScroll: Bool = false, scrollToBottomOnSend: Bool = false, showCopyFinal: Bool = false,
              copyMarkdown: Bool = true, dimCompacted: Bool = true, autoDismissTasks: Bool = false, projectIconsFromGitHub: Bool = true, showSidebarOnHover: Bool = true, showHomeFirst: Bool = true,
-             showBackends: Bool = true, groupProjects: Bool = false, messageWidth: MessageWidth = .standard, reducedPreloadOnCellular: Bool = true,
+             showBackends: Bool = true, groupProjects: Bool = false, markdownTheme: MarkdownTheme = .standard, messageWidth: MessageWidth = .standard, reducedPreloadOnCellular: Bool = true,
              rowDensity: RowDensity = .standard, paneDropsOff: Set<PaneDropSetting> = [], hiddenUsageAgents: Set<String> = [],
              hiddenUsageGroups: Set<String> = []) {
             self.showMachineResources = showMachineResources
@@ -168,6 +169,7 @@ public enum RowDensity: String, Codable, CaseIterable, Identifiable, Sendable {
             self.showHomeFirst = showHomeFirst
             self.showBackends = showBackends
             self.groupProjects = groupProjects
+            self.markdownTheme = markdownTheme
             self.messageWidth = messageWidth
             self.reducedPreloadOnCellular = reducedPreloadOnCellular
             self.rowDensity = rowDensity
@@ -200,6 +202,7 @@ public enum RowDensity: String, Codable, CaseIterable, Identifiable, Sendable {
             showBackends = try c.decodeIfPresent(Bool.self, forKey: .showBackends) ?? true
             groupProjects = try c.decodeIfPresent(Bool.self, forKey: .groupProjects) ?? false
             // A preset this build does not know (a later build's) takes the default, the rest kept.
+            markdownTheme = (try? c.decodeIfPresent(MarkdownTheme.self, forKey: .markdownTheme)) ?? .standard
             messageWidth = (try? c.decodeIfPresent(MessageWidth.self, forKey: .messageWidth)) ?? .standard
             reducedPreloadOnCellular = try c.decodeIfPresent(Bool.self, forKey: .reducedPreloadOnCellular) ?? true
             rowDensity = (try? c.decodeIfPresent(RowDensity.self, forKey: .rowDensity)) ?? .standard
@@ -234,6 +237,7 @@ public enum RowDensity: String, Codable, CaseIterable, Identifiable, Sendable {
     }
     /// The chat shows each message's time under it. Off by default.
     public var showMessageTimes: Bool { didSet { save() } }
+    public var markdownTheme: MarkdownTheme { didSet { save() } }
     /// Scrolling inside an inner scroll area of the chat (tool output, code)
     /// stays there: it moves the conversation only once the area is at its
     /// end, the scrolling stopped and the user scrolls again. Off by default
@@ -354,6 +358,7 @@ public enum RowDensity: String, Codable, CaseIterable, Identifiable, Sendable {
         showHomeFirst = s.showHomeFirst
         showBackends = s.showBackends
         groupProjects = s.groupProjects
+        markdownTheme = s.markdownTheme
         messageWidth = s.messageWidth
         reducedPreloadOnCellular = s.reducedPreloadOnCellular
         rowDensity = s.rowDensity
@@ -369,7 +374,7 @@ public enum RowDensity: String, Codable, CaseIterable, Identifiable, Sendable {
                            scrollToBottomOnSend: scrollToBottomOnSend, showCopyFinal: showCopyFinal, copyMarkdown: copyMarkdown, dimCompacted: dimCompacted,
                            autoDismissTasks: autoDismissTasks,
                            projectIconsFromGitHub: projectIconsFromGitHub, showSidebarOnHover: showSidebarOnHover,
-                           showHomeFirst: showHomeFirst, showBackends: showBackends, groupProjects: groupProjects, messageWidth: messageWidth,
+                           showHomeFirst: showHomeFirst, showBackends: showBackends, groupProjects: groupProjects, markdownTheme: markdownTheme, messageWidth: messageWidth,
                            reducedPreloadOnCellular: reducedPreloadOnCellular, rowDensity: rowDensity,
                            paneDropsOff: Set(PaneDropSetting.allCases).subtracting(paneDrops),
                            hiddenUsageAgents: hiddenUsageAgents, hiddenUsageGroups: hiddenUsageGroups),

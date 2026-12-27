@@ -5,6 +5,7 @@ import SwiftUI
 /// The chat settings a ZeroKit chat draws by (Settings › Appearance › Chat), as every host passes them: read from the
 /// preferences in the host's view body, so a change in Settings reaches an open chat.
 public struct ZeroKitChatSettings: Equatable, Sendable {
+    public var markdownTheme = MarkdownTheme.standard
     public var showMessageTimes = false
     public var showCopyFinal = false
     public var showUnrenderable = false
@@ -20,6 +21,7 @@ public struct ZeroKitChatSettings: Equatable, Sendable {
     public init() {}
 
     @MainActor public init(_ preferences: AppPreferences) {
+        markdownTheme = preferences.markdownTheme
         showMessageTimes = preferences.showMessageTimes
         showCopyFinal = preferences.showCopyFinal
         showUnrenderable = preferences.showUnrenderable
@@ -52,6 +54,8 @@ public struct ZeroKitChatSettings: Equatable, Sendable {
             || controller.showUnrenderable != showUnrenderable || controller.showHooks != showHooks
             || controller.dimCompacted != dimCompacted || messageWidth.map { $0 != controller.messageWidth } == true
             || zoomPercent.map { $0 != controller.zoomPercent } == true
+            || controller.markdownTheme != markdownTheme
+        controller.markdownTheme = markdownTheme
         controller.showMessageTimes = showMessageTimes
         controller.showCopyFinal = showCopyFinal
         controller.showUnrenderable = showUnrenderable

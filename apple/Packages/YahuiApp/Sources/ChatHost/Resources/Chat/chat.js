@@ -5570,6 +5570,17 @@
       // The panel and the rows (below) are drawn again whatever changed: each only where a setting shows in it.
       if (child.open) renderChild();
       document.documentElement.dataset.provider = m.provider || '';
+      // The host supplies both modes. Switching appearance or palette needs no Markdown reparse.
+      const root = document.documentElement;
+      root.toggleAttribute('data-markdown-colors', !!meta.markdownColors?.strong);
+      for (const role of ['h1','h2','h3','h4','h5','h6','strong','em','code','link','marker','quote']) {
+        const pair = meta.markdownColors?.[role];
+        const key = '--md-' + role;
+        if (Array.isArray(pair) && pair.length === 2 && pair.every(n => Number.isInteger(n) && n >= 0 && n <= 0xffffff)) {
+          const colors = pair.map(n => '#' + n.toString(16).padStart(6, '0'));
+          root.style.setProperty(key, 'light-dark(' + colors.join(',') + ')');
+        } else root.style.removeProperty(key);
+      }
       // The sub-agent sheet (touch): this page shows a sub-agent, read-only: no composer, one footer note.
       document.body.classList.toggle('sa-sheet', !!meta.subagentSheet);
       // Settings › Chat: what came before a compaction greyed (the default) or as the rest.

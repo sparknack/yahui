@@ -244,6 +244,7 @@ private struct AppearancePage: View {
                 }
             }
             Section(L10n.t("settings.sectionChat")) {
+                MarkdownThemePicker(preferences: preferences)
                 Toggle(L10n.t("settings.hideInputOfMutedPanes"), isOn: Binding(get: { preferences.hideInputOfMutedPanes }, set: { preferences.hideInputOfMutedPanes = $0 }))
                     .accessibilityIdentifier("settings.hideInputOfMutedPanes")
                 #if os(iOS)
@@ -351,6 +352,47 @@ private struct PaneOpacityRow: View {
                     .monospacedDigit()
             }
         }
+    }
+}
+
+private struct MarkdownThemePicker: View {
+    let preferences: AppPreferences
+    @Environment(\.theme) private var theme
+
+    private func ink(_ value: Int?, fallback: Color = .primary) -> Color {
+        guard let value else { return fallback }
+        return Color(.sRGB, red: Double(value >> 16) / 255, green: Double((value >> 8) & 255) / 255,
+                     blue: Double(value & 255) / 255)
+    }
+
+    var body: some View {
+        let colors = preferences.markdownTheme.palette(dark: theme.appearance == .dark)
+        VStack(alignment: .leading, spacing: 8) {
+            Picker(L10n.t("settings.markdownTheme"), selection: Binding(
+                get: { preferences.markdownTheme }, set: { preferences.markdownTheme = $0 }
+            )) {
+                ForEach(MarkdownTheme.allCases) { Text($0.name).tag($0) }
+            }
+            .pickerStyle(.menu)
+            .debugFrame("settings-markdown-theme")
+            ViewThatFits(in: .horizontal) {
+                sample(colors)
+                sample(colors).font(.caption)
+            }
+            Text(L10n.t("settings.markdownTheme.detail")).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func sample(_ colors: MarkdownTheme.Palette?) -> some View {
+        HStack(spacing: 10) {
+            Text(L10n.t("settings.markdownTheme.heading")).bold().foregroundStyle(ink(colors?.heading(1)))
+            Text(L10n.t("settings.markdownTheme.bold")).bold().foregroundStyle(ink(colors?.strong))
+            Text(L10n.t("settings.markdownTheme.italic")).italic().foregroundStyle(ink(colors?.emphasis))
+            Text(L10n.t("settings.markdownTheme.code")).monospaced().foregroundStyle(ink(colors?.code))
+                .padding(.horizontal, 4).background(theme.color(.code), in: RoundedRectangle(cornerRadius: 4))
+            Text(L10n.t("settings.markdownTheme.link")).underline().foregroundStyle(ink(colors?.link, fallback: theme.color(.link)))
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

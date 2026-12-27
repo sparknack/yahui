@@ -941,3 +941,18 @@ html[data-input="touch"] body { overscroll-behavior: none; }
    * long title past the card's edge. */
   [data-input="touch"] .kf-pane .yx-card.req .yx-kicker { white-space: normal; }
 }
+
+/* Settings > Appearance > Chat. Scope colours to replies, never the composer, user messages or viewer. */
+[data-markdown-colors] .ans h1 { color: var(--md-h1); }
+[data-markdown-colors] .ans h2 { color: var(--md-h2); }
+[data-markdown-colors] .ans h3 { color: var(--md-h3); }
+[data-markdown-colors] .ans h4 { color: var(--md-h4); }
+[data-markdown-colors] .ans h5 { color: var(--md-h5); }
+[data-markdown-colors] .ans h6 { color: var(--md-h6); }
+[data-markdown-colors] .ans strong { color: var(--md-strong); }
+[data-markdown-colors] .ans em { color: var(--md-em); }
+[data-markdown-colors] .ans :is(h1,h2,h3,h4,h5,h6,strong) :is(strong,em) { color: inherit; }
+[data-markdown-colors] .ans :not(pre) > code { color: var(--md-code); }
+[data-markdown-colors] .ans a, [data-markdown-colors] .ans a :is(strong,em,code) { color: var(--md-link); }
+[data-markdown-colors] .ans li::marker { color: var(--md-marker); }
+[data-markdown-colors] .ans blockquote { border-left-color: var(--md-quote); }

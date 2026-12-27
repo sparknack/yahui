@@ -1256,6 +1256,15 @@ extension ChatHostView: WebViewportHost {
 /// setting "Show items Yahui can't display") for a pane. Read in the hosting
 /// view's body, so a change of the setting reaches every shown chat at once.
 public enum ChatMeta {
+    private static func markdownColors(_ theme: MarkdownTheme) -> [String: [Int]] {
+        guard let light = theme.palette(dark: false), let dark = theme.palette(dark: true) else { return [:] }
+        var values = ["strong": [light.strong, dark.strong], "em": [light.emphasis, dark.emphasis],
+                      "code": [light.code, dark.code], "link": [light.link, dark.link],
+                      "marker": [light.marker, dark.marker], "quote": [light.quote, dark.quote]]
+        for level in 1...6 { values["h\(level)"] = [light.heading(level), dark.heading(level)] }
+        return values
+    }
+
     /// The agent's mark for the page (the empty state's tile; Tests/chat/marks.test.mjs
     /// builds the same HTML). Images as `data:` URLs (AgentBrandIcon.dataURL): never a file path.
     @MainActor public static func markHtml(_ kind: String, display: String) -> String {
@@ -1308,6 +1317,7 @@ public enum ChatMeta {
             "dismissedTasks": binding?.conversationId.map { model.chats.dismissedTasks(machineId: machineId, conversationId: $0) } ?? [],
             "showUnrenderable": model.preferences.showUnrenderable,
             "showHooks": model.preferences.showHooks,
+            "markdownColors": markdownColors(model.preferences.markdownTheme),
             "showMessageTimes": model.preferences.showMessageTimes,
             "keepInnerScroll": model.preferences.keepInnerScroll,
             "scrollToBottomOnSend": model.preferences.scrollToBottomOnSend,

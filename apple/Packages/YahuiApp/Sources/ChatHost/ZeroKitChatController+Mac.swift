@@ -207,7 +207,6 @@ extension ZeroKitChatController {
         if textSelection.beginDrag(at: target, atlas: atlas) {
             isSelectingText = true
             selectionDragPoint = pointPt
-            isAutoFollow = false
             scroll.snapTo(scroll.offset)
             updatePointer(at: pointPt, hoveredID: lastHoverID)
             requestRender()
@@ -283,7 +282,11 @@ extension ZeroKitChatController {
         guard let target = textSelection.nearestTextPoint(to: clamped) else { return }
         let before = textSelection.head
         textSelection.updateDrag(at: target, atlas: atlas)
-        if before != textSelection.head { textSelectionDidChange() }
+        if before != textSelection.head {
+            // A selection being extended holds the text still; a plain click keeps following the end.
+            isAutoFollow = false
+            textSelectionDidChange()
+        }
     }
 
     public func handlePointerUp(pointPt: CGPoint) {

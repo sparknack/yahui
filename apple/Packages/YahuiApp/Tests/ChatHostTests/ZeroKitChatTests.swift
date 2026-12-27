@@ -2315,6 +2315,27 @@ struct ZeroKitChatTests {
     }
 
     @MainActor
+    @Test func chatSelectionClickKeepsFollowingTheEnd() throws {
+        let size = CGSize(width: 1100, height: 260)
+        let (c, container, canvas) = try Self.renderSelectionFixture(size: size)
+        _ = container
+        c.isAutoFollow = true
+        c.scroll.snapTo(c.scroll.maxOffset)
+        _ = try canvas.captureHeadlessSnapshot(scaleOverride: 2)
+        let line = try #require(c.textSelection.lines.first { $0.rectPt.midY > 30 && $0.rectPt.midY < 200 })
+        let p = Self.caretPoint(line, 0, atlas: canvas.compositor.atlas)
+        #expect(c.handlePointerDown(pointPt: p, clickCount: 1, modifiers: []))
+        _ = try canvas.captureHeadlessSnapshot(scaleOverride: 2)
+        c.handlePointerUp(pointPt: p)
+        #expect(c.isAutoFollow, "a plain click is no selection: the chat still follows its end")
+        // A drag that extends the selection stops following.
+        #expect(c.handlePointerDown(pointPt: p, clickCount: 1, modifiers: []))
+        c.handlePointerDrag(pointPt: CGPoint(x: p.x + 200, y: p.y + 30))
+        #expect(!c.isAutoFollow)
+        c.handlePointerUp(pointPt: CGPoint(x: p.x + 200, y: p.y + 30))
+    }
+
+    @MainActor
     @Test func chatDragFromBlankSpaceSelectsFromTheNearestTextPosition() throws {
         let (controller, _, canvas) = try Self.renderSelectionFixture()
         let atlas = canvas.compositor.atlas

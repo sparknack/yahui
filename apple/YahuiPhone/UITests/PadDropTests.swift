@@ -66,16 +66,17 @@ final class PadDropTests: XCTestCase {
     /// Where the carried plate was, while its tab is shown.
     var well: XCUIElement { el("drop.well") }
 
-    /// With `YAHUI_SHOTS`: the screen as the user sees it, its pixels upright, as `name`-<theme>.png.
-    func shot(_ name: String) {
+    /// With `YAHUI_SHOTS`: the screen as the user sees it (or `image`, a picture of it), its pixels upright, as `name`-<theme>.png.
+    func shot(_ name: String, _ image: UIImage? = nil) {
         guard let dir = env["YAHUI_SHOTS"] else { return }
         let theme = env["YAHUI_THEME"] ?? "light"
-        try? upright().pngData()?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name)-\(theme).png"))
+        try? (image ?? upright()).pngData()?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name)-\(theme).png"))
     }
 
-    /// The screen's picture as the user sees it, upright: its points are the window's (the window fills the screen).
-    func upright() -> UIImage {
-        let image = XCUIScreen.main.screenshot().image
+    /// The screen's picture as the user sees it (or `taken`, a picture of the screen), upright: its points are the window's
+    /// (the window fills the screen).
+    func upright(_ taken: UIImage? = nil) -> UIImage {
+        let image = taken ?? XCUIScreen.main.screenshot().image
         let format = UIGraphicsImageRendererFormat()
         format.scale = image.scale
         let (w, h) = (image.size.width, image.size.height)

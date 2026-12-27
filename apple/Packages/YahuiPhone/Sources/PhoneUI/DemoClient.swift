@@ -92,6 +92,10 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
     /// PadDropTests): a composed move stops part-way, the pane left there, and fails with `layout_conflict`.
     private static let partMove = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_PART_MOVE"]
 
+    /// With `YAHUI_UITEST_DEMO_DROP_ANSWER` (PadDropTests' landings): `pane.swap` and `pane.move` are answered 1.5 s late,
+    /// carried out (`slow`) or refused with nothing changed (`refuse`).
+    private static let dropAnswer = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_DROP_ANSWER"]
+
     /// With `YAHUI_UITEST_DEMO_CHATS` (PadChatPlateTests): kingfish's tab split in two chat panes, each on its own
     /// demo conversation, so the iPad shows two chat plates.
     private static let chats = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_CHATS"] != nil
@@ -560,6 +564,13 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
         guard kind == "pane.swap" || kind == "pane.move",
               let input = (try? JSONSerialization.jsonObject(with: Data(inputJSON.utf8))) as? [String: Any],
               let pane = input["pane_id"] as? String else { throw Unavailable() }
+        if let answer = Self.dropAnswer, ["slow", "refuse"].contains(answer) {
+            try? await Task.sleep(for: .milliseconds(1500))
+            if answer == "refuse" {
+                return SubmitOutcome(commandId: "demo-\(kind)", status: .rejected, errorCode: "layout_conflict",
+                                     errorMessage: "the layout changed meanwhile")
+            }
+        }
         let (done, signal): (Done, AsyncStream<ClientSignal>.Continuation?) = lock.withLock {
             guard var c = catalogs[machineId] else { return (.failed, nil) }
             let done = kind == "pane.swap"

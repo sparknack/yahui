@@ -175,7 +175,7 @@ public struct PaneGrid: View {
             let size = proxy.size
             let gap = Double(Layout.macSidebarInset)
             let metrics = PlateMetrics.current
-            if let layout = tab.layout {
+            if let layout = drawnLayout {
                 let shown = model.shownAlone(in: tab)
                 // While a pinch moves one of the tab's plates the layout is drawn under it (`PlatePinch`).
                 let pinching = PlatePinch.shared.pinches(tab: tab.id)
@@ -593,8 +593,17 @@ public struct PaneGrid: View {
         return LineGap(ratio: r, next: next)
     }
 
-    /// The plates not drawn while a drop on this tab lands (`TouchLift.Landing.hides`): their snapshots slide over
-    /// the grid until they are in their places and start to fade (`settled`), whenever the new layout comes.
+    /// The layout drawn: the catalog's; while a drop by touch on this tab lands, the drop's from the drop on, until the
+    /// catalog shows a change or the runtime refuses it (`TouchLift.Landing.after`).
+    private var drawnLayout: LayoutTree? {
+        #if os(iOS)
+        if let l = TouchLift.shared.landing, l.tabId == tab.id, let after = l.after, !l.refused, tab.layout == l.before { return after }
+        #endif
+        return tab.layout
+    }
+
+    /// The plates not drawn while a drop on this tab lands (`TouchLift.Landing.hides`): their pictures slide over
+    /// the grid until they are in their places and start to fade (`settled`).
     private func landingHides() -> Set<String> {
         #if os(iOS)
         guard let l = TouchLift.shared.landing, l.tabId == tab.id, !l.settled else { return [] }

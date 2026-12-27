@@ -309,12 +309,13 @@ extension UTType {
     @ObservationIgnored private var landsAt: (rect: CGRect, into: Bool)?
     /// The drop preview that shrinks into a tab or New Tab: it fades out with the system's drop animation (`dropAnimates`).
     @ObservationIgnored private weak var fadesAsItLands: UIView?
+    /// The drop preview that grows into the carried plate's place: the landing's own picture of the plate takes over from
+    /// it at the arrival (`givesWay`), long before the system's drop animation ends.
+    @ObservationIgnored private weak var growsIntoPlace: UIView?
     /// The item of what is carried.
     @ObservationIgnored private weak var liftItem: NSItemProvider?
     /// The lifted plate's preview became its smaller snapshot (once per lift).
     @ObservationIgnored private var shrunk = false
-    /// The view that shows the landing (`LandingView`), once it has started one.
-    @ObservationIgnored weak var landingView: LandingView?
     @ObservationIgnored private var spring: Task<Void, Never>?
     @ObservationIgnored private var expiry: Task<Void, Never>?
     /// Where the finger of the drag under way is, in `fingerWindow`'s space, as the targets under it last saw it: a
@@ -383,6 +384,7 @@ extension UTType {
         lifted = nil
         landsAt = nil
         fadesAsItLands = nil
+        growsIntoPlace = nil
         shrunk = false
         switch what.kind {
         case .tab:
@@ -493,9 +495,12 @@ extension UTType {
     func updated(_ d: LiftDrop, at p: CGPoint) -> TouchDrop.Outcome? {
         guard let c = carry.carried else { return nil }
         let outcome = d.outcome(c, p)
-        if d.owner == PlateDropLayer.owner, let o = outcome, carry.hover?.owner != d.owner || carry.hover?.outcome != o {
-            // The plate about to take the glass, as it is now (it slides away if the drop swaps it).
-            grid?.refreshSnapshot(at: p)
+        if d.owner == PlateDropLayer.owner, outcome != nil, let grid,
+           grid.plate(at: p) != carry.hover.flatMap({ $0.owner == d.owner ? grid.plate(at: $0.at) : nil }) {
+            // The plate the finger comes onto, as it is now, before the glass lies over it (it slides away if the drop
+            // swaps it). Not while the glass is on it: the glass lies over that plate alone (and the carried plate's
+            // well), and a picture of it would carry the glass of where the finger was into the landing.
+            grid.refreshSnapshot(at: p)
         }
         play(change { $0.over(d.owner, at: p, outcome: outcome) })
         return outcome
@@ -514,12 +519,14 @@ extension UTType {
         guard let c = carry.carried else { return }
         let outcome = d.outcome(c, p) ?? .home
         landsAt = nil
+        var landing: UUID?
         if let pane = c.pane, TouchDrop.changes(c, outcome) {
-            prepareLanding(pane, outcome: outcome, target: d.owner == PlateDropLayer.owner ? nil : view)
+            landing = prepareLanding(pane, outcome: outcome, target: d.owner == PlateDropLayer.owner ? nil : view,
+                                     at: view.convert(p, to: nil))
         }
         let (command, feedback) = change { $0.drop(d.owner, outcome: outcome) }
         play(feedback)
-        if let command { Self.run(command, model ?? d.model) }
+        if let command { Self.run(command, model ?? d.model) { [weak self] r in self?.answered(landing, r) } }
     }
 
     /// The drop preview: the carried plate grows into the place it takes (its picture at one scale, clipped to the
@@ -536,7 +543,7 @@ extension UTType {
         if let plate = lifted {
             let picture = PlatePicture(plate.lift)
             picture.cover(CGRect(origin: .zero, size: r.size))
-            if place.into { fadesAsItLands = picture }
+            if place.into { fadesAsItLands = picture } else { growsIntoPlace = picture }
             return UITargetedDragPreview(view: picture, parameters: Self.outline(r.size),
                                          target: UIDragPreviewTarget(container: window, center: centre))
         }
@@ -563,13 +570,11 @@ extension UTType {
         animator.addAnimations { v.subviews.forEach { $0.alpha = 0 } }
     }
 
-    /// The drop preview arrived: the carried plate's snapshot takes its place until the plates have moved. It is
-    /// placed here, as the system takes the preview away, not when SwiftUI next updates the landing: no frame
-    /// shows neither.
-    func dropArrived() {
-        guard landing?.arrived == false else { return }
-        landing?.arrived = true
-        if let id = landing?.id { landingView?.arrive(id) }
+    /// The landing's picture of the carried plate is in its place, over the drop preview: the preview, whose drop
+    /// animation the system ends long after it got there, shows nothing more.
+    func givesWay() {
+        growsIntoPlace?.subviews.forEach { $0.alpha = 0 }
+        growsIntoPlace = nil
     }
 
     /// Where `from` must be scaled to cover `to`.
@@ -577,13 +582,29 @@ extension UTType {
         CGAffineTransform(scaleX: from.width > 0 ? to.width / from.width : 1, y: from.height > 0 ? to.height / from.height : 1)
     }
 
-    private static func run(_ command: TouchDrop.Command, _ model: AppModel) {
+    /// Runs `command`; `answered` gets the runtime's answer (nil: a tab's move, or not sent).
+    private static func run(_ command: TouchDrop.Command, _ model: AppModel,
+                            answered: @escaping @MainActor (CommandResolution?) -> Void) {
         Task {
             switch command {
-            case let .swap(machine, pane, other): await model.swapPane(machine, pane, with: other)
-            case let .move(machine, pane, destination): await model.movePane(machine, pane, to: destination, following: true)
+            case let .swap(machine, pane, other): answered(await model.swapPane(machine, pane, with: other))
+            case let .move(machine, pane, destination): answered(await model.movePane(machine, pane, to: destination, following: true))
             case let .moveTab(machine, tab, before): _ = await model.moveTab(machine, tab, before: before)
             }
+        }
+    }
+
+    /// The runtime's answer to the command of the landing `id`. Refused or not sent, the grid draws the catalog's layout
+    /// again: the plates go back to where the panes are, with the plates' spring.
+    private func answered(_ id: UUID?, _ r: CommandResolution?) {
+        guard let id, landing?.id == id, landing?.refused == false else { return }
+        switch r {
+        case .done?, .background?:
+            return
+        case .failed?, nil:
+            let reduceMotion = UIAccessibility.isReduceMotionEnabled
+            PlateMotion.holdArrangement(reduceMotion: reduceMotion)
+            withAnimation(PlateMotion.arrangement(reduceMotion: reduceMotion)) { landing?.refused = true }
         }
     }
 
@@ -611,17 +632,17 @@ extension UTType {
 
     // MARK: Landing
 
-    /// The shown tab's plates as a drop that changes something lands: each slides from where it is
-    /// to where the outcome puts it (Reduce Motion: they fade), the carried
-    /// plate arriving where the drop preview ends. `target`: a tab or New Tab
-    /// took the pane (it shrinks into it).
-    private func prepareLanding(_ p: TouchDrop.Pane, outcome: TouchDrop.Outcome, target: UIView?) {
+    /// The shown tab's plates as a drop that changes something lands: the grid draws the drop's layout at once, and
+    /// pictures of the plates slide from where they were to where the outcome puts them (Reduce Motion: they fade),
+    /// the carried plate's drawn by the drop preview on its way. `target`: a tab or New Tab took the pane (it shrinks
+    /// into it). `point`: where it was let go, in the window. The landing's id, if there is one.
+    private func prepareLanding(_ p: TouchDrop.Pane, outcome: TouchDrop.Outcome, target: UIView?, at point: CGPoint) -> UUID? {
         landsAt = target.map { ($0.convert($0.bounds, to: nil), true) }
-        guard let grid, let layout = grid.tab?.layout, let tab = grid.tab else { return }
+        guard let grid, let layout = grid.tab?.layout, let tab = grid.tab else { return nil }
         let size = grid.bounds.size
         guard let to = TouchDrop.landing(layout, tabId: tab.id, plates: grid.rects, carrying: p.paneId, sourceTab: p.tabId,
                                          outcome: outcome, width: size.width, height: size.height, gap: grid.gap)
-        else { return }
+        else { return nil }
         var moves: [Landing.Move] = []
         for (id, from) in grid.rects where id != p.paneId {
             guard let dest = to[id], let snap = grid.snapshots[id] else { continue }
@@ -631,28 +652,34 @@ extension UTType {
         // Reduce Motion: the preview fades where it was let go (`dropPreview`) and the carried plate shows at its new
         // place with the new layout, under the old places fading out; nothing travels.
         var arrival: Landing.Move?
-        if target == nil, !reduceMotion, let dest = to[p.paneId], let view = lifted?.arrival {
+        if target == nil, !reduceMotion, let dest = to[p.paneId], let lifted {
             landsAt = (grid.convert(CGRect(dest), to: nil), false)
-            arrival = Landing.Move(id: p.paneId, view: PlatePicture(view), from: CGRect(dest), to: CGRect(dest))
+            let s = lifted.carried.bounds.size, at = grid.convert(point, from: nil)
+            arrival = Landing.Move(id: p.paneId, view: PlatePicture(lifted.arrival),
+                                   from: CGRect(x: at.x - s.width / 2, y: at.y - s.height / 2, width: s.width, height: s.height),
+                                   to: CGRect(dest))
         }
-        landing = Landing(tabId: tab.id, before: layout, carried: p.paneId, well: grid.rects[p.paneId], moves: moves, arrival: arrival,
-                          reduceMotion: reduceMotion,
-                          hides: reduceMotion ? [] : Set(moves.map(\.id) + [p.paneId]))
-        let id = landing?.id
+        let landing = Landing(tabId: tab.id, before: layout,
+                              after: TouchDrop.preview(layout, tabId: tab.id, carrying: p.paneId, sourceTab: p.tabId, outcome: outcome),
+                              carried: p.paneId, well: grid.rects[p.paneId], moves: moves, arrival: arrival, reduceMotion: reduceMotion,
+                              hides: reduceMotion ? [] : Set(moves.map(\.id) + [p.paneId]))
+        self.landing = landing
+        let id = landing.id
         expiry?.cancel()
         expiry = Task { @MainActor in
             try? await Task.sleep(for: .seconds(3))
             if !Task.isCancelled { self.landed(id) }
         }
+        return id
     }
 
-    /// The landing `id` is over (its snapshots faded out).
+    /// The landing `id` is over: its pictures faded out, and the catalog shows its change or the runtime refused it.
     func landed(_ id: UUID?) {
         guard let id, landing?.id == id else { return }
         landing = nil
     }
 
-    /// The landing `id`'s snapshots are in their places and start to fade: the plates under them show again.
+    /// The landing `id`'s pictures are in their places and fade into the plates: the plates under them show again.
     func settled(_ id: UUID) {
         guard landing?.id == id, landing?.settled == false else { return }
         landing?.settled = true
@@ -669,14 +696,18 @@ extension UTType {
 
         public let id = UUID()
         let tabId: String
-        /// The layout when it was dropped: the landing ends once the grid shows another.
+        /// The tab's layout when it was dropped: the landing ends once the catalog shows another (or the runtime refused it).
         let before: LayoutTree
+        /// The tab's layout the drop gives (`TouchDrop.preview`), which the grid draws from the drop until the catalog shows
+        /// a change or the runtime refuses it; nil when the tab's layout does not change.
+        let after: LayoutTree?
         /// The pane carried.
         let carried: String
         /// Where the carried plate was, in the grid's space: an empty well until the snapshots are in place.
         let well: PaneGeometry.Rect?
         let moves: [Move]
-        /// The carried plate, shown where the drop preview ends once it has (`arrived`).
+        /// The carried plate, from where it was let go to its place: drawn by the drop preview on its way, by the landing
+        /// from the arrival.
         let arrival: Move?
         let reduceMotion: Bool
         /// The plates the grid does not draw until the snapshots start to fade (`settled`): neither at
@@ -684,9 +715,10 @@ extension UTType {
         /// snapshots still slide. Reduce Motion: none (the old places fade out over the plates in their new
         /// ones).
         let hides: Set<String>
-        var arrived = false
-        /// The snapshots are in their places and fading out over the plates.
+        /// The pictures are in their places and fading out over the plates.
         var settled = false
+        /// The runtime refused the command (or it was not sent): the grid draws the catalog's layout.
+        var refused = false
     }
 }
 
@@ -790,12 +822,15 @@ final class PlateGridAnchor: UIView {
                            arrival: arrival)
     }
 
+    /// The plate under `p` (the grid's space).
+    func plate(at p: CGPoint) -> String? {
+        rects.first(where: { _, r in p.x >= r.x && p.x < r.maxX && p.y >= r.y && p.y < r.maxY })?.key
+    }
+
     /// The plate under `p` (the grid's space) as it is now.
     func refreshSnapshot(at p: CGPoint) {
-        guard let hit = rects.first(where: { _, r in p.x >= r.x && p.x < r.maxX && p.y >= r.y && p.y < r.maxY }),
-              hit.key != TouchLift.shared.pane?.paneId, let snap = snapshot(hit.value)
-        else { return }
-        snapshots[hit.key] = snap
+        guard let id = plate(at: p), id != TouchLift.shared.pane?.paneId, let r = rects[id], let snap = snapshot(r) else { return }
+        snapshots[id] = snap
     }
 
     /// The plate at `r` as the app draws it: taken from the window's view that holds the grid, so what the
@@ -998,7 +1033,6 @@ final class LiftDropView: UIView {
 
     func dropInteraction(_ interaction: UIDropInteraction, item: UIDragItem, willAnimateDropWith animator: UIDragAnimating) {
         TouchLift.shared.dropAnimates(animator)
-        animator.addCompletion { _ in MainActor.assumeIsolated { TouchLift.shared.dropArrived() } }
     }
 
     func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnd session: UIDropSession) {
@@ -1006,12 +1040,12 @@ final class LiftDropView: UIView {
     }
 }
 
-/// The landing in UIKit: the snapshots slide (spring) or fade (Reduce Motion)
-/// to their new places over the plates, the carried plate's appears where the
-/// drop preview ended, and all fade out once the grid shows the new layout.
+/// The landing in UIKit: the pictures slide (spring) or fade (Reduce Motion) to their new places over the plates, which the
+/// grid draws there from the drop on; once they are there they fade into the plates, as a pinch's change does.
 private struct LandingLayer: UIViewRepresentable {
     let landing: TouchLift.Landing?
-    let layout: LayoutTree
+    /// The catalog's layout of the tab.
+    let layout: LayoutTree?
 
     func makeUIView(context: Context) -> LandingView {
         let v = LandingView(frame: .zero)
@@ -1023,108 +1057,102 @@ private struct LandingLayer: UIViewRepresentable {
 }
 
 final class LandingView: UIView {
-    /// How long the snapshots wait in their new places for the grid to show the new layout before they go
-    /// back (the command failed).
-    static let patience: Duration = .milliseconds(1500)
-
     private var current: TouchLift.Landing?
-    private var finished: UUID?
-    private var moved = false
-    private var changed = false
+    /// The catalog's layout of the tab, as last shown.
+    private var layout: LayoutTree?
+    /// The pictures are in their places (or went back): they fade into the plates.
     private var arrived = false
-    private var waiting: Task<Void, Never>?
+    /// The pictures are gone: the landing ends once the catalog shows its change or the runtime refused it.
+    private var faded = false
 
-    func show(_ landing: TouchLift.Landing?, layout: LayoutTree) {
+    func show(_ landing: TouchLift.Landing?, layout: LayoutTree?) {
+        self.layout = layout
         guard let landing else {
             if current != nil { clear() }
             return
         }
-        guard landing.id != finished else { return }
-        if landing.id != current?.id { start(landing) }
-        if landing.arrived { arrive(landing.id) }
-        if !changed, layout != landing.before { changed = true }
-        finishIfDone()
-    }
-
-    /// The drop preview of landing `id` arrived: the carried plate's snapshot where it ended (`TouchLift.dropArrived`
-    /// calls this as the system takes the preview away).
-    func arrive(_ id: UUID) {
-        guard let c = current, c.id == id, !arrived else { return }
-        arrived = true
-        if let a = c.arrival {
-            place(a.view, a.to)
-            addSubview(a.view)
-        }
-        finishIfDone()
+        if landing.id != current?.id { start(landing) } else { current = landing }
+        if landing.refused { giveUp() }
+        endIfShown()
     }
 
     private func start(_ landing: TouchLift.Landing) {
         clear()
         current = landing
-        TouchLift.shared.landingView = self
-        for m in landing.moves {
+        let arrival = landing.arrival.map { [$0] } ?? []
+        for m in landing.moves + arrival {
             place(m.view, m.from)
             addSubview(m.view)
         }
+        // The drop preview draws the carried plate on its way.
+        landing.arrival?.view.alpha = 0
         let id = landing.id
-        let done: (Bool) -> Void = { [weak self] _ in
-            guard let self, self.current?.id == id else { return }
-            self.moved = true
-            self.finishIfDone()
-            self.waiting = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: Self.patience)
-                guard !Task.isCancelled, let self, self.current?.id == id else { return }
-                self.giveUp()
-            }
-        }
+        let done: (Bool) -> Void = { [weak self] _ in self?.arrive(id) }
         if landing.reduceMotion {
             // A cross-fade: the old places fade out over the plates in their new places.
-            UIView.animate(withDuration: 0.25, delay: 0.05, options: [.curveEaseInOut], animations: {
+            UIView.animate(withDuration: PlatePinch.reduceMotionFade, delay: 0, options: [.curveEaseInOut], animations: {
                 for m in landing.moves { m.view.alpha = 0 }
             }, completion: done)
         } else {
             UIView.animate(springDuration: 0.42, bounce: 0.12, initialSpringVelocity: 0, delay: 0, options: [], animations: {
-                for m in landing.moves { self.place(m.view, m.to) }
+                for m in landing.moves + arrival { self.place(m.view, m.to) }
             }, completion: done)
         }
     }
 
     private func place(_ view: PlatePicture, _ r: CGRect) { view.cover(r) }
 
-    /// Moved, arrived and the grid shows the new layout: the snapshots fade out over the real plates.
-    private func finishIfDone() {
-        guard let c = current, moved, arrived || c.arrival == nil, changed else { return }
-        fadeOut(c.id)
+    /// The pictures are in their places, the carried plate's over the drop preview: they fade into the plates.
+    private func arrive(_ id: UUID) {
+        guard let c = current, c.id == id, !arrived else { return }
+        arrived = true
+        c.arrival?.view.alpha = 1
+        TouchLift.shared.givesWay()
+        fadeOut(c)
     }
 
-    /// The grid kept its layout (the command failed): the snapshots go back to their places and fade out.
+    /// Refused before the pictures arrived: they go back to the plates' places, the carried plate's from where the drop
+    /// preview has it to its place, or out where it has none in this tab.
     private func giveUp() {
-        guard let c = current else { return }
-        UIView.animate(springDuration: 0.35, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [], animations: {
+        guard let c = current, !arrived else { return }
+        arrived = true
+        if let a = c.arrival {
+            place(a.view, a.view.layer.presentation()?.frame ?? a.view.frame)
+            a.view.alpha = 1
+            TouchLift.shared.givesWay()
+        }
+        UIView.animate(springDuration: 0.35, bounce: 0, initialSpringVelocity: 0, delay: 0, options: [.beginFromCurrentState], animations: {
             for m in c.moves { self.place(m.view, m.from) }
-            c.arrival?.view.alpha = 0
-        }, completion: { [weak self] _ in self?.fadeOut(c.id) })
+            if let a = c.arrival {
+                if let well = c.well { self.place(a.view, CGRect(well)) } else { a.view.alpha = 0 }
+            }
+        }, completion: { [weak self] _ in self?.fadeOut(c) })
     }
 
-    private func fadeOut(_ id: UUID) {
-        guard finished != id else { return }
-        finished = id
-        waiting?.cancel()
-        TouchLift.shared.settled(id)
-        UIView.animate(withDuration: 0.15, animations: { self.alpha = 0 }, completion: { [weak self] _ in
-            self?.clear()
-            TouchLift.shared.landed(id)
+    /// The plates show under the pictures, which fade out (`PlatePinch.changeFade`, the change of a pinch).
+    private func fadeOut(_ c: TouchLift.Landing) {
+        TouchLift.shared.settled(c.id)
+        UIView.animate(withDuration: c.reduceMotion ? 0 : PlatePinch.changeFade, delay: 0, options: [.curveEaseOut], animations: {
+            self.alpha = 0
+        }, completion: { [weak self] _ in
+            guard let self, self.current?.id == c.id else { return }
+            self.subviews.forEach { $0.removeFromSuperview() }
+            self.faded = true
+            self.endIfShown()
         })
+    }
+
+    private func endIfShown() {
+        guard let c = current, faded, c.refused || layout != c.before else { return }
+        let id = c.id
+        Task { @MainActor in TouchLift.shared.landed(id) }
     }
 
     private func clear() {
         subviews.forEach { $0.removeFromSuperview() }
-        waiting?.cancel()
-        waiting = nil
         current = nil
-        moved = false
-        changed = false
         arrived = false
+        faded = false
         alpha = 1
     }
 
@@ -1175,7 +1203,7 @@ struct PlateDropLayer: View {
                     .offset(x: r.x, y: r.y)
                     .transition(.opacity)
             }
-            LandingLayer(landing: lift.landing?.tabId == tab.id ? lift.landing : nil, layout: layout)
+            LandingLayer(landing: lift.landing?.tabId == tab.id ? lift.landing : nil, layout: tab.layout)
                 .frame(width: size.width, height: size.height)
             if lift.carried == nil, let split = splitPreview {
                 LayoutPreview(model: model, machineId: machineId, tree: split, size: size, gap: gap, header: header,

@@ -911,12 +911,13 @@ extension AppModel {
     }
 
     /// Swap With ▸, ⌥⇧⌘ + arrow and drops; with a pane of another tab where the runtime swaps
-    /// across tabs (`canSwapPane(_:_:acrossTo:)`).
-    public func swapPane(_ machineId: String, _ paneId: String, with other: String) async {
+    /// across tabs (`canSwapPane(_:_:acrossTo:)`). The runtime's answer (nil: not sent).
+    @discardableResult
+    public func swapPane(_ machineId: String, _ paneId: String, with other: String) async -> CommandResolution? {
         guard let (p, t, c) = paneContext(machineId, paneId), let o = c.pane(other), o.id != paneId,
               (o.tabId == t.id ? canSwapPane(machineId, paneId) : canSwapPane(machineId, paneId, acrossTo: o.tabId)).isEnabled
-        else { return }
-        await commands.perform(CommandIntent(
+        else { return nil }
+        return await commands.perform(CommandIntent(
             machineId: machineId, runtimeId: p.runtimeId, kind: "pane.swap",
             input: ["pane_id": .string(paneId), "with_pane_id": .string(other)],
             target: target(.pane, paneId, machineId), verb: .move, name: paneName(paneId, machineId: machineId),
@@ -960,19 +961,22 @@ extension AppModel {
     /// Move to Tab ▸ and header drags; focus follows the (possibly new) pane id.
     /// `following`: a drop (pointer or touch) into a new tab of another workspace; the window follows the pane
     /// there as it does for a new tab of its own workspace. Move to Workspace ▸ leaves the window where it is.
-    public func movePane(_ machineId: String, _ paneId: String, to destination: PaneDestination, following: Bool = false) async {
-        guard canMovePane(machineId, paneId).isEnabled, let (p, t, c) = paneContext(machineId, paneId) else { return }
+    /// The runtime's answer (nil: not sent).
+    @discardableResult
+    public func movePane(_ machineId: String, _ paneId: String, to destination: PaneDestination,
+                         following: Bool = false) async -> CommandResolution? {
+        guard canMovePane(machineId, paneId).isEnabled, let (p, t, c) = paneContext(machineId, paneId) else { return nil }
         let dest: JSONValue
         switch destination {
         case .tab(let id):
-            guard id != t.id else { return }
+            guard id != t.id else { return nil }
             dest = ["tab_id": .string(id)]
         case let .beside(tabId, other, direction):
             dest = ["tab_id": .string(tabId), "beside_pane_id": .string(other), "direction": .string(direction.rawValue)]
         case .newTab:
             dest = ["new_tab_in": .string(p.workspaceId)]
         case .newTabIn(let w):
-            guard canMovePane(machineId, paneId, toWorkspace: WorkspaceRef(machineId: machineId, workspaceId: w)).isEnabled else { return }
+            guard canMovePane(machineId, paneId, toWorkspace: WorkspaceRef(machineId: machineId, workspaceId: w)).isEnabled else { return nil }
             dest = ["new_tab_in": .string(w)]
         case .newWorkspace:
             dest = ["new_workspace": true]
@@ -997,7 +1001,7 @@ extension AppModel {
             target: target(.pane, paneId, machineId), verb: .move, name: paneName(paneId, machineId: machineId),
             machineLabel: machineName(machineId)))
         if let follow { moveAnswered(follow, r) }
-        guard case .done = r else { endHandOver(machineId, paneId, to: nil); return }
+        guard case .done = r else { endHandOver(machineId, paneId, to: nil); return r }
         let newId = r.resultField("pane_id") ?? paneId
         // A pane that changed workspace has a new id there (its terminal is the same): what is kept for it follows,
         // unless a catalog listing it there came first.
@@ -1014,6 +1018,7 @@ extension AppModel {
             window.selectTab(destTab, in: ws)
             window.focusPane(newId, in: destTab)
         }
+        return r
     }
 
     /// Maximize / Restore (`MaximizePolicy`): a pane showing its

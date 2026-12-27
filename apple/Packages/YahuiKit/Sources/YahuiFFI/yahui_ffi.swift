@@ -5022,6 +5022,14 @@ public protocol YahuiClientProtocol: AnyObject, Sendable {
     func fileTree(machineId: String, scope: FileScopeRecord)  -> FileTree
     
     /**
+     * Which of a message's paths exist on its machine and may be opened
+     * from this device (`files.check` through the client's cache: a found
+     * path is kept, a missing one asked again on the next call). Never
+     * fails: a path not answered is not verified.
+     */
+    func filesCheck(machineId: String, links: [String], workspaceId: String?, terminalId: String?, conversationId: String?) async  -> [CheckedPathRecord]
+    
+    /**
      * `files.list`: `path` and its descendants to `depth` (default 3, 1:
      * the directory alone), within an entry budget; `cursor`: the next
      * page of `path` alone.
@@ -6024,6 +6032,29 @@ open func fileTree(machineId: String, scope: FileScopeRecord) -> FileTree  {
         FfiConverterTypeFileScopeRecord_lower(scope),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Which of a message's paths exist on its machine and may be opened
+     * from this device (`files.check` through the client's cache: a found
+     * path is kept, a missing one asked again on the next call). Never
+     * fails: a path not answered is not verified.
+     */
+open func filesCheck(machineId: String, links: [String], workspaceId: String?, terminalId: String?, conversationId: String?)async  -> [CheckedPathRecord]  {
+    return
+        try!  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_yahui_ffi_fn_method_yahuiclient_files_check(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(machineId),FfiConverterSequenceString.lower(links),FfiConverterOptionString.lower(workspaceId),FfiConverterOptionString.lower(terminalId),FfiConverterOptionString.lower(conversationId)
+                )
+            },
+            pollFunc: ffi_yahui_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_yahui_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_yahui_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterSequenceTypeCheckedPathRecord.lift,
+            errorHandler: nil
+            
+        )
 }
     
     /**
@@ -7818,6 +7849,69 @@ public func FfiConverterTypeChangedFileRecord_lift(_ buf: RustBuffer) throws -> 
 #endif
 public func FfiConverterTypeChangedFileRecord_lower(_ value: ChangedFileRecord) -> RustBuffer {
     return FfiConverterTypeChangedFileRecord.lower(value)
+}
+
+
+/**
+ * A message's path that exists and that this device may open
+ * (`files_check`): `kind` is `image`, `video`, `audio`, `text`, `other` or
+ * `dir`; `size` in bytes (0 for a directory).
+ */
+public struct CheckedPathRecord: Equatable, Hashable {
+    public var link: String
+    public var kind: String
+    public var size: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(link: String, kind: String, size: UInt64) {
+        self.link = link
+        self.kind = kind
+        self.size = size
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CheckedPathRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCheckedPathRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CheckedPathRecord {
+        return
+            try CheckedPathRecord(
+                link: FfiConverterString.read(from: &buf), 
+                kind: FfiConverterString.read(from: &buf), 
+                size: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CheckedPathRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.link, into: &buf)
+        FfiConverterString.write(value.kind, into: &buf)
+        FfiConverterUInt64.write(value.size, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCheckedPathRecord_lift(_ buf: RustBuffer) throws -> CheckedPathRecord {
+    return try FfiConverterTypeCheckedPathRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCheckedPathRecord_lower(_ value: CheckedPathRecord) -> RustBuffer {
+    return FfiConverterTypeCheckedPathRecord.lower(value)
 }
 
 
@@ -11554,6 +11648,70 @@ public func FfiConverterTypePane_lower(_ value: Pane) -> RustBuffer {
 
 
 /**
+ * `files_resolve`: open `scope` + `path`, at `line`/`column`.
+ * A part of a message's text that may be a path (`path_candidates`):
+ * `start` and `length` in UTF-16 units of the text given, and the link as
+ * written there (with its `:line[:col]` suffix).
+ */
+public struct PathCandidateRecord: Equatable, Hashable {
+    public var start: UInt32
+    public var length: UInt32
+    public var link: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(start: UInt32, length: UInt32, link: String) {
+        self.start = start
+        self.length = length
+        self.link = link
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PathCandidateRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePathCandidateRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PathCandidateRecord {
+        return
+            try PathCandidateRecord(
+                start: FfiConverterUInt32.read(from: &buf), 
+                length: FfiConverterUInt32.read(from: &buf), 
+                link: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PathCandidateRecord, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.start, into: &buf)
+        FfiConverterUInt32.write(value.length, into: &buf)
+        FfiConverterString.write(value.link, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePathCandidateRecord_lift(_ buf: RustBuffer) throws -> PathCandidateRecord {
+    return try FfiConverterTypePathCandidateRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePathCandidateRecord_lower(_ value: PathCandidateRecord) -> RustBuffer {
+    return FfiConverterTypePathCandidateRecord.lower(value)
+}
+
+
+/**
  * A line of a list. Display: the hit as a path, set in by `depth` levels.
  */
 public struct PlaceLine: Equatable, Hashable {
@@ -12249,9 +12407,6 @@ public func FfiConverterTypeRepoStateRecord_lower(_ value: RepoStateRecord) -> R
 }
 
 
-/**
- * `files_resolve`: open `scope` + `path`, at `line`/`column`.
- */
 public struct ResolvedLinkRecord: Equatable, Hashable {
     public var root: FileRootRecord
     public var scope: FileScopeRecord
@@ -23162,6 +23317,31 @@ fileprivate struct FfiConverterSequenceTypeChangedFileRecord: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCheckedPathRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [CheckedPathRecord]
+
+    public static func write(_ value: [CheckedPathRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCheckedPathRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CheckedPathRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CheckedPathRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCheckedPathRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeConversationItem: FfiConverterRustBuffer {
     typealias SwiftType = [ConversationItem]
 
@@ -23529,6 +23709,31 @@ fileprivate struct FfiConverterSequenceTypePane: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypePane.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePathCandidateRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [PathCandidateRecord]
+
+    public static func write(_ value: [PathCandidateRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePathCandidateRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PathCandidateRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PathCandidateRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePathCandidateRecord.read(from: &buf))
         }
         return seq
     }
@@ -24374,6 +24579,20 @@ public func parsePairingText(text: String)throws  -> PairingPreview  {
 })
 }
 /**
+ * The paths in a message's text, by the one rule of the client library
+ * (`yahui_client::path_candidates`): an inline code span's whole content
+ * (`code_span`), else the paths in a run of prose.
+ */
+public func pathCandidates(text: String, codeSpan: Bool) -> [PathCandidateRecord]  {
+    return try!  FfiConverterSequenceTypePathCandidateRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_yahui_ffi_fn_func_path_candidates(
+        FfiConverterString.lower(text),
+        FfiConverterBool.lower(codeSpan),uniffiCallStatus
+    )
+})
+}
+/**
  * Whether `url`, a link in a message of a conversation on a machine
  * (`machine_is_local`: that machine is this device), needs a forward.
  * Loopback hosts (`localhost`, `*.localhost`, `127.0.0.1`, `0.0.0.0`,
@@ -24550,6 +24769,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_yahui_ffi_checksum_func_parse_pairing_text() != 35866) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_yahui_ffi_checksum_func_path_candidates() != 58170) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_yahui_ffi_checksum_func_link_plan() != 26507) {
@@ -24835,6 +25057,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_yahui_ffi_checksum_method_yahuiclient_file_tree() != 50965) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_yahui_ffi_checksum_method_yahuiclient_files_check() != 53259) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_yahui_ffi_checksum_method_yahuiclient_files_list() != 49972) {

@@ -433,6 +433,78 @@ impl FileService {
             .await
     }
 
+    /// `files.check`: which of a message's links exist and may be opened by
+    /// this caller, and what they are. Every link goes through
+    /// `files.resolve` and, for a file, the checks of `files.read`
+    /// ([`FileService::open_checked`]); the whole check takes one blocking
+    /// slot.
+    pub async fn check(
+        self: &Arc<Self>,
+        p: FilesCheckParams,
+        view_only: bool,
+    ) -> Result<FilesCheckResult, ApiError> {
+        if p.links.len() > CHECK_LINKS_MAX {
+            return Err(with(
+                err(
+                    ApiErrorCode::Unknown("invalid_params".into()),
+                    format!("at most {CHECK_LINKS_MAX} links"),
+                    Retry::Never,
+                ),
+                "max",
+                json!(CHECK_LINKS_MAX),
+            ));
+        }
+        let ctx = self.ctx(None, p.terminal_id.as_ref(), p.conversation_id.as_ref())?;
+        if let Some(w) = &p.workspace_id {
+            if !ctx.snapshot.workspaces.iter().any(|x| &x.id == w) {
+                return Err(stale(format!("workspace {w} is not in the catalog")));
+            }
+        }
+        self.blocking(move |s| Ok(s.check_blocking(&ctx, &p, view_only)))
+            .await
+    }
+
+    fn check_blocking(&self, ctx: &Ctx, p: &FilesCheckParams, view_only: bool) -> FilesCheckResult {
+        let mut found: Vec<CheckedLink> = Vec::new();
+        for link in &p.links {
+            if found.iter().any(|f| &f.link == link) {
+                continue;
+            }
+            let rp = FilesResolveParams {
+                machine_id: p.machine_id.clone(),
+                link: link.clone(),
+                workspace_id: p.workspace_id.clone(),
+                terminal_id: p.terminal_id.clone(),
+                conversation_id: p.conversation_id.clone(),
+            };
+            let Ok(r) = self.resolve_blocking(ctx, &rp, view_only) else {
+                continue;
+            };
+            let (kind, size) = if r.stat.kind == EntryKind::Dir {
+                (LinkKind::Dir, 0)
+            } else {
+                let Ok(o) = self.open_checked(ctx, &r.scope, &r.path, None, view_only) else {
+                    continue;
+                };
+                let kind = match sniff(&o.head) {
+                    Sniffed::Image(_) => LinkKind::Image,
+                    Sniffed::Media(m) if m.starts_with("video/") => LinkKind::Video,
+                    Sniffed::Media(_) => LinkKind::Audio,
+                    Sniffed::Binary => LinkKind::Other,
+                    t @ Sniffed::Text(..) if text_mime(t, &o.head).is_some() => LinkKind::Image,
+                    Sniffed::Text(..) => LinkKind::Text,
+                };
+                (kind, o.m.len())
+            };
+            found.push(CheckedLink {
+                link: link.clone(),
+                kind,
+                size,
+            });
+        }
+        FilesCheckResult { found }
+    }
+
     /// `files.watch`: the state now and a queue for `files.changed`.
     pub async fn watch(
         self: &Arc<Self>,
@@ -2724,6 +2796,99 @@ mod service_tests {
         std::fs::write(t.root.join("odd:7"), "").unwrap();
         let r = res("odd:7", false).await.unwrap();
         assert_eq!((r.path.as_str(), r.line), ("odd:7", None));
+    }
+
+    /// `files.check`: each link resolved as `files.resolve` resolves it, read
+    /// as `files.read` would read it, and only what exists within the
+    /// caller's reach answered, with its kind and size.
+    #[tokio::test]
+    async fn check_answers_what_exists_and_what_it_is() {
+        let t = setup().await;
+        std::fs::create_dir(t.root.join("out")).unwrap();
+        std::fs::write(t.root.join("out/shot.png"), b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR").unwrap();
+        let mut mp4 = vec![0, 0, 0, 0x18];
+        mp4.extend_from_slice(b"ftypisom\0\0\0\0isommp42");
+        std::fs::write(t.root.join("out/demo.mp4"), &mp4).unwrap();
+        std::fs::write(t.root.join("out/tone.mp3"), b"ID3\x03\0\0\0\0\0\0").unwrap();
+        std::fs::write(t.root.join("out/blob.bin"), b"\x01\0\x02").unwrap();
+        std::fs::write(
+            t.root.join("out/mark.svg"),
+            r#"<svg xmlns="http://www.w3.org/2000/svg"></svg>"#,
+        )
+        .unwrap();
+        let check = |links: &[&str], view_only: bool| {
+            let p = FilesCheckParams {
+                machine_id: m(),
+                links: links.iter().map(|l| l.to_string()).collect(),
+                workspace_id: Some(t.ws.clone()),
+                terminal_id: Some(t.term.clone()),
+                conversation_id: None,
+            };
+            let f = t.files.clone();
+            async move { f.check(p, view_only).await.unwrap().found }
+        };
+        let abs_png = t.root.join("out/shot.png");
+        let abs_png = abs_png.to_str().unwrap();
+        let found = check(
+            &[
+                "out/shot.png",
+                "./out/demo.mp4:12",
+                "out/tone.mp3",
+                "src/lib.rs:3:1",
+                "out/blob.bin",
+                "out/mark.svg",
+                "out",
+                "out/missing.png",
+                abs_png,
+                "~/outside/secret.txt",
+                "out/shot.png",
+            ],
+            false,
+        )
+        .await;
+        let got: Vec<(&str, &LinkKind, u64)> = found
+            .iter()
+            .map(|f| (f.link.as_str(), &f.kind, f.size))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("out/shot.png", &LinkKind::Image, 16),
+                ("./out/demo.mp4:12", &LinkKind::Video, 24),
+                ("out/tone.mp3", &LinkKind::Audio, 10),
+                ("src/lib.rs:3:1", &LinkKind::Text, 13),
+                ("out/blob.bin", &LinkKind::Other, 3),
+                ("out/mark.svg", &LinkKind::Image, 46),
+                ("out", &LinkKind::Dir, 0),
+                (abs_png, &LinkKind::Image, 16),
+                ("~/outside/secret.txt", &LinkKind::Text, 6),
+            ]
+        );
+        // A read device reaches only the workspaces: the file outside them,
+        // and a symlink from the workspace to it, are not answered.
+        let found = check(&["~/outside/secret.txt", "secret_link", "a.txt"], true).await;
+        let links: Vec<&str> = found.iter().map(|f| f.link.as_str()).collect();
+        assert_eq!(links, ["a.txt"]);
+        // Too many links at once.
+        let p = FilesCheckParams {
+            machine_id: m(),
+            links: vec!["a.txt".into(); CHECK_LINKS_MAX + 1],
+            workspace_id: None,
+            terminal_id: Some(t.term.clone()),
+            conversation_id: None,
+        };
+        let e = t.files.check(p, false).await.unwrap_err();
+        assert_eq!(e.code.as_str(), "invalid_params");
+        // An unknown terminal is the request's error, not a missing link.
+        let p = FilesCheckParams {
+            machine_id: m(),
+            links: vec!["a.txt".into()],
+            workspace_id: None,
+            terminal_id: Some("t_nope".into()),
+            conversation_id: None,
+        };
+        let e = t.files.check(p, false).await.unwrap_err();
+        assert_eq!(e.code, ApiErrorCode::TargetStale);
     }
 
     #[tokio::test]

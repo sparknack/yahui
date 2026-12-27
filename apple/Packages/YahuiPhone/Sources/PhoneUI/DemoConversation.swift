@@ -350,7 +350,15 @@ final class DemoConversation: ConversationHandle, @unchecked Sendable {
                      ("silence.wav", "docs/silence.wav"), ("noise.wav", "docs/noise.wav"), ("Gone.swift", "Sources/Meadow/Gone.swift")]
         add(id: "fa1", kind: "assistant_message", turn: "F1",
             text: "The files:\n\n" + links.map { "- [\($0.0)](\($0.1))" }.joined(separator: "\n"))
+        guard Self.paths else { return }
+        add(id: "pu1", kind: "user_message", turn: "P1", text: "Where did the layout picture and the clip go?")
+        add(id: "pa1", kind: "assistant_message", turn: "P1",
+            text: "The picture is `docs/layout.png`, the clip docs/clip.mp4; the notes in docs/gone.md are gone.")
     }
+
+    /// With `YAHUI_UITEST_DEMO_PATHS` beside `YAHUI_UITEST_DEMO_FILES` (paths in messages): one turn more whose answer
+    /// writes a picture's path as inline code, a video's in prose and a file that does not exist.
+    static let paths = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_PATHS"] != nil
 
     private func addTool(id: String, turn: String, name: String, kind: String, summary: String, display: [String: Any],
                          output: [String: Any]? = nil) {

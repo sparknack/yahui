@@ -63,8 +63,9 @@ use yahui_protocol::agent::{
     AGENT_COMMANDS, AGENT_CONTENT_READ, AGENT_HISTORY, AGENT_ITEMS, AGENT_REREAD, AGENT_SCREEN, AGENT_WATCH, REFUSAL_REASON, AgentCommandsParams, AgentScreenParams,
 };
 use yahui_protocol::files::{
-    FilesListParams, FilesReadParams, FilesResolveParams, FilesStatParams, FilesStreamParams,
-    FilesWatchParams, FILES, FILES_LIST, FILES_METHODS, FILES_READ, FILES_RESOLVE, FILES_STAT,
+    FilesCheckParams, FilesListParams, FilesReadParams, FilesResolveParams, FilesStatParams,
+    FilesStreamParams,
+    FilesWatchParams, FILES, FILES_CHECK, FILES_LIST, FILES_METHODS, FILES_READ, FILES_RESOLVE, FILES_STAT,
     FILES_STREAM, FILES_VERSION, FILES_WATCH, FILE_STREAMS_MAX, WATCHES_MAX,
 };
 use yahui_protocol::git::{
@@ -1251,6 +1252,18 @@ impl Source {
                 let r = self
                     .files
                     .resolve(p, view_only(&req))
+                    .await
+                    .map_err(|e| RpcError::business(&e))?;
+                Ok(to_value(r))
+            }
+            .await
+            .into(),
+            FILES_CHECK => async {
+                let p: FilesCheckParams = req.parse_params().map_err(invalid_params)?;
+                self.check_machine(&p.machine_id)?;
+                let r = self
+                    .files
+                    .check(p, view_only(&req))
                     .await
                     .map_err(|e| RpcError::business(&e))?;
                 Ok(to_value(r))

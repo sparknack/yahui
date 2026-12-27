@@ -63,6 +63,8 @@ public enum ZeroKitRichCopy {
                 } else if !alt.isEmpty {
                     out += "<p>\(escape(alt))</p>"
                 }
+            case .pathTiles:
+                break
             case .thematicBreak:
                 out += "<hr>"
             case .listItem:

@@ -157,6 +157,26 @@ async fn files_of_a_bridged_machine_for_read_and_control_devices() {
         .await
         .unwrap_err();
     assert_eq!(e.code().as_deref(), Some("forbidden"));
+    // The paths of a message: those that exist within the device's reach.
+    let ctx = yahui_client::PathContext {
+        machine: mb.clone(),
+        workspace: Some(ws.clone()),
+        terminal: Some(term.clone()),
+        conversation: None,
+    };
+    let paths: Vec<String> = vec![
+        "src/main.rs:1:4".into(),
+        log.to_str().unwrap().into(),
+        "src/nope.rs".into(),
+    ];
+    let names = |v: Vec<yahui_protocol::files::CheckedLink>| {
+        v.into_iter().map(|f| f.link).collect::<Vec<_>>()
+    };
+    assert_eq!(names(ro.check_paths(&ctx, &paths).await), ["src/main.rs:1:4"]);
+    assert_eq!(
+        names(ctl.check_paths(&ctx, &paths).await),
+        ["src/main.rs:1:4", log.to_str().unwrap()]
+    );
 
     // The change notice of an open file.
     let fw = ro.watch_file(&mb, &scope, "README.md");

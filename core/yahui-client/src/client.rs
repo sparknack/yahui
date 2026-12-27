@@ -727,6 +727,8 @@ pub(crate) struct Inner {
     kept_saved: Mutex<Vec<u8>>,
     /// When `workspace.shown` was last sent for each workspace ([`crate::recent`]).
     pub(crate) shown_sends: Mutex<crate::recent::ShownSends>,
+    /// The paths in messages found so far ([`crate::paths`]).
+    pub(crate) path_cache: Mutex<crate::paths::PathCache>,
 }
 
 /// A client that does not keep it alive (tasks of the client's own parts).
@@ -1427,6 +1429,7 @@ impl Client {
             kept_watches: Mutex::new(crate::agent::KeptWatches::default()),
             kept_saved: Mutex::new(Vec::new()),
             shown_sends: Mutex::new(Default::default()),
+            path_cache: Mutex::new(Default::default()),
             opts,
             tasks: Mutex::new(Vec::new()),
             agent_routes: Mutex::new(crate::agent::AgentRoutes::default()),

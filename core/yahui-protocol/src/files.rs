@@ -12,7 +12,8 @@
 //!
 //! Methods: `files.list` (a directory and its descendants breadth-first to
 //! a depth, within an entry budget; each level cursor-paged), `files.stat`,
-//! `files.resolve` (a link as written in a message), `files.read` (ranged
+//! `files.resolve` (a link as written in a message), `files.check` (which of
+//! a message's paths exist, and what they are), `files.read` (ranged
 //! chunks, text decoded on the source), `files.watch` (a change notice
 //! for one open file or directory, polled on the source) and `files.stream`
 //! (a byte range of an audio or video file, carried as the forward
@@ -36,14 +37,16 @@ pub const FILES_RESOLVE: &str = "files.resolve";
 pub const FILES_READ: &str = "files.read";
 pub const FILES_WATCH: &str = "files.watch";
 pub const FILES_STREAM: &str = "files.stream";
+pub const FILES_CHECK: &str = "files.check";
 /// `watch.event` type of a change notice (data: [`FileChanged`]).
 pub const FILES_CHANGED: &str = "files.changed";
 
 /// Every request method of the protocol.
-pub const FILES_METHODS: [&str; 6] = [
+pub const FILES_METHODS: [&str; 7] = [
     FILES_LIST,
     FILES_STAT,
     FILES_RESOLVE,
+    FILES_CHECK,
     FILES_READ,
     FILES_WATCH,
     FILES_STREAM,
@@ -312,6 +315,60 @@ pub struct FilesResolveResult {
     pub column: Option<u32>,
     #[serde(flatten)]
     pub stat: FileStat,
+}
+
+/// Links one `files.check` may name (more: `invalid_params`).
+pub const CHECK_LINKS_MAX: usize = 64;
+
+/// `files.check` params: paths as a message writes them (the forms of
+/// [`FilesResolveParams::link`]), each resolved as `files.resolve` resolves
+/// it, with the same origin and the same reach.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FilesCheckParams {
+    pub machine_id: MachineId,
+    /// At most [`CHECK_LINKS_MAX`].
+    pub links: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace_id: Option<WorkspaceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal_id: Option<TerminalId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<ConversationId>,
+}
+
+open_enum! {
+    /// What a checked link is, as the viewer would show it.
+    pub enum LinkKind {
+        /// An image signature `files.read` reads as `image`, or an SVG
+        /// document (`image/svg+xml`).
+        Image => "image",
+        /// A media signature with a `video/…` type.
+        Video => "video",
+        /// A media signature with an `audio/…` type.
+        Audio => "audio",
+        Text => "text",
+        /// Any other regular file (`files.read` says `binary`).
+        Other => "other",
+        Dir => "dir",
+    }
+}
+
+/// A link of a `files.check` that exists and that the caller may open.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct CheckedLink {
+    /// As given in `links`.
+    pub link: String,
+    pub kind: LinkKind,
+    /// Bytes (0 for a directory).
+    pub size: u64,
+}
+
+/// `files.check` result: the links that exist and that the caller may open,
+/// in the order given, each once. A link not listed is missing, out of
+/// reach, or not a regular file or directory; the answer does not say which.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FilesCheckResult {
+    pub found: Vec<CheckedLink>,
 }
 
 open_enum! {
@@ -708,6 +765,36 @@ mod tests {
     fn files_stream_is_a_files_method() {
         assert_eq!(FILES_STREAM, "files.stream");
         assert!(FILES_METHODS.contains(&"files.stream"), "{FILES_METHODS:?}");
+    }
+
+    /// `files.check` names links as written and answers the found ones
+    /// with their kind and size only.
+    #[test]
+    fn check_round_trips() {
+        assert!(FILES_METHODS.contains(&FILES_CHECK));
+        let p: FilesCheckParams = serde_json::from_value(serde_json::json!({
+            "machine_id": "machine-a", "links": ["out/a.png", "~/b.mp4:3"], "terminal_id": "t1"
+        }))
+        .unwrap();
+        assert_eq!(p.links, ["out/a.png", "~/b.mp4:3"]);
+        assert_eq!(p.workspace_id, None);
+        let r = FilesCheckResult {
+            found: vec![CheckedLink {
+                link: "out/a.png".into(),
+                kind: LinkKind::Image,
+                size: 12,
+            }],
+        };
+        let wire = serde_json::to_value(&r).unwrap();
+        assert_eq!(
+            wire,
+            serde_json::json!({"found": [{"link": "out/a.png", "kind": "image", "size": 12}]})
+        );
+        assert_eq!(serde_json::from_value::<FilesCheckResult>(wire).unwrap(), r);
+        for k in ["image", "video", "audio", "text", "other", "dir"] {
+            let v: LinkKind = serde_json::from_value(serde_json::json!(k)).unwrap();
+            assert_eq!(serde_json::to_value(&v).unwrap(), k);
+        }
     }
 
     /// `length` absent: to the end of the file; `offset` defaults to 0.

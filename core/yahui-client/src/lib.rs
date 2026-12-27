@@ -57,6 +57,7 @@ pub mod kept;
 pub mod media;
 pub mod network;
 pub mod pair;
+pub mod paths;
 pub mod recent;
 pub mod route;
 pub mod runtime;
@@ -91,6 +92,7 @@ pub use git::{
 };
 pub use invite::{load_invites, parse_invites, Invite};
 pub use media::FileStream;
+pub use paths::{path_candidates, PathCandidate, PathContext};
 pub use pair::{
     pair, pair_observed, pair_with_key, pair_with_key_observed, PairError, PairProgress,
     NOT_DIRECT, NOT_REACHABLE,

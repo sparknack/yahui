@@ -1,6 +1,7 @@
 //! Read-only file browsing for Swift (docs/01-overview/01.04-files.md):
 //! one-shot calls on [`YahuiClient`] (`files_list`, `files_stat`,
-//! `files_resolve`, `files_read`), a change notice per open file
+//! `files_resolve`, `files_read`), the paths of a message (`path_candidates`,
+//! `files_check`), a change notice per open file
 //! ([`FileWatch`]) and a tree cache per root ([`FileTree`]).
 //!
 //! Reading a file is chunked: `files_read` returns one chunk (at most
@@ -197,6 +198,41 @@ pub struct FileStatResultRecord {
 }
 
 /// `files_resolve`: open `scope` + `path`, at `line`/`column`.
+/// A part of a message's text that may be a path (`path_candidates`):
+/// `start` and `length` in UTF-16 units of the text given, and the link as
+/// written there (with its `:line[:col]` suffix).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PathCandidateRecord {
+    pub start: u32,
+    pub length: u32,
+    pub link: String,
+}
+
+/// A message's path that exists and that this device may open
+/// (`files_check`): `kind` is `image`, `video`, `audio`, `text`, `other` or
+/// `dir`; `size` in bytes (0 for a directory).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CheckedPathRecord {
+    pub link: String,
+    pub kind: String,
+    pub size: u64,
+}
+
+/// The paths in a message's text, by the one rule of the client library
+/// (`yahui_client::path_candidates`): an inline code span's whole content
+/// (`code_span`), else the paths in a run of prose.
+#[uniffi::export]
+pub fn path_candidates(text: String, code_span: bool) -> Vec<PathCandidateRecord> {
+    yahui_client::path_candidates(&text, code_span)
+        .into_iter()
+        .map(|c| PathCandidateRecord {
+            start: c.start as u32,
+            length: (c.end - c.start) as u32,
+            link: c.link,
+        })
+        .collect()
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ResolvedLinkRecord {
     pub root: FileRootRecord,
@@ -583,6 +619,38 @@ impl YahuiClient {
             path: r.path,
             stat: stat(&r.stat),
         })
+    }
+
+    /// Which of a message's paths exist on its machine and may be opened
+    /// from this device (`files.check` through the client's cache: a found
+    /// path is kept, a missing one asked again on the next call). Never
+    /// fails: a path not answered is not verified.
+    pub async fn files_check(
+        self: Arc<Self>,
+        machine_id: String,
+        links: Vec<String>,
+        workspace_id: Option<String>,
+        terminal_id: Option<String>,
+        conversation_id: Option<String>,
+    ) -> Vec<CheckedPathRecord> {
+        let ctx = yahui_client::PathContext {
+            machine: MachineId::from(machine_id),
+            workspace: workspace_id.map(WorkspaceId::from),
+            terminal: terminal_id.map(TerminalId::from),
+            conversation: conversation_id.map(ConversationId::from),
+        };
+        let c = self.inner_client().clone();
+        let rt = self.rt().clone();
+        rt.run(async move { c.check_paths(&ctx, &links).await })
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .map(|f| CheckedPathRecord {
+                link: f.link,
+                kind: f.kind.as_str().to_owned(),
+                size: f.size,
+            })
+            .collect()
     }
 
     /// `files.resolve`: a link as written in a message (`path`,

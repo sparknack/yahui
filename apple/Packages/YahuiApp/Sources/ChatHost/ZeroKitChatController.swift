@@ -607,6 +607,17 @@ import simd
     private var herdrLinkNames: [String: Bool] = [:]
     /// Lookups in the index (tests count them).
     private(set) var herdrAddressLookups = 0
+    /// The written paths of this pane's messages its machine said exist (`files.check`), by link as written, for
+    /// `pathContext` (the pane's machine, workspace, terminal and conversation; `ZeroKitChatController+Paths`).
+    var verifiedPaths: [String: CheckedPath] = [:]
+    var pathContext = ""
+    /// Per message row drawn: the links asked about while it stays drawn.
+    var pathsAsked: [String: Set<String>] = [:]
+    var pathLinksCache: [String: [String]] = [:]
+    /// `files.check` requests sent (tests count them).
+    var pathChecksSent = 0
+    /// The "+N" tiles drawn: the first tile each hides (its viewer id when a picture, and its link).
+    var pathMoreActions: [String: (mediaId: String?, link: String)] = [:]
     private var copyCodeBodies: [String: String] = [:]
     private var codeCollapseToggleKeys: [String: String] = [:]
     private var mermaidToggleKeys: [String: String] = [:]
@@ -1472,6 +1483,7 @@ import simd
         toolMoreKeys.removeAll(keepingCapacity: true)
         contentRetries.removeAll(keepingCapacity: true)
         actionHerdr.removeAll(keepingCapacity: true)
+        pathMoreActions.removeAll(keepingCapacity: true)
         copyCodeBodies.removeAll(keepingCapacity: true)
         mermaidToggleKeys.removeAll(keepingCapacity: true)
         latexCopyBodies.removeAll(keepingCapacity: true)
@@ -1654,6 +1666,10 @@ import simd
         }
         if let url = actionLinks[id] {
             openLink(url, line: actionLinkLines[id])
+            return
+        }
+        if let more = pathMoreActions[id] {
+            openHiddenPathTile(more)
             return
         }
         if let retry = contentRetries[id] {
@@ -2326,6 +2342,10 @@ import simd
                     case .image(let source, let alt):
                         if case .remoteURL = source { continue }
                         entries.append(ZeroKitMediaEntry(id: "img:\(entry.id):\(bIdx)", title: alt, kind: .image(source)))
+                    case .pathTiles(let tiles):
+                        for (i, t) in tiles.enumerated() where !t.isVideo {
+                            entries.append(ZeroKitMediaEntry(id: "img:\(entry.id):\(bIdx):\(i)", title: t.name, kind: .image(Self.pathTileSource(t))))
+                        }
                     case .mermaid(let source):
                         let mmdState = ZeroKitRichBlockRasterizer.shared.mermaidState(
                             source: source, isDark: isDark, maxWidthPt: max(200, lastLayoutWidth - 24), onReady: {}
@@ -3073,7 +3093,7 @@ import simd
 
             let previousRowCount = cachedRows.count
             let snapExistingHeights = widthChanged || styleChanged
-            let nextRows = keepingLeavingRows(timeline.visibleRows(), cutAll: snapExistingHeights)
+            let nextRows = withPathTiles(keepingLeavingRows(timeline.visibleRows(), cutAll: snapExistingHeights))
             let replaced = timeline.sentReplaced
             // A recorded message that takes a rising bubble's place rises in its place.
             if let from = riseRowsFrom, let taken = replaced.first(where: { $0.value == from })?.key { riseRowsFrom = taken }
@@ -3820,6 +3840,8 @@ import simd
             return min(maxWidthPt, mw)
         case .image(let source, _):
             return imageDrawnWidth(source, maxWidthPt: maxWidthPt, atlas: atlas)
+        case .pathTiles(let tiles):
+            return min(maxWidthPt, Self.pathTilesLayout(count: tiles.count, widthPt: maxWidthPt, zoom: zoom).widthPt)
         case .table, .mermaid, .mathBlock, .referenced:
             return maxWidthPt
         case .thematicBreak:
@@ -4261,6 +4283,9 @@ import simd
         case .image(let source, _):
             return measureImageHeight(source: source, maxWidthPt: widthPt) + 6
 
+        case .pathTiles(let tiles):
+            return Self.pathTilesLayout(count: tiles.count, widthPt: widthPt, zoom: zoom).heightPt + 6
+
         case .referenced(let body):
             return toolViewCardHeight(Self.messageContentView(body), nil, entryId: "", revision: revision, widthPt: widthPt, zoom: zoom,
                                       palette: palette, atlas: atlas) + 4
@@ -4329,6 +4354,8 @@ import simd
         // A rise in content shorter than the view: the rows it brought, and what follows them, are drawn lower.
         let drop = riseDrop
         let startIdx = firstRowIndexIntersecting(docY: curScroll + topCull - Float(vpRect.minY))
+        var drawnRows: [ZeroKitChatTimeline.DisplayRow] = []
+        defer { askShownPaths(drawnRows) }
         for i in startIdx..<cachedRows.count {
             let row = cachedRows[i]
             let docY = rowTopY[i] + (drop.map { i >= $0.from ? $0.by : 0 } ?? 0)
@@ -4338,6 +4365,7 @@ import simd
             if screenY > botCull { break }
             if screenY + h < topCull { continue }
             liveMotion.drewRow(at: i)
+            drawnRows.append(row)
 
             let xInset: CGFloat = row.indented ? 16 : 0
             let rowRect = CGRect(x: colRect.minX + xInset, y: CGFloat(screenY), width: colRect.width - xInset, height: CGFloat(h))
@@ -7125,7 +7153,7 @@ import simd
             // The block's whole box plus the gap below it, so the zones of consecutive text blocks touch.
             let box = CGRect(x: CGFloat(xPt), y: CGFloat(yPt), width: CGFloat(widthPt), height: CGFloat(h + 6))
             addTextBlockZone(box.intersection(clip))
-        case .mermaid, .image, .thematicBreak, .referenced:
+        case .mermaid, .image, .pathTiles, .thematicBreak, .referenced:
             break
         }
         return h
@@ -7265,6 +7293,10 @@ import simd
         case .image(let source, let alt):
             return drawImageBlock(source: source, alt: alt, hitId: "img:\(blockSubKey)", xPt: xPt, yPt: yPt,
                                   widthPt: widthPt, alpha: alpha, ctx: ctx, clip: clip, palette: palette, zoom: zoom) + 6
+
+        case .pathTiles(let tiles):
+            return drawPathTiles(tiles, hitPrefix: "img:\(blockSubKey)", xPt: xPt, yPt: yPt, widthPt: widthPt, alpha: alpha,
+                                 ctx: ctx, clip: clip, palette: palette, zoom: zoom) + 6
 
         case .thematicBreak:
             ctx.addRect(CGRect(x: CGFloat(xPt), y: CGFloat(yPt + 6), width: CGFloat(widthPt), height: 1),
@@ -7688,6 +7720,72 @@ import simd
         }
     }
 
+    /// The tiles of a message's written pictures and videos (`Block.pathTiles`): squares in rows across the width, at
+    /// most `ZeroKitMessagePaths.tilesShown`.
+    static func pathTilesLayout(count: Int, widthPt: Float, zoom: Float) -> (side: Float, gap: Float, perRow: Int, widthPt: Float, heightPt: Float) {
+        let side = 96 * max(0.8, zoom), gap: Float = 6
+        let drawn = max(1, min(count, ZeroKitMessagePaths.tilesShown))
+        let perRow = max(1, min(drawn, Int((widthPt + gap) / (side + gap))))
+        let rows = (drawn + perRow - 1) / perRow
+        return (side, gap, perRow, Float(perRow) * (side + gap) - gap, Float(rows) * (side + gap) - gap)
+    }
+
+    /// The picture a tile reads: the message image of its path (`ZeroKitImageStore`, the same read and cap).
+    static func pathTileSource(_ tile: ZeroKitMarkdown.PathTile) -> ZeroKitMarkdown.ImageSource {
+        .localPath(path: tile.path, mime: nil, name: tile.name)
+    }
+
+    /// The tiles (`pathTilesLayout`): a picture once read, which opens in the viewer (before that, or when it cannot be
+    /// read, a tile with its name that opens its link); a video with a play mark and its name, which opens its link
+    /// (the player); with more than fit, the last place says "+N" and opens the first tile it hides.
+    private func drawPathTiles(_ tiles: [ZeroKitMarkdown.PathTile], hitPrefix: String, xPt: Float, yPt: Float, widthPt: Float,
+                               alpha: Float, ctx: RenderContext, clip: CGRect, palette: ResolvedColors, zoom: Float) -> Float {
+        let l = Self.pathTilesLayout(count: tiles.count, widthPt: widthPt, zoom: zoom)
+        let drawn = min(tiles.count, ZeroKitMessagePaths.tilesShown)
+        let radius = Float(DesignTokens.Radius.image)
+        for i in 0..<drawn {
+            let r = CGRect(x: CGFloat(xPt + Float(i % l.perRow) * (l.side + l.gap)), y: CGFloat(yPt + Float(i / l.perRow) * (l.side + l.gap)),
+                           width: CGFloat(l.side), height: CGFloat(l.side))
+            let tile = tiles[i]
+            func plate(symbol: String?, text: String, size: CGFloat) {
+                ctx.addRect(r, radiusPt: radius, fill: palette.codeBg, border: palette.line, borderWidthPt: 0.75, opacity: alpha, clipPt: clip, layer: .cards)
+                let w = min(Float(r.width) - 12, Float(ctx.atlas.measureWidth(text: text, role: .medium, sizePt: size)))
+                let textY = symbol == nil ? Float(r.midY) - Float(size) * 0.6 : Float(r.maxY) - Float(size) - 12
+                if let symbol {
+                    _ = ctx.drawSymbol(symbol, centerXPt: Float(r.midX), centerYPt: Float(r.midY) - 8, pointSize: 22, role: .medium,
+                                       color: palette.textSecondary, opacity: alpha, clipPt: clip, layer: .cards)
+                }
+                ctx.drawText(text, xPt: Float(r.midX) - w / 2, yPt: textY, role: .medium, sizePt: size, color: palette.textSecondary,
+                             opacity: alpha, maxWidthPt: r.width - 12, clipPt: clip, layer: .cards)
+            }
+            if drawn < tiles.count && i == drawn - 1 {
+                let label = "+\(tiles.count - i)", hitId = "\(hitPrefix):more"
+                plate(symbol: nil, text: label, size: 17)
+                pathMoreActions[hitId] = (tile.isVideo ? nil : "\(hitPrefix):\(i)", tile.link)
+                registerButton(ctx, HitRegion(id: hitId, rectPt: r, clipRectPt: clip, zOrder: 6, role: .button, label: label),
+                               radiusPt: radius, ink: palette.textPrimary, opacity: alpha)
+                interactiveHitIds.insert(hitId)
+                continue
+            }
+            let hitId = "\(hitPrefix):\(i)"
+            if !tile.isVideo, case .ready(let asset) = imageState(Self.pathTileSource(tile), onReady: {}),
+               let tex = texture(forKey: "tile:\(tile.path):\(asset.cgImage.width)x\(asset.cgImage.height)", asset: asset) {
+                ctx.addCard(r, radiusPt: radius, border: palette.line, borderWidthPt: 0.75, tint: .zero, shadowStrength: 0.15,
+                            rgbaTexture: tex, opacity: alpha, clipPt: clip, layer: .cards)
+                mediaAssetsByHitId[hitId] = asset
+                mediaHitIds.insert(hitId)
+                registerHit(ctx, HitRegion(id: hitId, rectPt: r, clipRectPt: clip, zOrder: 6, role: .image, label: tile.name))
+            } else {
+                plate(symbol: tile.isVideo ? "play.circle.fill" : "photo", text: tile.name, size: 11)
+                actionLinks[hitId] = tile.link
+                registerButton(ctx, HitRegion(id: hitId, rectPt: r, clipRectPt: clip, zOrder: 6, role: .link, label: tile.name),
+                               radiusPt: radius, ink: palette.textPrimary, opacity: alpha)
+            }
+            interactiveHitIds.insert(hitId)
+        }
+        return l.heightPt
+    }
+
     // MARK: - GFM Table Layout & Rendering
 
     private struct TableLayout {
@@ -7949,11 +8047,11 @@ import simd
 
     private static func isLineSpace(_ ch: Character) -> Bool { ch == " " || ch == "\t" || ch == "\n" }
 
-    /// A pane's address has no icon: whether it is a link changes while the row is shown, and its text keeps its
-    /// place either way.
+    /// A pane's address and a written path have no icon: whether they are links changes while the row is shown, and
+    /// their text keeps its place either way.
     private func linkLeadingIcon(for target: ZeroKitMarkdown.InlineTarget) -> String? {
         switch target {
-        case .herdr:
+        case .herdr, .path:
             return nil
         case .remoteImage:
             return "photo"
@@ -7999,7 +8097,7 @@ import simd
         if style.isItalic {
             return (.italic, baseSize, 0)
         }
-        if let target = style.target, !target.isHerdr {
+        if let target = style.target, !target.isWrittenReference {
             return (.medium, baseSize, 0)
         }
         return (.regular, baseSize, 0)
@@ -8164,7 +8262,7 @@ import simd
             }
             let (role, sz, _) = fontMetrics(for: style, baseSize: sizePt)
             // A pane's address wraps as the text it is written in: being a link or not never moves it.
-            let units = (style.isCode || style.target.map { !$0.isHerdr } == true) ? splitWrapUnits(s, isCode: true) : splitTextUnits(s)
+            let units = (style.isCode || style.target.map { !$0.isWrittenReference } == true) ? splitWrapUnits(s, isCode: true) : splitTextUnits(s)
             for (u, unit) in units.enumerated() {
                 let unitIcon = u == 0 ? icon : nil
                 let w = Float(atlas?.measureWidth(text: unit, role: role, sizePt: sz) ?? CGFloat(unit.count) * 7.2)
@@ -8361,10 +8459,15 @@ import simd
             switch seg {
             case .text(let str, let style, let totalW, let leadingIcon):
                 let (role, sz, inset) = fontMetrics(for: style, baseSize: sizePt)
-                // A pane's address is a link only while a pane has it; otherwise it is the text around it. Only its
-                // colour and underline differ, so it appears and goes without moving anything.
+                // A pane's address is a link only while a pane has it, a written path once its machine said it exists
+                // (and is not a folder); otherwise each is the text around it. Only the colour and underline differ, so
+                // a link appears without moving anything.
                 var linkTarget = style.target
-                if case .herdr(let addr)? = linkTarget, !herdrAddressNamesAPane(addr) { linkTarget = nil }
+                switch linkTarget {
+                case .herdr(let addr)? where !herdrAddressNamesAPane(addr): linkTarget = nil
+                case .path(let link)? where !pathOpens(link): linkTarget = nil
+                default: break
+                }
                 let col: SIMD4<Float> = linkTarget != nil ? palette.link : (style.isStrikethrough ? palette.textSecondary : palette.textPrimary)
                 let chipRect = CGRect(x: CGFloat(cx), y: CGFloat(bandTop + 1), width: CGFloat(totalW), height: CGFloat(bandH - 3))
 
@@ -8380,7 +8483,7 @@ import simd
                     let linkRect = CGRect(x: CGFloat(cx), y: CGFloat(bandTop), width: CGFloat(totalW), height: CGFloat(bandH))
                     let hitId: String
                     switch target {
-                    case .link(let url), .remoteImage(let url, _, _):
+                    case .link(let url), .remoteImage(let url, _, _), .path(let url):
                         hitId = "link:\(blockID):\(lineOrd):\(idx)"
                         actionLinks[hitId] = url
                     case .herdr(let addr):

@@ -2516,6 +2516,9 @@ struct ZeroKitViewerSelectionText {
         case .thematicBreak:
             return ([], 10)
 
+        case .pathTiles:
+            return ([], 0)
+
         case .table(let headers, _, let rows):
             let rowCount = 1 + rows.count
             return ([headers.map { inlinesPlainText($0) }.joined(separator: " | ")], Float(rowCount) * 26.0 * textScale + 8)
@@ -2646,6 +2649,9 @@ struct ZeroKitViewerSelectionText {
                 ctx.drawText(line, xPt: x + layout.text, yPt: cy, role: .regular, sizePt: 13.5 * CGFloat(textScale), color: palette.textPrimary, maxWidthPt: CGFloat(max(80, width - layout.text)), clipPt: vpRect, layer: .cards)
                 cy += 20.0 * textScale
             }
+
+        case .pathTiles:
+            break
 
         case .thematicBreak:
             ctx.addRect(CGRect(x: CGFloat(x), y: CGFloat(y + 4), width: CGFloat(width), height: 0.75), fill: palette.line, clipPt: vpRect, layer: .cards)

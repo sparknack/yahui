@@ -66,9 +66,9 @@ extension DemoClient: FilesAPI, GitAPI {
             try await Task.sleep(for: .seconds(3))
         case .failsOnce?:
             if DemoTree.failOnce(p) { throw FilesError(code: "unavailable") }
-        case .sound?, .noise?:
-            return FileChunk(root: root, path: path, kind: "media", mime: "audio/wav", size: size, revision: "r1", offset: 0,
-                             nextOffset: 0, eof: false)
+        case .sound?, .noise?, .clip?:
+            return FileChunk(root: root, path: path, kind: "media", mime: DemoTree.linkFiles[p] == .clip ? "video/mp4" : "audio/wav", size: size,
+                             revision: "r1", offset: 0, nextOffset: 0, eof: false)
         case nil:
             break
         }
@@ -79,6 +79,25 @@ extension DemoClient: FilesAPI, GitAPI {
     }
 
     func watchFile(machineId: String, scope: FileScope, path: String) -> (any FileWatchHandle)? { nil }
+
+    /// The link files that exist (`linkFiles`), resolved as `filesResolve` resolves them: a picture, audio and the
+    /// clip by their kind, the rest as text.
+    func filesCheck(machineId: String, links: [String], workspaceId: String?, terminalId: String?,
+                    conversationId: String?) async -> [CheckedPath] {
+        guard Self.linkFiles else { return [] }
+        return links.compactMap { link in
+            var path = link
+            if path.hasPrefix(DemoTree.dir + "/") { path.removeFirst(DemoTree.dir.count + 1) }
+            guard let size = DemoTree.size(path) else { return nil }
+            let kind = switch DemoTree.linkFiles[path] {
+            case .picture?: "image"
+            case .clip?: "video"
+            case .sound?, .noise?: "audio"
+            default: "text"
+            }
+            return CheckedPath(link: link, kind: kind, size: size)
+        }
+    }
 
     /// The media link files' bytes, in one piece.
     func filesStream(machineId: String, scope: FileScope, path: String, revision: String, offset: UInt64,
@@ -168,17 +187,18 @@ private final class DemoTree: FileTreeHandle, @unchecked Sendable {
 
     /// The files only a link reaches (`DemoClient.linkFiles`), and how they read: a picture; a file larger than the
     /// viewer takes; one that answers after three seconds; one whose first read fails (`unavailable`); a second of
-    /// silence as audio; audio that is not audio at all (the player can't play it).
-    enum LinkFile { case picture, huge, slow, failsOnce, sound, noise }
+    /// silence as audio; audio that is not audio at all (the player can't play it); a clip named as a video, of the
+    /// same bytes of no format.
+    enum LinkFile { case picture, huge, slow, failsOnce, sound, noise, clip }
     static let linkFiles: [String: LinkFile] = ["docs/layout.png": .picture, "docs/dump.log": .huge,
                                                 "Sources/Meadow/Slow.swift": .slow, "Sources/Meadow/Flaky.swift": .failsOnce,
-                                                "docs/silence.wav": .sound, "docs/noise.wav": .noise]
+                                                "docs/silence.wav": .sound, "docs/noise.wav": .noise, "docs/clip.mp4": .clip]
 
     /// The bytes of a media link file: a WAV of one second of silence (8 kHz, 16-bit mono), or as many bytes of no format.
     static func mediaBytes(_ path: String) -> Data? {
         switch linkFiles[path] {
         case .sound?: return silence
-        case .noise?: return Data(repeating: 0x5A, count: silence.count)
+        case .noise?, .clip?: return Data(repeating: 0x5A, count: silence.count)
         default: return nil
         }
     }
@@ -200,7 +220,7 @@ private final class DemoTree: FileTreeHandle, @unchecked Sendable {
         switch linkFiles[path] {
         case .picture?: return 4096
         case .huge?: return 64 << 20
-        case .sound?, .noise?: return mediaBytes(path).map { UInt64($0.count) }
+        case .sound?, .noise?, .clip?: return mediaBytes(path).map { UInt64($0.count) }
         default: return texts[path].map { UInt64($0.utf8.count) }
         }
     }

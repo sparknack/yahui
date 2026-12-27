@@ -25,6 +25,8 @@ import YahuiBridge
 struct YahuiMacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
+    init() { MessagePathRule.install() }
+
     var body: some Scene {
         Window("Yahui", id: "main") {
             MainWindow(shell: AppEnvironment.shared.shell)

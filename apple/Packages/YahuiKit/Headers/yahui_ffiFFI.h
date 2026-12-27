@@ -754,6 +754,11 @@ uint64_t uniffi_yahui_ffi_fn_method_yahuiclient_worktrees(uint64_t ptr, RustBuff
 uint64_t uniffi_yahui_ffi_fn_method_yahuiclient_file_tree(uint64_t ptr, RustBuffer machine_id, RustBuffer scope, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_FILES_CHECK
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_FILES_CHECK
+uint64_t uniffi_yahui_ffi_fn_method_yahuiclient_files_check(uint64_t ptr, RustBuffer machine_id, RustBuffer links, RustBuffer workspace_id, RustBuffer terminal_id, RustBuffer conversation_id
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_FILES_LIST
 #define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_FILES_LIST
 uint64_t uniffi_yahui_ffi_fn_method_yahuiclient_files_list(uint64_t ptr, RustBuffer machine_id, RustBuffer scope, RustBuffer path, RustBuffer depth, RustBuffer cursor
@@ -1360,6 +1365,11 @@ RustBuffer uniffi_yahui_ffi_fn_func_parse_invites(RustBuffer text, RustCallStatu
 RustBuffer uniffi_yahui_ffi_fn_func_parse_pairing_text(RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_PATH_CANDIDATES
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_PATH_CANDIDATES
+RustBuffer uniffi_yahui_ffi_fn_func_path_candidates(RustBuffer text, int8_t code_span, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_LINK_PLAN
 #define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_FUNC_LINK_PLAN
 RustBuffer uniffi_yahui_ffi_fn_func_link_plan(RustBuffer url, int8_t machine_is_local, RustCallStatus *_Nonnull out_status
@@ -1703,6 +1713,12 @@ uint16_t uniffi_yahui_ffi_checksum_func_parse_invites(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_PARSE_PAIRING_TEXT
 #define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_PARSE_PAIRING_TEXT
 uint16_t uniffi_yahui_ffi_checksum_func_parse_pairing_text(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_PATH_CANDIDATES
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_FUNC_PATH_CANDIDATES
+uint16_t uniffi_yahui_ffi_checksum_func_path_candidates(void
     
 );
 #endif
@@ -2273,6 +2289,12 @@ uint16_t uniffi_yahui_ffi_checksum_method_yahuiclient_worktrees(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_FILE_TREE
 #define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_FILE_TREE
 uint16_t uniffi_yahui_ffi_checksum_method_yahuiclient_file_tree(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_FILES_CHECK
+#define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_CHECKSUM_METHOD_YAHUICLIENT_FILES_CHECK
+uint16_t uniffi_yahui_ffi_checksum_method_yahuiclient_files_check(void
     
 );
 #endif

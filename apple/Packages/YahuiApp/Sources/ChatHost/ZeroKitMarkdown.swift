@@ -1,17 +1,54 @@
+import AppState
 import Foundation
 
-/// Platform-independent GFM Markdown, LaTeX math, Mermaid, and Herdr-address parser
+/// Platform-independent GFM Markdown, LaTeX math, Mermaid, Herdr-address and path parser
 /// for the ZeroKit Metal chat renderer.
 public enum ZeroKitMarkdown {
     public enum InlineTarget: Equatable, Sendable {
         case link(url: String)
         /// Text shaped like a pane's address, as written: a link only while a pane has it.
         case herdr(address: String)
+        /// A path written in inline code or prose (`MessagePaths.candidates`), as written with its `:line[:col]`
+        /// suffix: a link only once its machine has said the file exists (`ZeroKitChatController.verifiedPath`).
+        case path(link: String)
         case remoteImage(url: String, alt: String, host: String)
 
-        public var isHerdr: Bool {
-            if case .herdr = self { return true }
-            return false
+        /// Written text that is a link only once its far side confirms it (a pane's address, a path): drawn as the
+        /// text around it, so becoming a link moves nothing.
+        public var isWrittenReference: Bool {
+            switch self {
+            case .herdr, .path: return true
+            case .link, .remoteImage: return false
+            }
+        }
+    }
+
+    /// One of a message's verified pictures and videos written as paths, drawn as a tile under it
+    /// (`Block.pathTiles`).
+    public struct PathTile: Equatable, Hashable, Sendable {
+        /// The link as written (with its suffix): what a tap opens.
+        public var link: String
+        /// The link without its `:line[:col]` suffix: the picture read for the tile.
+        public var path: String
+        public var isVideo: Bool
+        public var name: String { (path as NSString).lastPathComponent }
+
+        public init(link: String, isVideo: Bool) {
+            self.link = link
+            self.isVideo = isVideo
+            path = Self.withoutSuffix(link)
+        }
+
+        /// `link` without a trailing `:line` or `:line:col`.
+        public static func withoutSuffix(_ link: String) -> String {
+            var s = Substring(link)
+            for _ in 0..<2 {
+                guard let colon = s.lastIndex(of: ":"), colon > s.startIndex else { break }
+                let tail = s[s.index(after: colon)...]
+                guard !tail.isEmpty, tail.allSatisfy(\.isASCII), tail.allSatisfy(\.isNumber) else { break }
+                s = s[..<colon]
+            }
+            return String(s)
         }
     }
 
@@ -73,6 +110,8 @@ public enum ZeroKitMarkdown {
                         out = "![\(alt)](\(url))"
                     case .herdr(let addr):
                         if s != addr { out = addr }
+                    case .path:
+                        break
                     }
                 }
                 return out
@@ -110,6 +149,9 @@ public enum ZeroKitMarkdown {
         case mathBlock(tex: String)
         case table(headers: [[InlineNode]], alignments: [TableAlignment], rows: [[[InlineNode]]])
         case image(source: ImageSource, alt: String)
+        /// A message's verified pictures and videos written as paths, as tiles under it (all of them: the drawing shows
+        /// the first `ZeroKitChatController.pathTilesShown`, then "+N"). Added by the chat, never parsed.
+        case pathTiles([PathTile])
         case thematicBreak
         /// A message's text or pasted block held by reference: drawn as a card of its lines as far as they are read.
         case referenced(ZeroKitChatTimeline.ContentBody)
@@ -141,6 +183,8 @@ public enum ZeroKitMarkdown {
                 case .remoteURL(let u, _, _): return alt.isEmpty ? u : alt
                 case .contentRef(_, _, _, _, let name): return alt.isEmpty ? (name ?? "Image") : alt
                 }
+            case .pathTiles:
+                return ""
             case .thematicBreak:
                 return "---"
             }
@@ -205,6 +249,8 @@ public enum ZeroKitMarkdown {
                 case .remoteURL(let u, _, _): return "![\(alt)](\(u))"
                 case .contentRef(_, _, _, _, let name): return "![\(alt.isEmpty ? (name ?? "image") : alt)]()"
                 }
+            case .pathTiles:
+                return ""
             case .thematicBreak:
                 return "---"
             }
@@ -262,7 +308,7 @@ public enum ZeroKitMarkdown {
                     let all = ([headers] + rows).map { row in row.map { $0.map(\.plainText).joined() } }
                     cells = all
                     body = all.map { $0.joined(separator: "\t") }.joined(separator: "\n")
-                case .image, .thematicBreak:
+                case .image, .pathTiles, .thematicBreak:
                     body = ""
                     cells = nil
                 }
@@ -1012,6 +1058,8 @@ public enum ZeroKitMarkdown {
                     codeStyle.isCode = true
                     if allowHerdr && isHerdrAddress(content) {
                         codeStyle.target = .herdr(address: content)
+                    } else if allowHerdr, let path = MessagePaths.candidates(content, true).first {
+                        codeStyle.target = .path(link: path.link)
                     }
                     nodes.append(.text(content, codeStyle))
                     i = close.upperBound
@@ -1334,12 +1382,12 @@ public enum ZeroKitMarkdown {
         }
         let ns = text as NSString
         let matches = herdrInlineRegex.matches(in: text, range: NSRange(location: 0, length: ns.length))
-        guard !matches.isEmpty else { return text.isEmpty ? [] : [.text(text, style)] }
+        guard !matches.isEmpty else { return splitPathsInPlain(text, style: style) }
         var out: [InlineNode] = []
         var cursor = 0
         for m in matches {
             if m.range.location > cursor {
-                out.append(.text(ns.substring(with: NSRange(location: cursor, length: m.range.location - cursor)), style))
+                out.append(contentsOf: splitPathsInPlain(ns.substring(with: NSRange(location: cursor, length: m.range.location - cursor)), style: style))
             }
             let addr = ns.substring(with: m.range)
             var hs = style
@@ -1348,8 +1396,25 @@ public enum ZeroKitMarkdown {
             cursor = m.range.location + m.range.length
         }
         if cursor < ns.length {
-            out.append(.text(ns.substring(from: cursor), style))
+            out.append(contentsOf: splitPathsInPlain(ns.substring(from: cursor), style: style))
         }
+        return out
+    }
+
+    /// Prose without URLs or pane addresses: the paths the client library's rule finds in it (`MessagePaths`) as
+    /// `.path` targets, the rest as it is.
+    private static func splitPathsInPlain(_ text: String, style: InlineStyle) -> [InlineNode] {
+        let ns = text as NSString
+        var out: [InlineNode] = []
+        var cursor = 0
+        for c in MessagePaths.candidates(text, false) where c.start >= cursor && c.length > 0 && c.start + c.length <= ns.length {
+            if c.start > cursor { out.append(.text(ns.substring(with: NSRange(location: cursor, length: c.start - cursor)), style)) }
+            var ps = style
+            ps.target = .path(link: c.link)
+            out.append(.text(ns.substring(with: NSRange(location: c.start, length: c.length)), ps))
+            cursor = c.start + c.length
+        }
+        if cursor < ns.length { out.append(.text(cursor == 0 ? text : ns.substring(from: cursor), style)) }
         return out
     }
 

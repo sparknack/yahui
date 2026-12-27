@@ -149,6 +149,7 @@ public final class KeychainVault: InviteVault {
     @ObservationIgnored private let backgroundTime: BackgroundTime
 
     public init(storage: PreferenceStorage, vault: InviteVault) {
+        MessagePathRule.install()
         self.storage = storage
         self.vault = vault
         backgroundTime = BackgroundTime(

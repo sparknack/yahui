@@ -92,6 +92,22 @@ extension LiveClient: FilesAPI {
                                                                revision: revision, offset: offset, length: length))
         } catch { throw Self.error(error) }
     }
+
+    public func filesCheck(machineId: String, links: [String], workspaceId: String?, terminalId: String?,
+                           conversationId: String?) async -> [CheckedPath] {
+        await client.filesCheck(machineId: machineId, links: links, workspaceId: workspaceId, terminalId: terminalId,
+                                conversationId: conversationId).map { CheckedPath(link: $0.link, kind: $0.kind, size: $0.size) }
+    }
+}
+
+/// The client library's rule for paths in chat messages, for the apps' chat (`MessagePaths.candidates`).
+public enum MessagePathRule {
+    /// Called once at launch by each app (the demo too).
+    public static func install() {
+        MessagePaths.candidates = { text, codeSpan in
+            pathCandidates(text: text, codeSpan: codeSpan).map { PathCandidate(start: Int($0.start), length: Int($0.length), link: $0.link) }
+        }
+    }
 }
 
 /// A media file's byte range (YahuiKit's `FileStream`; the library resumes a cut itself).

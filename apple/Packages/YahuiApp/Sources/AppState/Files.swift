@@ -175,9 +175,44 @@ public protocol FilesAPI: AnyObject, Sendable {
     /// `filesRead` called `media`, at the revision it gave (`revision_conflict` once the file changed).
     func filesStream(machineId: String, scope: FileScope, path: String, revision: String, offset: UInt64,
                      length: UInt64?) async throws -> any FileStreamHandle
+    /// `files.check` through the client's cache: which of `links` (as written in a message of that terminal or
+    /// conversation) exist and may be opened from this device, in order. Never fails: a link not answered is not verified.
+    func filesCheck(machineId: String, links: [String], workspaceId: String?, terminalId: String?,
+                    conversationId: String?) async -> [CheckedPath]
+}
+
+/// A message's path that exists on its machine and that this device may open (`files.check`): `kind` is `image`,
+/// `video`, `audio`, `text`, `other` or `dir`; `size` in bytes (0 for a directory).
+public struct CheckedPath: Equatable, Hashable, Sendable {
+    public var link: String
+    public var kind: String
+    public var size: UInt64
+    public init(link: String, kind: String, size: UInt64) { self.link = link; self.kind = kind; self.size = size }
+}
+
+/// A part of a message's text that may be a path: `start` and `length` in UTF-16 units of the text given, and the
+/// link as written there (with its `:line[:col]` suffix).
+public struct PathCandidate: Equatable, Sendable {
+    public var start: Int
+    public var length: Int
+    public var link: String
+    public init(start: Int, length: Int, link: String) { self.start = start; self.length = length; self.link = link }
+}
+
+/// Paths written in chat messages (docs/01-overview/01.04-files.md, "Paths in messages").
+public enum MessagePaths {
+    /// The client library's one rule for what in a message's text may be a path: an inline code span's whole content
+    /// (`true`), else the paths in a run of prose. YahuiBridge sets it at launch; until then nothing is a path.
+    nonisolated(unsafe) public static var candidates: @Sendable (_ text: String, _ codeSpan: Bool) -> [PathCandidate] = { _, _ in [] }
+    /// Candidates of one message that are checked; the rest stay text.
+    public static let perMessage = 32
 }
 
 extension FilesAPI {
+    /// A files API without the check (test fakes, the demo's other far sides) verifies nothing.
+    public func filesCheck(machineId: String, links: [String], workspaceId: String?, terminalId: String?,
+                           conversationId: String?) async -> [CheckedPath] { [] }
+
     /// A files API without one-shot listings (test fakes, the demo) answers as a far side that has none.
     public func filesList(machineId: String, scope: FileScope, path: String, depth: UInt32?, cursor: String?) async throws -> FileDirPage {
         throw FilesError(code: "protocol_unavailable")

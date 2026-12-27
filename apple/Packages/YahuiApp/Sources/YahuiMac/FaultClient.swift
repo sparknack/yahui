@@ -212,6 +212,11 @@ extension FaultClient: FilesAPI {
         return try await files.filesResolve(machineId: machineId, link: link, workspaceId: workspaceId, terminalId: terminalId,
                                             conversationId: conversationId)
     }
+    func filesCheck(machineId: String, links: [String], workspaceId: String?, terminalId: String?,
+                    conversationId: String?) async -> [CheckedPath] {
+        await files?.filesCheck(machineId: machineId, links: links, workspaceId: workspaceId, terminalId: terminalId,
+                                conversationId: conversationId) ?? []
+    }
     func filesStat(machineId: String, scope: FileScope, path: String) async throws -> FileStat {
         guard let files else { throw FilesError(code: "protocol_unavailable") }
         return try await files.filesStat(machineId: machineId, scope: scope, path: path)

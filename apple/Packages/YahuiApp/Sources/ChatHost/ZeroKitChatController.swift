@@ -2347,7 +2347,7 @@ import simd
                         entries.append(ZeroKitMediaEntry(id: "img:\(entry.id):\(bIdx)", title: alt, kind: .image(source)))
                     case .pathTiles(let tiles):
                         for (i, t) in tiles.enumerated() where !t.isVideo {
-                            entries.append(ZeroKitMediaEntry(id: "img:\(entry.id):\(bIdx):\(i)", title: t.name, kind: .image(Self.pathTileSource(t))))
+                            entries.append(ZeroKitMediaEntry(id: "img:\(entry.id):\(bIdx):\(i)", title: t.title, kind: .image(Self.pathTileSource(t))))
                         }
                     case .mermaid(let source):
                         let mmdState = ZeroKitRichBlockRasterizer.shared.mermaidState(
@@ -3841,10 +3841,10 @@ import simd
                 mw = max(mw, w)
             }
             return min(maxWidthPt, mw)
-        case .image(let source, _):
-            return imageDrawnWidth(source, maxWidthPt: maxWidthPt, atlas: atlas)
+        case .image(let source, let alt):
+            return imageDrawnWidth(source, alt: alt, maxWidthPt: maxWidthPt, atlas: atlas)
         case .pathTiles(let tiles):
-            return min(maxWidthPt, Self.pathTilesLayout(count: tiles.count, widthPt: maxWidthPt, zoom: zoom).widthPt)
+            return min(maxWidthPt, Self.pathTilesLayout(tiles, widthPt: maxWidthPt, zoom: zoom, atlas: atlas).widthPt)
         case .table, .mermaid, .mathBlock, .referenced:
             return maxWidthPt
         case .thematicBreak:
@@ -3853,8 +3853,8 @@ import simd
     }
 
     /// The width a picture block is drawn at (`drawImageBlock`): the picture fitted to the width and its height
-    /// limit; until it is read, and when it cannot be, its placeholder's; a remote picture's pill.
-    private func imageDrawnWidth(_ source: ZeroKitMarkdown.ImageSource, maxWidthPt: Float, atlas: GlyphAtlas?) -> Float {
+    /// limit; until it is read, its placeholder's; when it cannot be, its failure box's; a remote picture's pill.
+    private func imageDrawnWidth(_ source: ZeroKitMarkdown.ImageSource, alt: String, maxWidthPt: Float, atlas: GlyphAtlas?) -> Float {
         if case .remoteURL(let url, let host, _) = source {
             let label = "Image: \(host.isEmpty ? url : host)"
             return min(maxWidthPt, Float(atlas?.measureWidth(text: label, role: .medium, sizePt: 12) ?? CGFloat(label.count) * 7) + 26)
@@ -3863,15 +3863,29 @@ import simd
             self?.notifyAsyncAssetResolved()
         }
         switch st {
-        case .loading, .failed:
+        case .loading:
             return min(Self.imagePlaceholderW, maxWidthPt)
+        case .failed(let reason):
+            return Self.imageFailureLine(alt: alt, reason: reason, maxWidthPt: maxWidthPt, atlas: atlas).boxW
         case .ready(let asset):
             return Float(fittedImageSize(asset.pointSize, maxWidthPt: maxWidthPt, maxHeightPt: 320).width)
         }
     }
 
-    /// The width of a picture's placeholder while it is read or when it cannot be.
+    /// The width of a picture's placeholder while it is read, and the least width of its failure box.
     static let imagePlaceholderW: Float = 280
+
+    /// The one line of a picture's failure box: its alt text (or "Image"), then " · " and why. The box is as wide as
+    /// the line, from `imagePlaceholderW` up to the width it has; when the line does not fit, the alt text is
+    /// shortened and the reason stays whole. `nameW`: the width the alt text may take.
+    static func imageFailureLine(alt: String, reason: String, maxWidthPt: Float,
+                                 atlas: GlyphAtlas?) -> (name: String, tail: String, boxW: Float, nameW: Float) {
+        let name = alt.isEmpty ? "Image" : alt, tail = " · \(reason)"
+        func width(_ s: String) -> Float { Float(atlas?.measureWidth(text: s, role: .regular, sizePt: 11.5) ?? CGFloat(s.count) * 6.5) }
+        let tailW = width(tail), fullW = width(name)
+        let boxW = min(maxWidthPt, max(Self.imagePlaceholderW, fullW + tailW + 20))
+        return (name, tail, boxW, max(0, min(fullW, boxW - 20 - tailW)))
+    }
 
     private func measureRowHeight(
         _ row: ZeroKitChatTimeline.DisplayRow,
@@ -4287,7 +4301,7 @@ import simd
             return measureImageHeight(source: source, maxWidthPt: widthPt) + 6
 
         case .pathTiles(let tiles):
-            return Self.pathTilesLayout(count: tiles.count, widthPt: widthPt, zoom: zoom).heightPt + 6
+            return Self.pathTilesLayout(tiles, widthPt: widthPt, zoom: zoom, atlas: atlas).heightPt + 6
 
         case .referenced(let body):
             return toolViewCardHeight(Self.messageContentView(body), nil, entryId: "", revision: revision, widthPt: widthPt, zoom: zoom,
@@ -7690,10 +7704,23 @@ import simd
             return 140
 
         case .failed(let reason):
-            let box = CGRect(x: CGFloat(xPt), y: CGFloat(yPt), width: min(CGFloat(Self.imagePlaceholderW), CGFloat(widthPt)), height: 30)
+            let line = Self.imageFailureLine(alt: alt, reason: reason, maxWidthPt: widthPt, atlas: ctx.atlas)
+            let box = CGRect(x: CGFloat(xPt), y: CGFloat(yPt), width: CGFloat(line.boxW), height: 30)
             ctx.addRect(box, radiusPt: 6, fill: palette.codeBg, border: palette.line, borderWidthPt: 0.5, opacity: alpha, clipPt: clip, layer: .cards)
-            ctx.drawText("\(alt.isEmpty ? "Image" : alt) · \(reason)", xPt: Float(box.minX) + 10, yPt: Float(box.midY) - 7,
-                         role: .regular, sizePt: 11.5, color: palette.textSecondary, opacity: alpha, maxWidthPt: box.width - 20, clipPt: clip, layer: .cards)
+            var x = Float(box.minX) + 10
+            if line.nameW >= 12 {
+                x += ctx.drawText(line.name, xPt: x, yPt: Float(box.midY) - 7, role: .regular, sizePt: 11.5, color: palette.textSecondary,
+                                  opacity: alpha, maxWidthPt: CGFloat(line.nameW), clipPt: clip, layer: .cards)
+            }
+            ctx.drawText(line.nameW >= 12 ? line.tail : String(line.tail.dropFirst(3)), xPt: x, yPt: Float(box.midY) - 7, role: .regular,
+                         sizePt: 11.5, color: palette.textSecondary, opacity: alpha, maxWidthPt: box.maxX - CGFloat(x) - 10, clipPt: clip, layer: .cards)
+            // A file that exists but cannot be shown as a picture (too large, not decodable) opens as its file.
+            if case .localPath(let path, _, _) = source, pathOpens(path) {
+                actionLinks[hitId] = path
+                registerButton(ctx, HitRegion(id: hitId, rectPt: box, clipRectPt: clip, zOrder: 6, role: .link, label: line.name),
+                               radiusPt: 6, ink: palette.textPrimary, opacity: alpha)
+                interactiveHitIds.insert(hitId)
+            }
             return 34
 
         case .ready(let asset):
@@ -7724,13 +7751,26 @@ import simd
     }
 
     /// The tiles of a message's written pictures and videos (`Block.pathTiles`): squares in rows across the width, at
-    /// most `ZeroKitMessagePaths.tilesShown`.
-    static func pathTilesLayout(count: Int, widthPt: Float, zoom: Float) -> (side: Float, gap: Float, perRow: Int, widthPt: Float, heightPt: Float) {
+    /// most `ZeroKitMessagePaths.tilesShown`; each taller by a line when a tile's name takes two (`pathTileName`).
+    static func pathTilesLayout(_ tiles: [ZeroKitMarkdown.PathTile], widthPt: Float, zoom: Float,
+                                atlas: GlyphAtlas?) -> (side: Float, tileH: Float, gap: Float, perRow: Int, widthPt: Float, heightPt: Float) {
         let side = 96 * max(0.8, zoom), gap: Float = 6
-        let drawn = max(1, min(count, ZeroKitMessagePaths.tilesShown))
+        let drawn = max(1, min(tiles.count, ZeroKitMessagePaths.tilesShown))
+        let lines = tiles.prefix(drawn).map { pathTileName($0, side: side, atlas: atlas).count }.max() ?? 1
+        let tileH = side + Float(max(0, lines - 1)) * pathTileNameLineH
         let perRow = max(1, min(drawn, Int((widthPt + gap) / (side + gap))))
         let rows = (drawn + perRow - 1) / perRow
-        return (side, gap, perRow, Float(perRow) * (side + gap) - gap, Float(rows) * (side + gap) - gap)
+        return (side, tileH, gap, perRow, Float(perRow) * (side + gap) - gap, Float(rows) * (tileH + gap) - gap)
+    }
+
+    static let pathTileNameSize: CGFloat = 11
+    static let pathTileNameLineH: Float = 13
+
+    /// A tile's name as drawn: a written path's file name on one line, cut at its end; the alt text of the image a
+    /// tile stands for on up to two lines, the second cut at its end.
+    static func pathTileName(_ tile: ZeroKitMarkdown.PathTile, side: Float, atlas: GlyphAtlas?) -> [String] {
+        guard !tile.label.isEmpty, let atlas else { return [tile.title] }
+        return atlas.wrapLines(text: tile.label, role: .medium, sizePt: pathTileNameSize, maxWidthPt: CGFloat(side - 12), maxLines: 2).map(\.text)
     }
 
     /// The picture a tile reads: the message image of its path (`ZeroKitImageStore`, the same read and cap).
@@ -7743,27 +7783,32 @@ import simd
     /// (the player); with more than fit, the last place says "+N" and opens the first tile it hides.
     private func drawPathTiles(_ tiles: [ZeroKitMarkdown.PathTile], hitPrefix: String, xPt: Float, yPt: Float, widthPt: Float,
                                alpha: Float, ctx: RenderContext, clip: CGRect, palette: ResolvedColors, zoom: Float) -> Float {
-        let l = Self.pathTilesLayout(count: tiles.count, widthPt: widthPt, zoom: zoom)
+        let l = Self.pathTilesLayout(tiles, widthPt: widthPt, zoom: zoom, atlas: ctx.atlas)
         let drawn = min(tiles.count, ZeroKitMessagePaths.tilesShown)
         let radius = Float(DesignTokens.Radius.image)
         for i in 0..<drawn {
-            let r = CGRect(x: CGFloat(xPt + Float(i % l.perRow) * (l.side + l.gap)), y: CGFloat(yPt + Float(i / l.perRow) * (l.side + l.gap)),
-                           width: CGFloat(l.side), height: CGFloat(l.side))
+            let r = CGRect(x: CGFloat(xPt + Float(i % l.perRow) * (l.side + l.gap)), y: CGFloat(yPt + Float(i / l.perRow) * (l.tileH + l.gap)),
+                           width: CGFloat(l.side), height: CGFloat(l.tileH))
             let tile = tiles[i]
-            func plate(symbol: String?, text: String, size: CGFloat) {
+            /// A plate with its text centred (`symbol` nil), or with the symbol where a square's middle is and the text's
+            /// lines at the foot.
+            func plate(symbol: String?, lines: [String], size: CGFloat) {
                 ctx.addRect(r, radiusPt: radius, fill: palette.codeBg, border: palette.line, borderWidthPt: 0.75, opacity: alpha, clipPt: clip, layer: .cards)
-                let w = min(Float(r.width) - 12, Float(ctx.atlas.measureWidth(text: text, role: .medium, sizePt: size)))
-                let textY = symbol == nil ? Float(r.midY) - Float(size) * 0.6 : Float(r.maxY) - Float(size) - 12
                 if let symbol {
-                    _ = ctx.drawSymbol(symbol, centerXPt: Float(r.midX), centerYPt: Float(r.midY) - 8, pointSize: 22, role: .medium,
+                    _ = ctx.drawSymbol(symbol, centerXPt: Float(r.midX), centerYPt: Float(r.minY) + l.side / 2 - 8, pointSize: 22, role: .medium,
                                        color: palette.textSecondary, opacity: alpha, clipPt: clip, layer: .cards)
                 }
-                ctx.drawText(text, xPt: Float(r.midX) - w / 2, yPt: textY, role: .medium, sizePt: size, color: palette.textSecondary,
-                             opacity: alpha, maxWidthPt: r.width - 12, clipPt: clip, layer: .cards)
+                for (n, text) in lines.enumerated() {
+                    let w = min(Float(r.width) - 12, Float(ctx.atlas.measureWidth(text: text, role: .medium, sizePt: size)))
+                    let textY = symbol == nil ? Float(r.midY) - Float(size) * 0.6
+                        : Float(r.maxY) - Float(size) - 12 - Float(lines.count - 1 - n) * Self.pathTileNameLineH
+                    ctx.drawText(text, xPt: Float(r.midX) - w / 2, yPt: textY, role: .medium, sizePt: size, color: palette.textSecondary,
+                                 opacity: alpha, maxWidthPt: r.width - 12, clipPt: clip, layer: .cards)
+                }
             }
             if drawn < tiles.count && i == drawn - 1 {
                 let label = "+\(tiles.count - i)", hitId = "\(hitPrefix):more"
-                plate(symbol: nil, text: label, size: 17)
+                plate(symbol: nil, lines: [label], size: 17)
                 pathMoreActions[hitId] = (tile.isVideo ? nil : "\(hitPrefix):\(i)", tile.link)
                 registerButton(ctx, HitRegion(id: hitId, rectPt: r, clipRectPt: clip, zOrder: 6, role: .button, label: label),
                                radiusPt: radius, ink: palette.textPrimary, opacity: alpha)
@@ -7777,11 +7822,12 @@ import simd
                             rgbaTexture: tex, opacity: alpha, clipPt: clip, layer: .cards)
                 mediaAssetsByHitId[hitId] = asset
                 mediaHitIds.insert(hitId)
-                registerHit(ctx, HitRegion(id: hitId, rectPt: r, clipRectPt: clip, zOrder: 6, role: .image, label: tile.name))
+                registerHit(ctx, HitRegion(id: hitId, rectPt: r, clipRectPt: clip, zOrder: 6, role: .image, label: tile.title))
             } else {
-                plate(symbol: tile.isVideo ? "play.circle.fill" : "photo", text: tile.name, size: 11)
+                plate(symbol: tile.isVideo ? "play.circle.fill" : "photo", lines: Self.pathTileName(tile, side: l.side, atlas: ctx.atlas),
+                      size: Self.pathTileNameSize)
                 actionLinks[hitId] = tile.link
-                registerButton(ctx, HitRegion(id: hitId, rectPt: r, clipRectPt: clip, zOrder: 6, role: .link, label: tile.name),
+                registerButton(ctx, HitRegion(id: hitId, rectPt: r, clipRectPt: clip, zOrder: 6, role: .link, label: tile.title),
                                radiusPt: radius, ink: palette.textPrimary, opacity: alpha)
             }
             interactiveHitIds.insert(hitId)

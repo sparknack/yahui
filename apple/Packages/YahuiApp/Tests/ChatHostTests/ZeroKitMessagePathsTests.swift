@@ -11,7 +11,8 @@ import ZeroKitCore
 import ZeroKitMac
 
 /// A machine's files for the paths of a message: `files.check` answers what `found` holds (and records each request);
-/// any path resolves under `/work` and reads as the same picture.
+/// a path it holds resolves under `/work` at the size it states, and reads as the same picture when it is a picture,
+/// as text otherwise; any other path is not found.
 final class PathFiles: FilesAPI, @unchecked Sendable {
     private let lock = NSLock()
     private let found: [String: CheckedPath]
@@ -40,15 +41,21 @@ final class PathFiles: FilesAPI, @unchecked Sendable {
     func fileTree(machineId: String, scope: FileScope) -> (any FileTreeHandle)? { nil }
     func filesResolve(machineId: String, link: String, workspaceId: String?, terminalId: String?,
                       conversationId: String?) async throws -> ResolvedFile {
+        guard let file = found[link] else { throw FilesError(code: "not_found") }
         let scope = FileScope.link(terminalId: terminalId, conversationId: conversationId), path = "/work/" + link
         return ResolvedFile(root: FileRoot(scope: scope, dir: nil), scope: scope, path: path, absolute: path,
-                            stat: FileStat(kind: "file", size: UInt64(Self.png.count), revision: "r1"))
+                            stat: FileStat(kind: "file", size: file.size, revision: "r1"))
     }
     func filesStat(machineId: String, scope: FileScope, path: String) async throws -> FileStat { throw FilesError(code: "not_found") }
     func filesRead(machineId: String, scope: FileScope, path: String, offset: UInt64, maxBytes: UInt64?,
                    revision: String?) async throws -> FileChunk {
-        FileChunk(root: FileRoot(scope: scope, dir: nil), path: path, kind: "image", mime: "image/png", size: UInt64(Self.png.count),
-                  revision: "r1", offset: 0, nextOffset: UInt64(Self.png.count), eof: true, data: Self.png)
+        guard let file = found[String(path.dropFirst("/work/".count))] else { throw FilesError(code: "not_found") }
+        guard file.kind == "image" else {
+            return FileChunk(root: FileRoot(scope: scope, dir: nil), path: path, kind: "text", mime: "text/plain", size: 4, revision: "r1",
+                             offset: 0, nextOffset: 4, eof: true, text: "text")
+        }
+        return FileChunk(root: FileRoot(scope: scope, dir: nil), path: path, kind: "image", mime: "image/png", size: UInt64(Self.png.count),
+                         revision: "r1", offset: 0, nextOffset: UInt64(Self.png.count), eof: true, data: Self.png)
     }
     func watchFile(machineId: String, scope: FileScope, path: String) -> (any FileWatchHandle)? { nil }
     func filesCheck(machineId: String, links: [String], workspaceId: String?, terminalId: String?,
@@ -145,7 +152,9 @@ struct ZeroKitMessagePathsTests {
         // The picture and the video as tiles under the message: the picture once read is a picture of the viewer.
         let tiles = try await f.settle { $0.contains { $0.id == "img:a1:1:0" && $0.role == .image } }
         #expect(tiles.first { $0.id == "img:a1:1:0" }?.role == .image)
-        #expect(tiles.first { $0.id == "img:a1:1:1" }?.label == "clip.mp4")
+        let clip = try #require(tiles.first { $0.id == "img:a1:1:1" })
+        #expect(clip.label == "clip.mp4")
+        #expect(clip.rectPt.width == clip.rectPt.height, "a written path's tile is a square, its file name on one line: \(clip.rectPt)")
         #expect(f.controller.actionLinks["img:a1:1:1"] == "tiles/clip.mp4", "the video's tile opens its link (the player)")
         #expect(f.controller.mediaEntries().map(\.id) == ["img:a1:1:0"], "the viewer pages over the picture")
         _ = try f.frame(shot: "paths-mac-light")
@@ -202,6 +211,76 @@ struct ZeroKitMessagePathsTests {
         #expect(M.PathTile.withoutSuffix("a:b") == "a:b")
         let many = (1...40).map { path("tiles/n\($0).txt") }
         #expect(ZeroKitMessagePaths.links(in: [.paragraph(inlines: many)]).count == MessagePaths.perMessage)
+    }
+
+    /// A Markdown image names a file, and is drawn by what the file is: a video as its tile in the image's place, a
+    /// text file as a link, a picture as before; a file that does not exist keeps its failure box, and a picture that
+    /// exists but cannot be shown opens as its file from a box as wide as its words need, its reason whole.
+    static let imagesText = """
+        The cut:
+
+        ![The full cut, 87.5 s, 1080p60, with music](tiles/z-cut.mp4)
+
+        ![The notes](tiles/z-notes.txt)
+
+        ![The first cut, the one before the music was added](tiles/z-gone.mp4)
+
+        ![The poster of the full cut at the size it was printed at](tiles/z-big.png)
+
+        ![After](tiles/z-after.png)
+        """
+    static let imagesFound = [CheckedPath(link: "tiles/z-cut.mp4", kind: "video", size: 9000), CheckedPath(link: "tiles/z-notes.txt", kind: "text", size: 40),
+                              CheckedPath(link: "tiles/z-big.png", kind: "image", size: ZeroKitMessagePaths.pictureCap + 1),
+                              CheckedPath(link: "tiles/z-after.png", kind: "image", size: 4096)]
+
+    @Test func anImageIsDrawnByWhatItsFileIs() async throws {
+        let f = try Fixture(text: Self.imagesText, found: Self.imagesFound)
+        let hits = try await f.settle { hits in
+            hits.contains { $0.id == "img:a1:1:0" } && hits.contains { $0.id == "img:a1:4" } && hits.contains { $0.id == "img:a1:5" && $0.role == .image }
+        }
+        #expect(f.files.asked.first == ["tiles/z-cut.mp4", "tiles/z-notes.txt", "tiles/z-gone.mp4", "tiles/z-big.png", "tiles/z-after.png"],
+                "the images' files asked about in the order written: \(f.files.asked)")
+
+        let video = try #require(hits.first { $0.id == "img:a1:1:0" }, "the video as a tile in the image's place")
+        #expect(video.role == .link && video.label == "The full cut, 87.5 s, 1080p60, with music", "labelled with the alt text")
+        #expect(video.rectPt.width > 70 && video.rectPt.height > video.rectPt.width + 8 && video.rectPt.height < video.rectPt.width + 20,
+                "its name on two lines: the tile is taller than a square by a line: \(video.rectPt)")
+        #expect(f.controller.actionLinks[video.id] == "tiles/z-cut.mp4", "it opens the video as a written path's tile does")
+        #expect(!hits.contains { $0.id.hasPrefix("img:a1:6") }, "no second tile of it under the message")
+
+        let link = try #require(hits.first { $0.id.hasPrefix("link:") && $0.label == "The notes" }, "the text file as a link")
+        #expect(f.controller.actionLinks[link.id] == "tiles/z-notes.txt")
+
+        #expect(!hits.contains { $0.id == "img:a1:3" }, "a file that does not exist: its failure box opens nothing")
+
+        let big = try #require(hits.first { $0.id == "img:a1:4" })
+        #expect(f.controller.actionLinks[big.id] == "tiles/z-big.png", "a picture too large to show opens as its file")
+        #expect(big.rectPt.width > CGFloat(ZeroKitChatController.imagePlaceholderW) && big.rectPt.width < 700,
+                "its box as wide as its words need: \(big.rectPt)")
+
+        #expect(hits.first { $0.id == "img:a1:5" }?.label == "After", "a picture as before")
+        #expect(f.controller.mediaEntries().map(\.id) == ["img:a1:3", "img:a1:4", "img:a1:5"], "the viewer pages over images, not the video or the link")
+        _ = try f.frame(shot: "image-files-mac-light")
+
+        // The name's lines: the alt text on two, the second cut at its end; a short alt text and a file name on one.
+        let atlas = try #require(f.controller.lastAtlas)
+        typealias T = ZeroKitMarkdown.PathTile
+        let two = ZeroKitChatController.pathTileName(T(link: "tiles/z-cut.mp4", isVideo: true, label: "The full cut, 87.5 s, 1080p60, with music"),
+                                                     side: 96, atlas: atlas)
+        #expect(two.count == 2 && two[0].hasPrefix("The full") && two[1].hasSuffix("…"), "\(two)")
+        #expect(ZeroKitChatController.pathTileName(T(link: "tiles/z-cut.mp4", isVideo: true, label: "The cut"), side: 96, atlas: atlas) == ["The cut"])
+        #expect(ZeroKitChatController.pathTileName(T(link: "tiles/the-full-cut-with-music-at-full-size.mp4", isVideo: true), side: 96, atlas: atlas)
+                == ["the-full-cut-with-music-at-full-size.mp4"], "a written path's file name stays one line")
+    }
+
+    @Test func aFailureBoxShortensTheAltTextAndKeepsTheReason() {
+        let alt = String(repeating: "The first cut, before the music ", count: 3), reason = "No longer available"
+        let narrow = ZeroKitChatController.imageFailureLine(alt: alt, reason: reason, maxWidthPt: 300, atlas: nil)
+        #expect(narrow.boxW == 300 && narrow.tail == " · No longer available")
+        #expect(abs(narrow.nameW + Float(narrow.tail.count) * 6.5 + 20 - 300) < 0.01, "the alt text takes what the reason leaves: \(narrow)")
+        let wide = ZeroKitChatController.imageFailureLine(alt: "Cut", reason: reason, maxWidthPt: 600, atlas: nil)
+        #expect(wide.boxW == ZeroKitChatController.imagePlaceholderW && wide.nameW == 3 * 6.5, "short words: the placeholder's width, all of them")
+        #expect(ZeroKitChatController.imageFailureLine(alt: "", reason: reason, maxWidthPt: 600, atlas: nil).name == "Image")
     }
 
     @Test func theParserMarksCodeSpansAndProseButNotCodeBlocksOrLinks() {

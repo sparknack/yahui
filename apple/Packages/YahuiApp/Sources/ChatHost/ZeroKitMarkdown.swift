@@ -23,19 +23,24 @@ public enum ZeroKitMarkdown {
         }
     }
 
-    /// One of a message's verified pictures and videos written as paths, drawn as a tile under it
-    /// (`Block.pathTiles`).
+    /// One of a message's verified pictures and videos written as paths, drawn as a tile under it, or a video written
+    /// as a Markdown image, drawn as a tile in the image's place (`Block.pathTiles`).
     public struct PathTile: Equatable, Hashable, Sendable {
         /// The link as written (with its suffix): what a tap opens.
         public var link: String
         /// The link without its `:line[:col]` suffix: the picture read for the tile.
         public var path: String
         public var isVideo: Bool
+        /// The image's alt text for a tile in an image's place; empty for a written path.
+        public var label: String
         public var name: String { (path as NSString).lastPathComponent }
+        /// What the tile says: its label, else its file's name.
+        public var title: String { label.isEmpty ? name : label }
 
-        public init(link: String, isVideo: Bool) {
+        public init(link: String, isVideo: Bool, label: String = "") {
             self.link = link
             self.isVideo = isVideo
+            self.label = label
             path = Self.withoutSuffix(link)
         }
 
@@ -150,7 +155,8 @@ public enum ZeroKitMarkdown {
         case table(headers: [[InlineNode]], alignments: [TableAlignment], rows: [[[InlineNode]]])
         case image(source: ImageSource, alt: String)
         /// A message's verified pictures and videos written as paths, as tiles under it (all of them: the drawing shows
-        /// the first `ZeroKitChatController.pathTilesShown`, then "+N"). Added by the chat, never parsed.
+        /// the first `ZeroKitChatController.pathTilesShown`, then "+N"), or the video an image names, in the image's
+        /// place. Added by the chat, never parsed.
         case pathTiles([PathTile])
         case thematicBreak
         /// A message's text or pasted block held by reference: drawn as a card of its lines as far as they are read.

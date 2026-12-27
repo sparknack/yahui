@@ -350,6 +350,12 @@ final class DemoConversation: ConversationHandle, @unchecked Sendable {
                      ("silence.wav", "docs/silence.wav"), ("noise.wav", "docs/noise.wav"), ("Gone.swift", "Sources/Meadow/Gone.swift")]
         add(id: "fa1", kind: "assistant_message", turn: "F1",
             text: "The files:\n\n" + links.map { "- [\($0.0)](\($0.1))" }.joined(separator: "\n"))
+        if Self.imageFiles {
+            add(id: "pu2", kind: "user_message", turn: "P2", text: "Is the cut done?")
+            add(id: "pa2", kind: "assistant_message", turn: "P2",
+                text: "The cut is done.\n\n![The full cut, with music](docs/clip.mp4)\n\n![The notes](docs/design.md)\n\n"
+                    + "![The first cut, the one before the music was added](docs/first-cut.mp4)")
+        }
         guard Self.paths else { return }
         add(id: "pu1", kind: "user_message", turn: "P1", text: "Where did the layout picture and the clip go?")
         add(id: "pa1", kind: "assistant_message", turn: "P1",
@@ -359,6 +365,10 @@ final class DemoConversation: ConversationHandle, @unchecked Sendable {
     /// With `YAHUI_UITEST_DEMO_PATHS` beside `YAHUI_UITEST_DEMO_FILES` (paths in messages): one turn more whose answer
     /// writes a picture's path as inline code, a video's in prose and a file that does not exist.
     static let paths = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_PATHS"] != nil
+
+    /// With `YAHUI_UITEST_DEMO_IMAGE_FILES` beside `YAHUI_UITEST_DEMO_FILES` (an image names a file): one turn more whose
+    /// answer writes a video, a text file and a file that does not exist as Markdown images.
+    static let imageFiles = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_IMAGE_FILES"] != nil
 
     private func addTool(id: String, turn: String, name: String, kind: String, summary: String, display: [String: Any],
                          output: [String: Any]? = nil) {

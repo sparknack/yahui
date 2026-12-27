@@ -33,7 +33,8 @@ extension ZeroKitChatController {
         return links
     }
 
-    /// The rows a layout shows, each message with the tiles of its verified pictures and videos.
+    /// The rows a layout shows, each message with the tiles of its verified pictures and videos and its images of
+    /// verified files drawn by their kind (`ZeroKitMessagePaths.withTiles`).
     func withPathTiles(_ rows: [ZeroKitChatTimeline.DisplayRow]) -> [ZeroKitChatTimeline.DisplayRow] {
         guard !verifiedPaths.isEmpty else { return rows }
         return rows.map { pathLinks($0).isEmpty ? $0 : ZeroKitMessagePaths.withTiles($0, verified: { self.verifiedPaths[$0] }) }

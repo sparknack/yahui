@@ -30,7 +30,15 @@
 //! [`GONE_GRACE`], covering Herdr's restore) the view closes with
 //! `target_gone`, and with `runtime_offline` when the window passes. No
 //! input is replayed: input is refused (`native_not_ready`) while
-//! disconnected.
+//! disconnected. The theme is state, not input (below).
+//!
+//! Theme: Herdr keeps a host theme per connection and colours every pane
+//! with the one of its foreground connection. A foreground connection
+//! without one leaves the panes with the colours applied last, another
+//! client's, and Herdr then draws them as explicit colours to every client
+//! (a light view turns dark after a dark terminal attached and left). The
+//! view keeps the client's last theme and sends it on every connection it
+//! makes, before `tab.focus` makes that connection foreground.
 //!
 //! First member: Herdr's first surface of the tab often arrives after
 //! `open` returned (the open result then has no tab and no member). The pump
@@ -166,6 +174,9 @@ struct State {
     focused: bool,
     /// A resize arrived while hidden: sent when shown.
     resize_pending: bool,
+    /// The client's last theme, as Herdr's host-theme updates: sent on
+    /// every connection of the view (see [`Shared::connect`]).
+    theme: Option<Vec<ClientHostThemeUpdate>>,
 }
 
 struct Shared {
@@ -299,6 +310,18 @@ impl Shared {
         .await
         .map_err(|e| offline(format!("client shell: {e}")))?;
         let conn = Arc::new(conn);
+        // Herdr keeps a host theme per connection and gives every pane the
+        // one of its foreground connection. A foreground connection without
+        // one leaves the panes with the colours applied last (another
+        // client's), and Herdr then draws those as explicit colours to every
+        // client. So each connection of the view carries the view's theme,
+        // sent before `tab.focus` makes it foreground.
+        let theme = self.st.lock().unwrap().theme.clone();
+        if let Some(updates) = theme {
+            send_theme(&conn, &updates)
+                .await
+                .map_err(|e| offline(format!("host theme: {e}")))?;
+        }
         let (min_projection, tab) = self.select(&conn, &tab).await?;
         Ok(Connected {
             conn,
@@ -805,15 +828,7 @@ impl Shared {
                 }
                 conn.resize(cols, rows).await
             }
-            ViewInput::Theme(t) => {
-                for update in theme_updates(&t)? {
-                    send_or_refuse(
-                        conn.send(&ClientMessage::ClientShellHostTheme { update })
-                            .await,
-                    )?;
-                }
-                Ok(())
-            }
+            ViewInput::Theme(t) => return self.set_theme(&conn, &t).await,
             ViewInput::Semantic { terminal, events } => {
                 let pane = self
                     .st
@@ -902,6 +917,14 @@ impl Shared {
         }
     }
 
+    /// Validates the theme as a whole, keeps it for the view's later
+    /// connections and sends it on this one.
+    async fn set_theme(&self, conn: &ShellConnection, t: &Theme) -> Result<(), InputRefused> {
+        let updates = theme_updates(t)?;
+        self.st.lock().unwrap().theme = Some(updates.clone());
+        send_or_refuse(send_theme(conn, &updates).await)
+    }
+
     /// Input while hidden: nothing that claims or moves anything in Herdr.
     async fn input_hidden(
         &self,
@@ -931,15 +954,7 @@ impl Shared {
             }
             // Herdr stores a client's theme and applies it only for its
             // foreground client: no claim.
-            ViewInput::Theme(t) => {
-                for update in theme_updates(&t)? {
-                    send_or_refuse(
-                        conn.send(&ClientMessage::ClientShellHostTheme { update })
-                            .await,
-                    )?;
-                }
-                Ok(())
-            }
+            ViewInput::Theme(t) => self.set_theme(conn, &t).await,
             ViewInput::Semantic { .. } => Err(hidden()),
             ViewInput::Bytes { .. } | ViewInput::Automatic { .. } => Err(InputRefused::new(
                 RefusedReason::WrongMode,
@@ -1011,6 +1026,19 @@ impl Shared {
             Err(e) => Err(InputRefused::new(RefusedReason::OutcomeUnknown, e.message)),
         }
     }
+}
+
+async fn send_theme(
+    conn: &ShellConnection,
+    updates: &[ClientHostThemeUpdate],
+) -> Result<(), ShellError> {
+    for update in updates {
+        conn.send(&ClientMessage::ClientShellHostTheme {
+            update: update.clone(),
+        })
+        .await?;
+    }
+    Ok(())
 }
 
 fn send_or_refuse(r: Result<(), ShellError>) -> Result<(), InputRefused> {

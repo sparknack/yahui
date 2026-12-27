@@ -306,37 +306,149 @@ async fn serve_shell(
     }
 }
 
+/// The fake's sockets: the JSON API answering `session.snapshot`, and the
+/// ClientShell listener (not yet accepting).
+fn listen() -> (tempfile::TempDir, SessionSockets, UnixListener) {
+    let dir = tempfile::Builder::new()
+        .prefix("ybv")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let sockets = SessionSockets {
+        api: dir.path().join("api.sock"),
+        client: dir.path().join("client.sock"),
+    };
+    let api = UnixListener::bind(&sockets.api).unwrap();
+    tokio::spawn(async move {
+        while let Ok((s, _)) = api.accept().await {
+            tokio::spawn(async move {
+                let (r, mut w) = s.into_split();
+                let mut line = String::new();
+                BufReader::new(r).read_line(&mut line).await.unwrap();
+                let req: serde_json::Value = serde_json::from_str(&line).unwrap();
+                assert_eq!(req["method"], "session.snapshot");
+                let resp = serde_json::json!({"id": req["id"], "result":
+                    {"type": "session_snapshot", "snapshot": session_snapshot()}});
+                w.write_all(format!("{resp}\n").as_bytes()).await.unwrap();
+            });
+        }
+    });
+    let shell = UnixListener::bind(&sockets.client).unwrap();
+    (dir, sockets, shell)
+}
+
+/// A dark terminal's colours (#c5c8c6 on #1b1d22) in Herdr's packed cell
+/// colours.
+const DARK_FG: u32 = 0x02_c5_c8_c6;
+const DARK_BG: u32 = 0x02_1b_1d_22;
+
+/// The tab's surface as Herdr 0.9.5 draws it (observed with a second,
+/// dark-themed client that attached and left): Herdr keeps a host theme per
+/// connection and gives every pane its foreground connection's. While the
+/// foreground connection has none, the panes keep the colours applied last
+/// (the dark terminal's) and Herdr draws them as explicit colours; once it
+/// has one, the panes' default colours are drawn as defaults.
+fn surface_drawn(surface_revision: u64, themed: bool) -> ServerMessage {
+    let ServerMessage::PaneSurface(mut s) = surface(2) else {
+        unreachable!()
+    };
+    s.surface_revision = surface_revision;
+    if !themed {
+        for c in &mut s.frame.cells {
+            c.fg = DARK_FG;
+            c.bg = DARK_BG;
+        }
+    }
+    ServerMessage::PaneSurface(s)
+}
+
+/// Herdr for the theme test. Every connection (a view connects again after
+/// its connection dropped) gets the welcome and a snapshot focusing another
+/// tab; `tab.focus` makes it foreground: the snapshot focusing the tab and
+/// the surface (`surface_drawn`). A background colour arriving while
+/// foreground repaints. `drop` ends the current connection (Herdr
+/// restarting). `log`: per connection (1, 2, …), the background colour
+/// updates and `tab.focus` in arrival order.
+async fn serve_colours(
+    shell: UnixListener,
+    mut drop: mpsc::UnboundedReceiver<()>,
+    log: Arc<Mutex<Vec<String>>>,
+) {
+    let mut n = 0;
+    while let Ok((mut s, _)) = shell.accept().await {
+        n += 1;
+        let Some(ClientMessage::EndpointControl { .. }) = recv(&mut s).await else {
+            return;
+        };
+        let welcome = EndpointServerWelcome::compatible(default_methods());
+        send(
+            &mut s,
+            &ServerMessage::EndpointControl {
+                kind: ENDPOINT_WELCOME_KIND.into(),
+                data: serde_json::to_string(&welcome).unwrap(),
+            },
+        )
+        .await;
+        send(&mut s, &shell_snapshot(1, "w1:t2")).await;
+        let (mut themed, mut foreground, mut revision) = (false, false, 1);
+        loop {
+            tokio::select! {
+                m = recv(&mut s) => match m {
+                    Some(ClientMessage::ClientShellHostTheme {
+                        update: ClientHostThemeUpdate::DefaultColor {
+                            kind: ClientHostDefaultColorKind::Background, ..
+                        },
+                    }) => {
+                        log.lock().unwrap().push(format!("{n} background"));
+                        themed = true;
+                        if foreground {
+                            revision += 1;
+                            send(&mut s, &surface_drawn(revision, themed)).await;
+                        }
+                    }
+                    Some(ClientMessage::ClientShellEndpointRequest { request, .. }) => {
+                        let req: serde_json::Value = serde_json::from_str(&request).unwrap();
+                        let id = req["id"].as_str().unwrap().to_owned();
+                        assert_eq!(req["method"], "tab.focus", "{req}");
+                        log.lock().unwrap().push(format!("{n} tab.focus"));
+                        respond(&mut s, &id, serde_json::json!({"type": "ok"})).await;
+                        send(&mut s, &shell_snapshot(2, TAB)).await;
+                        foreground = true;
+                        send(&mut s, &surface_drawn(revision, themed)).await;
+                    }
+                    Some(_) => {}
+                    None => break,
+                },
+                Some(()) = drop.recv() => break,
+            }
+        }
+    }
+}
+
 impl Fake {
+    /// A Herdr that draws by colours ([`serve_colours`]); `release` drops
+    /// the current connection, `focus_log` is the colour log.
+    async fn start_colours() -> Fake {
+        let (dir, sockets, shell) = listen();
+        let (release, drop) = mpsc::unbounded_channel();
+        let log = Arc::new(Mutex::new(Vec::new()));
+        tokio::spawn(serve_colours(shell, drop, log.clone()));
+        Fake {
+            _dir: dir,
+            sockets,
+            release,
+            surface_sets: Arc::new(AtomicUsize::new(0)),
+            focus_log: log,
+            selection_log: Arc::new(Mutex::new(Vec::new())),
+        }
+    }
+
     async fn start(mode: Surface) -> Fake {
         Fake::start_with(mode, default_methods()).await
     }
 
     /// A fake whose ClientShell welcome lists `methods`.
     async fn start_with(mode: Surface, methods: Vec<String>) -> Fake {
-        let dir = tempfile::Builder::new()
-            .prefix("ybv")
-            .tempdir_in("/tmp")
-            .unwrap();
-        let sockets = SessionSockets {
-            api: dir.path().join("api.sock"),
-            client: dir.path().join("client.sock"),
-        };
-        let api = UnixListener::bind(&sockets.api).unwrap();
-        tokio::spawn(async move {
-            while let Ok((s, _)) = api.accept().await {
-                tokio::spawn(async move {
-                    let (r, mut w) = s.into_split();
-                    let mut line = String::new();
-                    BufReader::new(r).read_line(&mut line).await.unwrap();
-                    let req: serde_json::Value = serde_json::from_str(&line).unwrap();
-                    assert_eq!(req["method"], "session.snapshot");
-                    let resp = serde_json::json!({"id": req["id"], "result":
-                        {"type": "session_snapshot", "snapshot": session_snapshot()}});
-                    w.write_all(format!("{resp}\n").as_bytes()).await.unwrap();
-                });
-            }
-        });
-        let shell = UnixListener::bind(&sockets.client).unwrap();
+        let (dir, sockets, shell) = listen();
         let (release, release_rx) = mpsc::unbounded_channel();
         let surface_sets = Arc::new(AtomicUsize::new(0));
         let sets = surface_sets.clone();
@@ -728,5 +840,65 @@ fn without_pane_selection_read_the_view_offers_no_selection_reads() {
         .unwrap_err();
     assert_eq!(e.code, ApiErrorCode::CapabilityUnavailable);
     assert!(fake.selection_log.lock().unwrap().is_empty());
+    rt.block_on(handle.control.close());
+}
+
+fn has_dark(data: &[u8]) -> bool {
+    let s = String::from_utf8_lossy(data);
+    s.contains("48;2;27;29;34") || s.contains("48:2:27:29:34")
+}
+
+/// A light view, its theme sent; Herdr's panes hold a dark terminal's
+/// colours. The view's connection drops (Herdr restarted) and the view
+/// connects again: the new connection must carry the view's theme before
+/// `tab.focus` makes it foreground, so its frames are drawn with the view's
+/// own default colours, not the dark terminal's as explicit colours.
+#[test]
+fn a_reconnected_view_keeps_its_theme() {
+    let rt = runtime();
+    let fake = rt.block_on(Fake::start_colours());
+    let (tx, events) = view_channel(ViewLimits::default(), Arc::new(Notify::new()));
+    let handle = rt
+        .block_on(open(fake.session(), request(), tx))
+        .expect("open");
+    let light = Theme {
+        appearance: "light".into(),
+        foreground: "#24292f".into(),
+        background: "#ffffff".into(),
+        palette: vec!["#24292f".into(), "#b42318".into()],
+    };
+    rt.block_on(handle.control.input(ViewInput::Theme(light)))
+        .unwrap();
+    let items = rt.block_on(until(&events, Duration::from_secs(3), |i| {
+        matches!(i, ViewItem::Full(f) if f.terminal == TERM && !has_dark(&f.data))
+    }));
+    assert!(
+        matches!(items.last(), Some(ViewItem::Full(f)) if !has_dark(&f.data)),
+        "the theme did not reach the first connection: {items:?}"
+    );
+    fake.release.send(()).unwrap();
+    let items = rt.block_on(until(&events, Duration::from_secs(5), |i| {
+        matches!(i, ViewItem::Connected)
+    }));
+    assert!(
+        matches!(items.last(), Some(ViewItem::Connected)),
+        "no reconnection: {items:?}"
+    );
+    let items = rt.block_on(until(&events, Duration::from_secs(1), |_| false));
+    let frames: Vec<_> = items
+        .iter()
+        .filter_map(|i| match i {
+            ViewItem::Full(f) if f.terminal == TERM => Some(has_dark(&f.data)),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        !frames.is_empty() && !frames.contains(&true),
+        "the reconnected view drew the dark terminal's colours (frames, dark: {frames:?})"
+    );
+    assert_eq!(
+        *fake.focus_log.lock().unwrap(),
+        ["1 tab.focus", "1 background", "2 background", "2 tab.focus"],
+    );
     rt.block_on(handle.control.close());
 }

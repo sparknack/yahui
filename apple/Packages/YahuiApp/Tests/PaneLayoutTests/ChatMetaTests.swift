@@ -12,6 +12,15 @@ struct ChatMetaTests {
         return (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
     }
 
+    @Test func carriesMarkdownTheme() {
+        let m = AppModel(storage: MemoryStorage())
+        #expect((Self.meta(m)["markdownColors"] as? [String: [Int]])?.isEmpty == true)
+        m.preferences.markdownTheme = .dracula
+        let colors = Self.meta(m)["markdownColors"] as? [String: [Int]]
+        #expect(colors?["strong"] == [0xa34d14, 0xffb86c])
+        #expect(colors?["h6"] == [0x644ac9, 0xbd93f9])
+    }
+
     @Test func carriesTheSettingOffByDefault() {
         let m = AppModel(storage: MemoryStorage())
         #expect(Self.meta(m)["showUnrenderable"] as? Bool == false)

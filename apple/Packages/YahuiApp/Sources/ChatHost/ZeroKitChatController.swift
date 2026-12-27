@@ -114,6 +114,7 @@ import simd
     public var theme: Theme = Theme.system(for: .dark)
     public var messageWidth: MessageWidth = .standard
     public var zoomPercent: Int = 100
+    var markdownTheme = MarkdownTheme.standard
     public var showMessageTimes: Bool = false
     public var showCopyFinal: Bool = false
     /// Settings › Appearance › Show frame rate: the "ZeroKit Metal · N Hz" badge at the top right. Off: not drawn.
@@ -4649,6 +4650,8 @@ import simd
             }
             // A replaced answer: folded away until asked for, then drawn faded.
             let folded = Self.answerFolded(ending: ending, row: row)
+            var answerPalette = palette
+            answerPalette.markdown = markdownTheme.palette(dark: !palette.isLight)
             let bodyAlpha = ending == "superseded" ? alpha * 0.55 : alpha
             var lineOrd = 0
             let clipTop = Float(clip.minY) - 80
@@ -4665,7 +4668,7 @@ import simd
                 }
                 seekSelectionCursor(toBlock: bIdx)
                 y += drawMarkdownBlock(b, blockID: entry.id, blockSubKey: stableKey, revision: entry.revision, blockIndex: index, lineOrd: &lineOrd,
-                                       xPt: textX, yPt: y, widthPt: textW, alpha: bodyAlpha, ctx: ctx, clip: clip, palette: palette, zoom: zoom, hoveredID: hoveredID)
+                                       xPt: textX, yPt: y, widthPt: textW, alpha: bodyAlpha, ctx: ctx, clip: clip, palette: answerPalette, zoom: zoom, hoveredID: hoveredID)
                 if bIdx + 1 < blocks.count { y += 6 }
             }
             let copyId = "copy:ans:\(entry.id)"
@@ -7225,7 +7228,7 @@ import simd
             var cy = yPt + 2
             for line in lines {
                 drawWrappedInlineLine(line, blockID: blockID, blockIndex: blockIndex, lineOrd: &lineOrd,
-                                      xPt: xPt, yPt: cy, sizePt: sz, alpha: alpha, ctx: ctx, clip: clip, palette: palette, hoveredID: hoveredID)
+                                      xPt: xPt, yPt: cy, sizePt: sz, alpha: alpha, ctx: ctx, clip: clip, palette: palette, hoveredID: hoveredID, heading: lvl)
                 cy += line.heightPt
             }
             return (cy - yPt) + 4
@@ -7260,7 +7263,7 @@ import simd
                 let mw = Float(ctx.atlas.measureWidth(text: marker, role: .semibold, sizePt: sz))
                 let markerX = xPt + layout.markerRight - mw
                 ctx.drawText(marker, xPt: markerX, baselinePt: markerBaseline, role: .semibold, sizePt: sz,
-                             color: palette.textSecondary, opacity: alpha, clipPt: clip, layer: .cards)
+                             color: palette.markdown.map { ResolvedColors.markdownRGB($0.marker) } ?? palette.textSecondary, opacity: alpha, clipPt: clip, layer: .cards)
                 if drawnInlinePieces != nil {
                     let markerY = markerBaseline - Float(CTFontGetAscent(ctx.atlas.font(role: .semibold, sizePt: sz)))
                     drawnInlinePieces?.append(DrawnInlinePiece(
@@ -7287,7 +7290,7 @@ import simd
             for barIdx in 0..<d {
                 let bx = xPt + Float(barIdx) * 10 + 2
                 ctx.addRect(CGRect(x: CGFloat(bx), y: CGFloat(yPt + 2), width: 2.5, height: CGFloat(max(8, totalH - 4))),
-                            radiusPt: 1.25, fill: palette.line, opacity: alpha, clipPt: clip, layer: .cards)
+                            radiusPt: 1.25, fill: palette.markdown.map { ResolvedColors.markdownRGB($0.quote) } ?? palette.line, opacity: alpha, clipPt: clip, layer: .cards)
             }
             var cy = yPt
             for line in lines {
@@ -8502,7 +8505,8 @@ import simd
         ctx: RenderContext,
         clip: CGRect,
         palette: ResolvedColors,
-        hoveredID: String?
+        hoveredID: String?,
+        heading: Int? = nil
     ) {
         var cx = xPt
         var selRuns: [SelectableRun] = []
@@ -8527,7 +8531,7 @@ import simd
                 case .path(let link)? where !pathOpens(link): linkTarget = nil
                 default: break
                 }
-                let col: SIMD4<Float> = linkTarget != nil ? palette.link : (style.isStrikethrough ? palette.textSecondary : palette.textPrimary)
+                let col = palette.inlineColor(style, heading: heading, linkActive: linkTarget != nil)
                 let chipRect = CGRect(x: CGFloat(cx), y: CGFloat(bandTop + 1), width: CGFloat(totalW), height: CGFloat(bandH - 3))
 
                 if style.isCode {
@@ -8554,7 +8558,7 @@ import simd
                     interactiveHitIds.insert(hitId)
                     let isHov = hoveredID == hitId
                     ctx.addRect(CGRect(x: CGFloat(cx), y: CGFloat(bandTop + bandH - 2), width: CGFloat(totalW), height: isHov ? 1.15 : 0.8),
-                                fill: palette.link.withAlpha(isHov ? 1.0 : 0.55), opacity: alpha, clipPt: clip, layer: .cards)
+                                fill: col.withAlpha(isHov ? 1.0 : 0.55), opacity: alpha, clipPt: clip, layer: .cards)
                 }
 
                 let iconAdv = leadingIconAdvance(icon: leadingIcon, fontSize: sz)
@@ -8953,6 +8957,22 @@ import simd
 }
 
 struct ResolvedColors {
+    var markdown: MarkdownTheme.Palette?
+    static func markdownRGB(_ rgb: Int) -> SIMD4<Float> {
+        SIMD4(Float(rgb >> 16) / 255, Float((rgb >> 8) & 255) / 255, Float(rgb & 255) / 255, 1)
+    }
+
+    func inlineColor(_ style: ZeroKitMarkdown.InlineStyle, heading: Int?, linkActive: Bool) -> SIMD4<Float> {
+        if linkActive { return markdown.map { Self.markdownRGB($0.link) } ?? link }
+        if style.isStrikethrough { return textSecondary }
+        guard let markdown else { return textPrimary }
+        if style.isCode { return Self.markdownRGB(markdown.code) }
+        if let heading { return Self.markdownRGB(markdown.heading(heading)) }
+        if style.isBold { return Self.markdownRGB(markdown.strong) }
+        if style.isItalic { return Self.markdownRGB(markdown.emphasis) }
+        return textPrimary
+    }
+
     let isLight: Bool
     let textPrimary: SIMD4<Float>
     let textPrimaryHex: String

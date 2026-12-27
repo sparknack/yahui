@@ -714,6 +714,17 @@ struct Inner {
     /// The agents Yahui is starting, by terminal, until bound
     /// (`Terminal.launch`, `agent_launch.rs`).
     launches: HashMap<TerminalId, launching::Launch>,
+    /// When this source started, by the wall clock: an agent started by
+    /// hand before it may have had turns this source did not see, and gets
+    /// a session check when its launch is adopted (`agent_launch.rs`).
+    source_start: std::time::SystemTime,
+    /// The agent processes whose session check ran at adoption, in this
+    /// run: at most once per process, whatever happens to its launch. Only
+    /// processes that ran before the source started get in.
+    adoption_checks: std::collections::HashSet<ProcessKey>,
+    /// How long an adopted launch exists before that check may run
+    /// ([`launching::ADOPTION_CHECK_HOLD`]; tests shorten it).
+    adoption_check_hold: Duration,
     /// The session the user checked on the agent's own panel, by terminal
     /// (`agent.verify_session`): it stands while its process holds the
     /// same sessions (`agent_verify.rs`).
@@ -1003,6 +1014,9 @@ impl AgentService {
                 next_watch: 1,
                 reader_starts: HashMap::new(),
                 launches: HashMap::new(),
+                source_start: std::time::SystemTime::now(),
+                adoption_checks: Default::default(),
+                adoption_check_hold: launching::ADOPTION_CHECK_HOLD,
                 checked: HashMap::new(),
                 unheld,
                 dismissed: dismissed.into_iter().map(|d| (d.conversation_id, d.turn_id)).collect(),

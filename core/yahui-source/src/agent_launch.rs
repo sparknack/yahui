@@ -110,10 +110,24 @@
 //! server, that the server has loaded, binds the terminal (`launch_prompt`).
 //! None, or more than one: nothing is bound and nothing is typed (no session
 //! check); the next turn looks again.
-//! An adopted process may already have finished every turn before this
-//! source joined. Once ready and idle/done with an empty box, its adapter
-//! session check runs once, independently of the first-message fallback.
-//! This binds the panel's session, never a guess based on its directory.
+//!
+//! An agent started by hand before this source started (its process's
+//! start, as the binding's process proof has it, in an earlier second than
+//! the source's start) may have had turns the source never saw, so an
+//! unbound terminal says nothing about its conversation. Once its adopted
+//! launch is `ready`, the terminal idle or done, a read shows the empty
+//! input box and no lookup runs, the source runs the adapter's session
+//! check by itself, once per agent process in a run, whatever happens to
+//! the launch (removed after offering nothing and adopted again included),
+//! and independently of the first-message fallback. It binds the session
+//! the panel names, never a guess from the directory. An agent the source
+//! saw start gets no such check: it had no turn the source missed. The
+//! check waits until the adopted launch has existed for
+//! [`ADOPTION_CHECK_HOLD`], so that another path (the agent's server, a
+//! probe) binds the terminal first where it can; one bound by then is never
+//! typed into, and the once-per-process mark is set only when the check
+//! runs. A restart of the source starts over: an agent still unbound is
+//! checked once again.
 //!
 //! # The probe
 //!
@@ -155,6 +169,11 @@ const PROMPT_LOOKUP: Duration = Duration::from_secs(30);
 /// (observed: a record within 0.4 s of its message). Before it, one found
 /// may be another's whose record came first.
 const PROMPT_SETTLE: Duration = Duration::from_secs(2);
+/// How long an adopted launch of an agent started before the source exists
+/// before its session check may run: another path (the agent's server
+/// binds such a terminal within about 2 s of the source seeing it) binds
+/// it first where it can, and nothing is typed into it.
+pub(super) const ADOPTION_CHECK_HOLD: Duration = Duration::from_secs(5);
 
 /// A launch the source runs (at most one per terminal).
 pub(super) struct Launch {
@@ -211,8 +230,13 @@ pub(super) struct Launch {
     fallback: bool,
     /// The session check of the launch ran (once).
     checked: bool,
-    /// Initial recovery of an adopted process, independent of a later send.
-    adoption_checked: bool,
+    /// The agent was started by hand before this source started (its
+    /// process's start in an earlier second than [`Inner::source_start`]):
+    /// this source may have missed its turns, so its session check runs at
+    /// adoption, at most once per process in a run
+    /// ([`Inner::adoption_checks`]), independently of [`Launch::checked`]:
+    /// not before this time ([`ADOPTION_CHECK_HOLD`] after the adoption).
+    missed: Option<Instant>,
 }
 
 /// The first message a launch typed, as its record is looked up by
@@ -459,7 +483,7 @@ impl AgentService {
                             looking: false,
                             fallback: false,
                             checked: false,
-                            adoption_checked: false,
+                            missed: None,
                         },
                     );
                     break;
@@ -612,6 +636,9 @@ impl AgentService {
             if !still {
                 continue;
             }
+            // `since` is in whole seconds, rounded down: a start in the
+            // source's own second counts as after it.
+            let missed = (since + Duration::from_secs(1) <= inner.source_start).then(|| now + inner.adoption_check_hold);
             info!(terminal = %t, agent = def.kind(), launch = %id, "an agent started by hand waits for its first message; its launch is read");
             replaced |= inner.launches.insert(
                 t,
@@ -640,7 +667,7 @@ impl AgentService {
                     looking: false,
                     fallback: false,
                     checked: false,
-                    adoption_checked: false,
+                    missed,
                 },
             )
             .is_some();
@@ -723,6 +750,7 @@ impl AgentService {
         let (step, probe_now, check, lookup, settings_moved) = {
             let mut inner = self.inner.lock().unwrap();
             let unbound = inner.bindings.get(t).filter(|b| b.token.is_none()).and_then(|b| b.process.clone());
+            let unchecked = d.adopted.as_ref().is_some_and(|p| !inner.adoption_checks.contains(p));
             let Some(l) = inner.launches.get_mut(t).filter(|l| l.id == *id && !l.busy && !l.track.state.is_final()) else {
                 return;
             };
@@ -805,14 +833,6 @@ impl AgentService {
                 _ => None,
             };
             l.looking |= lookup.is_some();
-            // An adopted process may already have a conversation: no turn
-            // transition was visible to this source. Ask its own panel once,
-            // instead of inferring a session from a shared directory.
-            let recover = l.adopted.is_some()
-                && !l.adoption_checked
-                && l.prompt.is_none()
-                && l.def.agent.session_check.is_some()
-                && matches!(status, Some(KnownState::Idle | KnownState::Done));
             // The launch's first message has had its turn, nothing bound the
             // terminal and the lookup gave nothing to bind: the session
             // check, once.
@@ -827,9 +847,23 @@ impl AgentService {
             if check {
                 l.checked = true;
             }
-            let recover = recover && l.track.state == LaunchState::Ready && empty_box && unbound.is_some() && !l.looking;
-            if recover {
-                l.adoption_checked = true;
+            // An agent started by hand before this source may already have
+            // a conversation whose turns the source did not see: its own
+            // panel is asked once, not a guess from a shared directory. One
+            // the source saw start has nothing to recover. It waits out the
+            // adoption hold: a terminal another path binds meanwhile is
+            // never typed into.
+            let recover = l.missed.is_some_and(|at| now >= at)
+                && unchecked
+                && l.prompt.is_none()
+                && l.def.agent.session_check.is_some()
+                && matches!(status, Some(KnownState::Idle | KnownState::Done))
+                && l.track.state == LaunchState::Ready
+                && empty_box
+                && unbound.is_some()
+                && !l.looking;
+            if let Some(p) = d.adopted.clone().filter(|_| recover) {
+                inner.adoption_checks.insert(p);
             }
             (step, probe_now, check || recover, lookup, settings_moved)
         };
@@ -2385,21 +2419,48 @@ mod tests {
         (tui, work, l.id)
     }
 
-    /// A source joining an idle daemon-backed TUI missed every turn.
-    /// Adoption must recover the panel's session without a new prompt.
+    /// The agent in term-1 started before the source: the source's start
+    /// moved past its process's start (the fake agent starts after the
+    /// service). Takes effect for the next adoption.
+    fn source_started_after_agent(w: &World) {
+        w.svc.inner.lock().unwrap().source_start = SystemTime::now() + Duration::from_secs(1);
+    }
+
+    /// The adoption hold before the session check of an agent started
+    /// before the source ([`ADOPTION_CHECK_HOLD`]) is `hold`, for the next
+    /// adoption.
+    fn adoption_hold(w: &World, hold: Duration) {
+        w.svc.inner.lock().unwrap().adoption_check_hold = hold;
+    }
+
+    /// Codex's empty input box; after `/status` its panel, the Session tab
+    /// on →, the box again on Esc.
+    fn status_panel(w: &World) {
+        w.ctl("fake.set_screen", json!({"text": codex_screen("idle-empty.ansi"), "after": codex_screen("v175-status-overview.ansi"), "on_key": [
+            {"key": "right", "text": codex_screen("v175-status-session.ansi")},
+            {"key": "esc", "text": codex_screen("idle-empty.ansi")},
+        ]}));
+    }
+
+    fn status_checks(w: &World) -> usize {
+        w.keys().iter().filter(|k| *k == "prompt:/status").count()
+    }
+
+    /// A source joining an idle daemon-backed TUI that started before it
+    /// missed every turn. Adoption must recover the panel's session without
+    /// a new prompt.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn adopted_idle_agent_recovers_existing_session() {
         let w = world().await;
         let (_tui, work, _) = server_codex_ready(&w).await;
+        source_started_after_agent(&w);
+        adoption_hold(&w, Duration::ZERO);
         const SESSION: &str = "00000000-0000-4000-8000-000000000001";
         server_rollout(&w, SESSION, &work, "an existing conversation");
         server_rollout(&w, SECOND, &work, "another session in the same directory");
         let t = w.public().await;
         w.svc.inner.lock().unwrap().launches.remove(&t);
-        w.ctl("fake.set_screen", json!({"text": codex_screen("idle-empty.ansi"), "after": codex_screen("v175-status-overview.ansi"), "on_key": [
-            {"key": "right", "text": codex_screen("v175-status-session.ansi")},
-            {"key": "esc", "text": codex_screen("idle-empty.ansi")},
-        ]}));
+        status_panel(&w);
         let mut terminal = w.term().await;
         for _ in 0..200 {
             w.tick().await;
@@ -2410,13 +2471,117 @@ mod tests {
         assert!(bound(&terminal), "{:?}", terminal.chat_binding);
         assert!(terminal.launch.is_none());
         assert_eq!(bound_to(&w, &t), ("session_panel", Some(SESSION.into())));
-        assert_eq!(w.keys().iter().filter(|k| *k == "prompt:/status").count(), 1);
+        assert_eq!(status_checks(&w), 1);
+    }
+
+    /// A Codex started by hand while the source runs, in a terminal it had
+    /// already seen, had no turn the source missed: adopted, `ready`, idle
+    /// with an empty box, it gets nothing typed and the terminal waits for
+    /// its first message. Before: `/status` was typed as soon as its box
+    /// was ready, when the user is about to type.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_agent_started_while_the_source_runs_gets_no_check_at_adoption() {
+        let w = world().await;
+        let (_tui, _, _) = server_codex_ready(&w).await;
+        let t = w.public().await;
+        w.svc.inner.lock().unwrap().launches.remove(&t);
+        status_panel(&w);
+        let before = w.keys();
+        for _ in 0..60 {
+            w.tick().await;
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let terminal = w.term().await;
+        assert_eq!(w.keys(), before, "nothing typed");
+        assert!(awaiting(&terminal), "{:?}", terminal.chat_binding);
+        assert_eq!(terminal.launch.map(|l| l.state), Some(LaunchState::Ready), "adopted and ready");
+        assert!(w.svc.inner.lock().unwrap().adoption_checks.is_empty());
+    }
+
+    /// An agent started before the source whose check bound nothing (the
+    /// panel names a session with no record): its launch removed, as after
+    /// offering nothing for the lost hold, and adopted again in the same run
+    /// gets no second check. Before: every adoption typed `/status` again.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_agent_adopted_again_in_the_same_run_is_not_checked_again() {
+        let w = world().await;
+        let (_tui, _, _) = server_codex_ready(&w).await;
+        source_started_after_agent(&w);
+        adoption_hold(&w, Duration::ZERO);
+        let t = w.public().await;
+        for round in 0..2 {
+            w.svc.inner.lock().unwrap().launches.remove(&t);
+            status_panel(&w);
+            for _ in 0..60 {
+                w.tick().await;
+                if round == 0 && status_checks(&w) == 1 && w.svc.inner.lock().unwrap().gates.is_empty() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            for _ in 0..5 {
+                w.tick().await;
+            }
+            let terminal = w.term().await;
+            assert!(awaiting(&terminal), "round {round}: {:?}", terminal.chat_binding);
+            assert_eq!(terminal.launch.map(|l| l.state), Some(LaunchState::Ready), "round {round}: adopted");
+            assert_eq!(status_checks(&w), 1, "round {round}: one check in the run");
+        }
+    }
+
+    /// An agent started before the source that another path binds while
+    /// its adopted launch is in the adoption hold (bound here as the
+    /// agent's server binds it, `server_start`) is never typed into, also
+    /// after the hold. Before: `/status` was typed as soon as the launch was
+    /// `ready`, though the terminal was bound without it.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_agent_bound_within_the_adoption_hold_is_never_typed_into() {
+        const HOLD: Duration = Duration::from_millis(1500);
+        let w = world().await;
+        let (_tui, work, _) = server_codex_ready(&w).await;
+        source_started_after_agent(&w);
+        adoption_hold(&w, HOLD);
+        const SESSION: &str = "00000000-0000-4000-8000-000000000001";
+        server_rollout(&w, SESSION, &work, "an existing conversation");
+        let t = w.public().await;
+        w.svc.inner.lock().unwrap().launches.remove(&t);
+        status_panel(&w);
+        let before = w.keys();
+        for _ in 0..200 {
+            w.tick().await;
+            if w.term().await.launch.is_some_and(|l| l.state == LaunchState::Ready) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(w.term().await.launch.map(|l| l.state), Some(LaunchState::Ready), "adopted and ready");
+        let (def, process) = {
+            let inner = w.svc.inner.lock().unwrap();
+            let b = &inner.bindings[&t];
+            (b.agent, b.process.clone().unwrap())
+        };
+        // What the server path does (`bind_server`): the record located, the
+        // thread bound with its proof.
+        let path = (def.locate)(SESSION, w.svc.cfg.env.as_ref().unwrap());
+        assert!(path.is_some(), "the record is there");
+        assert!(w.svc.bind_checked(&t, def, &process, SESSION, path, Default::default(), Some(yahui_agents::server::SERVER_START)).is_some());
+        let from = Instant::now();
+        while from.elapsed() < HOLD + Duration::from_secs(2) {
+            w.tick().await;
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(w.keys(), before, "nothing typed");
+        assert!(bound(&w.term().await));
+        assert_eq!(bound_to(&w, &t), (yahui_agents::server::SERVER_START, Some(SESSION.into())));
+        assert!(w.svc.inner.lock().unwrap().adoption_checks.is_empty(), "no check ran");
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn adopted_session_recovery_waits_for_an_idle_empty_box_and_checks_once() {
         let w = world().await;
         let (_tui, _, _) = server_codex_ready(&w).await;
+        source_started_after_agent(&w);
+        adoption_hold(&w, Duration::ZERO);
         let t = w.public().await;
         w.svc.inner.lock().unwrap().launches.remove(&t);
         let before = w.keys();
@@ -2432,26 +2597,23 @@ mod tests {
         // The panel names a session whose record is not available. This
         // must leave it unbound, not poll the panel or consume the later
         // launch.send fallback.
-        w.ctl("fake.set_screen", json!({"text": codex_screen("idle-empty.ansi"), "after": codex_screen("v175-status-overview.ansi"), "on_key": [
-            {"key": "right", "text": codex_screen("v175-status-session.ansi")},
-            {"key": "esc", "text": codex_screen("idle-empty.ansi")},
-        ]}));
+        status_panel(&w);
         for _ in 0..200 {
             w.tick().await;
             let finished = {
                 let inner = w.svc.inner.lock().unwrap();
-                inner.launches.get(&t).is_some_and(|l| l.adoption_checked) && inner.gates.is_empty()
+                !inner.adoption_checks.is_empty() && inner.gates.is_empty()
             };
-            if finished && w.keys().iter().any(|k| k == "prompt:/status") { break; }
+            if finished && status_checks(&w) > 0 { break; }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         for _ in 0..10 { w.tick().await; }
         assert!(awaiting(&w.term().await));
-        assert_eq!(w.keys().iter().filter(|k| *k == "prompt:/status").count(), 1);
+        assert_eq!(status_checks(&w), 1);
         let inner = w.svc.inner.lock().unwrap();
-        let l = &inner.launches[&t];
-        assert!(l.adoption_checked);
-        assert!(!l.checked, "a later sent message retains its fallback check");
+        let process = inner.bindings[&t].process.clone().unwrap();
+        assert!(inner.adoption_checks.contains(&process));
+        assert!(!inner.launches[&t].checked, "a later sent message retains its fallback check");
     }
 
     fn codex_screen(name: &str) -> String {

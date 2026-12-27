@@ -125,14 +125,18 @@ public struct ChatPhoneView: UIViewRepresentable {
     public func updateUIView(_ view: ChatPhoneHostView, context: Context) {
         view.exposesContent = interactive
         view.isUserInteractionEnabled = interactive
-        controller.setAutomaticallyHidden(automaticallyHideComposer)
         let controller = controller, terminalId = terminalId, interactive = interactive
         view.onWindow = {
             guard interactive, KeyboardHandoff.toComposer(terminalId: terminalId, nothingHoldsNow: true) else { return }
             controller.focusComposer()
         }
-        view.host(controller.webView)
-        // Set by every host as it takes the web view: a kept page moved to another host follows it.
+        view.host(controller.webView) { [self] in apply() }
+    }
+
+    /// What this host says of the page. Only the host that has the page says it, at its updates and whenever it takes
+    /// the page (back): a kept page moved to another host follows it.
+    private func apply() {
+        controller.setAutomaticallyHidden(automaticallyHideComposer)
         controller.setCoversSafeArea(coversSafeArea)
         controller.setTheme(themeId)
         controller.setMeta(metaJSON)
@@ -144,11 +148,15 @@ public struct ChatPhoneView: UIViewRepresentable {
     public static func dismantleUIView(_ view: ChatPhoneHostView, coordinator: ()) { view.host(nil) }
 }
 
-/// A container that takes the kept web view in and gives it back; it keeps
-/// the web view's own scroll view at the origin.
+/// A container that takes the kept web view in and gives it back (`WebViewport.claim`: of several containers of one
+/// page, as in a layout change, the newest has it); it keeps the web view's own scroll view at the origin.
 public final class ChatPhoneHostView: UIView {
     private weak var hosted: WKWebView?
     private weak var viewport: WebViewport?
+    /// This container has the page.
+    private(set) var holdsPage = false
+    /// Sets the page as this container shows it (`ChatPhoneView.apply`).
+    private var apply: (@MainActor () -> Void)?
     private var offsetWatch: NSKeyValueObservation?
     /// Runs once the view is in a window (the keyboard handoff from the pane's terminal).
     var onWindow: (@MainActor () -> Void)?
@@ -176,28 +184,40 @@ public final class ChatPhoneHostView: UIView {
         set { super.accessibilityElements = newValue }
     }
 
-    func host(_ v: WKWebView?) {
-        if hosted === v, viewport?.superview === self { return }
-        if viewport?.superview === self { viewport?.removeFromSuperview() }
-        viewport = nil
-        offsetWatch = nil
-        hosted = v
-        guard let v, let parent = v.superview as? WebViewport else { return }
-        viewport = parent
-        addSubview(parent)
-        parent.fit(in: self)
-        setNeedsLayout()
-        offsetWatch = v.scrollView.observe(\.contentOffset, options: [.new]) { sv, _ in
-            MainActor.assumeIsolated { if sv.contentOffset != .zero { sv.contentOffset = .zero } }
+    /// Claims the page (nil: gives it up); `apply` runs now if this container has it, and each time it takes it.
+    func host(_ v: WKWebView?, apply: (@MainActor () -> Void)? = nil) {
+        self.apply = apply
+        let next = v?.superview as? WebViewport
+        guard next !== viewport else {
+            if holdsPage { apply?() }
+            return
         }
-        NoFormAccessoryBar.apply(v)
+        viewport?.release(self)
+        hosted = v
+        viewport = next
+        next?.claim(self)
     }
 
     public override func layoutSubviews() {
         super.layoutSubviews()
-        guard let viewport, viewport.superview === self else { return }
-        viewport.fit(in: self)
+        guard holdsPage else { return }
+        viewport?.fit(in: self)
         if let h = hosted { NoFormAccessoryBar.apply(h) }
+    }
+}
+
+extension ChatPhoneHostView: WebViewportHost {
+    var viewportParent: WebViewportBase { self }
+
+    func holdChanged(_ holds: Bool) {
+        holdsPage = holds
+        offsetWatch = nil
+        guard holds, let v = hosted else { return }
+        offsetWatch = v.scrollView.observe(\.contentOffset, options: [.new]) { sv, _ in
+            MainActor.assumeIsolated { if sv.contentOffset != .zero { sv.contentOffset = .zero } }
+        }
+        NoFormAccessoryBar.apply(v)
+        apply?()
     }
 }
 

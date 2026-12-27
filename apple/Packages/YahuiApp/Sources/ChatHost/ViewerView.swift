@@ -40,8 +40,8 @@ extension ViewerController {
 /// The viewer's web view in SwiftUI: a container that takes the kept web
 /// view in (the panel beside the panes, the maximised overlay, the sheet),
 /// with the system player over the page's media area for the tab shown
-/// (`ViewerMedia.shown`). Several containers may take the one web view in
-/// turn: the player shows in the one that has it.
+/// (`ViewerMedia.shown`). Of several containers of the one web view the newest
+/// has it (`WebViewport.claim`): the player shows in the one that has it.
 #if os(macOS)
 public struct ViewerView: NSViewRepresentable {
     let controller: ViewerController
@@ -70,15 +70,13 @@ public final class ViewerHostView: NSView {
     func host(_ c: ViewerController?) {
         if controller === c { show(); return }
         if let old = controller {
-            if old.viewport.superview === self { old.viewport.removeFromSuperview() }
+            old.viewport.release(self)
             old.endMediaIfGone()
         }
         controller = c
         generation += 1
         guard let c else { return hide() }
-        addSubview(c.viewport, positioned: .below, relativeTo: nil)
-        c.viewport.fit(in: self)
-        needsLayout = true
+        c.viewport.claim(self)
         observe(c, generation)
         show()
     }
@@ -198,6 +196,11 @@ public final class ViewerHostView: NSView {
     #endif
 }
 
+extension ViewerHostView: WebViewportHost {
+    var viewportParent: WebViewportBase { self }
+    func holdChanged(_ holds: Bool) { if holds { show() } else { hide() } }
+}
+
 /// AVKit's full screen and picture in picture, for the host. Picture in picture keeps the window
 /// where it is (AVKit would miniaturise it).
 @MainActor private final class PlayerEvents: NSObject, AVPlayerViewDelegate, AVPlayerViewPictureInPictureDelegate {
@@ -277,15 +280,13 @@ public final class ViewerHostController: UIViewController {
         loadViewIfNeeded()
         if controller === c { show(); return }
         if let old = controller {
-            if old.viewport.superview === view { old.viewport.removeFromSuperview() }
+            old.viewport.release(self)
             old.endMediaIfGone()
         }
         controller = c
         generation += 1
         guard let c else { return hide() }
-        view.insertSubview(c.viewport, at: 0)
-        c.viewport.fit(in: view)
-        view.setNeedsLayout()
+        c.viewport.claim(self)
         observe(c, generation)
         show()
     }
@@ -434,6 +435,11 @@ public final class ViewerHostController: UIViewController {
                 "resting_pinches": resting.count, "full_screen_up": MediaFullScreen.isUp]
     }
     #endif
+}
+
+extension ViewerHostController: WebViewportHost {
+    var viewportParent: WebViewportBase { view }
+    func holdChanged(_ holds: Bool) { if holds { show() } else { hide() } }
 }
 
 /// AVKit's full-screen presentation, for the container.

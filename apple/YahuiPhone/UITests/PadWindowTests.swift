@@ -13,6 +13,7 @@ import XCTest
 //   (YAHUI_CTL `geometry` with YAHUI_UITEST_FRAMES: the views' `debugFrame`s).
 // - Narrower than regular width the window shows the iPhone's layout on the same workspace; widened,
 //   the window's layout on it again.
+// - A chat plate's page shows its conversation in both layouts, at every change between them.
 // - Settings open on a page stays up, on that page, while the window turns narrow and wide again.
 // - A plate carried onto a tab that springs open and let go beside the window (the system cancels the
 //   drag) leaves the app running with nothing carried.
@@ -356,6 +357,52 @@ final class PadWindowTests: XCTestCase {
         XCTAssertTrue(sidebarButton.waitForExistence(timeout: 10), "the window's layout again at \(win.width) pt")
         XCTAssertTrue(label("bench").waitForExistence(timeout: 10), "on the same workspace")
         shot("window-wide-after")
+    }
+
+    /// A chat's page in the window with its conversation: a page that is not the file viewer, inside the window, with
+    /// text. A page no view holds is not in the window at all.
+    func chatShown() -> Bool {
+        let w = win
+        return app.webViews.allElementsBoundByIndex.contains { p in
+            let f = p.frame
+            return p.label != "File viewer" && f.width > 100 && f.height > 30 && w.intersects(f) && p.staticTexts.count > 0
+        }
+    }
+
+    /// The chat's page stays in the window, read several times over about three seconds.
+    func chatStays(_ tag: String) {
+        let end = Date().addingTimeInterval(3)
+        var reads = 0
+        repeat {
+            let shown = chatShown()
+            if !shown { shot("window-chat-\(tag)-gone") }
+            XCTAssertTrue(shown, "\(tag): the chat's conversation still on screen at read \(reads + 1), \(win.width) pt")
+            reads += 1
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        } while Date() < end || reads < 3
+    }
+
+    // A web chat plate across the layouts, twice: narrowed, the iPhone's layout shows the chat with its conversation;
+    // widened again, the plate shows it within a second and keeps it. Each layout change builds the other layout's
+    // views of the same page; the page stays with the newest view that shows it.
+    func test4bTheChatKeepsItsPageAcrossTheLayouts() throws {
+        launch()
+        let row = el("home.row.kingfish")
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "kingfish in the sidebar")
+        row.tap()
+        XCTAssertTrue(waitFor(20) { self.chatShown() }, "kingfish's chat plate with its conversation")
+        shot("window-chat-wide-0")
+        for round in 1...2 {
+            guard resize(width: 420, tolerance: 150) else { throw XCTSkip("the window could not be resized from its corner") }
+            XCTAssertTrue(waitFor(10) { !self.sidebarButton.exists }, "round \(round): the iPhone's layout at \(win.width) pt")
+            XCTAssertTrue(waitFor(5) { self.chatShown() }, "round \(round): the chat's conversation in the iPhone's layout")
+            shot("window-chat-narrow-\(round)")
+            resize(width: 2000)
+            XCTAssertTrue(sidebarButton.waitForExistence(timeout: 10), "round \(round): the window's layout again at \(win.width) pt")
+            XCTAssertTrue(waitFor(1) { self.chatShown() }, "round \(round): the chat plate's conversation within a second")
+            shot("window-chat-wide-\(round)")
+            chatStays("round \(round) wide")
+        }
     }
 
     // Settings open on a page while the window turns narrow and wide again: Settings stays up, on that page (the

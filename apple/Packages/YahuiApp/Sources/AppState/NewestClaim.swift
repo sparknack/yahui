@@ -1,5 +1,5 @@
-/// One thing that several views may ask to show while only one can show it: a chat's or a viewer's canvas, a
-/// terminal's surface, the terminal view of a session pool. While the interface changes between two layouts (a
+/// One thing that several views may ask to show while only one can show it: a chat's or a viewer's canvas or kept web
+/// page, a terminal's surface, the terminal view of a session pool. While the interface changes between two layouts (a
 /// foldable iPhone unfolded or folded, an iPad window resized across the width that changes it), the views of both
 /// layouts are alive for a moment, and SwiftUI updates and takes them down in an order nothing can rely on.
 ///

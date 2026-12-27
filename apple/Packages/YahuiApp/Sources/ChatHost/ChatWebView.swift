@@ -15,9 +15,44 @@ typealias WebViewportBase = NSView
 typealias WebViewportBase = UIView
 #endif
 
+/// A view that shows a kept page (a chat's or a file viewer's): one of the claimants of the page's viewport
+/// (`WebViewport.claim`).
+@MainActor protocol WebViewportHost: AnyObject {
+    /// The view the viewport goes into, under its other subviews.
+    var viewportParent: WebViewportBase { get }
+    /// The host has the viewport from now on (true), or no longer (false). It can have it back without an update of its
+    /// own (the newer host went), so what it sets on the page is set here.
+    func holdChanged(_ holds: Bool)
+}
+
 /// The page stays in this view for its lifetime. Only the viewport changes
 /// hosts. Wait for real bounds before reflowing a long document.
+///
+/// Its hosts claim it by `NewestClaim`: the newest live one has it, and when that one goes the newest remaining one
+/// has it back at once.
 final class WebViewport: WebViewportBase {
+    private lazy var claims = NewestClaim<any WebViewportHost> { [weak self] old, new in
+        guard let self else { return }
+        if let new { self.move(into: new.viewportParent) } else { self.removeFromSuperview() }
+        old?.holdChanged(false)
+        new?.holdChanged(true)
+    }
+
+    func claim(_ host: any WebViewportHost) { claims.claim(host) }
+    func release(_ host: any WebViewportHost) { claims.release(host) }
+
+    /// From one host straight into the next: the page is in no moment without a superview.
+    private func move(into parent: WebViewportBase) {
+        #if os(macOS)
+        parent.addSubview(self, positioned: .below, relativeTo: nil)
+        parent.needsLayout = true
+        #else
+        parent.insertSubview(self, at: 0)
+        parent.setNeedsLayout()
+        #endif
+        fit(in: parent)
+    }
+
     func install(_ page: WKWebView) {
         #if os(macOS)
         page.autoresizingMask = [.width, .height]
@@ -1182,19 +1217,16 @@ extension KeyboardHandoff {
 
 
 public final class ChatHostView: NSView {
-    private weak var hosted: WKWebView?
-    private var viewport: NSView?
+    /// The page's viewport this view claims (`WebViewport.claim`).
+    private weak var viewport: WebViewport?
+
+    /// A replacement host can start at zero size: the last useful viewport is kept until layout (`WebViewport.fit`)
+    /// instead of reflowing the transcript twice.
     public override func layout() {
         super.layout()
-        fitViewport()
+        viewport?.fit(in: self)
     }
 
-    /// A replacement host can start at zero size. Preserve the last useful
-    /// viewport until layout instead of reflowing the transcript twice.
-    private func fitViewport() {
-        guard let viewport, viewport.superview === self, !bounds.isEmpty else { return }
-        if viewport.frame != bounds { viewport.frame = bounds }
-    }
     /// The pane's claim of the keyboard, run again once the view is in a window (the switch's first update
     /// comes before it is).
     var onWindow: (@MainActor () -> Void)?
@@ -1205,17 +1237,17 @@ public final class ChatHostView: NSView {
     }
 
     func host(_ v: WKWebView?) {
-        if hosted === v, viewport?.superview === self { return }
-        if viewport?.superview === self { viewport?.removeFromSuperview() }
-        viewport = nil
-        hosted = v
-        guard let v else { return }
-        let parent = v.superview as? WebViewport ?? v
-        viewport = parent
-        addSubview(parent)
-        fitViewport()
-        needsLayout = true
+        let next = v?.superview as? WebViewport
+        guard next !== viewport else { return }
+        viewport?.release(self)
+        viewport = next
+        next?.claim(self)
     }
+}
+
+extension ChatHostView: WebViewportHost {
+    var viewportParent: WebViewportBase { self }
+    func holdChanged(_ holds: Bool) {}
 }
 
 #endif

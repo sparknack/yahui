@@ -19,13 +19,15 @@
 //!   (`route_changed`), the hub connection or the hub's link to the machine
 //!   dropping (`hub_disconnected`, `runtime_offline`), a native reconnect the
 //!   source gave up on — the library opens the same target again on the
-//!   machine's current route with the current size, and the caller gets
+//!   machine's current route with the current size, sends it the view's
+//!   latest theme as its first input, and the caller gets
 //!   [`ViewEvent::Reset`] (`reopened: true`), the new membership and new
 //!   `full` frames: at most a repaint. The view id changes
 //!   ([`View::view_id`] is the current one); nothing else does. Input while
 //!   the view is being reopened is refused at once ([`NotReady::Recovering`]),
-//!   never queued for later. The view ends for the caller only for a final
-//!   reason: closed by the caller, target gone or stale, forbidden, client
+//!   never queued for later; a size and a theme are the view's state and
+//!   only set what the reopen uses. The view ends for the caller only for a
+//!   final reason: closed by the caller, target gone or stale, forbidden, client
 //!   shutdown, or recovery failing ([`RecoveryOptions`] bounds it).
 //! - **Input.** Typed methods valid for the view's mode: rendered views take
 //!   semantic batches (keys, committed text, paste, mouse), stream views
@@ -601,6 +603,9 @@ struct CoreState {
     /// (merged over all resizes, kept for the current members only: what the
     /// view holds; a reopen sends it).
     size: ViewSize,
+    /// The latest theme given, state like the size: a new protocol view
+    /// knows none, so a reopen sends it as the view's first input.
+    theme: Option<Theme>,
     next_sid: u64,
     queue: VecDeque<InputItem>,
     next_item: u64,
@@ -709,6 +714,7 @@ impl ViewCore {
                 phase: Phase::Recovering,
                 mode,
                 size,
+                theme: None,
                 next_sid: 1,
                 queue: VecDeque::new(),
                 next_item: 1,
@@ -766,6 +772,24 @@ impl ViewCore {
             uncertain: false,
             draining: false,
         }));
+        if reopened {
+            // The new protocol view knows no theme: the view's one goes
+            // first, ahead of anything the caller sends once it sees the
+            // reset (a focus that brings the view to the front).
+            if let Some(t) = st.theme.clone() {
+                let id = st.next_item;
+                st.next_item += 1;
+                st.queue.push_front(InputItem {
+                    id,
+                    terminal: None,
+                    input: TerminalViewInput::Theme(t),
+                    waiters: Vec::new(),
+                    report: false,
+                    at: Instant::now(),
+                    retried: false,
+                });
+            }
+        }
         drop(st);
         self.wake.notify_one();
         Some(Arc::new(ViewSink {
@@ -1036,6 +1060,10 @@ impl ViewCore {
             }),
             _ => None,
         };
+        let theme = match &input {
+            TerminalViewInput::Theme(t) => Some(t.clone()),
+            _ => None,
+        };
         match &st.phase {
             Phase::Closed(code, message) => {
                 return Err(ViewError::Closed {
@@ -1044,23 +1072,28 @@ impl ViewCore {
                 })
             }
             Phase::Recovering => {
+                if resize.is_none() && theme.is_none() {
+                    return Err(ViewError::not_ready(
+                        NotReady::Recovering,
+                        "the view is being reopened",
+                    ));
+                }
+                // A size and a theme are state: the reopen uses them.
                 if let Some(size) = resize {
-                    // A size is state: the reopen uses it.
                     st.size = ViewSize {
                         terminals: merge_sizes(&st.size.terminals, &size.terminals),
                         ..size
                     };
-                    let id = st.next_item;
-                    st.next_item += 1;
-                    if let Some(w) = waiter {
-                        let _ = w.send(Ok(()));
-                    }
-                    return Ok(id);
                 }
-                return Err(ViewError::not_ready(
-                    NotReady::Recovering,
-                    "the view is being reopened",
-                ));
+                if theme.is_some() {
+                    st.theme = theme;
+                }
+                let id = st.next_item;
+                st.next_item += 1;
+                if let Some(w) = waiter {
+                    let _ = w.send(Ok(()));
+                }
+                return Ok(id);
             }
             Phase::Open(s) => {
                 if let Some(t) = terminal.filter(|_| input.targets_terminal()) {
@@ -1082,6 +1115,9 @@ impl ViewCore {
         if let TerminalViewInput::Visibility { visible } = &input {
             // From now on (in input order): a hidden view is never reopened.
             st.hidden = !visible;
+        }
+        if theme.is_some() {
+            st.theme = theme;
         }
         if let Some(size) = resize {
             st.size = ViewSize {
@@ -1513,6 +1549,9 @@ fn finish_drain(s: &mut Session, inflight: &VecDeque<InFlight>) {
 ///   for each terminal its newest own size (the same item id is returned).
 ///   During a reopen a resize only sets the size the reopen uses. A reopen
 ///   asks for every terminal's last own size, as the view held them.
+/// - **The theme is state** like the size: the latest one given is the
+///   first input of a reopened view, before anything queued after the
+///   reset; during a reopen a theme only sets it.
 #[derive(Clone)]
 pub struct ViewInputs {
     core: Arc<ViewCore>,
@@ -1953,6 +1992,8 @@ impl View {
         .await
     }
 
+    /// The view's terminal theme; kept, like the size, for a reopened
+    /// view, which gets it first (see [`ViewInputs`]).
     pub async fn theme(&self, theme: Theme) -> Result<(), ViewError> {
         self.send(None, TerminalViewInput::Theme(theme)).await
     }

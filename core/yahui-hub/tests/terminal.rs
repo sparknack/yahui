@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use yahui_client::{
     ClientOptions, ConnectOptions, Key, NotReady, Target, View, ViewError, ViewEvent,
 };
-use yahui_protocol::terminal::{Base64Bytes, TerminalViewInput};
+use yahui_protocol::terminal::{Base64Bytes, TerminalViewInput, Theme};
 use yahui_protocol::{MachineId, TerminalId};
 
 /// A client whose sockets have a small receive buffer, so that a paused
@@ -911,6 +911,58 @@ async fn link_loss_and_hub_loss_reopen_views_without_replay() {
     assert_eq!(short.recoveries().count, 1);
     let e = short.type_text(&t, "x").await.unwrap_err();
     assert!(matches!(e, ViewError::Closed { .. }), "{e}");
+}
+
+fn test_theme(appearance: &str, foreground: &str, background: &str) -> Theme {
+    Theme {
+        appearance: appearance.into(),
+        foreground: foreground.into(),
+        background: background.into(),
+        palette: vec![foreground.to_owned(); 16],
+    }
+}
+
+/// The theme is view state like the size: a reopened view gets the latest
+/// theme, also one given while it was being reopened, as its first input,
+/// ahead of what the caller sends once it sees the reset.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_reopened_view_gets_the_latest_theme_first() {
+    let w = World::new();
+    let mut a = w.source("A").start();
+    let b = w.source("B").start();
+    let ha = w.hub("HA", &b, &[&a]).start();
+    let am = a.machine_id();
+    let cl = client(vec![ha.device("phone", "control")]);
+    wait_machines(&cl, &[am.clone(), b.machine_id()]).await;
+
+    let (mut v, terms) = open_tab(&cl, &am, "main", "run").await;
+    let t = terms[0].clone();
+    v.wait_ready(t.as_str(), TIMEOUT).await.unwrap();
+    v.theme(test_theme("light", "#24292f", "#ffffff"))
+        .await
+        .unwrap();
+    a.kill();
+    wait_recovering(&mut v).await;
+    let dark = test_theme("dark", "#c5c8c6", "#1b1d22");
+    let during = v
+        .inputs()
+        .enqueue(None, TerminalViewInput::Theme(dark.clone()));
+    a.restart();
+    assert_eq!(wait_reopened(&mut v, 0).await, "runtime_offline");
+    v.focus(true).await.unwrap();
+    let fv = fake_views(&a);
+    assert_eq!(fv.len(), 1);
+    let inputs = a.call("fake.view_inputs", json!({"view_id": fv[0]["view_id"]}));
+    let kinds: Vec<_> = inputs
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["type"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(kinds, ["theme", "focus"], "{inputs}");
+    assert_eq!(inputs[0]["theme"], json!(dark), "{inputs}");
+    // During the reopen a theme only set the view's theme.
+    during.unwrap();
 }
 
 /// A hidden view (`visibility`) goes through the hub to the source, and the

@@ -162,7 +162,12 @@ final class ScreenPlacesView: UIView {
             let leading = edge == .leading
             let onRight = leading == (effectiveUserInterfaceLayoutDirection == .rightToLeft)
             let side: NSDirectionalRectEdge = leading ? .leading : .trailing
+            // The form without an extent came with the iOS 27.2 SDK (Swift 6.4.2); the 27.1 SDK has only this one.
+            #if compiler(>=6.4.2)
             let region: UIView.LayoutRegion = if #available(iOS 27.2, *) { .bar(onEdge: side) } else { .bar(onEdge: side, extent: 0) }
+            #else
+            let region: UIView.LayoutRegion = .bar(onEdge: side, extent: 0)
+            #endif
             let frame = layoutGuide(for: region).layoutFrame
             if frame.width > 0, frame.height > 0 { places.sideBar = .init(frame: frame, onRight: onRight) }
         }

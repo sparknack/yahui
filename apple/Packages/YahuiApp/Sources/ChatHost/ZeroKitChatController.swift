@@ -515,6 +515,7 @@ import simd
     }
     /// The inline pieces of the last frame; recorded only while not nil.
     var drawnInlinePieces: [DrawnInlinePiece]?
+    var selectionDragPoint: CGPoint?
     var isSelectingText = false
     var isDraggingScrollbar = false
     var scrollbarGrabOffsetY: CGFloat = 0
@@ -1315,6 +1316,10 @@ import simd
         } else {
             clampScrollOverscroll()
         }
+
+#if os(macOS)
+        if stepSelectionScroll(dt: dt, viewport: viewportPt) { active = true }
+#endif
 
         if scrollbarHoldRemaining > 0 {
             scrollbarHoldRemaining = max(0, scrollbarHoldRemaining - max(0, dt))
@@ -4446,6 +4451,11 @@ import simd
             }
         }
 
+#if os(macOS)
+        // The new frame has registered newly exposed lines. Extend the
+        // moving end before drawing highlights, retaining the drag anchor.
+        updateSelectionDrag()
+#endif
         if textSelection.hasSelection {
             for selRect in textSelection.selectionRects(atlas: ctx.atlas) {
                 let clipped = clipSelectionRect(selRect).intersection(rowClip)

@@ -2272,6 +2272,79 @@ struct ZeroKitChatTests {
     }
 
     @MainActor
+    @Test func chatSelectionScrollsAtEdgesAndStopsOnRelease() throws {
+        let size = CGSize(width: 1100, height: 260)
+        let (c, container, canvas) = try Self.renderSelectionFixture(size: size)
+        _ = container // Keep the canvas host alive throughout the drag.
+        let line = try #require(c.textSelection.lines.first { $0.rectPt.midY > 30 && $0.rectPt.midY < 200 })
+        #expect(c.handlePointerDown(pointPt: Self.caretPoint(line, 0, atlas: canvas.compositor.atlas), clickCount: 1, modifiers: []))
+        let anchor = c.textSelection.anchor
+        let bottom = CGPoint(x: 200, y: 280)
+        c.handlePointerDrag(pointPt: bottom)
+        let head = c.textSelection.head
+        let initialCopy = c.textSelection.selectedText { c.rowSelectionText(at: $0)?.text }
+        for i in 0..<30 {
+            _ = c.step(dt: 1 / 60, viewportPt: size, now: Double(i) / 60)
+            _ = try canvas.captureHeadlessSnapshot(scaleOverride: 2)
+        }
+        #expect(c.scroll.offset > 40, "a stationary pointer below the viewport keeps scrolling")
+        #expect(c.textSelection.anchor == anchor)
+        #expect(c.textSelection.head != head, "newly exposed text extends the selection")
+        let expandedCopy = c.textSelection.selectedText { c.rowSelectionText(at: $0)?.text }
+        #expect(expandedCopy.hasPrefix(initialCopy) && expandedCopy.count > initialCopy.count,
+                "copy includes the newly exposed text and retains the original prefix")
+        let down = c.scroll.offset
+        c.handlePointerDrag(pointPt: CGPoint(x: 200, y: -20))
+        for i in 30..<40 {
+            _ = c.step(dt: 1 / 60, viewportPt: size, now: Double(i) / 60)
+            _ = try canvas.captureHeadlessSnapshot(scaleOverride: 2)
+        }
+        #expect(c.scroll.offset < down)
+        c.handlePointerDrag(pointPt: CGPoint(x: 200, y: 130))
+        let middle = c.scroll.offset
+        _ = c.step(dt: 0.1, viewportPt: size, now: 1)
+        #expect(c.scroll.offset == middle, "no edge scrolling in the middle")
+        c.handlePointerDrag(pointPt: bottom)
+        c.handlePointerUp(pointPt: bottom)
+        let released = c.scroll.offset
+        _ = c.step(dt: 0.1, viewportPt: size, now: 2)
+        #expect(c.scroll.offset == released, "release stops scrolling")
+        #expect(c.selectionDragPoint == nil)
+        // At either end, no overscroll and no ongoing animation request.
+        c.isSelectingText = true
+        c.selectionDragPoint = bottom
+        c.scroll.snapTo(c.scroll.maxOffset)
+        #expect(!c.stepSelectionScroll(dt: 1, viewport: size))
+        #expect(c.scroll.offset == c.scroll.maxOffset)
+        c.selectionDragPoint = CGPoint(x: 200, y: -20)
+        c.scroll.snapTo(0)
+        #expect(!c.stepSelectionScroll(dt: 1, viewport: size))
+        #expect(c.scroll.offset == 0)
+        c.handlePointerUp(pointPt: .zero)
+    }
+
+    @MainActor
+    @Test func chatSelectionClickKeepsFollowingTheEnd() throws {
+        let size = CGSize(width: 1100, height: 260)
+        let (c, container, canvas) = try Self.renderSelectionFixture(size: size)
+        _ = container
+        c.isAutoFollow = true
+        c.scroll.snapTo(c.scroll.maxOffset)
+        _ = try canvas.captureHeadlessSnapshot(scaleOverride: 2)
+        let line = try #require(c.textSelection.lines.first { $0.rectPt.midY > 30 && $0.rectPt.midY < 200 })
+        let p = Self.caretPoint(line, 0, atlas: canvas.compositor.atlas)
+        #expect(c.handlePointerDown(pointPt: p, clickCount: 1, modifiers: []))
+        _ = try canvas.captureHeadlessSnapshot(scaleOverride: 2)
+        c.handlePointerUp(pointPt: p)
+        #expect(c.isAutoFollow, "a plain click is no selection: the chat still follows its end")
+        // A drag that extends the selection stops following.
+        #expect(c.handlePointerDown(pointPt: p, clickCount: 1, modifiers: []))
+        c.handlePointerDrag(pointPt: CGPoint(x: p.x + 200, y: p.y + 30))
+        #expect(!c.isAutoFollow)
+        c.handlePointerUp(pointPt: CGPoint(x: p.x + 200, y: p.y + 30))
+    }
+
+    @MainActor
     @Test func chatDragFromBlankSpaceSelectsFromTheNearestTextPosition() throws {
         let (controller, _, canvas) = try Self.renderSelectionFixture()
         let atlas = canvas.compositor.atlas

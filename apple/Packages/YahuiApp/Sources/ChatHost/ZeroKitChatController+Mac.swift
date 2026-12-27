@@ -174,6 +174,7 @@ extension ZeroKitChatController {
     }
 
     public func handlePointerDown(pointPt: CGPoint, clickCount: Int, modifiers: KeyModifiers) -> Bool {
+        selectionDragPoint = nil
         hideHoverTip()
         stopEndRise()
         if lastScrollbarThumb.height > 1 && lastScrollbarThumb.insetBy(dx: -5, dy: -4).contains(pointPt) {
@@ -219,6 +220,8 @@ extension ZeroKitChatController {
         let target = isOnNestedScrollbar(pointPt) ? pointPt : (textSelection.nearestTextPoint(to: pointPt) ?? pointPt)
         if textSelection.beginDrag(at: target, atlas: atlas) {
             isSelectingText = true
+            selectionDragPoint = pointPt
+            scroll.snapTo(scroll.offset)
             updatePointer(at: pointPt, hoveredID: lastHoverID)
             requestRender()
             return true
@@ -253,14 +256,55 @@ extension ZeroKitChatController {
             requestRender(immediateWake: true)
             return
         }
-        if isSelectingText, let atlas = lastAtlas, let target = textSelection.nearestTextPoint(to: pointPt) {
-            textSelection.updateDrag(at: target, atlas: atlas)
+        if isSelectingText {
+            selectionDragPoint = pointPt
+            updateSelectionDrag()
+            requestRender(immediateWake: true)
+        }
+    }
+
+    /// Keep moving while the held pointer rests at an edge, without
+    /// depending on additional mouseDragged events. Do not leave inertia.
+    func stepSelectionScroll(dt: Float, viewport: CGSize) -> Bool {
+        guard isSelectingText, textSelection.anchor != nil,
+              !isOffsetExternal, let point = selectionDragPoint else { return false }
+        let top = contentInsetTop + bannerSpaceAtLayout
+        let bottom = Float(viewport.height) - contentInsetBottom
+        guard bottom > top else { return false }
+        let band = min(Float(32), (bottom - top) / 4)
+        let y = Float(point.y)
+        let direction: Float
+        if y < top + band { direction = -min(1, (top + band - y) / band) }
+        else if y > bottom - band { direction = min(1, (y - bottom + band) / band) }
+        else { return false }
+        let before = scroll.offset
+        let next = max(0, min(scroll.maxOffset, before + direction * 600 * min(max(0, dt), 0.05)))
+        guard next != before else { return false }
+        isAutoFollow = false
+        scroll.snapTo(next)
+        flashScrollbar()
+        captureScrollAnchor()
+        checkLoadEarlier()
+        return true
+    }
+
+    func updateSelectionDrag() {
+        guard isSelectingText, let point = selectionDragPoint, let atlas = lastAtlas else { return }
+        let top = CGFloat(contentInsetTop + bannerSpaceAtLayout)
+        let bottom = max(top, CGFloat(lastViewportH - contentInsetBottom) - 1)
+        let clamped = CGPoint(x: point.x, y: min(bottom, max(top, point.y)))
+        guard let target = textSelection.nearestTextPoint(to: clamped) else { return }
+        let before = textSelection.head
+        textSelection.updateDrag(at: target, atlas: atlas)
+        if before != textSelection.head {
+            // A selection being extended holds the text still; a plain click keeps following the end.
+            isAutoFollow = false
             textSelectionDidChange()
-            requestRender()
         }
     }
 
     public func handlePointerUp(pointPt: CGPoint) {
+        selectionDragPoint = nil
         if let p = pendingMediaPress {
             pendingMediaPress = nil
             if !p.didDrag {
@@ -271,7 +315,8 @@ extension ZeroKitChatController {
         }
         let wasDragging = isDraggingScrollbar
         isDraggingScrollbar = false
-        if wasDragging {
+        if wasDragging || isSelectingText {
+            captureScrollAnchor()
             scheduleSaveReadingPosition()
         }
         let wasSelecting = isSelectingText

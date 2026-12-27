@@ -1146,7 +1146,9 @@ fn claude_input_box_draft_menus_and_pickers() {
     }
     // A prompt queued while Claude works: the box shows a faint
     // placeholder ("Press up to edit queued messages", the cursor cell on
-    // its first letter): empty in a styled read, a draft in a text-only one.
+    // its first letter): empty in a styled read. A text-only read tells it
+    // by its words (`claude_queued_messages`); this capture's words are
+    // masked, so its text-only read is typed text.
     assert_eq!(claude::read(&ansi("claude", "queued-while-working")).word(), "input_empty");
     assert_eq!(claude::read(&text("claude", "queued-while-working")).word(), "draft");
     assert_eq!(claude::read(&text("claude", "slash-menu")), ScreenState::Menu { menu: MenuKind::Slash, dismiss: None });
@@ -1808,6 +1810,30 @@ fn claude_queued_messages() {
     // The box: empty (the faint placeholder) while held, and after.
     for name in ["queued-two", "queued-one", "queued-two-sent"] {
         assert_eq!(claude::read(&ansi("claude", name)).word(), "input_empty", "{name}");
+    }
+    // Read without styles (herdr-core's `terminal.read`; Claude Code
+    // 2.1.357 in a herdr-core terminal of 200 columns draws the same rows):
+    // the placeholder's words under the hint row are the empty box, not a
+    // draft. Before: `draft`, so every message sent while Claude Code worked
+    // turned sending off until it took the message.
+    for name in ["queued-two", "queued-one"] {
+        assert_eq!(claude::read(&text("claude", name)).word(), "input_empty", "{name} (text)");
+    }
+    let one = fixture("claude", "queued-one");
+    // The mark and a no-break space, as drawn.
+    let box_row = "❯\u{a0}Press up to edit queued messages\n";
+    assert!(one.contains(box_row) && one.contains("  ⎿  Queued · ctrl+enter to send now\n"));
+    // Wrapped in a narrow pane (rows written by hand): the words still.
+    let wrapped = one.replace(box_row, "❯\u{a0}Press up to edit\n  queued messages\n");
+    assert_eq!(claude::read(&Screen::from_text(&wrapped)).word(), "input_empty");
+    // Typed text in the box while messages are held, more than the
+    // placeholder's words, or the words without the hint row above: a draft.
+    for (what, s) in [
+        ("typed while held", one.replace(box_row, "❯\u{a0}check the logs\n")),
+        ("more words", one.replace(box_row, "❯\u{a0}Press up to edit queued messages now\n")),
+        ("no hint row", one.replace("  ⎿  Queued · ctrl+enter to send now\n", "\n")),
+    ] {
+        assert_eq!(claude::read(&Screen::from_text(&s)).word(), "draft", "{what}");
     }
     for name in ["queued-while-working", "idle-empty", "draft", "running-bash", "permission-bash"] {
         assert!(q(&text("claude", name)).is_empty(), "{name}");

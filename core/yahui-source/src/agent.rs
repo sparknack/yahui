@@ -5645,6 +5645,32 @@ mod delivery_tests {
         assert_eq!(r.submit_unavailable(), Some(UnavailableReason::DraftPresent));
     }
 
+    /// A message sent while Claude Code works is held, and its box then
+    /// shows the held messages' placeholder. Read without styles
+    /// (herdr-core's `terminal.read`), the read after the prompt records the
+    /// empty box: sending stays on, and a further message is typed. Before:
+    /// that read was a draft, so `draft_present` stood until Claude Code
+    /// took the message, and the further message was refused.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_held_messages_placeholder_read_without_styles_is_no_draft() {
+        let r = rig("working", true).await;
+        let held = claude_fixture("queued-one.txt");
+        assert!(!held.contains('\x1b'), "a read without styles");
+        r.set_screen(json!({"text": claude_fixture("running-bash.txt"), "after": held}));
+        let cmd = r.gate("cmd_1");
+        let adm = r.admitted("Please also run the linter.");
+        r.svc.deliver_prompt(&adm).await.unwrap();
+        r.svc.finish(&r.id, &cmd, Delivered::Settled);
+        r.svc.after_typed(&adm).await;
+        assert_eq!(r.submit_unavailable(), None);
+        // The next message goes in over the placeholder.
+        let cmd = r.gate("cmd_2");
+        r.svc.deliver_prompt(&r.admitted("Then list the changed files.")).await.unwrap();
+        r.svc.finish(&r.id, &cmd, Delivered::Settled);
+        assert_eq!(r.typed().len(), 2);
+        assert_eq!(r.submit_unavailable(), None);
+    }
+
     /// A draft in the box before anything is typed: refused with nothing
     /// typed, and the capability says `draft_present` once the gate opens.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -1222,9 +1222,36 @@ fn input(s: &Screen) -> ScreenState {
     // first letter drawn in reverse video and not faint (2.1.332): every
     // visible cell after the `❯` is faint or is the one reverse-video
     // cell, and at least one is faint. A lone reverse-video cell is typed
-    // text with the cursor on it, as is any cell drawn plainly. A text-only
-    // read has no faint cells: a draft, nothing is typed into it.
-    ScreenState::Input { input: composer::content(s, &c, BOX.placeholder) }
+    // text with the cursor on it, as is any cell drawn plainly. A read
+    // without styles has no faint cells: its text is a draft, except the
+    // words of the placeholder drawn while messages are held, under their
+    // hint row ([`holds_only_the_queue_placeholder`]).
+    let input = match composer::content(s, &c, BOX.placeholder) {
+        InputBox::Draft if holds_only_the_queue_placeholder(s, &c) => InputBox::Empty,
+        other => other,
+    };
+    ScreenState::Input { input }
+}
+
+/// The placeholder of Claude Code's empty box while it holds messages
+/// (2.1.332, 2.1.357).
+const QUEUE_PLACEHOLDER: &str = "Press up to edit queued messages";
+
+/// Whether the box `c` holds exactly [`QUEUE_PLACEHOLDER`] (its rows
+/// joined, so also wrapped) with the held messages' hint row above it:
+/// Claude Code draws those words only into an empty box, and only while
+/// it holds messages. This tells the placeholder from typed text in any
+/// read, styled or not (herdr-core's `terminal.read` has no styles).
+fn holds_only_the_queue_placeholder(s: &Screen, c: &composer::Composer) -> bool {
+    let text: Vec<&str> = (c.top..=c.end).map(|r| if r == c.top { s.text(r).strip_prefix('❯').unwrap_or_default() } else { s.text(r) }).collect();
+    squash(&text.join(" ")) == QUEUE_PLACEHOLDER && held_hint(s, c.first()).is_some()
+}
+
+/// The hint row under the held messages ([`QUEUED_HINT`]), at most 8 rows
+/// above the box's upper rule `upper`: below it only the spinner, its tip
+/// and blank rows.
+fn held_hint(s: &Screen, upper: usize) -> Option<usize> {
+    (upper.saturating_sub(8)..upper).rev().find(|i| queued_hint(s.text(*i).trim()))
 }
 
 /// The row under the messages Claude Code holds while it works (2.1.332):
@@ -1256,12 +1283,7 @@ pub fn queue(s: &Screen) -> Vec<Queued> {
         return Vec::new();
     }
     let Some((upper, _)) = input_box(s) else { return Vec::new() };
-    // The hint row: below it only the spinner, its tip and blank rows.
-    let Some(h) = (upper.saturating_sub(8)..upper).rev().find(|i| {
-        queued_hint(s.text(*i).trim())
-    }) else {
-        return Vec::new();
-    };
+    let Some(h) = held_hint(s, upper) else { return Vec::new() };
     // Up from the hint: the held messages are drawn gray as a whole (a
     // prompt already in the turn has its text white), a blank row between
     // two of them. Without styles a blank row ends them: only the last

@@ -1331,6 +1331,9 @@ struct ZeroKitViewerSelectionText {
     public weak var viewer: ZeroKitViewerController?
     /// The canvas the view is drawn in (the Mac's or the touch one).
     public weak var canvasHost: (any ZeroKitCanvasHost)?
+    /// The views that would draw the viewer: the newest live one's canvas is `canvasHost`.
+    public private(set) lazy var canvasClaims = ZeroKitCanvasClaims(host: { [weak self] in self?.canvasHost = $0 },
+                                                                    render: { [weak self] in self?.requestRender(immediateWake: true) })
     /// How the view is used, set by its host. By touch the host's scroll view scrolls it (`setExternalScrolling`)
     /// and its controls are finger sized.
     public var inputIdiom: ZeroKitInputIdiom = .pointer

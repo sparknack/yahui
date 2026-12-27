@@ -1,3 +1,4 @@
+import AppState
 import CoreGraphics
 import SwiftUI
 import ZeroKitCore
@@ -8,6 +9,37 @@ import ZeroKitMac
 import UIKit
 import ZeroKitIOS
 #endif
+
+/// A view that draws a ZeroKit controller (a chat, a viewer) in a canvas of its own: one of the claimants of the
+/// controller's canvas (`ZeroKitCanvasClaims`).
+@MainActor public protocol ZeroKitCanvasClaimant: AnyObject {
+    /// The canvas the claimant draws in.
+    var claimedCanvas: (any ZeroKitCanvasHost)? { get }
+    /// The claimant holds the controller from now on (true), or no longer (false): only the holder's own parts (its
+    /// scroll view, its text, what presents from it) are bound to the controller.
+    func holdChanged(_ holds: Bool)
+}
+
+/// The views that would draw one controller, by `NewestClaim`: the newest live one holds it, and the controller draws
+/// in that view's canvas (`canvasHost`). When the holder changes, the old holder lets go first, then the new one takes
+/// the controller and a frame of it is asked for at once, without waiting for an update of the view.
+@MainActor public final class ZeroKitCanvasClaims {
+    private let claims: NewestClaim<any ZeroKitCanvasClaimant>
+
+    /// `host` sets the controller's canvas; `render` asks it for a frame.
+    public init(host: @escaping @MainActor ((any ZeroKitCanvasHost)?) -> Void, render: @escaping @MainActor () -> Void) {
+        claims = NewestClaim { old, new in
+            old?.holdChanged(false)
+            host(new?.claimedCanvas)
+            new?.holdChanged(true)
+            render()
+        }
+    }
+
+    public func claim(_ c: any ZeroKitCanvasClaimant) { claims.claim(c) }
+    public func release(_ c: any ZeroKitCanvasClaimant) { claims.release(c) }
+    public func holds(_ c: any ZeroKitCanvasClaimant) -> Bool { claims.holds(c) }
+}
 
 /// The canvas a ZeroKit page draws in: `ZeroKitCanvasView` on the Mac, `ZeroKitIOSCanvasView` on touch.
 @MainActor public protocol ZeroKitCanvasHost: AnyObject {

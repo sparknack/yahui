@@ -20,14 +20,15 @@ public struct ZeroKitChatCanvasRepresentable: NSViewRepresentable {
 
     public func makeNSView(context: Context) -> ZeroKitChatContainerView {
         let container = try! ZeroKitChatContainerView(controller: controller)
-        controller.canvasView = container.canvasView
+        controller.canvasClaims.claim(container)
         return container
     }
 
     public func updateNSView(_ container: ZeroKitChatContainerView, context: Context) {
-        if container.canvasView.controller !== controller {
+        if let old = container.canvasView.controller as? ZeroKitChatController, old !== controller {
+            old.canvasClaims.release(container)
             container.canvasView.controller = controller
-            controller.canvasView = container.canvasView
+            controller.canvasClaims.claim(container)
         }
         let appearanceChanged = controller.theme.id != theme.id
             || controller.messageWidth != messageWidth
@@ -47,10 +48,7 @@ public struct ZeroKitChatCanvasRepresentable: NSViewRepresentable {
     }
 
     public static func dismantleNSView(_ container: ZeroKitChatContainerView, coordinator: ()) {
-        if let ctrl = container.canvasView.controller as? ZeroKitChatController,
-           ctrl.canvasView === container.canvasView {
-            ctrl.canvasView = nil
-        }
+        (container.canvasView.controller as? ZeroKitChatController)?.canvasClaims.release(container)
     }
 }
 

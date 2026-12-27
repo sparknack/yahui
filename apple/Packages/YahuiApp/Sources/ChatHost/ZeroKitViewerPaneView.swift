@@ -26,7 +26,7 @@ import ZeroKitMac
         super.init(frame: .zero)
         wantsLayer = true
         layer?.backgroundColor = nil
-        controller.canvasController.canvasHost = view
+        controller.canvasController.canvasClaims.claim(self)
     }
 
     @available(*, unavailable)
@@ -231,15 +231,15 @@ public struct ZeroKitViewerCanvasRepresentable: NSViewRepresentable {
     let mediaShownKey: String?
 
     public func makeNSView(context: Context) -> ZeroKitViewerContainerView {
-        let container = try! ZeroKitViewerContainerView(controller: controller)
-        controller.canvasController.canvasHost = container.canvasView
-        return container
+        try! ZeroKitViewerContainerView(controller: controller)
     }
 
     public func updateNSView(_ container: ZeroKitViewerContainerView, context: Context) {
-        if container.canvasView.controller !== controller.canvasController {
+        if container.viewer !== controller {
+            container.viewer?.canvasController.canvasClaims.release(container)
+            container.viewer = controller
             container.canvasView.controller = controller.canvasController
-            controller.canvasController.canvasHost = container.canvasView
+            controller.canvasController.canvasClaims.claim(container)
         }
         let changed = controller.theme.id != theme.id
         controller.setTheme(theme.id)
@@ -253,10 +253,14 @@ public struct ZeroKitViewerCanvasRepresentable: NSViewRepresentable {
     }
 
     public static func dismantleNSView(_ container: ZeroKitViewerContainerView, coordinator: ()) {
-        if container.viewer?.canvasController.canvasHost === container.canvasView {
-            container.viewer?.canvasController.canvasHost = nil
-        }
+        container.viewer?.canvasController.canvasClaims.release(container)
     }
+}
+
+/// One of the views that would draw the viewer (`ZeroKitCanvasClaims`): the newest holds it.
+extension ZeroKitViewerContainerView: ZeroKitCanvasClaimant {
+    public var claimedCanvas: (any ZeroKitCanvasHost)? { canvasView }
+    public func holdChanged(_ holds: Bool) {}
 }
 
 // MARK: - ZeroKitViewerPaneView (SwiftUI Chrome + Metal Body)

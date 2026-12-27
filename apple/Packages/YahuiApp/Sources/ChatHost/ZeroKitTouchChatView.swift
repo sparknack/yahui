@@ -272,22 +272,20 @@ public final class ZeroKitTouchChatHostView: UIView {
         #endif
     }
 
+    /// The chat this view would draw: it claims the chat's canvas (`ZeroKitCanvasClaims`) and draws the chat while it
+    /// holds it. Of the views of one chat (the iPhone's and the iPad's layout for a moment) the newest holds it; an
+    /// update of an older one takes nothing back.
+    private weak var claimed: ZeroKitChatController?
+    /// This view holds `claimed`: its scroll view, its text and the media viewer are the chat's.
+    private var holds = false
+
     func host(_ controller: ZeroKitChatController?, isLight: Bool) {
         guard let canvas else { return }
-        if let controller, controller.inputIdiom != .touch { controller.inputIdiom = .touch }
-        if adapter.chat !== controller {
-            if let old = adapter.chat, old.canvasHost === canvas { old.canvasHost = nil }
-            adapter.chat = controller
-            textView.chat = controller
-            controller?.resetExternalScroll(to: Float(scrollView.contentOffset.y))
-            // A picture tapped opens the viewer over this chat.
-            controller?.onPresentMedia = { [weak self, weak controller] entries, index in
-                guard let self, let controller else { return }
-                ZeroKitTouchMediaViewer.present(entries, at: index, chat: controller, from: self)
-            }
-        }
-        if let controller, controller.canvasHost !== canvas { controller.canvasHost = canvas }
         if canvas.isLightMode != isLight { canvas.isLightMode = isLight }
+        guard claimed !== controller else { return }
+        claimed?.canvasClaims.release(self)
+        claimed = controller
+        controller?.canvasClaims.claim(self)
     }
 
     /// Whether the chat is drawn on screen (`canvasDrawn`).
@@ -299,8 +297,8 @@ public final class ZeroKitTouchChatHostView: UIView {
     private var takenDown = false
 
     /// SwiftUI takes the view down (its plate or page goes): the canvas stops drawing first, so what stays on screen
-    /// until the view leaves the window is its last picture of the conversation; then the chat lets go of it, its
-    /// appearance as it was.
+    /// until the view leaves the window is its last picture of the conversation; then the view lets go of the chat,
+    /// and the chat's newest remaining view, if any, holds it and draws it at once.
     func takeDown() {
         takenDown = true
         updateSuspended()
@@ -311,7 +309,8 @@ public final class ZeroKitTouchChatHostView: UIView {
     /// of the content now). A motion of the scroll view ends where it is on suspend (within the ends), so it does not
     /// run on unseen and jump on return.
     private func updateSuspended() {
-        let suspended = TouchCanvasLife.suspended(inBackground: inBackground, drawn: drawn, takenDown: takenDown)
+        let suspended = TouchCanvasLife.suspended(inBackground: inBackground, drawn: drawn, takenDown: takenDown,
+                                                  superseded: claimed != nil && !holds)
         guard let canvas, canvas.isSuspended != suspended else { return }
         if suspended { adapter.stopMotion() }
         #if DEBUG
@@ -364,6 +363,27 @@ public final class ZeroKitTouchChatHostView: UIView {
         if canvas.isOpaque { canvas.isOpaque = false }
         if canvas.metalLayer.isOpaque { canvas.metalLayer.isOpaque = false }
         if canvas.metalLayer.backgroundColor != nil { canvas.metalLayer.backgroundColor = nil }
+    }
+}
+
+/// The view holds its chat, or a newer view of it does: only the holder's parts are the chat's, and a view that does
+/// not hold it keeps its last picture (its canvas is suspended) until it holds it again or is taken down.
+extension ZeroKitTouchChatHostView: ZeroKitCanvasClaimant {
+    public var claimedCanvas: (any ZeroKitCanvasHost)? { canvas }
+
+    public func holdChanged(_ on: Bool) {
+        holds = on
+        let controller = on ? claimed : nil
+        if let controller, controller.inputIdiom != .touch { controller.inputIdiom = .touch }
+        adapter.chat = controller
+        textView.chat = controller
+        controller?.resetExternalScroll(to: Float(scrollView.contentOffset.y))
+        // A picture tapped opens the viewer over this chat.
+        controller?.onPresentMedia = { [weak self, weak controller] entries, index in
+            guard let self, let controller else { return }
+            ZeroKitTouchMediaViewer.present(entries, at: index, chat: controller, from: self)
+        }
+        updateSuspended()
     }
 }
 
@@ -1298,9 +1318,11 @@ final class ZeroKitTouchStateProbe: UIView {
 /// When a chat's canvas on touch draws: not while the app is in the background (no GPU work there), not while its view
 /// is not drawn on screen (an iPad plate hidden over the keyboard), and never again once its view was taken down. A view
 /// taken down stays on screen until the window's next update removes it; its canvas keeps the last picture it presented,
-/// so the conversation shows until the next content is drawn, never an empty canvas in between.
+/// so the conversation shows until the next content is drawn, never an empty canvas in between. Nor while a newer view
+/// of the same chat holds it (`superseded`: the other layout's, `ZeroKitCanvasClaims`): the older one keeps its last
+/// picture until it holds the chat again or is taken down.
 enum TouchCanvasLife {
-    static func suspended(inBackground: Bool, drawn: Bool, takenDown: Bool) -> Bool {
-        inBackground || !drawn || takenDown
+    static func suspended(inBackground: Bool, drawn: Bool, takenDown: Bool, superseded: Bool = false) -> Bool {
+        inBackground || !drawn || takenDown || superseded
     }
 }

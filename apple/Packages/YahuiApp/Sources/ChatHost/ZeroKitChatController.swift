@@ -249,6 +249,9 @@ import simd
 
     /// The canvas this controller draws in (`ZeroKitCanvasView` on the Mac, `ZeroKitIOSCanvasView` on touch).
     public weak var canvasHost: (any ZeroKitCanvasHost)?
+    /// The views that would draw this chat: the newest live one's canvas is `canvasHost`.
+    public private(set) lazy var canvasClaims = ZeroKitCanvasClaims(host: { [weak self] in self?.canvasHost = $0 },
+                                                                    render: { [weak self] in self?.requestRender(immediateWake: true) })
     /// The pointer `preferredCursor(for:pointPt:)` gives where the pointer is, for the SwiftUI pointer style.
     public let pointer = ZeroKitPointerState()
 #if os(macOS)

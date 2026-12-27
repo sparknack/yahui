@@ -73,8 +73,8 @@ struct SharedSessionPoolTests {
         #expect(shared.pool.current === b && shared.current(for: phone) === b)
     }
 
-    /// A terminal taking the keyboard is the business of the screen that shows the view.
-    @Test func focusGoesToTheScreenThatShowsTheView() {
+    /// A terminal taking the keyboard is the business of the screen that holds the view.
+    @Test func focusGoesToTheScreenThatHoldsTheView() {
         let shared = SharedSessionPool(pool: TerminalSessionPool(makeSurface: surf.factory))
         let c = FakeViewClient()
         let phone = FakeScreen(), window = FakeScreen()
@@ -83,10 +83,48 @@ struct SharedSessionPoolTests {
         shared.display(for: window, client: c, machineId: "m", tabId: "t1")
         shared.terminalFocused("x2")
         #expect(phone.focused == ["x1"] && window.focused == ["x2"])
-        // Leaving hides the view; the screen that showed it last still hears of its terminals.
+        // The window leaves while the pane screen still claims the view: the pane screen holds it again.
         shared.leave(window)
         shared.terminalFocused("x3")
-        #expect(window.focused == ["x2", "x3"] && phone.focused == ["x1"])
+        #expect(window.focused == ["x2"] && phone.focused == ["x1", "x3"])
+    }
+
+    /// The iPad's window displays after the iPhone's pane screen (the Duo unfolded), then the pane screen, still
+    /// alive, displays again (a late update of the layout going away) and leaves: the window keeps the view, shown.
+    @Test func anOlderScreenDisplayingAgainTakesNothingBack() async {
+        let c = FakeViewClient()
+        c.mode = .rendered
+        c.visibility = true
+        let shared = SharedSessionPool(pool: TerminalSessionPool(makeSurface: surf.factory))
+        let phone = FakeScreen(), window = FakeScreen()
+        shared.follow(c)
+        let a = shared.display(for: phone, client: c, machineId: "m", tabId: "t1")!
+        a.open(cols: 40, rows: 30)
+        await waitFor { a.phase == .open }
+        #expect(shared.display(for: window, client: c, machineId: "m", tabId: "t1") === a)
+        #expect(shared.display(for: phone, client: c, machineId: "m", tabId: "t1") == nil, "the older screen takes nothing back")
+        #expect(shared.current(for: window) === a && shared.current(for: phone) == nil)
+        shared.leave(phone)
+        #expect(shared.current(for: window) === a && !a.hidden, "the window's view stays shown")
+    }
+
+    /// The newer screen leaves while an older one still claims the view (the newer layout's view went first): the
+    /// older one holds it at once and its own tab is shown, with no display of its own.
+    @Test func theNewestRemainingScreenHoldsTheViewWhenTheHolderLeaves() async {
+        let c = FakeViewClient()
+        c.mode = .rendered
+        c.visibility = true
+        let shared = SharedSessionPool(pool: TerminalSessionPool(makeSurface: surf.factory))
+        let phone = FakeScreen(), window = FakeScreen()
+        shared.follow(c)
+        let a = shared.display(for: window, client: c, machineId: "m", tabId: "t1")!
+        a.open(cols: 120, rows: 40)
+        await waitFor { a.phase == .open }
+        let b = shared.display(for: phone, client: c, machineId: "m", tabId: "t2")!
+        #expect(a.hidden && shared.current(for: phone) === b)
+        shared.leave(phone)
+        #expect(shared.current(for: window) === a && shared.pool.current === a, "the window holds the view again, its tab shown")
+        await waitFor { !a.hidden }
     }
 
     /// A tab the window draws no terminal of: every view of it closes, the shown one, a hidden one

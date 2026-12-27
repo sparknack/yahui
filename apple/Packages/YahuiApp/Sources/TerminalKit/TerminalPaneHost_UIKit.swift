@@ -54,18 +54,27 @@ public final class SurfaceHostView: UIView {
 
     required init?(coder: NSCoder) { fatalError("not supported") }
 
+    /// The surface this view would host: it claims it (`HostedSurface.holders`) and hosts it while it holds it. Of the
+    /// views of one surface (the iPhone's and the iPad's layout for a moment) the newest holds it; an update of an
+    /// older one takes nothing back. The holder takes the view back on an update when it was moved away meanwhile
+    /// (parked while its tab was hidden).
+    private weak var claimed: HostedSurface?
+
     func host(_ s: HostedSurface?) {
-        guard s !== hosted || s?.view.superview !== rowsShown else { return }
-        if let old = hosted?.view, old.superview === rowsShown {
-            old.onKeyBarChange = nil
-            old.tapFocusesOnly = nil
-            old.onFocusTap = nil
-            old.pressFocusesOnly = nil
-            old.linkOwner = nil
-            letGo(old)
+        if s !== claimed {
+            if let old = claimed { old.holders.release(self) }
+            claimed = s
+            s?.holders.claim(self)
         }
+        if let s, s.holders.holds(self) { attach(s) }
+        if hosted == nil { onKeyBar?(nil) }
+    }
+
+    /// The surface's view in this host, wired to it.
+    private func attach(_ s: HostedSurface) {
+        guard s !== hosted || s.view.superview !== rowsShown else { return }
+        if hosted !== s { detach() }
         hosted = s
-        guard let s else { onKeyBar?(nil); return }
         s.host = self
         // Moved, not removed first: a terminal moved within its window keeps the keyboard, a removed one gives it up.
         if s.view.superview !== rowsShown { rowsShown.addSubview(s.view) }
@@ -80,6 +89,19 @@ public final class SurfaceHostView: UIView {
             DispatchQueue.main.async { [weak s] in _ = s?.view.becomeFirstResponder() }
         }
         claimSoon()
+    }
+
+    /// The hosted surface's view leaves this host (another holds it now, or this one let go).
+    private func detach() {
+        if let old = hosted?.view, old.superview === rowsShown {
+            old.onKeyBarChange = nil
+            old.tapFocusesOnly = nil
+            old.onFocusTap = nil
+            old.pressFocusesOnly = nil
+            old.linkOwner = nil
+            letGo(old)
+        }
+        hosted = nil
     }
 
     /// Takes the terminal `v` out of this host. One that holds the keyboard keeps it until the next main-queue
@@ -185,6 +207,18 @@ public final class SurfaceHostView: UIView {
         if rowsShown.frame != w { rowsShown.frame = w }
         let r = CGRect(origin: CGPoint(x: 0, y: top), size: size)
         if s.view.frame != r { s.view.frame = r }
+    }
+}
+
+/// The surface's newest view holds it: it takes its view at once, as an older one lets it go.
+extension SurfaceHostView: SurfaceHolder {
+    public func holdChanged(_ surface: HostedSurface, _ holds: Bool) {
+        if holds {
+            attach(surface)
+        } else if hosted === surface {
+            detach()
+            onKeyBar?(nil)
+        }
     }
 }
 

@@ -442,22 +442,28 @@ public final class ZeroKitTouchViewerHostView: UIView {
         #endif
     }
 
+    /// The viewer this view would draw: it claims the viewer's canvas (`ZeroKitCanvasClaims`) and draws it while it
+    /// holds it; of the views of one viewer the newest does, and an update of an older one takes nothing back.
+    private weak var claimed: ZeroKitViewerController?
+    /// This view holds `claimed`.
+    private var holds = false
+    private var inBackground = false
+
     func host(_ viewer: ZeroKitViewerController?, isLight: Bool) {
         guard let canvas else { return }
-        if adapter.viewer !== viewer {
-            if let old = adapter.viewer?.canvasController, old.canvasHost === canvas { old.canvasHost = nil }
-            adapter.viewer = viewer
-        }
-        if let c = viewer?.canvasController {
-            if c.inputIdiom != .touch { c.inputIdiom = .touch }
-            if c.canvasHost !== canvas { c.canvasHost = canvas }
-        }
-        if textView.source !== viewer?.canvasController { textView.source = viewer?.canvasController }
         if canvas.isLightMode != isLight { canvas.isLightMode = isLight }
+        guard claimed !== viewer else { return }
+        claimed?.canvasController.canvasClaims.release(self)
+        claimed = viewer
+        viewer?.canvasController.canvasClaims.claim(self)
     }
 
-    /// Suspends the canvas (no frame, no GPU work) or resumes it; a motion of the scroll view ends where it is.
-    private func setSuspended(_ suspended: Bool) {
+    /// Suspends the canvas (no frame, no GPU work) or resumes it (one frame of the content now): in the background, and
+    /// while a newer view of the viewer holds it (the older one keeps its last picture); a motion of the scroll view
+    /// ends where it is.
+    private func setSuspended(_ background: Bool) {
+        inBackground = background
+        let suspended = background || (claimed != nil && !holds)
         guard let canvas, canvas.isSuspended != suspended else { return }
         if suspended { adapter.stopMotion() }
         canvas.isSuspended = suspended
@@ -478,6 +484,20 @@ public final class ZeroKitTouchViewerHostView: UIView {
         if canvas.isOpaque { canvas.isOpaque = false }
         if canvas.metalLayer.isOpaque { canvas.metalLayer.isOpaque = false }
         if canvas.metalLayer.backgroundColor != nil { canvas.metalLayer.backgroundColor = nil }
+    }
+}
+
+/// Only the holder's scroll view and text are the viewer's.
+extension ZeroKitTouchViewerHostView: ZeroKitCanvasClaimant {
+    public var claimedCanvas: (any ZeroKitCanvasHost)? { canvas }
+
+    public func holdChanged(_ on: Bool) {
+        holds = on
+        let viewer = on ? claimed : nil
+        if let c = viewer?.canvasController, c.inputIdiom != .touch { c.inputIdiom = .touch }
+        adapter.viewer = viewer
+        if textView.source !== viewer?.canvasController { textView.source = viewer?.canvasController }
+        setSuspended(inBackground)
     }
 }
 

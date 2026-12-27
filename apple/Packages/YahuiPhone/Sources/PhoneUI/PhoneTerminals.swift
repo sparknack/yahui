@@ -15,7 +15,7 @@ import UIKit
 /// first use), the session surfaces and the session pool (`Shell.terminals`,
 /// as the Mac's window has them). The iPhone's screens and the iPad's window
 /// (`shell`, made once on the same objects) take turns showing the pool's
-/// view (`SharedSessionPool`): whichever displayed last shows it, and a size
+/// view (`SharedSessionPool`): the newest that displays and has not left shows it, and a size
 /// class change swaps them without a second runtime or pool. The pane screen
 /// shows one tab's view; leaving it, or the app going to the background,
 /// hides that view (kept connected) or closes it, as the Mac does for a

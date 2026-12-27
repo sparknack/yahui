@@ -13,29 +13,43 @@ import Observation
 /// screens and the iPad's window share the app's one pool, and a size-class change swaps them;
 /// the Mac's window is the only screen of its pool.
 ///
-/// The screen that displayed last owns the shown view: its terminals' focus goes to that screen,
-/// and only that screen hides the view when it leaves. A screen that appears before the other
-/// has gone keeps what it shows, whatever order the two report in.
+/// The screens that display claim the pool's view (`NewestClaim`): the newest screen that displays
+/// and has not left holds it, whatever order the two layouts' screens report in. Its terminals'
+/// focus goes to that screen, and only what it displays is shown. A screen already claiming never
+/// takes the view back from a newer one; what it asks to display is kept for when it holds the view
+/// again. When the holder leaves, the newest remaining screen holds the view at once and its tab is
+/// shown; with none left the view is hidden (kept connected) or closed.
 ///
 /// Views and kept surfaces belong to the client that made them: another client (or none)
 /// closes them all, once, whichever screen sees it first.
 @MainActor @Observable public final class SharedSessionPool {
     public let pool: TerminalSessionPool
-    /// The screen that displayed last (its identity, so that a screen's view of the pool follows it).
+    /// The screen that holds the view (its identity, so that a screen's view of the pool follows it).
     public private(set) var owner: ObjectIdentifier?
-    @ObservationIgnored private weak var screen: (any SessionScreen)?
+    @ObservationIgnored private let claims = NewestClaim<any SessionScreen>()
+    /// What each claiming screen asked to display last.
+    @ObservationIgnored private var asked: [ObjectIdentifier: Asked] = [:]
     /// A new client closed every view: the kept surfaces go too (`SurfaceRegistry.dropKept`).
     @ObservationIgnored public var onNewClient: (() -> Void)?
     @ObservationIgnored private var clientId: ObjectIdentifier?
 
-    public init(pool: TerminalSessionPool) { self.pool = pool }
-
-    /// Whether `screen` shows the pool's view.
-    public func shows(_ screen: any SessionScreen) -> Bool {
-        owner == ObjectIdentifier(screen) && self.screen === screen
+    private struct Asked {
+        let client: (any ClientAPI)?
+        let machineId: String?
+        let tabId: String?
     }
 
-    /// The pool's shown view, while `screen` shows it.
+    public init(pool: TerminalSessionPool) {
+        self.pool = pool
+        claims.onChange = { [weak self] _, new in self?.handed(to: new) }
+    }
+
+    /// Whether `screen` holds the pool's view.
+    public func shows(_ screen: any SessionScreen) -> Bool {
+        owner == ObjectIdentifier(screen) && claims.holds(screen)
+    }
+
+    /// The pool's shown view, while `screen` holds it.
     public func current(for screen: any SessionScreen) -> TabTerminalSession? {
         shows(screen) ? pool.current : nil
     }
@@ -47,24 +61,34 @@ import Observation
         pool.closeAll()
         onNewClient?()
         clientId = id
+        // What the screens asked for was the old client's: a screen holding the view next shows nothing until it
+        // displays again.
+        asked.removeAll()
     }
 
     /// Shows `tabId`'s view for `screen` (nil: none; a nil client: none, as for a read-only
-    /// device); `screen` owns the pool's view from now on.
+    /// device) while it holds the pool's view; a screen that displays for the first time since it
+    /// left holds it from now on. Nil while a newer screen holds it.
     @discardableResult
     public func display(for screen: any SessionScreen, client: (any ClientAPI)?, machineId: String?, tabId: String?) -> TabTerminalSession? {
-        if !shows(screen) {
-            owner = ObjectIdentifier(screen)
-            self.screen = screen
-        }
+        asked[ObjectIdentifier(screen)] = Asked(client: client, machineId: machineId, tabId: tabId)
+        claims.claim(screen)
+        guard shows(screen) else { return nil }
         return pool.display(client: client, machineId: machineId, tabId: tabId)
     }
 
-    /// `screen` left or went out of sight: its view is hidden (kept connected) or closed, unless
-    /// another screen has displayed since.
+    /// `screen` left or went out of sight. When it held the view, the newest remaining screen holds
+    /// it and its tab is shown; with none left the view is hidden (kept connected) or closed.
     public func leave(_ screen: any SessionScreen) {
-        guard shows(screen) else { return }
-        pool.display(client: nil, machineId: nil, tabId: nil)
+        asked[ObjectIdentifier(screen)] = nil
+        claims.release(screen)
+    }
+
+    /// The holder changed to `screen`: what it asked for is shown (nil: none holds it, nothing is).
+    private func handed(to screen: (any SessionScreen)?) {
+        owner = screen.map { ObjectIdentifier($0) }
+        let a = screen.flatMap { asked[ObjectIdentifier($0)] }
+        pool.display(client: a?.client, machineId: a?.machineId, tabId: a?.tabId)
     }
 
     /// The screen draws none of the tab's terminals (each pane it shows shows its chat): every view
@@ -74,8 +98,8 @@ import Observation
         pool.closeTab(machineId: machineId, tabId: tabId)
     }
 
-    /// A terminal took the keyboard: the screen that shows it hears of it.
+    /// A terminal took the keyboard: the screen that holds the view hears of it.
     public func terminalFocused(_ terminalId: String) {
-        screen?.terminalFocused(terminalId)
+        claims.holder?.terminalFocused(terminalId)
     }
 }

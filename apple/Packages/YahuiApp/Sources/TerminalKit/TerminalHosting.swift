@@ -50,6 +50,12 @@ import TerminalSession
     }
 }
 
+/// A view that hosts a session surface while it holds it (`HostedSurface.holders`).
+@MainActor public protocol SurfaceHolder: AnyObject {
+    /// The holder has `surface` from now on (true) and takes its view, or no longer (false) and lets the view go.
+    func holdChanged(_ surface: HostedSurface, _ holds: Bool)
+}
+
 /// A `TerminalSurfaceView` as a session's surface, wired by mode
 /// (architecture §11.5): stream views let Ghostty encode keys and send its
 /// INPUT bytes as `bytes` and its REPLY bytes as `automatic`; rendered views
@@ -77,6 +83,10 @@ import TerminalSession
     /// The view that hosts the surface now (the Mac's `SurfaceContainerView`,
     /// the iPhone's pane container): laid out again when the grid changes.
     public weak var host: PlatformView?
+    /// The touch views that would host the surface (`NewestClaim`; the iPhone's and the iPad's layout for a moment):
+    /// the newest live one holds it and has its view, an older one never takes it back, and when the holder lets go
+    /// the newest remaining one takes the view at once.
+    public let holders = NewestClaim<any SurfaceHolder>()
     /// Kept by the registry while no session uses it (registry bookkeeping).
     var onRelease: (@MainActor (HostedSurface) -> Void)?
     /// Parked by the registry while its session's view is hidden.
@@ -103,6 +113,11 @@ import TerminalSession
         self.terminalId = terminalId
         self.mode = mode
         view = TerminalSurfaceView(runtime: runtime, frame: CGRect(x: 0, y: 0, width: 400, height: 300), label: terminalId)
+        holders.onChange = { [weak self] old, new in
+            guard let self else { return }
+            old?.holdChanged(self, false)
+            new?.holdChanged(self, true)
+        }
         view.inputRoute = mode == .stream ? .encode : .semantic
         let id = terminalId
         view.onFocusChange = { [weak self] isFocused in

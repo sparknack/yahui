@@ -98,6 +98,12 @@ import ZeroKitMac
     }
 }
 
+/// One of the views that would draw the chat (`ZeroKitCanvasClaims`): the newest holds it.
+extension ZeroKitChatContainerView: ZeroKitCanvasClaimant {
+    public var claimedCanvas: (any ZeroKitCanvasHost)? { canvasView }
+    public func holdChanged(_ holds: Bool) {}
+}
+
 extension ZeroKitChatController: ZeroKitPageController {}
 
 /// The conversation holds a pane's keyboard (a click in its text, a selection), as its message box does.

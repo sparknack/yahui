@@ -34,6 +34,10 @@ extension ZeroKitRasterAsset {
     @State private var commands = ZeroKitMediaStageCommands()
     @State private var hostWindowBox = WeakWindowBox()
     @State private var keyMonitor: Any?
+    /// The toolbar's pieces measured as drawn (`toolbarMeasuring`), and its width inside its insets.
+    @State private var toolbarWidths: [String: CGFloat] = [:]
+    @State private var toolbarAvailable: CGFloat = 0
+    @State private var paneWidth: CGFloat = .infinity
     @Environment(\.theme) private var theme
 
     public init(
@@ -95,9 +99,11 @@ extension ZeroKitRasterAsset {
                         .strokeBorder(theme.color(.line), lineWidth: 1)
                 )
                 .shadow(color: .black.opacity(0.38), radius: 22, y: 10)
-                .padding(18)
+                // A narrow pane gives its margins to the toolbar.
+                .padding(paneWidth < Self.narrowPane ? 8 : 18)
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0 }
         .background(ModalWindowReader(box: hostWindowBox).allowsHitTesting(false))
         .onAppear {
             wireStageCallbacks()
@@ -108,124 +114,241 @@ extension ZeroKitRasterAsset {
         }
     }
 
+    /// The toolbar: counter, name, the zoom controls with the readout, the actions, Close. Fitted to its width by
+    /// `ZeroKitMediaToolbarFit` from the pieces' widths measured hidden, so every control is whole on one line.
     @ViewBuilder
     private func toolbar(for item: ZeroKitMediaModalItem) -> some View {
-        HStack(spacing: 8) {
-            if items.count > 1 {
-                Text("\(safeIndex + 1) / \(items.count)")
-                    .font(.caption.monospacedDigit().weight(.medium))
-                    .foregroundStyle(theme.color(.secondary))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(theme.color(.code)))
-            }
-            Text(item.title)
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(theme.color(.text))
-                .lineLimit(1)
-                .truncationMode(.middle)
-
-            Spacer(minLength: 8)
-
-            Group {
-                Button { commands.zoomBy?(1.0 / 1.25) } label: {
-                    Image(systemName: "minus.magnifyingglass")
+        let zoom = zoomControls
+        let actions = actionControls(for: item)
+        let fit = toolbarFit(item: item, zoom: zoom, actions: actions)
+        HStack(spacing: Self.toolbarSpacing) {
+            if fit.counter { counterLook }
+            if fit.name > 0 {
+                let name = nameLook(item.title)
+                if fit.name < (toolbarWidths["name"] ?? 0) {
+                    name.frame(width: fit.name, alignment: .leading)
+                } else {
+                    name.fixedSize()
                 }
-                .help("Zoom out")
-
-                Text("\(zoomPercent)%")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(theme.color(.secondary))
-                    .frame(minWidth: 38, alignment: .center)
-
-                Button { commands.zoomBy?(1.25) } label: {
-                    Image(systemName: "plus.magnifyingglass")
-                }
-                .help("Zoom in")
-
-                Button("Fit") { commands.fitToViewport?() }
-                    .font(.caption.weight(.medium))
-
-                Button("100%") { commands.resetZoom?() }
-                    .font(.caption.weight(.medium))
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(theme.color(.secondary))
 
-            Divider().frame(height: 14)
+            Spacer(minLength: Self.toolbarGap)
 
-            actions(for: item)
+            ForEach(zoom.filter { fit.shown.contains($0.id) }) { c in
+                controlButton(c, icon: fit.icons)
+                if c.id == "zoom-out", fit.readout { readoutLook }
+            }
+
+            if (fit.readout || zoom.contains { fit.shown.contains($0.id) }), actions.contains(where: { fit.shown.contains($0.id) }) {
+                Divider().frame(height: 14)
+            }
+
+            ForEach(actions.filter { fit.shown.contains($0.id) }) { c in
+                controlButton(c, icon: fit.icons)
+            }
+
+            if fit.more {
+                let left = (zoom + actions).filter { fit.left.contains($0.id) }
+                Menu {
+                    ForEach(left) { c in
+                        Button(c.label, action: c.action)
+                    }
+                } label: {
+                    moreLook
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("More")
+                .accessibilityLabel("More")
+            }
 
             Button {
                 onClose()
             } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 16))
-                    .foregroundStyle(theme.color(.secondary))
+                closeLook
             }
             .buttonStyle(.plain)
             .help("Close (Esc)")
         }
-        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { toolbarAvailable = $0 }
+        .background(alignment: .leading) { toolbarMeasuring(item: item, controls: zoom + actions).hidden() }
+        .padding(.horizontal, paneWidth < Self.narrowPane ? 10 : 14)
         .padding(.vertical, 10)
     }
 
-    @ViewBuilder
-    private func actions(for item: ZeroKitMediaModalItem) -> some View {
+    private static let toolbarSpacing: CGFloat = 8
+    private static let narrowPane: CGFloat = 320
+    /// The least room the spacer keeps between the name and the controls (beside the spacing on each side of it).
+    private static let toolbarGap: CGFloat = 0
+    /// The controls that go into "…" first: the readout has left by then.
+    private static let leaveOrder = ["finder", "actual-size", "fit", "zoom-out", "zoom-in", "save", "copy-png", "copy"]
+
+    private func toolbarFit(item: ZeroKitMediaModalItem, zoom: [ToolbarControl], actions: [ToolbarControl]) -> ZeroKitMediaToolbarFit.Fit {
+        let w = toolbarWidths
+        func control(_ c: ToolbarControl) -> ZeroKitMediaToolbarFit.Control {
+            let icon = w["icon:" + c.id] ?? 0
+            return .init(id: c.id, text: c.text == nil ? icon : (w["text:" + c.id] ?? 0), icon: icon)
+        }
+        let name = w["name"] ?? 0
+        let pieces = ZeroKitMediaToolbarFit.Pieces(
+            name: name, nameMinimum: ZeroKitMediaToolbarFit.minimumName(item.title) == nil ? name : min(name, w["name-min"] ?? name),
+            counter: items.count > 1 ? (w["counter"] ?? 0) : 0, readout: w["readout"] ?? 0, close: w["close"] ?? 0,
+            more: w["more"] ?? 0, divider: 1, gap: Self.toolbarGap, spacing: Self.toolbarSpacing)
+        return ZeroKitMediaToolbarFit.fit(zoom: zoom.map(control), actions: actions.map(control), leaveOrder: Self.leaveOrder,
+                                          pieces: pieces, available: toolbarAvailable)
+    }
+
+    /// Every piece's look, measured once each, so what is shown depends only on the widths.
+    private func toolbarMeasuring(item: ZeroKitMediaModalItem, controls: [ToolbarControl]) -> some View {
+        ZStack {
+            measured("name") { nameLook(item.title) }
+            if let short = ZeroKitMediaToolbarFit.minimumName(item.title) {
+                measured("name-min") { nameLook(short) }
+            }
+            measured("counter") { counterLook }
+            measured("readout") { readoutLook }
+            measured("more") { moreLook }
+            measured("close") { closeLook }
+            ForEach(controls) { c in
+                measured("icon:" + c.id) { iconLook(c) }
+                if let text = c.text {
+                    measured("text:" + c.id) { textLook(text, c) }
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func measured(_ key: String, @ViewBuilder _ look: () -> some View) -> some View {
+        look()
+            .fixedSize()
+            .onGeometryChange(for: CGFloat.self) { ceil($0.size.width) } action: { toolbarWidths[key] = $0 }
+    }
+
+    private func nameLook(_ text: String) -> some View {
+        Text(text)
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(theme.color(.text))
+            .lineLimit(1)
+            .truncationMode(.middle)
+    }
+
+    private var counterLook: some View {
+        Text("\(safeIndex + 1) / \(items.count)")
+            .font(.caption.monospacedDigit().weight(.medium))
+            .foregroundStyle(theme.color(.secondary))
+            .lineLimit(1)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(theme.color(.code)))
+    }
+
+    private var readoutLook: some View {
+        Text("\(zoomPercent)%")
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(theme.color(.secondary))
+            .lineLimit(1)
+            .frame(minWidth: 38, alignment: .center)
+    }
+
+    private var moreLook: some View {
+        Image(systemName: "ellipsis")
+            .font(.system(size: 13))
+            .foregroundStyle(theme.color(.secondary))
+            .frame(width: 20, height: 20)
+            .contentShape(Rectangle())
+    }
+
+    private var closeLook: some View {
+        Image(systemName: "xmark.circle.fill")
+            .font(.system(size: 16))
+            .foregroundStyle(theme.color(.secondary))
+    }
+
+    /// A toolbar control: its text, or its icon when the toolbar is narrow; its label is the help tag and the
+    /// accessibility label either way.
+    private func controlButton(_ c: ToolbarControl, icon: Bool) -> some View {
+        Button(action: c.action) {
+            if icon || c.text == nil {
+                iconLook(c)
+            } else {
+                textLook(c.shownText ?? c.text ?? c.label, c)
+            }
+        }
+        .buttonStyle(.plain)
+        .help(c.label)
+        .accessibilityLabel(c.shownText ?? c.label)
+    }
+
+    private func textLook(_ text: String, _ c: ToolbarControl) -> some View {
+        Text(text)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(c.ink)
+            .lineLimit(1)
+            .fixedSize()
+    }
+
+    private func iconLook(_ c: ToolbarControl) -> some View {
+        Image(systemName: c.shownIcon ?? c.icon)
+            .foregroundStyle(c.ink)
+            .frame(minWidth: 16)
+    }
+
+    private var zoomControls: [ToolbarControl] {
+        let ink = theme.color(.secondary)
+        return [
+            ToolbarControl(id: "zoom-out", label: "Zoom out", text: nil, icon: "minus.magnifyingglass", ink: ink) { commands.zoomBy?(1.0 / 1.25) },
+            ToolbarControl(id: "zoom-in", label: "Zoom in", text: nil, icon: "plus.magnifyingglass", ink: ink) { commands.zoomBy?(1.25) },
+            ToolbarControl(id: "fit", label: "Fit", text: "Fit", icon: "arrow.up.left.and.down.right.magnifyingglass", ink: ink) { commands.fitToViewport?() },
+            ToolbarControl(id: "actual-size", label: "100%", text: "100%", icon: "1.magnifyingglass", ink: ink) { commands.resetZoom?() },
+        ]
+    }
+
+    private func actionControls(for item: ZeroKitMediaModalItem) -> [ToolbarControl] {
+        let text = theme.color(.text)
+        let copyInk = copiedFeedback ? theme.color(.success) : text
+        let copied: (text: String?, icon: String?) = copiedFeedback ? ("Copied", "checkmark") : (nil, nil)
         switch item {
         case .image(_, let asset, _):
-            Button(copiedFeedback ? "Copied" : "Copy Image") {
-                NSPasteboard.yahui.clearContents()
-                NSPasteboard.yahui.writeObjects([asset.nsImage])
-                flashCopied()
-            }
-            .buttonStyle(.plain)
-            .font(.caption.weight(.medium))
-            .foregroundStyle(copiedFeedback ? theme.color(.success) : theme.color(.text))
-
-            Button("Save As…") {
-                saveAsset(asset)
-            }
-            .buttonStyle(.plain)
-            .font(.caption.weight(.medium))
-            .foregroundStyle(theme.color(.text))
-
-            if isLocalOnThisMac, let p = asset.localPath, p.hasPrefix("/") {
-                Button("Finder") {
-                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p)])
-                }
-                .buttonStyle(.plain)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(theme.color(.link))
-            }
-
-        case .mermaid(_, let source, let previewAsset, _, _):
-            Button(copiedFeedback ? "Copied" : "Copy Source") {
-                NSPasteboard.yahui.clearContents()
-                NSPasteboard.yahui.setString(source, forType: .string)
-                flashCopied()
-            }
-            .buttonStyle(.plain)
-            .font(.caption.weight(.medium))
-            .foregroundStyle(copiedFeedback ? theme.color(.success) : theme.color(.text))
-
-            if let asset = previewAsset {
-                Button("Copy PNG") {
+            var out = [
+                ToolbarControl(id: "copy", label: "Copy Image", text: "Copy Image", icon: "doc.on.doc", ink: copyInk,
+                               shownText: copied.text, shownIcon: copied.icon) {
                     NSPasteboard.yahui.clearContents()
                     NSPasteboard.yahui.writeObjects([asset.nsImage])
                     flashCopied()
-                }
-                .buttonStyle(.plain)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(theme.color(.text))
-
-                Button("Save PNG…") {
+                },
+                ToolbarControl(id: "save", label: "Save As…", text: "Save As…", icon: "square.and.arrow.down", ink: text) {
                     saveAsset(asset)
-                }
-                .buttonStyle(.plain)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(theme.color(.text))
+                },
+            ]
+            if isLocalOnThisMac, let p = asset.localPath, p.hasPrefix("/") {
+                out.append(ToolbarControl(id: "finder", label: "Finder", text: "Finder", icon: "folder", ink: theme.color(.link)) {
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p)])
+                })
             }
+            return out
+        case .mermaid(_, let source, let previewAsset, _, _):
+            var out = [
+                ToolbarControl(id: "copy", label: "Copy Source", text: "Copy Source", icon: "doc.on.doc", ink: copyInk,
+                               shownText: copied.text, shownIcon: copied.icon) {
+                    NSPasteboard.yahui.clearContents()
+                    NSPasteboard.yahui.setString(source, forType: .string)
+                    flashCopied()
+                },
+            ]
+            if let asset = previewAsset {
+                out.append(ToolbarControl(id: "copy-png", label: "Copy PNG", text: "Copy PNG", icon: "photo", ink: text) {
+                    NSPasteboard.yahui.clearContents()
+                    NSPasteboard.yahui.writeObjects([asset.nsImage])
+                    flashCopied()
+                })
+                out.append(ToolbarControl(id: "save", label: "Save PNG…", text: "Save PNG…", icon: "square.and.arrow.down", ink: text) {
+                    saveAsset(asset)
+                })
+            }
+            return out
         }
     }
 
@@ -359,6 +482,19 @@ extension ZeroKitRasterAsset {
             self.keyMonitor = nil
         }
     }
+}
+
+/// One control of the picture viewer's toolbar. `label` is its help tag and accessibility label; `text` what it shows
+/// with room (nil: always its icon); `shownText` and `shownIcon` replace text and icon for a moment (Copied).
+private struct ToolbarControl: Identifiable {
+    let id: String
+    let label: String
+    let text: String?
+    let icon: String
+    let ink: Color
+    var shownText: String? = nil
+    var shownIcon: String? = nil
+    let action: () -> Void
 }
 
 @MainActor private final class WeakWindowBox {

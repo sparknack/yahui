@@ -272,6 +272,7 @@ fn open_on(c: &mut Client, m: &Mirror, target: Value, cols: u16, rows: u16) -> R
         "runtime_epoch": m.runtime().epoch,
         "cols": cols,
         "rows": rows,
+        "theme": {"appearance": "light", "foreground": "#24292f", "background": "#ffffff"},
     });
     for (k, v) in target.as_object().unwrap() {
         p[k] = v.clone();

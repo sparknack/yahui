@@ -138,6 +138,6 @@ A runtime that can do this lists the option entries `pane.split:existing` and `t
 A view of one terminal, placed or not, needs no command: `terminal.view.open` with `terminal_id` instead of `tab_id` (docs/01-overview/01.01-architecture.md §11). Its one member is that terminal at the view's `cols` × `rows`; no layout changes, and the result has no `tab_id` while the terminal is in no pane:
 
 ```json
-{"jsonrpc":"2.0","id":"req-40","method":"terminal.view.open","params":{"machine_id":"machine-1","runtime_epoch":"run-1","terminal_id":"term-5","cols":100,"rows":30}}
+{"jsonrpc":"2.0","id":"req-40","method":"terminal.view.open","params":{"machine_id":"machine-1","runtime_epoch":"run-1","terminal_id":"term-5","cols":100,"rows":30,"theme":{"appearance":"light","foreground":"#24292f","background":"#ffffff"}}}
 {"jsonrpc":"2.0","id":"req-40","result":{"view_id":"tv_a1s2d3f4g5h6j7k8l9z0x1c2v3b4","input_seq":"0","source_epoch":"se_ef56_1","mode":"stream","terminals":[{"terminal_id":"term-5","cols":100,"rows":30}]}}
 ```

@@ -25,6 +25,12 @@ Copying a rendered terminal's selection as the terminal holds it, wrapped lines 
 
 A size per terminal of a tab view (`terminal_sizes` in the open result, `terminals` in the open and in `resize`; stream size changes in order with the bytes, and what a stream `full` frame holds) is in [terminal-sizes.md](terminal-sizes.md).
 
+`terminal.view.open` carries the view's `theme` (required, the shape of the `theme` input: `{appearance, foreground, background, palette}`, colours `#rrggbb`). A theme is state of the view like its size: the view has it from its first native connection on, before anything brings that connection to the front, and keeps it over native reconnects; a client that reopens a view opens it with the latest theme. A later change goes as the `theme` input. Example (`request` in `core/yahui-protocol/tests/fixtures/messages/terminal_view_open.json`):
+
+```json
+{"jsonrpc":"2.0","id":"req-20","method":"terminal.view.open","params":{"machine_id":"machine-1","runtime_epoch":"run-1","tab_id":"tab-1","cols":120,"rows":40,"theme":{"appearance":"light","foreground":"#24292f","background":"#ffffff","palette":["#24292f","#b42318","#1a7f37","#9a6700","#0969da","#8250df","#1b7c83","#6e7781"]}}}
+```
+
 User-made workspace groups (`groups.watch`, `groups.create` and the other writes, routed to the machine that holds them) are in [workspace-groups.md](workspace-groups.md).
 
 The agents' account usage read by tokscale on one chosen machine per agent (`account_usage.watch`, `account_usage.configure`, `account_usage.check`; the settings copied to every machine) is in [account-usage.md](account-usage.md).

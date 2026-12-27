@@ -37,13 +37,13 @@ struct SharedSessionPoolTests {
         let shared = SharedSessionPool(pool: TerminalSessionPool(makeSurface: surf.factory))
         let phone = FakeScreen(), window = FakeScreen()
         shared.follow(c)
-        let a = shared.display(for: phone, client: c, machineId: "m", tabId: "t1")!
+        let a = shared.display(for: phone, client: c, machineId: "m", tabId: "t1", theme: .test)!
         a.open(cols: 40, rows: 30)
         await waitFor { a.phase == .open }
         #expect(shared.current(for: phone) === a && shared.current(for: window) == nil)
 
         // The window shows the same tab: the same view, now the window's.
-        #expect(shared.display(for: window, client: c, machineId: "m", tabId: "t1") === a)
+        #expect(shared.display(for: window, client: c, machineId: "m", tabId: "t1", theme: .test) === a)
         #expect(shared.current(for: window) === a && shared.current(for: phone) == nil)
         shared.leave(phone)
         #expect(shared.pool.current === a && !a.hidden, "the late leave of the pane screen hides nothing")
@@ -51,7 +51,7 @@ struct SharedSessionPoolTests {
         shared.leave(window)
         #expect(shared.pool.current == nil && a.hidden && shared.pool.hidden.map(\.tabId) == ["t1"])
         #expect(c.views[0].closes == 0, "hidden, still connected")
-        #expect(shared.display(for: phone, client: c, machineId: "m", tabId: "t1") === a)
+        #expect(shared.display(for: phone, client: c, machineId: "m", tabId: "t1", theme: .test) === a)
         #expect(c.opened.map(\.tab) == ["t1"], "no second view")
     }
 
@@ -64,10 +64,10 @@ struct SharedSessionPoolTests {
         let shared = SharedSessionPool(pool: TerminalSessionPool(makeSurface: surf.factory))
         let phone = FakeScreen(), window = FakeScreen()
         shared.follow(c)
-        let a = shared.display(for: window, client: c, machineId: "m", tabId: "t1")!
+        let a = shared.display(for: window, client: c, machineId: "m", tabId: "t1", theme: .test)!
         a.open(cols: 120, rows: 40)
         await waitFor { a.phase == .open }
-        let b = shared.display(for: phone, client: c, machineId: "m", tabId: "t2")!
+        let b = shared.display(for: phone, client: c, machineId: "m", tabId: "t2", theme: .test)!
         #expect(a.hidden, "the window's tab is hidden by the pane screen's display")
         shared.leave(window)
         #expect(shared.pool.current === b && shared.current(for: phone) === b)
@@ -78,9 +78,9 @@ struct SharedSessionPoolTests {
         let shared = SharedSessionPool(pool: TerminalSessionPool(makeSurface: surf.factory))
         let c = FakeViewClient()
         let phone = FakeScreen(), window = FakeScreen()
-        shared.display(for: phone, client: c, machineId: "m", tabId: "t1")
+        shared.display(for: phone, client: c, machineId: "m", tabId: "t1", theme: .test)
         shared.terminalFocused("x1")
-        shared.display(for: window, client: c, machineId: "m", tabId: "t1")
+        shared.display(for: window, client: c, machineId: "m", tabId: "t1", theme: .test)
         shared.terminalFocused("x2")
         #expect(phone.focused == ["x1"] && window.focused == ["x2"])
         // The window leaves while the pane screen still claims the view: the pane screen holds it again.
@@ -98,11 +98,11 @@ struct SharedSessionPoolTests {
         let shared = SharedSessionPool(pool: TerminalSessionPool(makeSurface: surf.factory))
         let phone = FakeScreen(), window = FakeScreen()
         shared.follow(c)
-        let a = shared.display(for: phone, client: c, machineId: "m", tabId: "t1")!
+        let a = shared.display(for: phone, client: c, machineId: "m", tabId: "t1", theme: .test)!
         a.open(cols: 40, rows: 30)
         await waitFor { a.phase == .open }
-        #expect(shared.display(for: window, client: c, machineId: "m", tabId: "t1") === a)
-        #expect(shared.display(for: phone, client: c, machineId: "m", tabId: "t1") == nil, "the older screen takes nothing back")
+        #expect(shared.display(for: window, client: c, machineId: "m", tabId: "t1", theme: .test) === a)
+        #expect(shared.display(for: phone, client: c, machineId: "m", tabId: "t1", theme: .test) == nil, "the older screen takes nothing back")
         #expect(shared.current(for: window) === a && shared.current(for: phone) == nil)
         shared.leave(phone)
         #expect(shared.current(for: window) === a && !a.hidden, "the window's view stays shown")
@@ -117,10 +117,10 @@ struct SharedSessionPoolTests {
         let shared = SharedSessionPool(pool: TerminalSessionPool(makeSurface: surf.factory))
         let phone = FakeScreen(), window = FakeScreen()
         shared.follow(c)
-        let a = shared.display(for: window, client: c, machineId: "m", tabId: "t1")!
+        let a = shared.display(for: window, client: c, machineId: "m", tabId: "t1", theme: .test)!
         a.open(cols: 120, rows: 40)
         await waitFor { a.phase == .open }
-        let b = shared.display(for: phone, client: c, machineId: "m", tabId: "t2")!
+        let b = shared.display(for: phone, client: c, machineId: "m", tabId: "t2", theme: .test)!
         #expect(a.hidden && shared.current(for: phone) === b)
         shared.leave(phone)
         #expect(shared.current(for: window) === a && shared.pool.current === a, "the window holds the view again, its tab shown")
@@ -141,11 +141,11 @@ struct SharedSessionPoolTests {
         let shared = SharedSessionPool(pool: pool)
         let window = FakeScreen()
         shared.follow(c)
-        let a = shared.display(for: window, client: c, machineId: "m", tabId: "t1")!
+        let a = shared.display(for: window, client: c, machineId: "m", tabId: "t1", theme: .test)!
         a.open(cols: 80, rows: 24)
         clock.advance()
         await waitFor { a.phase == .open }
-        let b = shared.display(for: window, client: c, machineId: "m", tabId: "t2")!
+        let b = shared.display(for: window, client: c, machineId: "m", tabId: "t2", theme: .test)!
         b.open(cols: 80, rows: 24)
         clock.advance()
         await waitFor { b.phase == .open }
@@ -166,8 +166,8 @@ struct SharedSessionPoolTests {
         // A neighbour warming and a shown tab, both waiting for the layout's rest to open: both stop,
         // their claims go, and nothing opens once the layout rests.
         let spring = rest.hold()
-        pool.warm(client: c, machineId: "m", tabId: "t3", cols: 80, rows: 24)
-        let d = shared.display(for: window, client: c, machineId: "m", tabId: "t4")!
+        pool.warm(client: c, machineId: "m", tabId: "t3", cols: 80, rows: 24, theme: .test)
+        let d = shared.display(for: window, client: c, machineId: "m", tabId: "t4", theme: .test)!
         d.open(cols: 90, rows: 30)
         #expect(rest.waitingReports == 2 && pool.warming.map(\.tabId) == ["t3"])
         shared.release(machineId: "m", tabId: "t3")
@@ -193,7 +193,7 @@ struct SharedSessionPoolTests {
         let phone = FakeScreen(), window = FakeScreen()
         shared.follow(c)
         #expect(dropped == 1)
-        let a = shared.display(for: window, client: c, machineId: "m", tabId: "t1")!
+        let a = shared.display(for: window, client: c, machineId: "m", tabId: "t1", theme: .test)!
         a.open(cols: 80, rows: 24)
         await waitFor { a.phase == .open }
         shared.follow(c)
@@ -203,7 +203,7 @@ struct SharedSessionPoolTests {
         shared.follow(c2)
         await waitFor { c.views[0].closes == 1 }
         #expect(dropped == 2 && shared.pool.current == nil)
-        let b = shared.display(for: phone, client: c2, machineId: "m", tabId: "t1")!
+        let b = shared.display(for: phone, client: c2, machineId: "m", tabId: "t1", theme: .test)!
         shared.follow(c2)
         #expect(dropped == 2 && shared.pool.current === b, "the other screen sees the same new client: nothing more closes")
         shared.follow(nil)

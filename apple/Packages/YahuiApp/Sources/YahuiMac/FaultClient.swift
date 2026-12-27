@@ -169,11 +169,11 @@ final class FaultClient: ClientAPI, @unchecked Sendable {
     func worktrees(machineId: String, runtimeId: String, workspaceId: String) async throws -> [WorktreeEntry] {
         try await base.worktrees(machineId: machineId, runtimeId: runtimeId, workspaceId: workspaceId)
     }
-    func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle {
-        try await base.openView(machineId: machineId, tabId: tabId, cols: cols, rows: rows, terminals: terminals)
+    func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue, terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle {
+        try await base.openView(machineId: machineId, tabId: tabId, cols: cols, rows: rows, theme: theme, terminals: terminals)
     }
-    func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16) async throws -> any TerminalViewHandle {
-        try await base.openTerminalView(machineId: machineId, terminalId: terminalId, cols: cols, rows: rows)
+    func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue) async throws -> any TerminalViewHandle {
+        try await base.openTerminalView(machineId: machineId, terminalId: terminalId, cols: cols, rows: rows, theme: theme)
     }
     func watchConversation(machineId: String, conversationId: String) throws -> any ConversationHandle {
         try base.watchConversation(machineId: machineId, conversationId: conversationId)

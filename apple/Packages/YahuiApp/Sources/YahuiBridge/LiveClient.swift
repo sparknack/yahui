@@ -432,18 +432,21 @@ public final class LiveClient: ClientAPI, @unchecked Sendable {
         return info
     }
 
-    public func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle {
-        try await openView(machineId: machineId, target: .tab(tabId: tabId), cols: cols, rows: rows, terminals: terminals)
+    public func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue,
+                         terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle {
+        try await openView(machineId: machineId, target: .tab(tabId: tabId), cols: cols, rows: rows, theme: theme, terminals: terminals)
     }
 
-    public func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16) async throws -> any TerminalViewHandle {
-        try await openView(machineId: machineId, target: .terminal(terminalId: terminalId), cols: cols, rows: rows, terminals: [:])
+    public func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16,
+                                 theme: TerminalThemeValue) async throws -> any TerminalViewHandle {
+        try await openView(machineId: machineId, target: .terminal(terminalId: terminalId), cols: cols, rows: rows, theme: theme, terminals: [:])
     }
 
-    private func openView(machineId: String, target: ViewTarget, cols: UInt16, rows: UInt16, terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle {
+    private func openView(machineId: String, target: ViewTarget, cols: UInt16, rows: UInt16, theme: TerminalThemeValue,
+                          terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle {
         do {
-            let v = try await client.openView(machineId: machineId, target: target, cols: cols, rows: rows, timeoutMs: 20000,
-                                             terminals: LiveView.sizes(terminals), trace: TraceScope.id)
+            let v = try await client.openView(machineId: machineId, target: target, cols: cols, rows: rows, theme: LiveView.theme(theme),
+                                             timeoutMs: 20000, terminals: LiveView.sizes(terminals), trace: TraceScope.id)
             return LiveView(v)
         } catch let e as FfiError {
             // The code only: the plate words it (TabTerminalSession.openFailure).
@@ -659,6 +662,11 @@ final class LiveView: TerminalViewHandle, @unchecked Sendable {
                                visibility: i.visibility, readSelection: i.readSelection, terminalSizes: i.terminalSizes)
     }
 
+    /// A view's theme for the library (its open's and its theme input's).
+    static func theme(_ t: TerminalThemeValue) -> Theme {
+        Theme(appearance: t.appearance, foreground: t.foreground, background: t.background, palette: t.palette)
+    }
+
     /// Each terminal's own size for the library (in a stable order).
     static func sizes(_ t: [String: TerminalCells]) -> [TerminalSize] {
         t.sorted { $0.key < $1.key }.map { TerminalSize(terminalId: $0.key, cols: UInt16($0.value.cols), rows: UInt16($0.value.rows)) }
@@ -716,18 +724,22 @@ final class LiveView: TerminalViewHandle, @unchecked Sendable {
         }
     }
 
+    /// A refused input as this handle reports it.
+    static func inputError(_ error: any Error) -> ViewInputError {
+        guard let e = error as? FfiError else { return .other("\(error)") }
+        switch e {
+        case let .NotReady(reason, _): return .notReady(word(reason))
+        case let .ViewClosed(code, _): return .closed(code: code)
+        case let .InvalidInput(message): return .invalid(message)
+        default: return .other("\(e)")
+        }
+    }
+
     private func run(_ body: () throws -> UInt64) throws(ViewInputError) -> UInt64 {
         do {
             return try body()
-        } catch let e as FfiError {
-            switch e {
-            case let .NotReady(reason, _): throw .notReady(Self.word(reason))
-            case let .ViewClosed(code, _): throw .closed(code: code)
-            case let .InvalidInput(message): throw .invalid(message)
-            default: throw .other("\(e)")
-            }
         } catch {
-            throw .other("\(error)")
+            throw Self.inputError(error)
         }
     }
 
@@ -791,8 +803,11 @@ final class LiveView: TerminalViewHandle, @unchecked Sendable {
                                       contentRevision: request.contentRevision)
     }
 
-    func setTheme(_ theme: TerminalThemeValue) async {
-        try? await view.theme(theme: Theme(appearance: theme.appearance, foreground: theme.foreground,
-                                           background: theme.background, palette: theme.palette))
+    func setTheme(_ theme: TerminalThemeValue) async throws(ViewInputError) {
+        do {
+            try await view.theme(theme: Self.theme(theme))
+        } catch {
+            throw Self.inputError(error)
+        }
     }
 }

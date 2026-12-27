@@ -361,13 +361,13 @@ fn surface_drawn(surface_revision: u64, themed: bool) -> ServerMessage {
     ServerMessage::PaneSurface(s)
 }
 
-/// Herdr for the theme test. Every connection (a view connects again after
+/// Herdr for the theme tests. Every connection (a view connects again after
 /// its connection dropped) gets the welcome and a snapshot focusing another
 /// tab; `tab.focus` makes it foreground: the snapshot focusing the tab and
 /// the surface (`surface_drawn`). A background colour arriving while
 /// foreground repaints. `drop` ends the current connection (Herdr
 /// restarting). `log`: per connection (1, 2, …), the background colour
-/// updates and `tab.focus` in arrival order.
+/// updates, `tab.focus` and `ClientShellFocus` (`focus`) in arrival order.
 async fn serve_colours(
     shell: UnixListener,
     mut drop: mpsc::UnboundedReceiver<()>,
@@ -414,6 +414,9 @@ async fn serve_colours(
                         send(&mut s, &shell_snapshot(2, TAB)).await;
                         foreground = true;
                         send(&mut s, &surface_drawn(revision, themed)).await;
+                    }
+                    Some(ClientMessage::ClientShellFocus { focused: true }) => {
+                        log.lock().unwrap().push(format!("{n} focus"));
                     }
                     Some(_) => {}
                     None => break,
@@ -483,6 +486,16 @@ impl Fake {
     }
 }
 
+/// Yahui's light terminal theme, as a client gives it.
+fn light() -> Theme {
+    Theme {
+        appearance: "light".into(),
+        foreground: "#24292f".into(),
+        background: "#ffffff".into(),
+        palette: vec!["#24292f".into(), "#b42318".into()],
+    }
+}
+
 fn request() -> ViewRequest {
     ViewRequest {
         session: "default".into(),
@@ -491,6 +504,7 @@ fn request() -> ViewRequest {
         cols: W,
         rows: H,
         terminals: Vec::new(),
+        theme: light(),
         client_key: "k".into(),
     }
 }
@@ -848,11 +862,52 @@ fn has_dark(data: &[u8]) -> bool {
     s.contains("48;2;27;29;34") || s.contains("48:2:27:29:34")
 }
 
-/// A light view, its theme sent; Herdr's panes hold a dark terminal's
-/// colours. The view's connection drops (Herdr restarted) and the view
-/// connects again: the new connection must carry the view's theme before
-/// `tab.focus` makes it foreground, so its frames are drawn with the view's
-/// own default colours, not the dark terminal's as explicit colours.
+/// Frames of the view's terminal until `timeout`: whether each one is drawn
+/// in the dark terminal's explicit colours.
+fn dark_frames(rt: &tokio::runtime::Runtime, events: &ViewEvents, timeout: Duration) -> Vec<bool> {
+    rt.block_on(until(events, timeout, |_| false))
+        .iter()
+        .filter_map(|i| match i {
+            ViewItem::Full(f) if f.terminal == TERM => Some(has_dark(&f.data)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A light view is opened while Herdr's panes hold a dark terminal's
+/// colours. The open's theme is on the view's connection before anything
+/// brings it to the front (`tab.focus`, the client's focus), so every frame
+/// is drawn with the view's own default colours.
+#[test]
+fn an_opened_view_has_its_theme_before_it_comes_to_the_front() {
+    let rt = runtime();
+    let fake = rt.block_on(Fake::start_colours());
+    let (tx, events) = view_channel(ViewLimits::default(), Arc::new(Notify::new()));
+    let handle = rt
+        .block_on(open(fake.session(), request(), tx))
+        .expect("open");
+    rt.block_on(handle.control.input(ViewInput::Focus {
+        focused: true,
+        terminal: None,
+    }))
+    .unwrap();
+    let frames = dark_frames(&rt, &events, Duration::from_secs(1));
+    assert!(
+        !frames.is_empty() && !frames.contains(&true),
+        "the opened view drew the dark terminal's colours (frames, dark: {frames:?})"
+    );
+    assert_eq!(
+        *fake.focus_log.lock().unwrap(),
+        ["1 background", "1 tab.focus", "1 focus"],
+    );
+    rt.block_on(handle.control.close());
+}
+
+/// A light view; Herdr's panes hold a dark terminal's colours. The view's
+/// connection drops (Herdr restarted) and the view connects again: the new
+/// connection must carry the view's theme before `tab.focus` makes it
+/// foreground, so its frames are drawn with the view's own default colours,
+/// not the dark terminal's as explicit colours.
 #[test]
 fn a_reconnected_view_keeps_its_theme() {
     let rt = runtime();
@@ -861,14 +916,6 @@ fn a_reconnected_view_keeps_its_theme() {
     let handle = rt
         .block_on(open(fake.session(), request(), tx))
         .expect("open");
-    let light = Theme {
-        appearance: "light".into(),
-        foreground: "#24292f".into(),
-        background: "#ffffff".into(),
-        palette: vec!["#24292f".into(), "#b42318".into()],
-    };
-    rt.block_on(handle.control.input(ViewInput::Theme(light)))
-        .unwrap();
     let items = rt.block_on(until(&events, Duration::from_secs(3), |i| {
         matches!(i, ViewItem::Full(f) if f.terminal == TERM && !has_dark(&f.data))
     }));
@@ -884,21 +931,14 @@ fn a_reconnected_view_keeps_its_theme() {
         matches!(items.last(), Some(ViewItem::Connected)),
         "no reconnection: {items:?}"
     );
-    let items = rt.block_on(until(&events, Duration::from_secs(1), |_| false));
-    let frames: Vec<_> = items
-        .iter()
-        .filter_map(|i| match i {
-            ViewItem::Full(f) if f.terminal == TERM => Some(has_dark(&f.data)),
-            _ => None,
-        })
-        .collect();
+    let frames = dark_frames(&rt, &events, Duration::from_secs(1));
     assert!(
         !frames.is_empty() && !frames.contains(&true),
         "the reconnected view drew the dark terminal's colours (frames, dark: {frames:?})"
     );
     assert_eq!(
         *fake.focus_log.lock().unwrap(),
-        ["1 tab.focus", "1 background", "2 background", "2 tab.focus"],
+        ["1 background", "1 tab.focus", "2 background", "2 tab.focus"],
     );
     rt.block_on(handle.control.close());
 }

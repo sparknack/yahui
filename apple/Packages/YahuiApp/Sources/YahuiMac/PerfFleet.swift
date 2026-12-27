@@ -362,7 +362,7 @@ final class PerfFleetClient: ClientAPI, @unchecked Sendable {
         CommandRecordInfo(id: commandId, kind: "", state: .submitted)
     }
 
-    func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle {
+    func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue, terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle {
         let members: [String] = lock.withLock {
             guard let c = catalogs[machineId], let t = c.tab(tabId) else { return [] }
             return t.paneIds.compactMap { c.pane($0)?.terminalId }
@@ -375,7 +375,7 @@ final class PerfFleetClient: ClientAPI, @unchecked Sendable {
         return v
     }
 
-    func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16) async throws -> any TerminalViewHandle {
+    func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue) async throws -> any TerminalViewHandle {
         let v = PerfView(terminals: [terminalId], cols: Int(cols), rows: Int(rows))
         lock.withLock {
             views.removeAll { $0.closed }

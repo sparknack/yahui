@@ -102,20 +102,22 @@ import UIKit
         }
         apply(theme)
         let readOnly = model.connection.machine(machineId)?.readOnly == true
-        let before = current
-        let s = sessions.display(for: self, client: readOnly ? nil : model.client, machineId: machineId, tabId: tabId)
-        if let s, s !== before, let themeValue { s.setTheme(themeValue) }
+        let s = sessions.display(for: self, client: readOnly ? nil : model.client, machineId: machineId, tabId: tabId,
+                                 theme: value(theme))
         s?.focusTerminal(terminalId)
         return s
     }
 
-    /// The app theme or Settings › Terminal: Ghostty's config and rendered views follow.
+    /// The terminal theme a view opens with and takes for the app theme `theme` (with Settings › Terminal).
+    func value(_ theme: Theme) -> TerminalThemeValue { TerminalTheme.value(for: theme, prefs: model.terminalSettings.value) }
+
+    /// The app theme or Settings › Terminal: Ghostty's config and the views follow.
     func apply(_ theme: Theme) {
         guard let runtime = parts?.runtime else { return }
         let prefs = model.terminalSettings.value
         ProgramClipboard.shared.allowed = prefs.allowClipboardWrite
         if ProgramClipboard.shared.write == nil { ProgramClipboard.shared.write = { UIPasteboard.general.string = $0 } }
-        let v = TerminalTheme.value(for: theme, prefs: prefs)
+        let v = value(theme)
         let text = TerminalTheme.configText(for: theme, prefs: prefs)
         guard v != themeValue || text != appliedConfig else { return }
         themeValue = v
@@ -128,12 +130,12 @@ import UIKit
     /// Opens a neighbouring tab's view in the background (the tab pager
     /// draws its real terminal during a drag), hidden once open; only for a
     /// direct neighbour (`slot` ±1), not for a pane that shows its chat
-    /// (`OnePaneViews.warm`).
-    func warm(machineId: String, tabId: String, paneId: String, slot: Int, cols: Int, rows: Int,
+    /// (`OnePaneViews.warm`), with the terminal theme of the app theme `theme`.
+    func warm(machineId: String, tabId: String, paneId: String, slot: Int, cols: Int, rows: Int, theme: Theme,
               terminals: [String: TerminalCells]) {
         guard let parts, model.connection.machine(machineId)?.readOnly != true else { return }
         parts.views.warm(client: model.client, machineId: machineId, tabId: tabId, paneId: paneId, slot: slot, cols: cols, rows: rows,
-                         terminals: terminals)
+                         theme: value(theme), terminals: terminals)
     }
 
     /// A kept page moved to `slot`: two away, its view stops opening, if it still does (`OnePaneViews.moved`).
@@ -254,7 +256,7 @@ struct TerminalPane: View {
         let s = PaneGeometry.phoneViewSize(tab.layout, paneId: paneId, width: area.width, height: area.height,
                                            cellWidth: cell.width, cellHeight: cell.height)
         let shown = PaneGeometry.phoneTerminalCells(width: area.width, height: area.height, cellWidth: cell.width, cellHeight: cell.height)
-        env.terminals.warm(machineId: machineId, tabId: tab.id, paneId: paneId, slot: slot, cols: s.cols, rows: s.rows,
+        env.terminals.warm(machineId: machineId, tabId: tab.id, paneId: paneId, slot: slot, cols: s.cols, rows: s.rows, theme: theme,
                            terminals: [tid: shown])
     }
 

@@ -170,17 +170,23 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
     @ObservationIgnored private var oneShot: [UInt64: String] = [:]
     /// Terminals whose program enabled mouse reporting (rendered views).
     public private(set) var mouseReporting: Set<String> = []
-    @ObservationIgnored private var theme: TerminalThemeValue?
+    /// The view's theme: every open carries it, a change goes as the theme input.
+    @ObservationIgnored private var theme: TerminalThemeValue
+    /// The theme the view was given last (its open's, then each theme input's).
+    @ObservationIgnored private var sentTheme: TerminalThemeValue?
+    /// A theme input is on its way to the view: the next waits for it, so the view takes them in order.
+    @ObservationIgnored private var themeInFlight = false
 
     /// Where a program's clipboard writes go (Settings › Terminal decides whether they apply).
     @ObservationIgnored private let clipboard: ProgramClipboard
 
-    public init(client: any ClientAPI, machineId: String, tabId: String, makeSurface: @escaping SurfaceFactory,
+    public init(client: any ClientAPI, machineId: String, tabId: String, theme: TerminalThemeValue, makeSurface: @escaping SurfaceFactory,
                 clipboard: ProgramClipboard = .shared) {
         self.client = client
         self.clipboard = clipboard
         self.machineId = machineId
         self.tabId = tabId
+        self.theme = theme
         self.makeSurface = makeSurface
         terminalId = nil
     }
@@ -190,13 +196,14 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
     public let terminalId: String?
 
     /// A view of one terminal, placed in a pane or not (the peek over the pane area). Its `tabId` is empty.
-    public init(client: any ClientAPI, machineId: String, terminalId: String, makeSurface: @escaping SurfaceFactory,
-                clipboard: ProgramClipboard = .shared) {
+    public init(client: any ClientAPI, machineId: String, terminalId: String, theme: TerminalThemeValue,
+                makeSurface: @escaping SurfaceFactory, clipboard: ProgramClipboard = .shared) {
         self.client = client
         self.clipboard = clipboard
         self.machineId = machineId
         tabId = ""
         self.terminalId = terminalId
+        self.theme = theme
         self.makeSurface = makeSurface
     }
 
@@ -207,8 +214,8 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
     // MARK: - Lifecycle
 
     /// Opens the view at `cols` × `rows` (the whole tab area) and each terminal at its own size
-    /// (`terminals`, for a view that takes them) unless open or opening, once the layout is at rest
-    /// (at the sizes asked for last).
+    /// (`terminals`, for a view that takes them), with the session's theme, unless open or opening, once
+    /// the layout is at rest (at the sizes asked for last).
     public func open(cols: Int, rows: Int, terminals: [String: TerminalCells] = [:]) {
         size = Self.clamp(cols, rows)
         cells = terminals.mapValues { Self.clamp($0) }
@@ -231,6 +238,7 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
         let gen = generation
         let (c, r) = s
         let cells = self.cells
+        let theme = self.theme
         opens += 1
         let trace = self.trace?()
         let started = ContinuousClock.now
@@ -239,9 +247,11 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
             do {
                 view = try await TraceScope.$id.withValue(trace) {
                     if let terminalId {
-                        return try await client.openTerminalView(machineId: machineId, terminalId: terminalId, cols: UInt16(c), rows: UInt16(r))
+                        return try await client.openTerminalView(machineId: machineId, terminalId: terminalId, cols: UInt16(c), rows: UInt16(r),
+                                                                 theme: theme)
                     }
-                    return try await client.openView(machineId: machineId, tabId: tabId, cols: UInt16(c), rows: UInt16(r), terminals: cells)
+                    return try await client.openView(machineId: machineId, tabId: tabId, cols: UInt16(c), rows: UInt16(r), theme: theme,
+                                                     terminals: cells)
                 }
             } catch {
                 guard let self, self.generation == gen else { return }
@@ -273,7 +283,7 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
                 await view.close()
                 return
             }
-            self.attach(view, sentSize: (c, r), sentCells: cells)
+            self.attach(view, sentSize: (c, r), sentCells: cells, sentTheme: theme)
             while let batch = await view.nextEvents() {
                 guard self.generation == gen else { break }
                 for e in batch { self.handle(e) }
@@ -344,6 +354,7 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
         viewId = nil
         sentSize = nil
         sentCells = [:]
+        sentTheme = nil
         oneShot = [:]
         mouseReporting = []
         hidden = false
@@ -416,6 +427,7 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
         }
         hidden = false
         shows += 1
+        sendTheme()
         sendFocusedTerminal()
     }
 
@@ -427,9 +439,12 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
         if let s { open(cols: s.cols, rows: s.rows, terminals: cells) }
     }
 
-    private func attach(_ view: any TerminalViewHandle, sentSize: (cols: Int, rows: Int), sentCells: [String: TerminalCells]) {
+    private func attach(_ view: any TerminalViewHandle, sentSize: (cols: Int, rows: Int), sentCells: [String: TerminalCells],
+                        sentTheme: TerminalThemeValue) {
         self.view = view
         self.sentSize = sentSize
+        self.sentTheme = sentTheme
+        themeInFlight = false
         let d = view.describe()
         terminalSizesSupported = d.terminalSizes
         // The open sized only its members (the source skips other terminals).
@@ -442,9 +457,9 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
         phase = .open
         offlineOpens = 0
         applyMembers(d.members)
-        // A size asked for while opening.
+        // A size and a theme asked for while opening.
         if resizeDue { claim() }
-        if d.mode == .rendered, let theme { Task { await view.setTheme(theme) } }
+        sendTheme()
         sendFocusedTerminal()
         onOpen?(self)
     }
@@ -553,11 +568,38 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
         }
     }
 
-    /// The terminal theme for rendered views (sent now and on every open).
+    /// The view's theme changed (the appearance, Settings › Terminal): every open carries it, and an
+    /// open view takes it as its theme input, in either mode (a hidden one when shown again).
     public func setTheme(_ theme: TerminalThemeValue) {
         guard theme != self.theme else { return }
         self.theme = theme
-        if phase == .open, mode == .rendered, let view { Task { await view.setTheme(theme) } }
+        sendTheme()
+    }
+
+    /// One theme input at a time: while one is on its way, a change only updates `theme`, and when it returns the
+    /// newest goes if it differs from the one sent.
+    private func sendTheme() {
+        guard phase == .open, !hidden, !themeInFlight, let view, theme != sentTheme else { return }
+        let t = theme
+        sentTheme = t
+        themeInFlight = true
+        let gen = generation
+        Task { [weak self] in
+            var refused = false
+            do {
+                try await view.setTheme(t)
+            } catch {
+                refused = true
+            }
+            guard let self else { return }
+            // Refused (the view closed or did not take it), as a resize is: the library keeps the newest
+            // theme for a reopen; the next change goes again.
+            if refused { self.inputsDropped += 1 }
+            // A view opened since has its own theme and nothing on its way.
+            guard self.generation == gen else { return }
+            self.themeInFlight = false
+            self.sendTheme()
+        }
     }
 
     // MARK: - Events
@@ -904,19 +946,24 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
         }
     }
 
-    /// The tab to show now (nil: none, or the window is hidden).
+    /// The tab to show now (nil: none, or the window is hidden), with the screen's terminal theme
+    /// (a new view opens with it; a kept one takes it).
     @discardableResult
-    public func display(client: (any ClientAPI)?, machineId: String?, tabId: String?) -> TabTerminalSession? {
+    public func display(client: (any ClientAPI)?, machineId: String?, tabId: String?, theme: TerminalThemeValue) -> TabTerminalSession? {
         guard let client, let machineId, let tabId else {
             parkCurrent()
             return nil
         }
-        if let c = current, c.machineId == machineId, c.tabId == tabId { return c }
+        if let c = current, c.machineId == machineId, c.tabId == tabId {
+            c.setTheme(theme)
+            return c
+        }
         parkCurrent()
         let cid = ObjectIdentifier(client as AnyObject)
         if let i = hidden.firstIndex(where: { $0.machineId == machineId && $0.tabId == tabId && $0.clientId == cid }) {
             let s = hidden.remove(at: i)
             current = s
+            s.setTheme(theme)
             s.prepareShow()
             return s
         }
@@ -925,9 +972,10 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
             let s = warming.remove(at: i)
             s.onOpen = nil
             current = s
+            s.setTheme(theme)
             return s
         }
-        let s = make(client: client, machineId: machineId, tabId: tabId)
+        let s = make(client: client, machineId: machineId, tabId: tabId, theme: theme)
         current = s
         return s
     }
@@ -944,7 +992,7 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
     /// shown, hidden or warming already. Needs views that can be hidden:
     /// one that cannot is closed once open (the neighbour then shows the
     /// terminal's kept screen, if any).
-    public func warm(client: (any ClientAPI)?, machineId: String, tabId: String, cols: Int, rows: Int,
+    public func warm(client: (any ClientAPI)?, machineId: String, tabId: String, cols: Int, rows: Int, theme: TerminalThemeValue,
                      terminals: [String: TerminalCells] = [:]) {
         guard let client else { return }
         let cid = ObjectIdentifier(client as AnyObject)
@@ -962,7 +1010,7 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
             s.close()
             closedSessions += 1
         }
-        let s = make(client: client, machineId: machineId, tabId: tabId)
+        let s = make(client: client, machineId: machineId, tabId: tabId, theme: theme)
         s.onOpen = { [weak self] s in self?.warmed(s) }
         warming.append(s)
         s.open(cols: cols, rows: rows, terminals: terminals)
@@ -996,8 +1044,8 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
         }
     }
 
-    private func make(client: any ClientAPI, machineId: String, tabId: String) -> TabTerminalSession {
-        let s = TabTerminalSession(client: client, machineId: machineId, tabId: tabId, makeSurface: makeSurface)
+    private func make(client: any ClientAPI, machineId: String, tabId: String, theme: TerminalThemeValue) -> TabTerminalSession {
+        let s = TabTerminalSession(client: client, machineId: machineId, tabId: tabId, theme: theme, makeSurface: makeSurface)
         s.rest = rest
         s.onNotice = { [weak self] t, m in self?.onNotice?(t, m) }
         s.trace = { [weak self] in self?.traceFor?(machineId, tabId) }
@@ -1008,9 +1056,9 @@ public typealias SurfaceFactory = @MainActor (_ terminalId: String, _ mode: View
         return s
     }
 
-    /// The displayed session leaves the screen: hidden when its view can
-    /// stay connected, else closed.
-    private func parkCurrent() {
+    /// The displayed session leaves the screen (no screen shows the pool's view): hidden when its
+    /// view can stay connected, else closed.
+    public func parkCurrent() {
         guard let c = current else { return }
         current = nil
         if c.hide() {

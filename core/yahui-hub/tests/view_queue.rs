@@ -368,6 +368,7 @@ async fn a_view_that_keeps_overflowing_is_reopened_at_a_bounded_pace() {
             &MachineId::from(am.as_str()),
             Target::Tab(tab),
             ViewSize::new(80, 24),
+            light_theme(),
             TIMEOUT,
             opts,
         )

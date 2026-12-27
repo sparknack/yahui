@@ -65,10 +65,10 @@ struct ShortcutKeysTests {
         func command(machineId: String, commandId: String) async throws -> CommandRecordInfo {
             CommandRecordInfo(id: commandId, kind: "", state: .accepted)
         }
-        func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle {
+        func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue, terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle {
             throw ViewInputError.closed(code: "unreachable")
         }
-        func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16) async throws -> any TerminalViewHandle {
+        func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue) async throws -> any TerminalViewHandle {
             throw ViewInputError.closed(code: "unreachable")
         }
         func shutdown() {}

@@ -625,6 +625,12 @@ mod tests {
             cols: 80,
             rows: 24,
             terminals: Vec::new(),
+            theme: yahui_protocol::terminal::Theme {
+                appearance: "light".into(),
+                foreground: "#24292f".into(),
+                background: "#ffffff".into(),
+                palette: Vec::new(),
+            },
             client_key: "c1".into(),
         };
         let (tx, _rx) = view_channel(ViewLimits::default(), Arc::new(Notify::new()));

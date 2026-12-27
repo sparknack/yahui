@@ -157,11 +157,11 @@ final class FakeClient: ClientAPI, @unchecked Sendable {
         lock.withLock { resolves.append("\(machineId)/\(commandId)"); carried.append("command.resolve \(TraceScope.id ?? "-")") }
     }
 
-    func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle {
+    func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue, terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle {
         lock.withLock { carried.append("view \(tabId) \(TraceScope.id ?? "-")") }
         throw ViewInputError.other("no views in this fake")
     }
-    func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16) async throws -> any TerminalViewHandle {
+    func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue) async throws -> any TerminalViewHandle {
         lock.withLock { carried.append("terminal view \(terminalId) \(TraceScope.id ?? "-")") }
         throw ViewInputError.other("no views in this fake")
     }

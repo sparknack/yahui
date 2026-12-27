@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import AppState
+import DesignSystem
 import Foundation
 import Testing
 @testable import ShellUI
@@ -54,7 +55,7 @@ struct ChatOnlyTabViewTests {
         func enqueueFocus(_ focused: Bool, terminalId: String?) throws(ViewInputError) -> UInt64 { record("focus \(focused)") }
         func enqueueResize(cols: UInt16, rows: UInt16, terminals: [String: TerminalCells]) throws(ViewInputError) -> UInt64 { record("resize \(cols)x\(rows)") }
         func enqueueVisibility(_ visible: Bool) throws(ViewInputError) -> UInt64 { record("visibility \(visible)") }
-        func setTheme(_ theme: TerminalThemeValue) async {}
+        func setTheme(_ theme: TerminalThemeValue) async throws(ViewInputError) { _ = record("theme \(theme.appearance)") }
     }
 
     /// Machine A: workspace w1, its tab t1 split into p1 and p2, both agents bound to a conversation.
@@ -101,7 +102,7 @@ struct ChatOnlyTabViewTests {
         func command(machineId: String, commandId: String) async throws -> CommandRecordInfo {
             CommandRecordInfo(id: commandId, kind: "", state: .accepted)
         }
-        func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle {
+        func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue, terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle {
             lock.withLock {
                 let v = RecordingView()
                 opened.append(tabId)
@@ -109,7 +110,7 @@ struct ChatOnlyTabViewTests {
                 return v
             }
         }
-        func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16) async throws -> any TerminalViewHandle {
+        func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue) async throws -> any TerminalViewHandle {
             throw ViewInputError.closed(code: "unreachable")
         }
         func shutdown() {}
@@ -143,6 +144,8 @@ struct ChatOnlyTabViewTests {
         let shell = Shell(model: model, runtime: runtime)
         // The grid's size, as the grid reports it.
         shell.paneArea = CGSize(width: 1000, height: 700)
+        // The window's terminal theme, as the window gives it: views open with it.
+        shell.applyTheme(Theme.system(for: .light))
 
         #expect(!shell.displayKey.terminal)
         shell.syncDisplay()

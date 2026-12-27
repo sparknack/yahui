@@ -666,7 +666,7 @@ void uniffi_yahui_ffi_fn_method_yahuiclient_network_changed(uint64_t ptr, RustCa
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_OPEN_VIEW
 #define UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_OPEN_VIEW
-uint64_t uniffi_yahui_ffi_fn_method_yahuiclient_open_view(uint64_t ptr, RustBuffer machine_id, RustBuffer target, uint16_t cols, uint16_t rows, uint32_t timeout_ms, RustBuffer terminals, RustBuffer trace
+uint64_t uniffi_yahui_ffi_fn_method_yahuiclient_open_view(uint64_t ptr, RustBuffer machine_id, RustBuffer target, uint16_t cols, uint16_t rows, RustBuffer theme, uint32_t timeout_ms, RustBuffer terminals, RustBuffer trace
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_YAHUI_FFI_FN_METHOD_YAHUICLIENT_PLACES

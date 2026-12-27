@@ -51,7 +51,7 @@ struct SessionLinkTests {
         let made = Made()
         let pool = TerminalSessionPool(makeSurface: made.factory)
         pool.onOpenLink = { m, t, text, intent in made.links.append(Link(machineId: m, terminalId: t, text: text, intent: intent)) }
-        let s = try #require(pool.display(client: c, machineId: "m1", tabId: "t1"))
+        let s = try #require(pool.display(client: c, machineId: "m1", tabId: "t1", theme: .test))
         s.open(cols: 80, rows: 12)
         await until { s.phase == .open && made.surfaces.count == 2 }
 

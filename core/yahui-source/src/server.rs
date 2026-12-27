@@ -2084,6 +2084,7 @@ impl Source {
                             })
                         })
                         .collect(),
+                    theme: p.theme.clone(),
                     client_key: client_key.to_owned(),
                 },
                 tx,
@@ -3937,7 +3938,7 @@ mod selection_tests {
             .unwrap();
         let tab = engine.deriver().tab_id(&lite.id, "tab-1");
         let open = w
-            .call("terminal.view.open", json!({"machine_id": "m_t", "runtime_epoch": lite.epoch, "tab_id": tab, "cols": 20, "rows": 4}))
+            .call("terminal.view.open", json!({"machine_id": "m_t", "runtime_epoch": lite.epoch, "tab_id": tab, "cols": 20, "rows": 4, "theme": {"appearance": "light", "foreground": "#24292f", "background": "#ffffff"}}))
             .await;
         let r = &open["result"];
         assert_eq!(r["read_selection"], true, "{open}");
@@ -3968,7 +3969,7 @@ mod selection_tests {
         let main = rt("main");
         let tab = engine.deriver().tab_id(&main.id, "tab-2");
         let open = w
-            .call("terminal.view.open", json!({"machine_id": "m_t", "runtime_epoch": main.epoch, "tab_id": tab, "cols": 20, "rows": 4}))
+            .call("terminal.view.open", json!({"machine_id": "m_t", "runtime_epoch": main.epoch, "tab_id": tab, "cols": 20, "rows": 4, "theme": {"appearance": "light", "foreground": "#24292f", "background": "#ffffff"}}))
             .await;
         let r = &open["result"];
         assert!(r.get("read_selection").is_none(), "{open}");

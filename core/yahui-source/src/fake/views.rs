@@ -11,8 +11,9 @@
 //!
 //! Output: rendered views get a `full` frame (the screen's tail) whenever a
 //! terminal's screen changes; stream views get the written bytes as
-//! `append` (and a `full` repaint after an overflow). Inputs are recorded
-//! (`fake.view_inputs`) and echoed: semantic text/keys and `bytes` are
+//! `append` (and a `full` repaint after an overflow). The open's theme is
+//! kept as the view's (`theme` in `fake.views`); a `theme` input replaces
+//! it. Inputs are recorded (`fake.view_inputs`) and echoed: semantic text/keys and `bytes` are
 //! written to the terminal's screen like a tty echo; `automatic` is only
 //! recorded.
 //!
@@ -35,7 +36,7 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
-use yahui_protocol::terminal::{InputEvent, ViewMode};
+use yahui_protocol::terminal::{InputEvent, Theme, ViewMode};
 use yahui_protocol::{ApiError, ApiErrorCode, Retry};
 
 /// Bytes of a terminal's screen model that a repaint shows.
@@ -52,6 +53,8 @@ struct FView {
     rows: u16,
     connected: bool,
     membership: Membership,
+    /// The view's theme: the open's, then the latest `theme` input.
+    theme: Theme,
     inputs: Vec<Value>,
     fail_next: Option<RefusedReason>,
 }
@@ -511,6 +514,7 @@ impl FakeViews {
             rows: req.rows,
             connected: true,
             membership: m.clone(),
+            theme: req.theme.clone(),
             inputs: Vec::new(),
             fail_next: None,
         };
@@ -663,6 +667,7 @@ impl FakeViews {
                 v.cols = cols;
                 v.rows = rows;
             }
+            ViewInput::Theme(ref t) => v.theme = t.clone(),
             ViewInput::Semantic { terminal, events } => {
                 let echo = semantic_echo(&events);
                 if !echo.is_empty() {
@@ -781,6 +786,7 @@ impl FakeViews {
                                 "members": v.membership.members.iter().map(|m| json!({
                                     "terminal_id": m.terminal, "cols": m.cols, "rows": m.rows
                                 })).collect::<Vec<_>>(),
+                                "theme": v.theme,
                                 "inputs": v.inputs.len(),
                                 "stats": {
                                     "fulls_pushed": v.tx.stats().fulls_pushed,
@@ -1092,6 +1098,15 @@ mod tests {
     use tokio::sync::Notify;
     use yahui_protocol::terminal::CellPoint;
 
+    fn light() -> Theme {
+        Theme {
+            appearance: "light".into(),
+            foreground: "#24292f".into(),
+            background: "#ffffff".into(),
+            palette: Vec::new(),
+        }
+    }
+
     fn open(
         fv: &Arc<FakeViews>,
         w: &FakeWorld,
@@ -1110,6 +1125,7 @@ mod tests {
                     cols: 81,
                     rows: 24,
                     terminals: Vec::new(),
+                    theme: light(),
                     client_key: "c".into(),
                 },
                 tx,
@@ -1158,6 +1174,7 @@ mod tests {
                     cols: 80,
                     rows: 24,
                     terminals: Vec::new(),
+                    theme: light(),
                     client_key: "c".into(),
                 },
                 tx,
@@ -1204,6 +1221,7 @@ mod tests {
                     cols: 10,
                     rows: 3,
                     terminals: Vec::new(),
+                    theme: light(),
                     client_key: "c".into(),
                 },
                 tx,

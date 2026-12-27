@@ -340,6 +340,7 @@ async fn discovery_catalog_commands_and_views() {
             },
             80,
             24,
+            light(),
             20_000,
             vec![],
             None,
@@ -415,6 +416,7 @@ async fn discovery_catalog_commands_and_views() {
             },
             80,
             24,
+            light(),
             20_000,
             vec![TerminalSize {
                 terminal_id: st.clone(),
@@ -506,6 +508,7 @@ async fn discovery_catalog_commands_and_views() {
             },
             80,
             24,
+            light(),
             20_000,
             vec![],
             None,
@@ -573,6 +576,7 @@ async fn a_consumer_that_takes_no_events_is_bounded() {
             },
             80,
             24,
+            light(),
             20_000,
             vec![],
             None,
@@ -642,6 +646,7 @@ async fn a_consumer_that_takes_no_events_is_bounded() {
             },
             80,
             24,
+            light(),
             20_000,
             vec![],
             None,
@@ -744,6 +749,7 @@ async fn enqueued_input_is_ordered_and_failures_name_the_item() {
             },
             80,
             24,
+            light(),
             20_000,
             vec![],
             None,
@@ -947,4 +953,13 @@ async fn sidebar_model_projects_all_machines_and_reports_changes() {
     // The stateless call gives the same projection.
     assert_eq!(c.sidebar(prefs.clone()), u.sidebar);
     c.shutdown();
+}
+
+fn light() -> Theme {
+    Theme {
+        appearance: "light".into(),
+        foreground: "#24292f".into(),
+        background: "#ffffff".into(),
+        palette: vec![],
+    }
 }

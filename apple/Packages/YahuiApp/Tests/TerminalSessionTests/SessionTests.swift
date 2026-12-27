@@ -3,6 +3,13 @@ import Foundation
 import Testing
 @testable import TerminalSession
 
+extension TerminalThemeValue {
+    /// The theme the tests' views open with.
+    static let test = TerminalThemeValue(appearance: "light", foreground: "#000000", background: "#ffffff", palette: [])
+    /// The theme the tests change to.
+    static let testDark = TerminalThemeValue(appearance: "dark", foreground: "#ffffff", background: "#000000", palette: [])
+}
+
 /// A scripted view: events the test pushes, inputs it records.
 final class FakeView: TerminalViewHandle, @unchecked Sendable {
     let lock = NSLock()
@@ -86,7 +93,36 @@ final class FakeView: TerminalViewHandle, @unchecked Sendable {
         return try record("visibility \(visible)")
     }
     var closed: Bool { lock.withLock { closes > 0 } }
-    func setTheme(_ theme: TerminalThemeValue) async { lock.withLock { themes.append(theme) } }
+    /// While set, a theme input waits on its way to the view until `releaseNewestTheme()` lets it arrive.
+    var holdsThemes = false
+    private var heldThemeCalls: [(theme: TerminalThemeValue, call: CheckedContinuation<ViewInputError?, Never>)] = []
+    /// Theme inputs on their way (`holdsThemes`).
+    var heldThemes: Int { lock.withLock { heldThemeCalls.count } }
+
+    /// The theme input: refused like the other inputs while `refuse` is set (when it arrives).
+    func setTheme(_ theme: TerminalThemeValue) async throws(ViewInputError) {
+        let refused = await withCheckedContinuation { (c: CheckedContinuation<ViewInputError?, Never>) in
+            let waits = lock.withLock { () -> Bool in
+                if holdsThemes { heldThemeCalls.append((theme, c)) }
+                return holdsThemes
+            }
+            if !waits { c.resume(returning: takeTheme(theme)) }
+        }
+        if let refused { throw refused }
+    }
+
+    /// The theme input sent last among those on their way arrives now (a transport may deliver it first).
+    func releaseNewestTheme() {
+        guard let held = lock.withLock({ heldThemeCalls.popLast() }) else { return }
+        held.call.resume(returning: takeTheme(held.theme))
+    }
+
+    private func takeTheme(_ theme: TerminalThemeValue) -> ViewInputError? {
+        lock.lock(); defer { lock.unlock() }
+        if let r = refuse { return r }
+        themes.append(theme)
+        return nil
+    }
     func readSelection(terminalId: String, _ request: TerminalSelectionRequest) async -> String? {
         lock.withLock {
             selectionReads.append((terminalId, request))
@@ -101,6 +137,8 @@ final class FakeViewClient: ClientAPI, @unchecked Sendable {
     var opened: [(tab: String, cols: UInt16, rows: UInt16)] = []
     /// Each open's terminal sizes.
     var openedTerminals: [[String: TerminalCells]] = []
+    /// Each open's theme (`openView` and `openTerminalView`).
+    var openedThemes: [TerminalThemeValue] = []
     /// Views opened from now on size each terminal (`terminal_sizes`).
     var terminalSizes = false
     var mode: ViewMode = .stream
@@ -110,6 +148,30 @@ final class FakeViewClient: ClientAPI, @unchecked Sendable {
     var visibility = false
     /// Opens refused with `resource_limit` while more than this many views are open.
     var maxOpen: Int?
+    /// While set, an open waits (on its way to the source) until `releaseOpens()`.
+    var holdsOpens = false
+    private var held: [CheckedContinuation<Void, Never>] = []
+    /// Opens waiting for `releaseOpens()`.
+    var heldOpens: Int { lock.withLock { held.count } }
+
+    func releaseOpens() {
+        let h = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
+            holdsOpens = false
+            defer { held = [] }
+            return held
+        }
+        for c in h { c.resume() }
+    }
+
+    private func waitWhileHeld() async {
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            let waits = lock.withLock { () -> Bool in
+                if holdsOpens { held.append(c) }
+                return holdsOpens
+            }
+            if !waits { c.resume() }
+        }
+    }
 
     func signals() -> AsyncStream<ClientSignal> { AsyncStream { _ in } }
     func hubs() -> [HubInfo] { [] }
@@ -126,7 +188,8 @@ final class FakeViewClient: ClientAPI, @unchecked Sendable {
     func command(machineId: String, commandId: String) async throws -> CommandRecordInfo {
         CommandRecordInfo(id: commandId, kind: "", state: .submitted)
     }
-    func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle {
+    func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue, terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle {
+        await waitWhileHeld()
         // Under the lock: a test changes it while a session keeps opening.
         if let e = lock.withLock({ failOpen }) { throw e }
         if let maxOpen, lock.withLock({ views.filter { !$0.closed }.count }) >= maxOpen {
@@ -137,18 +200,21 @@ final class FakeViewClient: ClientAPI, @unchecked Sendable {
             views.append(v)
             opened.append((tabId, cols, rows))
             openedTerminals.append(terminals)
+            openedThemes.append(theme)
             return v
         }
     }
     /// Each `openTerminalView`: the terminal and its size.
     var openedTerminal: [(terminal: String, cols: UInt16, rows: UInt16)] = []
-    func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16) async throws -> any TerminalViewHandle {
+    func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue) async throws -> any TerminalViewHandle {
+        await waitWhileHeld()
         if let e = lock.withLock({ failOpen }) { throw e }
         return lock.withLock {
             let one = [ViewMemberSize(terminalId: terminalId, cols: Int(cols), rows: Int(rows))]
             let v = FakeView(mode: mode, members: one, visibility: visibility, terminalSizes: terminalSizes)
             views.append(v)
             openedTerminal.append((terminalId, cols, rows))
+            openedThemes.append(theme)
             return v
         }
     }
@@ -236,7 +302,7 @@ struct SessionTests {
         let c = FakeViewClient()
         c.mode = .rendered
         let surf = Surfaces()
-        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: surf.factory)
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: .test, makeSurface: surf.factory)
         s.open(cols: 80, rows: 24)
         await until { s.phase == .open }
         let v = c.views[0]
@@ -301,7 +367,7 @@ struct SessionTests {
         let c = FakeViewClient()
         c.members = [ViewMemberSize(terminalId: "x1", cols: 50, rows: 30), ViewMemberSize(terminalId: "x2", cols: 49, rows: 30)]
         let surf = Surfaces()
-        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: surf.factory)
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: .test, makeSurface: surf.factory)
         s.open(cols: 100, rows: 30)
         await until { s.phase == .open }
         #expect(c.opened.first?.cols == 100 && c.opened.first?.rows == 30)
@@ -336,7 +402,7 @@ struct SessionTests {
         let surf = Surfaces()
         let clock = RestClock()
         let rest = LayoutRest(schedule: clock.schedule)
-        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: surf.factory)
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: .test, makeSurface: surf.factory)
         s.rest = rest
         let x1 = TerminalCells(cols: 120, rows: 9), x2 = TerminalCells(cols: 120, rows: 10)
         s.open(cols: 120, rows: 21, terminals: ["x1": x1, "x2": x2])
@@ -371,7 +437,7 @@ struct SessionTests {
         #expect(v.inputs.count == 3)
         // A view without the capability never gets terminal sizes.
         let c2 = FakeViewClient()
-        let s2 = TabTerminalSession(client: c2, machineId: "m", tabId: "t1", makeSurface: Surfaces().factory)
+        let s2 = TabTerminalSession(client: c2, machineId: "m", tabId: "t1", theme: .test, makeSurface: Surfaces().factory)
         s2.open(cols: 80, rows: 24, terminals: ["x1": x1])
         await until { s2.phase == .open }
         s2.resize(cols: 81, rows: 24, terminals: ["x1": TerminalCells(cols: 81, rows: 24)])
@@ -387,7 +453,7 @@ struct SessionTests {
         c.terminalSizes = true
         c.members = [ViewMemberSize(terminalId: "x1", cols: 120, rows: 9)]
         let surf = Surfaces()
-        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: surf.factory)
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: .test, makeSurface: surf.factory)
         s.open(cols: 120, rows: 9, terminals: ["x1": TerminalCells(cols: 120, rows: 9)])
         await until { s.phase == .open }
         let v = c.views[0]
@@ -420,7 +486,7 @@ struct SessionTests {
         let surf = Surfaces()
         // Its own clipboard: the app's shared one is set by any shell another test hosts (Settings › Terminal).
         let clipboard = ProgramClipboard()
-        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: surf.factory, clipboard: clipboard)
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: .test, makeSurface: surf.factory, clipboard: clipboard)
         var written: [String] = []
         clipboard.write = { written.append($0) }
         s.open(cols: 80, rows: 24)
@@ -440,8 +506,8 @@ struct SessionTests {
         let c = FakeViewClient()
         c.mode = .rendered
         let surf = Surfaces()
-        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: surf.factory)
-        s.setTheme(TerminalThemeValue(appearance: "dark", foreground: "#ffffff", background: "#000000", palette: []))
+        let dark = TerminalThemeValue(appearance: "dark", foreground: "#ffffff", background: "#000000", palette: [])
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: dark, makeSurface: surf.factory)
         s.open(cols: 80, rows: 24)
         await until { s.phase == .open }
         let v = c.views[0]
@@ -453,15 +519,158 @@ struct SessionTests {
         v.push(.reset(reopened: true), .output(terminalId: "x1", full: true, cols: 78, rows: 21, data: Data("F3".utf8)))
         await until { s.outputs["x1"] == 3 }
         #expect(surf.made["x1"]?.log.contains("reset") == false, "a reopen keeps the screen until the next frame repaints it")
-        await until { !v.themes.isEmpty }
-        #expect(v.themes.first?.appearance == "dark", "rendered views get the theme on open")
+        #expect(c.openedThemes == [dark], "the open carries the view's theme")
+        #expect(v.themes.isEmpty, "no theme input for the theme the open gave, nor after the library's reopen")
+    }
+
+    /// A theme changed before the open goes out is the open's; one changed while the open is on its way
+    /// follows it as the view's theme input. Neither is lost, and none goes twice.
+    @Test func aThemeChangedWhileTheViewOpensReachesIt() async {
+        let c = FakeViewClient()
+        c.mode = .rendered
+        let clock = RestClock()
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: .test, makeSurface: Surfaces().factory)
+        s.rest = LayoutRest(schedule: clock.schedule)
+        s.open(cols: 80, rows: 24)
+        s.setTheme(.testDark)
+        clock.advance()
+        await until { s.phase == .open }
+        #expect(c.openedThemes == [.testDark], "the open waited for the layout's rest: it carries the new theme")
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(c.views[0].themes.isEmpty)
+
+        let c2 = FakeViewClient()
+        c2.mode = .rendered
+        c2.holdsOpens = true
+        let t = TabTerminalSession(client: c2, machineId: "m", tabId: "t1", theme: .test, makeSurface: Surfaces().factory)
+        t.open(cols: 80, rows: 24)
+        await until { c2.heldOpens == 1 }
+        #expect(t.phase == .opening)
+        t.setTheme(.testDark)
+        c2.releaseOpens()
+        await until { t.phase == .open }
+        #expect(c2.openedThemes == [.test], "the open went with the theme it had")
+        await until { c2.views[0].themes == [.testDark] }
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(c2.views[0].themes == [.testDark] && t.inputsDropped == 0)
+    }
+
+    /// A theme that changes while the tab's view is hidden is not sent to it then: it goes once the view is
+    /// shown again, and a view that cannot be shown again opens anew with the theme of that moment.
+    @Test func aHiddenViewTakesTheThemeWhenShown() async {
+        let c = FakeViewClient()
+        c.mode = .rendered
+        c.visibility = true
+        let clock = RestClock()
+        let rest = LayoutRest(schedule: clock.schedule)
+        let pool = TerminalSessionPool(makeSurface: Surfaces().factory)
+        pool.rest = rest
+        let a = pool.display(client: c, machineId: "m", tabId: "t1", theme: .test)!
+        a.open(cols: 80, rows: 24)
+        clock.advance()
+        await until { a.phase == .open }
+        let va = c.views[0]
+        // Another tab is shown, and the appearance turns dark meanwhile: t1 hides, t2 opens dark.
+        let b = pool.display(client: c, machineId: "m", tabId: "t2", theme: .testDark)!
+        b.open(cols: 80, rows: 24)
+        clock.advance()
+        await until { b.phase == .open }
+        #expect(a.hidden && c.openedThemes == [.test, .testDark])
+        // t1 shown again, dark: nothing while the pager still moves, the theme once shown.
+        let pager = rest.hold()
+        _ = pool.display(client: c, machineId: "m", tabId: "t1", theme: .testDark)
+        a.resize(cols: 80, rows: 24)
+        try? await Task.sleep(for: .milliseconds(300))
+        clock.advance(.seconds(1))
+        #expect(a.hidden && va.themes.isEmpty, "nothing to a hidden view")
+        pager.release()
+        clock.advance()
+        #expect(!a.hidden && va.inputs.last == "visibility true")
+        await until { va.themes == [.testDark] }
+
+        // Hidden again, and light again meanwhile; the show is refused: a new view opens light.
+        _ = pool.display(client: c, machineId: "m", tabId: "t2", theme: .testDark)
+        #expect(a.hidden)
+        va.lock.withLock { va.refuse = .closed(code: "route_changed") }
+        _ = pool.display(client: c, machineId: "m", tabId: "t1", theme: .test)
+        a.resize(cols: 80, rows: 24)
+        clock.advance()
+        await until { va.closed }
+        clock.advance()
+        await until { a.phase == .open && c.views.count == 3 }
+        #expect(c.openedThemes == [.test, .testDark, .test], "the new view opens with the theme it was shown with")
+        #expect(va.themes == [.testDark] && c.views[2].themes.isEmpty)
+    }
+
+    /// A theme the view refuses is counted as a dropped input, as a refused resize is; the next change goes.
+    /// A stream view takes the theme input as a rendered one does.
+    @Test func aRefusedThemeIsCountedAndTheNextChangeGoes() async {
+        let c = FakeViewClient()
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: .test, makeSurface: Surfaces().factory)
+        s.open(cols: 80, rows: 24)
+        await until { s.phase == .open }
+        #expect(s.mode == .stream)
+        let v = c.views[0]
+        v.lock.withLock { v.refuse = .notReady("recovering") }
+        s.setTheme(.testDark)
+        await until { s.inputsDropped == 1 }
+        v.lock.withLock { v.refuse = nil }
+        s.setTheme(.test)
+        await until { v.themes == [.test] }
+        #expect(s.inputsDropped == 1)
+    }
+
+    /// Quick changes reach the view in the order made: one theme input is on its way at a time, and when it returns
+    /// the newest goes if it differs from the one sent. A refusal on the way counts once, and the newest still goes.
+    @Test func quickThemeChangesReachTheViewInOrder() async {
+        let c = FakeViewClient()
+        c.mode = .rendered
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: .test, makeSurface: Surfaces().factory)
+        s.open(cols: 80, rows: 24)
+        await until { s.phase == .open }
+        let v = c.views[0]
+        v.lock.withLock { v.holdsThemes = true }
+
+        // Dark, then light at once: light waits for dark, even when the later of two sends would arrive first.
+        s.setTheme(.testDark)
+        await until { v.heldThemes == 1 }
+        s.setTheme(.test)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(v.heldThemes == 1, "the second change waits for the first")
+        v.releaseNewestTheme()
+        await until { v.themes.count == 1 && v.heldThemes == 1 }
+        v.releaseNewestTheme()
+        await until { v.themes.count == 2 }
+        #expect(v.themes == [.testDark, .test], "in the order made; the view ends at the newest")
+
+        // Dark, light, dark while dark is on its way: nothing more goes, the view already has the newest.
+        s.setTheme(.testDark)
+        await until { v.heldThemes == 1 }
+        s.setTheme(.test)
+        s.setTheme(.testDark)
+        v.releaseNewestTheme()
+        await until { v.themes.count == 3 }
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(v.heldThemes == 0 && v.themes == [.testDark, .test, .testDark])
+
+        // Light is refused on its way while dark waits: one dropped input, then dark goes.
+        s.setTheme(.test)
+        await until { v.heldThemes == 1 }
+        s.setTheme(.testDark)
+        v.lock.withLock { v.refuse = .notReady("recovering") }
+        v.releaseNewestTheme()
+        await until { s.inputsDropped == 1 && v.heldThemes == 1 }
+        v.lock.withLock { v.refuse = nil }
+        v.releaseNewestTheme()
+        await until { v.themes.count == 4 }
+        #expect(v.themes.last == .testDark && s.inputsDropped == 1)
     }
 
     @Test func inputByModeAndSilentDrops() async {
         let c = FakeViewClient()
         let surf = Surfaces()
         var notices: [String] = []
-        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: surf.factory)
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: .test, makeSurface: surf.factory)
         s.onNotice = { t, m in notices.append("\(t): \(m)") }
         s.open(cols: 80, rows: 24)
         await until { s.phase == .open }
@@ -484,7 +693,7 @@ struct SessionTests {
         c.mode = .rendered
         let surf = Surfaces()
         var notices: [String] = []
-        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: surf.factory)
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: .test, makeSurface: surf.factory)
         s.onNotice = { t, m in notices.append("\(t): \(m)") }
         s.open(cols: 80, rows: 24)
         await until { s.phase == .open }
@@ -511,7 +720,7 @@ struct SessionTests {
         c.mode = .rendered
         let surf = Surfaces()
         var notices: [String] = []
-        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: surf.factory)
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: .test, makeSurface: surf.factory)
         s.onNotice = { t, m in notices.append("\(t): \(m)") }
         s.open(cols: 80, rows: 24)
         await until { s.phase == .open }
@@ -560,7 +769,7 @@ struct SessionTests {
         c.mode = .rendered
         c.members = [ViewMemberSize(terminalId: "x1", cols: 40, rows: 20), ViewMemberSize(terminalId: "x2", cols: 39, rows: 20)]
         let surf = Surfaces()
-        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: surf.factory)
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: .test, makeSurface: surf.factory)
         s.focusTerminal("x2")
         s.open(cols: 80, rows: 20)
         await until { s.phase == .open }
@@ -583,7 +792,7 @@ struct SessionTests {
     @Test func resizeOnlyWhenChangedAndAfterOpen() async {
         let c = FakeViewClient()
         let surf = Surfaces()
-        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: surf.factory)
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: .test, makeSurface: surf.factory)
         s.open(cols: 80, rows: 24)
         s.resize(cols: 90, rows: 24)
         await until { s.phase == .open }
@@ -603,7 +812,7 @@ struct SessionTests {
         let surf = Surfaces()
         let clock = RestClock()
         let rest = LayoutRest(schedule: clock.schedule)
-        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: surf.factory)
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: .test, makeSurface: surf.factory)
         s.rest = rest
         let tree: LayoutTree = .split(.horizontal, ratio: 0.5, first: .pane("a"), second: .pane("b"))
         func cells(_ width: Double) -> (cols: Int, rows: Int) {
@@ -651,7 +860,7 @@ struct SessionTests {
         let surf = Surfaces()
         let clock = RestClock()
         let rest = LayoutRest(schedule: clock.schedule)
-        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: surf.factory)
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: .test, makeSurface: surf.factory)
         s.rest = rest
         let spring = rest.hold()
         s.open(cols: 80, rows: 24)
@@ -664,7 +873,7 @@ struct SessionTests {
         #expect(c.opened.map { "\($0.cols)x\($0.rows)" } == ["90x30"])
         #expect(c.views[0].inputs.isEmpty, "opened at the last size: no resize after it")
 
-        let t = TabTerminalSession(client: c, machineId: "m", tabId: "t2", makeSurface: surf.factory)
+        let t = TabTerminalSession(client: c, machineId: "m", tabId: "t2", theme: .test, makeSurface: surf.factory)
         t.rest = rest
         let again = rest.hold()
         t.open(cols: 80, rows: 24)
@@ -687,16 +896,16 @@ struct SessionTests {
         let rest = LayoutRest(schedule: clock.schedule)
         let pool = TerminalSessionPool(makeSurface: surf.factory)
         pool.rest = rest
-        let a = pool.display(client: c, machineId: "m", tabId: "t1")!
+        let a = pool.display(client: c, machineId: "m", tabId: "t1", theme: .test)!
         #expect(a.rest === rest)
         a.open(cols: 80, rows: 24)
         clock.advance()
         await until { a.phase == .open }
         let va = c.views[0]
-        _ = pool.display(client: c, machineId: "m", tabId: "t2")
+        _ = pool.display(client: c, machineId: "m", tabId: "t2", theme: .test)
         #expect(va.inputs == ["visibility false"])
         let pager = rest.hold()
-        _ = pool.display(client: c, machineId: "m", tabId: "t1")
+        _ = pool.display(client: c, machineId: "m", tabId: "t1", theme: .test)
         a.resize(cols: 90, rows: 30)
         // The show's own timer passes too.
         try? await Task.sleep(for: .milliseconds(300))
@@ -711,7 +920,7 @@ struct SessionTests {
     @Test func resetAndRecovery() async {
         let c = FakeViewClient()
         let surf = Surfaces()
-        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: surf.factory)
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: .test, makeSurface: surf.factory)
         s.open(cols: 80, rows: 24)
         await until { s.phase == .open }
         let v = c.views[0]
@@ -727,7 +936,7 @@ struct SessionTests {
     @Test func finalCloseShowsReasonAndRetryReopens() async {
         let c = FakeViewClient()
         let surf = Surfaces()
-        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: surf.factory)
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: .test, makeSurface: surf.factory)
         s.open(cols: 80, rows: 24)
         await until { s.phase == .open }
         c.views[0].push(.closed(code: "target_gone", message: "the tab is gone"))
@@ -742,7 +951,7 @@ struct SessionTests {
     @Test func failedOpenEnds() async {
         let c = FakeViewClient()
         c.failOpen = .other("no route")
-        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: Surfaces().factory)
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: .test, makeSurface: Surfaces().factory)
         s.open(cols: 80, rows: 24)
         await until { s.phase != .opening }
         if case .ended(let code, let message) = s.phase {
@@ -754,7 +963,7 @@ struct SessionTests {
     @Test func refusedOpenSaysWhyInWords() async {
         let c = FakeViewClient()
         c.failOpen = .closed(code: "forbidden")
-        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: Surfaces().factory)
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: .test, makeSurface: Surfaces().factory)
         s.open(cols: 80, rows: 24)
         await until { s.phase != .opening }
         #expect(s.phase == .ended(code: "open_failed", message: "This device isn’t allowed to open terminals on this machine."))
@@ -769,7 +978,7 @@ struct SessionTests {
         let c = FakeViewClient()
         c.mode = .rendered
         let surf = Surfaces()
-        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: surf.factory)
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: .test, makeSurface: surf.factory)
         s.reconnectPause = { _ in .milliseconds(5) }
         s.open(cols: 80, rows: 24)
         await until { s.phase == .open }
@@ -803,7 +1012,7 @@ struct SessionTests {
     @Test func anOpenWithoutAConnectionWaitsForIt() async {
         let c = FakeViewClient()
         c.failOpen = .closed(code: "no_route")
-        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: Surfaces().factory)
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: .test, makeSurface: Surfaces().factory)
         s.reconnectPause = { _ in .milliseconds(5) }
         s.open(cols: 80, rows: 24)
         await until { s.opens >= 2 }
@@ -819,7 +1028,7 @@ struct SessionTests {
     @Test func closingAViewThatWaitsForTheConnectionStopsIt() async {
         let c = FakeViewClient()
         c.failOpen = .closed(code: "no_route")
-        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: Surfaces().factory)
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: .test, makeSurface: Surfaces().factory)
         s.reconnectPause = { _ in .milliseconds(30) }
         s.open(cols: 80, rows: 24)
         await until { s.offlineOpens >= 1 }
@@ -833,11 +1042,11 @@ struct SessionTests {
         let c = FakeViewClient()
         let surf = Surfaces()
         let pool = TerminalSessionPool(makeSurface: surf.factory)
-        let a = pool.display(client: c, machineId: "m", tabId: "t1")!
+        let a = pool.display(client: c, machineId: "m", tabId: "t1", theme: .test)!
         a.open(cols: 80, rows: 24)
         await until { a.phase == .open }
-        #expect(pool.display(client: c, machineId: "m", tabId: "t1") === a, "the same tab keeps its view")
-        let b = pool.display(client: c, machineId: "m", tabId: "t2")!
+        #expect(pool.display(client: c, machineId: "m", tabId: "t1", theme: .test) === a, "the same tab keeps its view")
+        let b = pool.display(client: c, machineId: "m", tabId: "t2", theme: .test)!
         await until { c.views[0].closes == 1 }
         #expect(c.views[0].closes == 1)
         #expect(a.phase == .idle)
@@ -846,7 +1055,7 @@ struct SessionTests {
         b.open(cols: 80, rows: 24)
         await until { b.phase == .open }
         #expect(c.opened.map(\.tab) == ["t1", "t2"])
-        pool.display(client: c, machineId: nil, tabId: nil)
+        pool.display(client: c, machineId: nil, tabId: nil, theme: .test)
         await until { c.views[1].closes == 1 }
         #expect(pool.current == nil)
         #expect(pool.closedSessions == 2)
@@ -862,13 +1071,13 @@ struct SessionTests {
         c.visibility = true
         let surf = Surfaces()
         let pool = TerminalSessionPool(makeSurface: surf.factory)
-        let a = pool.display(client: c, machineId: "m", tabId: "t1")!
+        let a = pool.display(client: c, machineId: "m", tabId: "t1", theme: .test)!
         a.open(cols: 80, rows: 24)
         await until { a.phase == .open }
         a.focusTerminal("x1")
         let va = c.views[0]
         #expect(va.inputs == ["focus true x1"])
-        let b = pool.display(client: c, machineId: "m", tabId: "t2")!
+        let b = pool.display(client: c, machineId: "m", tabId: "t2", theme: .test)!
         #expect(a.hidden && pool.hidden.map(\.tabId) == ["t1"])
         #expect(va.closes == 0, "the hidden view stays connected")
         #expect(va.inputs == ["focus true x1", "visibility false"])
@@ -888,7 +1097,7 @@ struct SessionTests {
         await until { b.phase == .open }
 
         // Shown again: the same session and view, drawn at once.
-        #expect(pool.display(client: c, machineId: "m", tabId: "t1") === a)
+        #expect(pool.display(client: c, machineId: "m", tabId: "t1", theme: .test) === a)
         #expect(pool.current === a && pool.hidden.map(\.tabId) == ["t2"])
         #expect(surf.made["x1"]?.log.last == "hidden false")
         #expect(c.opened.map(\.tab) == ["t1", "t2"], "no new view")
@@ -899,13 +1108,13 @@ struct SessionTests {
         a.send("x1", .text("typed"))
         #expect(va.inputs.last == "text x1 typed")
         // Hidden and shown with a changed area: the size goes out first.
-        _ = pool.display(client: c, machineId: "m", tabId: "t2")
-        _ = pool.display(client: c, machineId: "m", tabId: "t1")
+        _ = pool.display(client: c, machineId: "m", tabId: "t2", theme: .test)
+        _ = pool.display(client: c, machineId: "m", tabId: "t1", theme: .test)
         a.resize(cols: 90, rows: 30)
         #expect(Array(va.inputs.suffix(4)) == ["visibility false", "resize 90x30", "visibility true", "focus true x1"])
         // Without a size report the view is shown shortly after.
-        _ = pool.display(client: c, machineId: "m", tabId: "t2")
-        _ = pool.display(client: c, machineId: "m", tabId: "t1")
+        _ = pool.display(client: c, machineId: "m", tabId: "t2", theme: .test)
+        _ = pool.display(client: c, machineId: "m", tabId: "t1", theme: .test)
         await until { va.inputs.last == "focus true x1" && !a.hidden }
         #expect(Array(va.inputs.suffix(3)) == ["visibility false", "visibility true", "focus true x1"])
     }
@@ -921,18 +1130,18 @@ struct SessionTests {
         let pool = TerminalSessionPool(makeSurface: surf.factory)
         pool.maxHidden = 2
         for (i, t) in ["t1", "t2", "t3", "t4"].enumerated() {
-            let s = pool.display(client: c, machineId: "m", tabId: t)!
+            let s = pool.display(client: c, machineId: "m", tabId: t, theme: .test)!
             s.open(cols: 80, rows: 24)
             await until { s.phase == .open && c.views.count == i + 1 }
         }
-        _ = pool.display(client: c, machineId: "m", tabId: "t5")
+        _ = pool.display(client: c, machineId: "m", tabId: "t5", theme: .test)
         #expect(pool.hidden.map(\.tabId) == ["t3", "t4"])
         await until { c.views[1].closes == 1 }
         #expect(c.views.map(\.closes) == [1, 1, 0, 0], "the two least recently shown closed")
         #expect(pool.evicted == 2)
         // Showing t3 makes it the most recent; t4's tab closes while hidden.
-        _ = pool.display(client: c, machineId: "m", tabId: "t3")
-        _ = pool.display(client: c, machineId: "m", tabId: "t5")
+        _ = pool.display(client: c, machineId: "m", tabId: "t3", theme: .test)
+        _ = pool.display(client: c, machineId: "m", tabId: "t5", theme: .test)
         #expect(pool.hidden.map(\.tabId) == ["t4", "t3"])
         c.views[3].push(.closed(code: "target_gone", message: "gone"))
         await until { pool.hidden.count == 1 }
@@ -953,11 +1162,11 @@ struct SessionTests {
         let surf = Surfaces()
         let pool = TerminalSessionPool(makeSurface: surf.factory)
         for t in ["t1", "t2"] {
-            let s = pool.display(client: c, machineId: "m", tabId: t)!
+            let s = pool.display(client: c, machineId: "m", tabId: t, theme: .test)!
             s.open(cols: 80, rows: 24)
             await until { s.phase == .open }
         }
-        let s3 = pool.display(client: c, machineId: "m", tabId: "t3")!
+        let s3 = pool.display(client: c, machineId: "m", tabId: "t3", theme: .test)!
         s3.open(cols: 80, rows: 24)
         await until { s3.phase == .idle }
         #expect(pool.evicted == 1 && pool.hidden.map(\.tabId) == ["t2"])
@@ -967,10 +1176,10 @@ struct SessionTests {
 
         c.visibility = false
         c.maxOpen = nil
-        let s4 = pool.display(client: c, machineId: "m", tabId: "t4")!
+        let s4 = pool.display(client: c, machineId: "m", tabId: "t4", theme: .test)!
         s4.open(cols: 80, rows: 24)
         await until { s4.phase == .open }
-        _ = pool.display(client: c, machineId: "m", tabId: "t1")
+        _ = pool.display(client: c, machineId: "m", tabId: "t1", theme: .test)
         await until { c.views.last?.closes == 1 }
         #expect(!pool.hidden.contains { $0.tabId == "t4" }, "a view without visibility is closed")
         #expect(surf.made["x1"]?.released == true)
@@ -978,7 +1187,7 @@ struct SessionTests {
 
     @Test func closeWhileOpeningClosesTheLateView() async {
         let c = FakeViewClient()
-        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", makeSurface: Surfaces().factory)
+        let s = TabTerminalSession(client: c, machineId: "m", tabId: "t1", theme: .test, makeSurface: Surfaces().factory)
         s.open(cols: 80, rows: 24)
         s.close()
         await until { c.views.first?.closes == 1 }
@@ -995,13 +1204,13 @@ struct SessionTests {
         c.visibility = true
         let surf = Surfaces()
         let pool = TerminalSessionPool(makeSurface: surf.factory)
-        let a = pool.display(client: c, machineId: "m", tabId: "t1")!
+        let a = pool.display(client: c, machineId: "m", tabId: "t1", theme: .test)!
         a.open(cols: 80, rows: 24)
         await until { a.phase == .open }
-        pool.warm(client: c, machineId: "m", tabId: "t1", cols: 80, rows: 24)
+        pool.warm(client: c, machineId: "m", tabId: "t1", cols: 80, rows: 24, theme: .test)
         #expect(pool.warming.isEmpty, "the shown tab is not warmed")
-        pool.warm(client: c, machineId: "m", tabId: "t2", cols: 70, rows: 20)
-        pool.warm(client: c, machineId: "m", tabId: "t2", cols: 70, rows: 20)
+        pool.warm(client: c, machineId: "m", tabId: "t2", cols: 70, rows: 20, theme: .test)
+        pool.warm(client: c, machineId: "m", tabId: "t2", cols: 70, rows: 20, theme: .test)
         await until { pool.hidden.count == 1 }
         #expect(c.opened.map(\.tab) == ["t1", "t2"], "one view for the neighbour")
         #expect(c.opened.last?.cols == 70 && c.opened.last?.rows == 20)
@@ -1009,25 +1218,25 @@ struct SessionTests {
         #expect(c.views[1].inputs == ["visibility false"], "hidden at once, nothing else sent")
         #expect(surf.made["x1"]?.log.contains("hidden true") == true)
         // Swiping to it shows the same view.
-        let b = pool.display(client: c, machineId: "m", tabId: "t2")!
+        let b = pool.display(client: c, machineId: "m", tabId: "t2", theme: .test)!
         #expect(b.phase == .open && c.opened.count == 2)
         #expect(pool.hidden.map(\.tabId) == ["t1"])
         // Warming again a hidden or shown tab does nothing.
-        pool.warm(client: c, machineId: "m", tabId: "t1", cols: 80, rows: 24)
+        pool.warm(client: c, machineId: "m", tabId: "t1", cols: 80, rows: 24, theme: .test)
         #expect(pool.warming.isEmpty && c.opened.count == 2)
         // A tab shown while it still opens takes that session, and stays shown.
         c.visibility = false
-        pool.warm(client: c, machineId: "m", tabId: "t3", cols: 80, rows: 24)
+        pool.warm(client: c, machineId: "m", tabId: "t3", cols: 80, rows: 24, theme: .test)
         let w = pool.warming.first
         #expect(w != nil)
-        let s3 = pool.display(client: c, machineId: "m", tabId: "t3")
+        let s3 = pool.display(client: c, machineId: "m", tabId: "t3", theme: .test)
         #expect(s3 === w && pool.warming.isEmpty)
         await until { s3?.phase == .open }
         #expect(pool.current === s3 && !(s3?.hidden ?? true))
         // At most two at once: the oldest closes.
-        pool.warm(client: c, machineId: "m", tabId: "t4", cols: 80, rows: 24)
-        pool.warm(client: c, machineId: "m", tabId: "t5", cols: 80, rows: 24)
-        pool.warm(client: c, machineId: "m", tabId: "t6", cols: 80, rows: 24)
+        pool.warm(client: c, machineId: "m", tabId: "t4", cols: 80, rows: 24, theme: .test)
+        pool.warm(client: c, machineId: "m", tabId: "t5", cols: 80, rows: 24, theme: .test)
+        pool.warm(client: c, machineId: "m", tabId: "t6", cols: 80, rows: 24, theme: .test)
         #expect(pool.warming.map(\.tabId) == ["t5", "t6"])
         pool.closeAll()
         #expect(pool.warming.isEmpty && pool.hidden.isEmpty && pool.current == nil)
@@ -1043,11 +1252,11 @@ struct SessionTests {
         c.visibility = true
         let surf = Surfaces()
         let pool = TerminalSessionPool(makeSurface: surf.factory)
-        let a = pool.display(client: c, machineId: "m", tabId: "t1")!
+        let a = pool.display(client: c, machineId: "m", tabId: "t1", theme: .test)!
         a.open(cols: 80, rows: 24)
         await until { a.phase == .open }
-        pool.warm(client: c, machineId: "m", tabId: "t2", cols: 80, rows: 24)
-        pool.warm(client: c, machineId: "m", tabId: "t3", cols: 80, rows: 24)
+        pool.warm(client: c, machineId: "m", tabId: "t2", cols: 80, rows: 24, theme: .test)
+        pool.warm(client: c, machineId: "m", tabId: "t3", cols: 80, rows: 24, theme: .test)
         pool.cancelWarm(machineId: "m", tabId: "t2")
         #expect(pool.warming.map(\.tabId) == ["t3"])
         await until { pool.hidden.count == 1 && c.views.count == 3 && c.views.contains { $0.closed } }

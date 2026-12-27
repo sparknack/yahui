@@ -11,7 +11,8 @@ import TerminalSession
 /// (`TabTerminalSession(terminalId:)`), sized by the overlay's content and taking the keyboard; nothing
 /// under it changes. Open in New Tab places it; the close control and a click outside end the peek; Esc
 /// is the terminal's. The view closes with the overlay. The open and every resize go at rest: the
-/// overlay's appear animation holds the layout, and a new content size waits until it has stayed.
+/// overlay's appear animation holds the layout, and a new content size waits until it has stayed. The
+/// view has the window's terminal theme: it opens with it and takes each change.
 public struct TerminalPeekOverlay: View {
     let model: AppModel
     let terminal: TerminalInfo
@@ -49,6 +50,7 @@ public struct TerminalPeekOverlay: View {
             }
         }
         .onAppear(perform: start)
+        .onChange(of: terminalTheme) { _, v in session?.setTheme(v) }
         .onDisappear {
             session?.close()
             session = nil
@@ -105,9 +107,13 @@ public struct TerminalPeekOverlay: View {
         }
     }
 
+    /// The terminal theme the window's tab views have (the app theme with Settings › Terminal).
+    private var terminalTheme: TerminalThemeValue { TerminalTheme.value(for: theme, prefs: model.terminalSettings.value) }
+
     private func start() {
         guard session == nil, let client = model.client else { return }
-        let s = TabTerminalSession(client: client, machineId: machineId, terminalId: terminal.id, makeSurface: surfaces.factory)
+        let s = TabTerminalSession(client: client, machineId: machineId, terminalId: terminal.id, theme: terminalTheme,
+                                   makeSurface: surfaces.factory)
         s.rest = LayoutRest.shared
         session = s
         // The appear animation holds the layout: the view opens at the size the overlay comes to rest at.

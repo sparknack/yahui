@@ -97,12 +97,14 @@ public protocol ClientAPI: AnyObject, Sendable {
     /// `command.resolve` of a command whose outcome is unknown (Unblock on a
     /// launch's message): the terminal it held takes input again. Nothing is resent.
     func resolveCommand(machineId: String, commandId: String) async throws
-    /// Opens a terminal view of a tab (`cols` × `rows`: the whole tab area; `terminals`: each
-    /// terminal's own size, used by a view whose `describe().terminalSizes` is true).
-    func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle
+    /// Opens a terminal view of a tab (`cols` × `rows`: the whole tab area; `theme`: the view's theme, kept
+    /// for every reopen; `terminals`: each terminal's own size, used by a view whose `describe().terminalSizes` is true).
+    func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue,
+                  terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle
     /// Opens a terminal view of one terminal, placed in a pane or not (`cols` × `rows`: the
-    /// terminal's own size). Its one member is that terminal; no layout changes.
-    func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16) async throws -> any TerminalViewHandle
+    /// terminal's own size; `theme`: the view's theme, kept for every reopen). Its one member is that terminal; no layout changes.
+    func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16,
+                          theme: TerminalThemeValue) async throws -> any TerminalViewHandle
     /// Watches an agent conversation (a terminal's chat binding, or a subagent's child conversation).
     func watchConversation(machineId: String, conversationId: String) throws -> any ConversationHandle
     /// Watches a conversation ahead of need (03.03 §8.2): the surface view, `preload: true`, `limit`
@@ -433,7 +435,7 @@ public struct SemanticMouse: Equatable, Sendable {
     }
 }
 
-/// The terminal theme sent to rendered views (`#rrggbb` colours, 16 palette entries).
+/// A terminal view's theme (`#rrggbb` colours, 16 palette entries): given with its open, a change as its theme input.
 public struct TerminalThemeValue: Equatable, Sendable {
     public var appearance: String
     public var foreground: String
@@ -469,7 +471,8 @@ public protocol TerminalViewHandle: AnyObject, Sendable {
     /// or shows the view (`true`: the active client of its tab again, as
     /// opening). Only when `describe().visibility`.
     func enqueueVisibility(_ visible: Bool) throws(ViewInputError) -> UInt64
-    func setTheme(_ theme: TerminalThemeValue) async
+    /// A later theme (the open gave the first): kept for every reopen; throws when the view refused it.
+    func setTheme(_ theme: TerminalThemeValue) async throws(ViewInputError)
     /// Rendered views with `describe().readSelection`: the selection's text
     /// as the terminal holds it. nil on any refusal (the content changed,
     /// the view is reconnecting, …): copy the drawn text instead.

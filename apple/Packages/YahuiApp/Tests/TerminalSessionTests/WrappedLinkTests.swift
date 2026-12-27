@@ -264,7 +264,7 @@ struct SessionWrappedLinkTests {
         func enqueueMouse(terminalId: String, mouse: SemanticMouse) throws(ViewInputError) -> UInt64 { 0 }
         func enqueueFocus(_ focused: Bool, terminalId: String?) throws(ViewInputError) -> UInt64 { 0 }
         func enqueueResize(cols: UInt16, rows: UInt16, terminals: [String: TerminalCells]) throws(ViewInputError) -> UInt64 { 0 }
-        func setTheme(_ theme: TerminalThemeValue) async {}
+        func setTheme(_ theme: TerminalThemeValue) async throws(ViewInputError) {}
         func readSelection(terminalId: String, _ request: TerminalSelectionRequest) async -> String? {
             let a = lock.withLock { reads.append(request); readTerminals.append(terminalId); return answering }
             return await a(request)
@@ -289,8 +289,8 @@ struct SessionWrappedLinkTests {
         func command(machineId: String, commandId: String) async throws -> CommandRecordInfo {
             CommandRecordInfo(id: commandId, kind: "", state: .submitted)
         }
-        func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle { view }
-        func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16) async throws -> any TerminalViewHandle { view }
+        func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue, terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle { view }
+        func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue) async throws -> any TerminalViewHandle { view }
         func shutdown() {}
     }
 
@@ -338,7 +338,7 @@ struct SessionWrappedLinkTests {
     private func open(mode: ViewMode = .rendered, readSelection: Bool = true) async throws -> (TabTerminalSession, FrameSurface, ReadingView, Opened) {
         let view = ReadingView(mode: mode, readSelection: readSelection)
         let o = Opened()
-        let s = TabTerminalSession(client: ReadingClient(view), machineId: "m1", tabId: "t1") { _, _, _ in
+        let s = TabTerminalSession(client: ReadingClient(view), machineId: "m1", tabId: "t1", theme: .test) { _, _, _ in
             let f = FrameSurface()
             o.surface = f
             return f

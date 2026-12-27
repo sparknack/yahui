@@ -895,8 +895,8 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
         return open + [WorktreeEntry(path: "/Users/example/src/\(repo)-old-ui", branch: "old-ui", isMain: false, dirty: true, changes: 3)]
     }
     func command(machineId: String, commandId: String) async throws -> CommandRecordInfo { throw Unavailable() }
-    func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle { throw Unavailable() }
-    func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16) async throws -> any TerminalViewHandle { throw Unavailable() }
+    func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue, terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle { throw Unavailable() }
+    func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue) async throws -> any TerminalViewHandle { throw Unavailable() }
     func watchConversation(machineId: String, conversationId: String) throws -> any ConversationHandle {
         guard conversationId.hasPrefix(DemoConversation.id) else { throw Unavailable() }
         return DemoConversation(id: conversationId)

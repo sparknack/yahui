@@ -46,11 +46,11 @@ private final class ChatTabClient: ClientAPI, @unchecked Sendable {
     func command(machineId: String, commandId: String) async throws -> CommandRecordInfo {
         CommandRecordInfo(id: commandId, kind: "", state: .submitted)
     }
-    func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle {
-        try await fake.openView(machineId: machineId, tabId: tabId, cols: cols, rows: rows, terminals: terminals)
+    func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue, terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle {
+        try await fake.openView(machineId: machineId, tabId: tabId, cols: cols, rows: rows, theme: theme, terminals: terminals)
     }
-    func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16) async throws -> any TerminalViewHandle {
-        try await fake.openTerminalView(machineId: machineId, terminalId: terminalId, cols: cols, rows: rows)
+    func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue) async throws -> any TerminalViewHandle {
+        try await fake.openTerminalView(machineId: machineId, terminalId: terminalId, cols: cols, rows: rows, theme: theme)
     }
     func shutdown() {}
 }
@@ -95,7 +95,7 @@ struct OnePaneViewsTests {
 
     /// Opens t1's view for the pane screen.
     private func show(_ shared: SharedSessionPool, _ c: ChatTabClient, _ screen: Screen) async -> TabTerminalSession {
-        let s = shared.display(for: screen, client: c, machineId: "A", tabId: "t1")!
+        let s = shared.display(for: screen, client: c, machineId: "A", tabId: "t1", theme: .test)!
         s.open(cols: 40, rows: 30)
         await waitFor { s.phase == .open }
         return s
@@ -196,14 +196,14 @@ struct OnePaneViewsTests {
         // t2 displayed; t1 is the neighbour, showing p1 (its chat).
         model.window.selectTab("t2", in: "w1")
         model.window.focusPane("p1", in: "t1")
-        views.warm(client: c, machineId: "A", tabId: "t1", paneId: "p1", slot: -1, cols: 80, rows: 24)
+        views.warm(client: c, machineId: "A", tabId: "t1", paneId: "p1", slot: -1, cols: 80, rows: 24, theme: .test)
         #expect(shared.pool.warming.isEmpty)
         try? await Task.sleep(for: .milliseconds(50))
         #expect(c.fake.opened.isEmpty, "no view of a neighbour that shows its chat")
 
         // The neighbour shows p2, a shell: its view warms.
         model.window.focusPane("p2", in: "t1")
-        views.warm(client: c, machineId: "A", tabId: "t1", paneId: "p2", slot: -1, cols: 80, rows: 24)
+        views.warm(client: c, machineId: "A", tabId: "t1", paneId: "p2", slot: -1, cols: 80, rows: 24, theme: .test)
         #expect(shared.pool.warming.map(\.tabId) == ["t1"])
         await waitFor { c.fake.opened.map(\.tab) == ["t1"] }
     }
@@ -221,12 +221,12 @@ struct OnePaneViewsTests {
         #expect(OnePaneViews.warms(slot: 0) && OnePaneViews.warms(slot: 1) && OnePaneViews.warms(slot: -1))
         #expect(!OnePaneViews.warms(slot: 2) && !OnePaneViews.warms(slot: -2))
 
-        views.warm(client: c, machineId: "A", tabId: "t1", paneId: "p2", slot: -2, cols: 80, rows: 24)
+        views.warm(client: c, machineId: "A", tabId: "t1", paneId: "p2", slot: -2, cols: 80, rows: 24, theme: .test)
         #expect(shared.pool.warming.isEmpty, "two away: nothing opens")
         try? await Task.sleep(for: .milliseconds(50))
         #expect(c.fake.opened.isEmpty)
 
-        views.warm(client: c, machineId: "A", tabId: "t1", paneId: "p2", slot: -1, cols: 80, rows: 24)
+        views.warm(client: c, machineId: "A", tabId: "t1", paneId: "p2", slot: -1, cols: 80, rows: 24, theme: .test)
         #expect(shared.pool.warming.map(\.tabId) == ["t1"], "a direct neighbour warms")
         views.moved(machineId: "A", tabId: "t1", slot: 1)
         #expect(shared.pool.warming.map(\.tabId) == ["t1"], "still beside the shown tab: it goes on opening")
@@ -235,7 +235,7 @@ struct OnePaneViewsTests {
         try? await Task.sleep(for: .milliseconds(50))
         #expect(shared.pool.hidden.isEmpty, "and is not kept once it would have opened")
 
-        views.warm(client: c, machineId: "A", tabId: "t1", paneId: "p2", slot: -1, cols: 80, rows: 24)
+        views.warm(client: c, machineId: "A", tabId: "t1", paneId: "p2", slot: -1, cols: 80, rows: 24, theme: .test)
         #expect(shared.pool.warming.map(\.tabId) == ["t1"], "back beside the shown tab: it opens again")
     }
 }

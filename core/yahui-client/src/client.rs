@@ -60,7 +60,7 @@ use yahui_protocol::command::{
 use yahui_protocol::hub::{
     ConnectionState, Machine, MachineList, MachinesWatchResult, UnresolvedMachine, UpgradeRequired,
 };
-use yahui_protocol::terminal::{TerminalViewEventParams, TerminalViewOpenResult};
+use yahui_protocol::terminal::{TerminalViewEventParams, TerminalViewOpenResult, Theme};
 use yahui_protocol::account_usage::{
     AccountUsageState, AccountUsageWatchResult, ACCOUNT_USAGE_CHANGED,
 };
@@ -2435,19 +2435,22 @@ impl Client {
 
     /// Opens a terminal view of `target` on `machine` over its selected
     /// route (the runtime epoch comes from the kept catalog, watched if
-    /// needed). See [`crate::terminal`].
+    /// needed) at `cols` x `rows` with the client's `theme`. See
+    /// [`crate::terminal`].
     pub async fn open_view(
         &self,
         machine: &MachineId,
         target: Target,
         cols: u16,
         rows: u16,
+        theme: Theme,
         timeout: Duration,
     ) -> Result<View, ViewError> {
         self.open_view_with(
             machine,
             target,
             ViewSize::new(cols, rows),
+            theme,
             timeout,
             ViewOptions::default(),
         )
@@ -2463,6 +2466,7 @@ impl Client {
         machine: &MachineId,
         target: Target,
         size: ViewSize,
+        theme: Theme,
         timeout: Duration,
         opts: ViewOptions,
     ) -> Result<View, ViewError> {
@@ -2484,7 +2488,7 @@ impl Client {
                 })
             }
         };
-        let open = open_request(&conn, machine, &target, &epoch, &size)
+        let open = open_request(&conn, machine, &target, &epoch, &size, &theme)
             .await
             .map_err(ViewError::Refused)?;
         let core = ViewCore::new(
@@ -2494,6 +2498,7 @@ impl Client {
             Arc::downgrade(&self.inner),
             open.mode.clone(),
             size,
+            theme,
         );
         let view = View::new(core.clone(), &open);
         let view_id = open.view_id.0.clone();
@@ -4112,9 +4117,10 @@ async fn open_request(
     target: &Target,
     epoch: &str,
     size: &ViewSize,
+    theme: &Theme,
 ) -> Result<TerminalViewOpenResult, CallError> {
     let mut params = json!({"machine_id": machine, "runtime_epoch": epoch,
-                            "cols": size.cols, "rows": size.rows});
+                            "cols": size.cols, "rows": size.rows, "theme": theme});
     match target {
         Target::Tab(t) => params["tab_id"] = json!(t),
         Target::Terminal(t) => params["terminal_id"] = json!(t),
@@ -4265,7 +4271,8 @@ pub(crate) async fn recover_view(core: Arc<ViewCore>, reason: String, message: S
         match inner.resolve_open(&core.machine, &core.target) {
             Resolve::Ready((epoch, hub, gen, conn)) => {
                 let size = core.view_size();
-                match open_request(&conn, &core.machine, &core.target, &epoch, &size).await {
+                let theme = core.view_theme();
+                match open_request(&conn, &core.machine, &core.target, &epoch, &size, &theme).await {
                     Ok(open) => {
                         let vid = open.view_id.0.clone();
                         if inner.install_view(&core, open, hub, gen, conn, true) {

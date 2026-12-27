@@ -290,7 +290,7 @@ fn two_backends_in_one_daemon() {
     let open = |c: &mut Client, rt: &yahui_protocol::catalog::Runtime, tab: &str| -> Value {
         c.ok(
             "terminal.view.open",
-            json!({"machine_id": machine, "runtime_epoch": rt.epoch, "tab_id": tab, "cols": 80, "rows": 24}),
+            json!({"machine_id": machine, "runtime_epoch": rt.epoch, "tab_id": tab, "cols": 80, "rows": 24, "theme": {"appearance": "light", "foreground": "#24292f", "background": "#ffffff"}}),
         )
     };
     let views = |b: &FakeBackend| b.control("fake.views", &json!({})).unwrap().unwrap();

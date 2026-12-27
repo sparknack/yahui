@@ -7,7 +7,7 @@ A tab view is opened with one size for the whole tab area. A backend that lays t
 `terminal.view.open` takes each terminal's own size besides the tab area (optional; a view without the capability ignores it):
 
 ```json
-{"jsonrpc":"2.0","id":"req-30","method":"terminal.view.open","params":{"machine_id":"machine-1","runtime_epoch":"run-1","tab_id":"tab-2","cols":161,"rows":11,"terminals":[{"terminal_id":"term-3","cols":120,"rows":5},{"terminal_id":"term-4","cols":120,"rows":5},{"terminal_id":"term-5","cols":40,"rows":11}]}}
+{"jsonrpc":"2.0","id":"req-30","method":"terminal.view.open","params":{"machine_id":"machine-1","runtime_epoch":"run-1","tab_id":"tab-2","cols":161,"rows":11,"terminals":[{"terminal_id":"term-3","cols":120,"rows":5},{"terminal_id":"term-4","cols":120,"rows":5},{"terminal_id":"term-5","cols":40,"rows":11}],"theme":{"appearance":"dark","foreground":"#c5c8c6","background":"#1b1d22","palette":["#1d1f21","#cc6666"]}}}
 ```
 
 The open result announces the capability:

@@ -82,6 +82,7 @@ import TerminalSession
     @ObservationIgnored var searchReturnArea: FocusArea?
     /// What the sidebar's list does next with the keyboard: its field's ↓ and Return, a row shown from Search.
     var sidebarListRequest: SidebarListRequest?
+    /// The terminal theme the window's views open with and take (`applyTheme`); nil until the window gave it.
     public private(set) var terminalTheme: TerminalThemeValue?
     #if os(macOS)
     @ObservationIgnored let aliases = ShortcutAliases()
@@ -251,13 +252,13 @@ import TerminalSession
         // leaves them to the clients still viewing the tab. Not while the iPhone's screens show in the
         // window's place: they have their own rule.
         if shown, !k.terminal, let m = k.machineId, let t = k.tabId { sessions.release(machineId: m, tabId: t) }
-        guard k.visible else {
+        // A view opens with the window's terminal theme: none before the window gave it (`applyTheme` displays then).
+        guard k.visible, let theme = terminalTheme else {
             // Hidden (kept connected) or closed; not when another screen shows the shared pool's view by now.
             sessions.leave(self)
             return
         }
-        let s = sessions.display(for: self, client: model.client, machineId: k.machineId, tabId: k.terminal ? k.tabId : nil)
-        if let s, s !== before, let terminalTheme { s.setTheme(terminalTheme) }
+        let s = sessions.display(for: self, client: model.client, machineId: k.machineId, tabId: k.terminal ? k.tabId : nil, theme: theme)
         // A session made or shown here opens (or is sized) at once. The grid
         // does the same when its session changes, but SwiftUI skips an
         // onChange action that fires twice in one frame ("tried to update
@@ -390,15 +391,12 @@ import TerminalSession
     }
 
     /// The app theme or Settings › Terminal changed: Ghostty's config and
-    /// the rendered views' theme follow.
+    /// the views' theme follow.
     func applyTheme(_ theme: Theme, force: Bool = false) {
         let prefs = model.terminalSettings.value
         // Another window's shell (Test Run) uses the main shell's runtime: only its own views take the theme.
         guard ownsAppState else {
-            let v = TerminalTheme.value(for: theme, prefs: prefs)
-            guard v != terminalTheme else { return }
-            terminalTheme = v
-            sessions.current(for: self)?.setTheme(v)
+            setTerminalTheme(TerminalTheme.value(for: theme, prefs: prefs))
             return
         }
         // OSC 52 through rendered views (Herdr forwards its panes' writes).
@@ -416,12 +414,20 @@ import TerminalSession
         let v = TerminalTheme.value(for: theme, prefs: prefs)
         let text = TerminalTheme.configText(for: theme, prefs: prefs)
         guard v != terminalTheme || text != appliedConfig else { return }
-        terminalTheme = v
         appliedConfig = text
         runtime.updateConfig(text)
         // A new font size changes the cell: the shown tab's size in cells follows it.
         if let tab = model.displayedTab { sizeShown(tab.id) }
-        sessions.current(for: self)?.setTheme(v)
+        setTerminalTheme(v)
+    }
+
+    /// The window's terminal theme: the first one displays the tab (no view opened before it); a change goes to
+    /// the shown view as its theme input.
+    private func setTerminalTheme(_ v: TerminalThemeValue) {
+        guard v != terminalTheme else { return }
+        let first = terminalTheme == nil
+        terminalTheme = v
+        if first { syncDisplay() } else { sessions.current(for: self)?.setTheme(v) }
     }
 
 

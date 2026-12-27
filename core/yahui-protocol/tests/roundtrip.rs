@@ -459,6 +459,18 @@ fn terminal_view_open_close() {
     assert!(
         matches!(req.params.target(), Some(TerminalViewTarget::Tab(t)) if t.as_str() == "tab-1")
     );
+    // The view's theme is given with the open, like its size.
+    assert_eq!(
+        (req.params.theme.appearance.as_str(), req.params.theme.background.as_str()),
+        ("light", "#ffffff")
+    );
+    assert_eq!(req.params.theme.palette.len(), 8);
+    let mut themeless = v["request"]["params"].clone();
+    themeless.as_object_mut().unwrap().remove("theme");
+    assert!(
+        serde_json::from_value::<TerminalViewOpenParams>(themeless).is_err(),
+        "an open without a theme is refused"
+    );
     let req: Request<TerminalViewOpenParams> = exact(&v["request_terminal"]);
     assert!(
         matches!(req.params.target(), Some(TerminalViewTarget::Terminal(t)) if t.as_str() == "term-2")
@@ -476,6 +488,7 @@ fn terminal_view_open_close() {
     // Each terminal's own size, for a view that takes sizes per terminal.
     let req: Request<TerminalViewOpenParams> = exact(&v["request_sized"]);
     assert!(req.params.geometry_valid());
+    assert_eq!(req.params.theme.appearance, "dark");
     assert_eq!(req.params.terminals.len(), 3);
     assert_eq!(
         (req.params.terminals[2].terminal_id.as_str(), req.params.terminals[2].cols, req.params.terminals[2].rows),

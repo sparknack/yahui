@@ -4133,6 +4133,9 @@ public protocol TerminalViewProtocol: AnyObject, Sendable {
      */
     func text(terminalId: String, text: String) async throws 
     
+    /**
+     * A change of the view's theme (the open gave the first one).
+     */
     func theme(theme: Theme) async throws 
     
 }
@@ -4656,6 +4659,9 @@ open func text(terminalId: String, text: String)async throws   {
         )
 }
     
+    /**
+     * A change of the view's theme (the open gave the first one).
+     */
 open func theme(theme: Theme)async throws   {
     return
         try  await uniffiRustCallAsync(
@@ -4897,12 +4903,15 @@ public protocol YahuiClientProtocol: AnyObject, Sendable {
     /**
      * Opens a terminal view of a tab or terminal over the machine's
      * selected route (`cols` × `rows`: the tab area, or the terminal;
-     * `terminals`: each terminal's own size, used by a view whose
-     * `info().terminal_sizes` is true, ignored by others).
+     * `theme`: the client's terminal theme, which the view has from its
+     * first native connection on and keeps for its reopens; a later change
+     * goes as `TerminalView::theme`; `terminals`: each terminal's own size,
+     * used by a view whose `info().terminal_sizes` is true, ignored by
+     * others).
      * No VT parsing happens on this side: output goes to the caller's
      * emulator as bytes. `trace`: the latency trace this is part of.
      */
-    func openView(machineId: String, target: ViewTarget, cols: UInt16, rows: UInt16, timeoutMs: UInt32, terminals: [TerminalSize], trace: String?) async throws  -> TerminalView
+    func openView(machineId: String, target: ViewTarget, cols: UInt16, rows: UInt16, theme: Theme, timeoutMs: UInt32, terminals: [TerminalSize], trace: String?) async throws  -> TerminalView
     
     /**
      * One of the empty search field's lists (`yahui_client::search::places`):
@@ -5734,17 +5743,20 @@ open func networkChanged()  {try! rustCall() {
     /**
      * Opens a terminal view of a tab or terminal over the machine's
      * selected route (`cols` × `rows`: the tab area, or the terminal;
-     * `terminals`: each terminal's own size, used by a view whose
-     * `info().terminal_sizes` is true, ignored by others).
+     * `theme`: the client's terminal theme, which the view has from its
+     * first native connection on and keeps for its reopens; a later change
+     * goes as `TerminalView::theme`; `terminals`: each terminal's own size,
+     * used by a view whose `info().terminal_sizes` is true, ignored by
+     * others).
      * No VT parsing happens on this side: output goes to the caller's
      * emulator as bytes. `trace`: the latency trace this is part of.
      */
-open func openView(machineId: String, target: ViewTarget, cols: UInt16, rows: UInt16, timeoutMs: UInt32, terminals: [TerminalSize], trace: String? = nil)async throws  -> TerminalView  {
+open func openView(machineId: String, target: ViewTarget, cols: UInt16, rows: UInt16, theme: Theme, timeoutMs: UInt32, terminals: [TerminalSize], trace: String? = nil)async throws  -> TerminalView  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
                 uniffi_yahui_ffi_fn_method_yahuiclient_open_view(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(machineId),FfiConverterTypeViewTarget_lower(target),FfiConverterUInt16.lower(cols),FfiConverterUInt16.lower(rows),FfiConverterUInt32.lower(timeoutMs),FfiConverterSequenceTypeTerminalSize.lower(terminals),FfiConverterOptionString.lower(trace)
+                        self.uniffiCloneHandle(),FfiConverterString.lower(machineId),FfiConverterTypeViewTarget_lower(target),FfiConverterUInt16.lower(cols),FfiConverterUInt16.lower(rows),FfiConverterTypeTheme_lower(theme),FfiConverterUInt32.lower(timeoutMs),FfiConverterSequenceTypeTerminalSize.lower(terminals),FfiConverterOptionString.lower(trace)
                 )
             },
             pollFunc: ffi_yahui_ffi_rust_future_poll_u64,
@@ -25005,7 +25017,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_yahui_ffi_checksum_method_yahuiclient_network_changed() != 57400) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_yahui_ffi_checksum_method_yahuiclient_open_view() != 15990) {
+    if (uniffi_yahui_ffi_checksum_method_yahuiclient_open_view() != 18265) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_yahui_ffi_checksum_method_yahuiclient_places() != 203) {
@@ -25353,7 +25365,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_yahui_ffi_checksum_method_terminalview_text() != 20840) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_yahui_ffi_checksum_method_terminalview_theme() != 6512) {
+    if (uniffi_yahui_ffi_checksum_method_terminalview_theme() != 57296) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_yahui_ffi_checksum_constructor_pairingattempt_new() != 1824) {

@@ -37,8 +37,9 @@
 //! without one leaves the panes with the colours applied last, another
 //! client's, and Herdr then draws them as explicit colours to every client
 //! (a light view turns dark after a dark terminal attached and left). The
-//! view keeps the client's last theme and sends it on every connection it
-//! makes, before `tab.focus` makes that connection foreground.
+//! view has the client's theme from the open on (a `theme` input replaces
+//! it) and sends it on every connection it makes, before `tab.focus` makes
+//! that connection foreground.
 //!
 //! First member: Herdr's first surface of the tab often arrives after
 //! `open` returned (the open result then has no tab and no member). The pump
@@ -86,9 +87,9 @@ use yahui_protocol::terminal::{
 use yahui_protocol::{ApiError, ApiErrorCode, Retry};
 use yahui_source::backend::BoxFuture;
 use yahui_source::view::{
-    selection_unavailable, Effect, FrameFacts, FullFrame, InputRefused, Membership, RefusedReason,
-    SelectionRead, ViewControl, ViewHandle, ViewInput, ViewMember, ViewRequest, ViewSender,
-    ViewTarget,
+    invalid_theme, selection_unavailable, Effect, FrameFacts, FullFrame, InputRefused, Membership,
+    RefusedReason, SelectionRead, ViewControl, ViewHandle, ViewInput, ViewMember, ViewRequest,
+    ViewSender, ViewTarget,
 };
 
 use crate::session::Session;
@@ -174,9 +175,10 @@ struct State {
     focused: bool,
     /// A resize arrived while hidden: sent when shown.
     resize_pending: bool,
-    /// The client's last theme, as Herdr's host-theme updates: sent on
-    /// every connection of the view (see [`Shared::connect`]).
-    theme: Option<Vec<ClientHostThemeUpdate>>,
+    /// The client's theme (the open's, then the latest `theme` input), as
+    /// Herdr's host-theme updates: sent on every connection of the view
+    /// (see [`Shared::connect`]).
+    theme: Vec<ClientHostThemeUpdate>,
 }
 
 struct Shared {
@@ -209,6 +211,7 @@ pub async fn open(
     if !online {
         return Err(offline("herdr is not reachable"));
     }
+    let theme = theme_updates(&req.theme).map_err(invalid_theme)?;
     let shared = Arc::new(Shared {
         session,
         target: req.target.clone(),
@@ -217,6 +220,7 @@ pub async fn open(
         st: Mutex::new(State {
             cols: req.cols,
             rows: req.rows,
+            theme,
             ..State::default()
         }),
         stop: watch::channel(false).0,
@@ -317,11 +321,9 @@ impl Shared {
         // client. So each connection of the view carries the view's theme,
         // sent before `tab.focus` makes it foreground.
         let theme = self.st.lock().unwrap().theme.clone();
-        if let Some(updates) = theme {
-            send_theme(&conn, &updates)
-                .await
-                .map_err(|e| offline(format!("host theme: {e}")))?;
-        }
+        send_theme(&conn, &theme)
+            .await
+            .map_err(|e| offline(format!("host theme: {e}")))?;
         let (min_projection, tab) = self.select(&conn, &tab).await?;
         Ok(Connected {
             conn,
@@ -921,7 +923,7 @@ impl Shared {
     /// connections and sends it on this one.
     async fn set_theme(&self, conn: &ShellConnection, t: &Theme) -> Result<(), InputRefused> {
         let updates = theme_updates(t)?;
-        self.st.lock().unwrap().theme = Some(updates.clone());
+        self.st.lock().unwrap().theme = updates.clone();
         send_or_refuse(send_theme(conn, &updates).await)
     }
 

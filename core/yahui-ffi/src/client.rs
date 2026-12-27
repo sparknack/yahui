@@ -515,8 +515,11 @@ impl YahuiClient {
 
     /// Opens a terminal view of a tab or terminal over the machine's
     /// selected route (`cols` × `rows`: the tab area, or the terminal;
-    /// `terminals`: each terminal's own size, used by a view whose
-    /// `info().terminal_sizes` is true, ignored by others).
+    /// `theme`: the client's terminal theme, which the view has from its
+    /// first native connection on and keeps for its reopens; a later change
+    /// goes as `TerminalView::theme`; `terminals`: each terminal's own size,
+    /// used by a view whose `info().terminal_sizes` is true, ignored by
+    /// others).
     /// No VT parsing happens on this side: output goes to the caller's
     /// emulator as bytes. `trace`: the latency trace this is part of.
     #[uniffi::method(default(trace = None))]
@@ -526,6 +529,7 @@ impl YahuiClient {
         target: ViewTarget,
         cols: u16,
         rows: u16,
+        theme: Theme,
         timeout_ms: u32,
         terminals: Vec<TerminalSize>,
         trace: Option<String>,
@@ -545,7 +549,7 @@ impl YahuiClient {
                     rows,
                     terminals: terminal_sizes(terminals),
                 };
-                c.open_view_with(&m, target, size, ms(timeout_ms), opts)
+                c.open_view_with(&m, target, size, theme.into(), ms(timeout_ms), opts)
                     .await
             }))
             .await??;

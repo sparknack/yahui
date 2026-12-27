@@ -37,6 +37,7 @@ import Observation
         let client: (any ClientAPI)?
         let machineId: String?
         let tabId: String?
+        let theme: TerminalThemeValue
     }
 
     public init(pool: TerminalSessionPool) {
@@ -67,14 +68,15 @@ import Observation
     }
 
     /// Shows `tabId`'s view for `screen` (nil: none; a nil client: none, as for a read-only
-    /// device) while it holds the pool's view; a screen that displays for the first time since it
-    /// left holds it from now on. Nil while a newer screen holds it.
+    /// device) with the screen's terminal theme while it holds the pool's view; a screen that displays
+    /// for the first time since it left holds it from now on. Nil while a newer screen holds it.
     @discardableResult
-    public func display(for screen: any SessionScreen, client: (any ClientAPI)?, machineId: String?, tabId: String?) -> TabTerminalSession? {
-        asked[ObjectIdentifier(screen)] = Asked(client: client, machineId: machineId, tabId: tabId)
+    public func display(for screen: any SessionScreen, client: (any ClientAPI)?, machineId: String?, tabId: String?,
+                        theme: TerminalThemeValue) -> TabTerminalSession? {
+        asked[ObjectIdentifier(screen)] = Asked(client: client, machineId: machineId, tabId: tabId, theme: theme)
         claims.claim(screen)
         guard shows(screen) else { return nil }
-        return pool.display(client: client, machineId: machineId, tabId: tabId)
+        return pool.display(client: client, machineId: machineId, tabId: tabId, theme: theme)
     }
 
     /// `screen` left or went out of sight. When it held the view, the newest remaining screen holds
@@ -87,8 +89,11 @@ import Observation
     /// The holder changed to `screen`: what it asked for is shown (nil: none holds it, nothing is).
     private func handed(to screen: (any SessionScreen)?) {
         owner = screen.map { ObjectIdentifier($0) }
-        let a = screen.flatMap { asked[ObjectIdentifier($0)] }
-        pool.display(client: a?.client, machineId: a?.machineId, tabId: a?.tabId)
+        guard let a = screen.flatMap({ asked[ObjectIdentifier($0)] }) else {
+            pool.parkCurrent()
+            return
+        }
+        pool.display(client: a.client, machineId: a.machineId, tabId: a.tabId, theme: a.theme)
     }
 
     /// The screen draws none of the tab's terminals (each pane it shows shows its chat): every view

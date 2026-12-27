@@ -89,9 +89,22 @@ pub struct ViewRequest {
     /// terminals of this runtime). A backend that sizes terminals one by one
     /// ([`ViewHandle::terminal_sizes`]) attaches them at these sizes.
     pub terminals: Vec<SizedTerminal>,
+    /// The client's theme: the view has it from its first native connection
+    /// on, before anything brings that connection to the front.
+    pub theme: Theme,
     /// Stable per client (the hub's `caller.client_id`, or the local
     /// connection). Backends may use it to name or group native clients.
     pub client_key: String,
+}
+
+/// The open's error for a theme the backend cannot take (its refusal as an
+/// input, `invalid_input`).
+pub fn invalid_theme(r: InputRefused) -> ApiError {
+    ApiError::new(
+        ApiErrorCode::Unknown("invalid_input".into()),
+        format!("theme: {}", r.message),
+        Retry::Never,
+    )
 }
 
 /// A terminal's own size (native ID) asked for by the client.

@@ -153,7 +153,7 @@ fn unsupported_catalog_version_gets_no_catalog_protocol() {
     for (m, p) in [
         (
             "terminal.view.open",
-            json!({"machine_id": machine, "runtime_epoch": "e", "tab_id": "t", "cols": 80, "rows": 24}),
+            json!({"machine_id": machine, "runtime_epoch": "e", "tab_id": "t", "cols": 80, "rows": 24, "theme": {"appearance": "light", "foreground": "#24292f", "background": "#ffffff"}}),
         ),
         (
             "terminal.view.send",

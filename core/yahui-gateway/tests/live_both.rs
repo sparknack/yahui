@@ -181,7 +181,7 @@ fn herdr_and_herdr_core_behind_one_source() {
 
     // A rendered view of the Herdr tab and a stream view of the core terminal.
     let open = |c: &mut Client, epoch: &str, target: Value| -> Value {
-        let mut p = json!({"machine_id": machine, "runtime_epoch": epoch, "cols": 80, "rows": 24});
+        let mut p = json!({"machine_id": machine, "runtime_epoch": epoch, "cols": 80, "rows": 24, "theme": {"appearance": "light", "foreground": "#24292f", "background": "#ffffff"}});
         for (k, v) in target.as_object().unwrap() {
             p[k] = v.clone();
         }

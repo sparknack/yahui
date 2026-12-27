@@ -105,8 +105,9 @@
 //! confirm it), each to that terminal's attach only; `focus` → FOCUS on every
 //! member's attach; `resize` → the client's sizes: RESIZE in place for every
 //! member whose wanted size changed and that this view leads, a new attach
-//! for any other; `theme` → FACTS (`fg`/`bg`; also sent with every later
-//! attach); `semantic` → refused (wrong mode). Input waits while a member
+//! for any other; `theme` → FACTS (`fg`/`bg`; the view has the open's theme
+//! from its first attach on, and sends the latest with every later attach);
+//! `semantic` → refused (wrong mode). Input waits while a member
 //! re-attaches after an overflow; it is never replayed after a lost
 //! connection.
 //!
@@ -135,8 +136,9 @@ use yahui_protocol::terminal::{Theme, ViewMode};
 use yahui_protocol::{ApiError, ApiErrorCode, Retry};
 use yahui_source::backend::{BoxFuture, NativeSnapshot};
 use yahui_source::view::{
-    Appended, FrameFacts, FullFrame, InputRefused, Membership, RefusedReason, SizedTerminal,
-    ViewControl, ViewHandle, ViewInput, ViewMember, ViewRequest, ViewSender, ViewTarget,
+    invalid_theme, Appended, FrameFacts, FullFrame, InputRefused, Membership, RefusedReason,
+    SizedTerminal, ViewControl, ViewHandle, ViewInput, ViewMember, ViewRequest, ViewSender,
+    ViewTarget,
 };
 
 use crate::geometry::layout_rects;
@@ -806,6 +808,7 @@ pub async fn open(
     if !snap.connected {
         return Err(offline("herdr-core is not connected"));
     }
+    let display = display_of(&req.theme).map_err(invalid_theme)?;
     let (etx, erx) = mpsc::unbounded_channel();
     let shared = Arc::new(Shared {
         session,
@@ -826,7 +829,7 @@ pub async fn open(
             members: BTreeMap::new(),
             connected: true,
             generation: snap.sessions,
-            display: None,
+            display: Some(display),
             after_loss: false,
             pushed: None,
             retry_at: HashMap::new(),

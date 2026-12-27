@@ -85,7 +85,7 @@ struct TerminalPeekSheet: View {
         .accessibilityIdentifier("peek")
         .onChange(of: theme.id) { _, _ in
             env.terminals.apply(theme)
-            session?.setTheme(TerminalTheme.value(for: theme, prefs: model.terminalSettings.value))
+            session?.setTheme(env.terminals.value(theme))
         }
         .onDisappear {
             session?.close()
@@ -135,8 +135,8 @@ struct TerminalPeekSheet: View {
         guard let client = env.model.client, env.model.connection.machine(peek.machineId)?.readOnly != true,
               let surfaces = env.terminals.surfaces else { return nil }
         env.terminals.apply(theme)
-        let s = TabTerminalSession(client: client, machineId: peek.machineId, terminalId: peek.terminalId, makeSurface: surfaces.factory)
-        s.setTheme(TerminalTheme.value(for: theme, prefs: env.model.terminalSettings.value))
+        let s = TabTerminalSession(client: client, machineId: peek.machineId, terminalId: peek.terminalId, theme: env.terminals.value(theme),
+                                   makeSurface: surfaces.factory)
         s.focusTerminal(peek.terminalId)
         session = s
         return s

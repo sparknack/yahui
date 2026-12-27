@@ -267,7 +267,7 @@ async fn permission_limit_and_foreign_views() {
     let cat = wait_catalog(&ro, &am, "catalog", |_| true).await;
     let tab = tab_by_label(&cat.state, "main", "run");
     let e = ro
-        .open_view(&mid, Target::Tab(tab.clone()), 80, 24, TIMEOUT)
+        .open_view(&mid, Target::Tab(tab.clone()), 80, 24, light_theme(), TIMEOUT)
         .await
         .unwrap_err();
     assert_eq!(e.code().as_deref(), Some("forbidden"), "{e}");
@@ -287,7 +287,7 @@ async fn permission_limit_and_foreign_views() {
         views.push(open_tab(&c1, &am, "main", "run").await.0);
     }
     let e = c1
-        .open_view(&mid, Target::Tab(tab.clone()), 80, 24, TIMEOUT)
+        .open_view(&mid, Target::Tab(tab.clone()), 80, 24, light_theme(), TIMEOUT)
         .await
         .unwrap_err();
     assert_eq!(e.code().as_deref(), Some("resource_limit"), "{e}");
@@ -886,6 +886,7 @@ async fn link_loss_and_hub_loss_reopen_views_without_replay() {
             &MachineId::from(am.as_str()),
             Target::Tab(tab),
             yahui_client::ViewSize::new(80, 24),
+            light_theme(),
             TIMEOUT,
             opts,
         )
@@ -922,11 +923,12 @@ fn test_theme(appearance: &str, foreground: &str, background: &str) -> Theme {
     }
 }
 
-/// The theme is view state like the size: a reopened view gets the latest
-/// theme, also one given while it was being reopened, as its first input,
-/// ahead of what the caller sends once it sees the reset.
+/// The theme is view state like the size: the open carries it, and a
+/// reopened view is opened with the latest one, also one given while it was
+/// being reopened, so the new view has it before anything the caller sends
+/// once it sees the reset (a focus that brings it to the front).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_reopened_view_gets_the_latest_theme_first() {
+async fn open_and_reopen_carry_the_views_theme() {
     let w = World::new();
     let mut a = w.source("A").start();
     let b = w.source("B").start();
@@ -938,9 +940,11 @@ async fn a_reopened_view_gets_the_latest_theme_first() {
     let (mut v, terms) = open_tab(&cl, &am, "main", "run").await;
     let t = terms[0].clone();
     v.wait_ready(t.as_str(), TIMEOUT).await.unwrap();
-    v.theme(test_theme("light", "#24292f", "#ffffff"))
-        .await
-        .unwrap();
+    let fv = fake_views(&a);
+    assert_eq!(fv.len(), 1);
+    assert_eq!(fv[0]["theme"], json!(light_theme()), "the open's theme: {fv:?}");
+    let inputs = a.call("fake.view_inputs", json!({"view_id": fv[0]["view_id"]}));
+    assert_eq!(inputs, json!([]), "no theme input after the open");
     a.kill();
     wait_recovering(&mut v).await;
     let dark = test_theme("dark", "#c5c8c6", "#1b1d22");
@@ -952,6 +956,7 @@ async fn a_reopened_view_gets_the_latest_theme_first() {
     v.focus(true).await.unwrap();
     let fv = fake_views(&a);
     assert_eq!(fv.len(), 1);
+    assert_eq!(fv[0]["theme"], json!(dark), "the reopen's theme: {fv:?}");
     let inputs = a.call("fake.view_inputs", json!({"view_id": fv[0]["view_id"]}));
     let kinds: Vec<_> = inputs
         .as_array()
@@ -959,8 +964,7 @@ async fn a_reopened_view_gets_the_latest_theme_first() {
         .iter()
         .map(|i| i["type"].as_str().unwrap().to_owned())
         .collect();
-    assert_eq!(kinds, ["theme", "focus"], "{inputs}");
-    assert_eq!(inputs[0]["theme"], json!(dark), "{inputs}");
+    assert_eq!(kinds, ["focus"], "{inputs}");
     // During the reopen a theme only set the view's theme.
     during.unwrap();
 }
@@ -1112,7 +1116,7 @@ async fn a_view_without_screens_parses_nothing_and_still_works() {
     };
     let mid = MachineId::from(am.as_str());
     let mut v = cl
-        .open_view_with(&mid, Target::Tab(tab), yahui_client::ViewSize::new(80, 24), TIMEOUT, opts)
+        .open_view_with(&mid, Target::Tab(tab), yahui_client::ViewSize::new(80, 24), light_theme(), TIMEOUT, opts)
         .await
         .unwrap();
     let (_, closed) = outputs_until(&mut v, "a full frame", |o| o.kind.as_str() == "full").await;

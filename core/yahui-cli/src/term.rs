@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! yahui --hubs F term screen <machine> (--tab ID|LABEL | --terminal ID) [--session S]
-//!       [--cols N --rows N] [--wait-text STR]
+//!       [--cols N --rows N] [--theme light|dark] [--wait-text STR]
 //! yahui --hubs F term run <machine> (--tab …|--terminal ID) [--into ID]
 //!       [--type TEXT] [--key NAME]... [--paste TEXT] [--wait-text STR]
 //! yahui --hubs F term script <machine> (--tab …|--terminal ID) [--into ID] <FILE|->
@@ -68,6 +68,7 @@ use yahui_client::{
     Client, Key, NotReady, Target, View, ViewError, ViewEvent, ViewOptions, ViewSize,
 };
 use yahui_protocol::catalog::CatalogState;
+use yahui_protocol::terminal::Theme;
 use yahui_protocol::{MachineId, TabId, TerminalId};
 
 #[derive(Args, Clone)]
@@ -88,6 +89,9 @@ pub struct ViewArgs {
     cols: u16,
     #[arg(long, default_value_t = 24)]
     rows: u16,
+    /// The view's theme, given with the open like the size.
+    #[arg(long, default_value = "light", value_parser = ["light", "dark"])]
+    theme: String,
     /// Terminal that receives input (default: --terminal, else the first member).
     #[arg(long)]
     into: Option<String>,
@@ -276,8 +280,22 @@ async fn open(client: &Client, a: &ViewArgs, timeout: Duration) -> Result<View, 
         opts.max_queued_bytes = n;
     }
     Ok(client
-        .open_view_with(&m, target, ViewSize::new(a.cols, a.rows), timeout, opts)
+        .open_view_with(&m, target, ViewSize::new(a.cols, a.rows), theme(&a.theme), timeout, opts)
         .await?)
+}
+
+/// `--theme`: plain light or dark default colours.
+fn theme(appearance: &str) -> Theme {
+    let (foreground, background) = match appearance {
+        "dark" => ("#c5c8c6", "#1d1f21"),
+        _ => ("#24292f", "#ffffff"),
+    };
+    Theme {
+        appearance: appearance.into(),
+        foreground: foreground.into(),
+        background: background.into(),
+        palette: Vec::new(),
+    }
 }
 
 /// The terminal that receives input. A backend may announce the members

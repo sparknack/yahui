@@ -92,6 +92,7 @@ impl T {
             "runtime_epoch": self.rt(session).epoch,
             "cols": cols,
             "rows": rows,
+            "theme": {"appearance": "light", "foreground": "#24292f", "background": "#ffffff"},
         });
         for (k, v) in target.as_object().unwrap() {
             p[k] = v.clone();
@@ -412,6 +413,10 @@ fn permission_preconditions_and_params() {
     let mut tiny = p.clone();
     tiny["cols"] = json!(1);
     assert_eq!(t.c.err("terminal.view.open", tiny)["code"], -32602);
+    // A view has a theme from its open on.
+    let mut themeless = p.clone();
+    themeless.as_object_mut().unwrap().remove("theme");
+    assert_eq!(t.c.err("terminal.view.open", themeless)["code"], -32602);
     // A finished (unplaced) terminal cannot be viewed.
     let finished =
         t.m.state

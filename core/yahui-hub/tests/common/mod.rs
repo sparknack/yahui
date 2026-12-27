@@ -755,10 +755,20 @@ pub async fn open_tab(
     let tab = tab_by_label(&cat.state, session, label);
     let terms = tab_terminals(&cat.state, &tab);
     let v = c
-        .open_view(&id, yahui_client::Target::Tab(tab), 80, 24, TIMEOUT)
+        .open_view(&id, yahui_client::Target::Tab(tab), 80, 24, light_theme(), TIMEOUT)
         .await
         .unwrap_or_else(|e| panic!("open {session}/{label} on {m}: {e}"));
     (v, terms)
+}
+
+/// A light terminal theme, as a client opens a view with.
+pub fn light_theme() -> yahui_protocol::terminal::Theme {
+    yahui_protocol::terminal::Theme {
+        appearance: "light".into(),
+        foreground: "#24292f".into(),
+        background: "#ffffff".into(),
+        palette: vec!["#24292f".into(); 16],
+    }
 }
 
 /// The open fake views of a source.

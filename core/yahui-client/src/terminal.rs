@@ -19,8 +19,8 @@
 //!   (`route_changed`), the hub connection or the hub's link to the machine
 //!   dropping (`hub_disconnected`, `runtime_offline`), a native reconnect the
 //!   source gave up on — the library opens the same target again on the
-//!   machine's current route with the current size, sends it the view's
-//!   latest theme as its first input, and the caller gets
+//!   machine's current route with the current size and the latest theme
+//!   (both go with the open, as with the first), and the caller gets
 //!   [`ViewEvent::Reset`] (`reopened: true`), the new membership and new
 //!   `full` frames: at most a repaint. The view id changes
 //!   ([`View::view_id`] is the current one); nothing else does. Input while
@@ -603,9 +603,9 @@ struct CoreState {
     /// (merged over all resizes, kept for the current members only: what the
     /// view holds; a reopen sends it).
     size: ViewSize,
-    /// The latest theme given, state like the size: a new protocol view
-    /// knows none, so a reopen sends it as the view's first input.
-    theme: Option<Theme>,
+    /// The latest theme given (the open's, then the latest `theme` input),
+    /// state like the size: a reopen opens with it.
+    theme: Theme,
     next_sid: u64,
     queue: VecDeque<InputItem>,
     next_item: u64,
@@ -698,6 +698,7 @@ impl ViewCore {
         client: Weak<crate::client::Inner>,
         mode: ViewMode,
         size: ViewSize,
+        theme: Theme,
     ) -> Arc<ViewCore> {
         let q = Arc::new(EventQueue {
             inner: Mutex::new(QInner::default()),
@@ -714,7 +715,7 @@ impl ViewCore {
                 phase: Phase::Recovering,
                 mode,
                 size,
-                theme: None,
+                theme,
                 next_sid: 1,
                 queue: VecDeque::new(),
                 next_item: 1,
@@ -772,24 +773,6 @@ impl ViewCore {
             uncertain: false,
             draining: false,
         }));
-        if reopened {
-            // The new protocol view knows no theme: the view's one goes
-            // first, ahead of anything the caller sends once it sees the
-            // reset (a focus that brings the view to the front).
-            if let Some(t) = st.theme.clone() {
-                let id = st.next_item;
-                st.next_item += 1;
-                st.queue.push_front(InputItem {
-                    id,
-                    terminal: None,
-                    input: TerminalViewInput::Theme(t),
-                    waiters: Vec::new(),
-                    report: false,
-                    at: Instant::now(),
-                    retried: false,
-                });
-            }
-        }
         drop(st);
         self.wake.notify_one();
         Some(Arc::new(ViewSink {
@@ -837,6 +820,11 @@ impl ViewCore {
     /// The whole size a reopen asks for (every terminal's last own size).
     pub(crate) fn view_size(&self) -> ViewSize {
         self.st.lock().unwrap().size.clone()
+    }
+
+    /// The theme a reopen opens with.
+    pub(crate) fn view_theme(&self) -> Theme {
+        self.st.lock().unwrap().theme.clone()
     }
 
     /// How long a recovery that starts now waits first (pacing of repeated
@@ -1085,8 +1073,8 @@ impl ViewCore {
                         ..size
                     };
                 }
-                if theme.is_some() {
-                    st.theme = theme;
+                if let Some(t) = theme {
+                    st.theme = t;
                 }
                 let id = st.next_item;
                 st.next_item += 1;
@@ -1116,8 +1104,8 @@ impl ViewCore {
             // From now on (in input order): a hidden view is never reopened.
             st.hidden = !visible;
         }
-        if theme.is_some() {
-            st.theme = theme;
+        if let Some(t) = theme {
+            st.theme = t;
         }
         if let Some(size) = resize {
             st.size = ViewSize {
@@ -1549,9 +1537,9 @@ fn finish_drain(s: &mut Session, inflight: &VecDeque<InFlight>) {
 ///   for each terminal its newest own size (the same item id is returned).
 ///   During a reopen a resize only sets the size the reopen uses. A reopen
 ///   asks for every terminal's last own size, as the view held them.
-/// - **The theme is state** like the size: the latest one given is the
-///   first input of a reopened view, before anything queued after the
-///   reset; during a reopen a theme only sets it.
+/// - **The theme is state** like the size: the open gives the first one,
+///   a reopen opens with the latest one given; during a reopen a theme only
+///   sets it.
 #[derive(Clone)]
 pub struct ViewInputs {
     core: Arc<ViewCore>,
@@ -1992,8 +1980,8 @@ impl View {
         .await
     }
 
-    /// The view's terminal theme; kept, like the size, for a reopened
-    /// view, which gets it first (see [`ViewInputs`]).
+    /// A change of the view's terminal theme (the open gave the first);
+    /// kept, like the size, for a reopened view (see [`ViewInputs`]).
     pub async fn theme(&self, theme: Theme) -> Result<(), ViewError> {
         self.send(None, TerminalViewInput::Theme(theme)).await
     }
@@ -2254,6 +2242,15 @@ mod tests {
         (conn, rx)
     }
 
+    fn light() -> Theme {
+        Theme {
+            appearance: "light".into(),
+            foreground: "#24292f".into(),
+            background: "#ffffff".into(),
+            palette: Vec::new(),
+        }
+    }
+
     fn opened(read_selection: bool) -> TerminalViewOpenResult {
         serde_json::from_value(json!({
             "view_id": "tv_1", "input_seq": "1", "source_epoch": "se_1", "mode": "rendered",
@@ -2332,6 +2329,7 @@ mod tests {
                 rows: 24,
                 terminals: sizes(&[("t1", 40, 24), ("t2", 39, 24)]),
             },
+            light(),
         );
         let resize = |cols, rows, t: &[(&str, u16, u16)]| TerminalViewInput::Resize {
             cols,
@@ -2369,6 +2367,7 @@ mod tests {
                 rows: 24,
                 terminals: sizes(&[("t1", 40, 24), ("t2", 39, 24), ("t3", 30, 10)]),
             },
+            light(),
         );
         let open: TerminalViewOpenResult = serde_json::from_value(json!({
             "view_id": "tv_1", "input_seq": "1", "source_epoch": "se_1", "mode": "stream",
@@ -2403,6 +2402,7 @@ mod tests {
             Weak::new(),
             ViewMode::Rendered,
             ViewSize::new(20, 4),
+            light(),
         );
         let sink = core.install(opened(true), 0, 1, conn, false).unwrap();
         let inputs = ViewInputs { core: core.clone() };
@@ -2458,6 +2458,7 @@ mod tests {
             Weak::new(),
             ViewMode::Rendered,
             ViewSize::new(20, 4),
+            light(),
         );
         let sink = core.install(opened(true), 0, 1, conn, false).unwrap();
         sink.on_event(rendered_frame(0, 7));
@@ -2481,6 +2482,7 @@ mod tests {
             Weak::new(),
             ViewMode::Rendered,
             ViewSize::new(20, 4),
+            light(),
         );
         let sink = core.install(opened(false), 0, 1, conn, false).unwrap();
         sink.on_event(rendered_frame(0, 1));

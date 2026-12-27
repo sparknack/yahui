@@ -411,6 +411,7 @@ impl TerminalView {
         .await
     }
 
+    /// A change of the view's theme (the open gave the first one).
     pub async fn theme(self: Arc<Self>, theme: Theme) -> Result<(), FfiError> {
         self.send(None, TerminalViewInput::Theme(theme.into()))
             .await

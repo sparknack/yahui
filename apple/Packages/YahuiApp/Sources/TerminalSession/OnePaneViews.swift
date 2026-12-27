@@ -34,12 +34,12 @@ import Observation
     }
 
     /// A page of the tab pager in `slot` (0: the shown tab's) opens its tab's view in the background
-    /// (`TerminalSessionPool.warm`) only as a direct neighbour (`warms`), and only when the pane it shows of
-    /// that tab is drawn as a terminal.
+    /// (`TerminalSessionPool.warm`, with the screens' terminal theme) only as a direct neighbour (`warms`), and
+    /// only when the pane it shows of that tab is drawn as a terminal.
     public func warm(client: (any ClientAPI)?, machineId: String, tabId: String, paneId: String, slot: Int, cols: Int, rows: Int,
-                     terminals: [String: TerminalCells] = [:]) {
+                     theme: TerminalThemeValue, terminals: [String: TerminalCells] = [:]) {
         guard Self.warms(slot: slot), model.drawsTerminal(machineId, paneId: paneId) else { return }
-        sessions.pool.warm(client: client, machineId: machineId, tabId: tabId, cols: cols, rows: rows, terminals: terminals)
+        sessions.pool.warm(client: client, machineId: machineId, tabId: tabId, cols: cols, rows: rows, theme: theme, terminals: terminals)
     }
 
     /// A kept page of the tab pager moved to `slot`: two away or more, a view of its tab still opening stops

@@ -21,7 +21,8 @@
 //!   emulator encodes input and sends `bytes`; its automatic replies
 //!   (DA/DSR, ...) go as `automatic`.
 //!
-//! `focus`, `resize` and `theme` apply to the whole view in both modes. A
+//! The open gives the view's size and its theme; `focus`, `resize` and
+//! `theme` inputs apply to the whole view in both modes. A
 //! `focus` that names a `terminal_id` also says which member terminal has
 //! the client's focus (Herdr: `pane.focus`, so its focused pane, and with
 //! it the one cursor of a rendered tab, follows the client).
@@ -117,6 +118,9 @@ open_enum! {
 /// `terminals`: each terminal's own size as the client draws it; a view that
 /// takes sizes per terminal (`terminal_sizes` in the result) attaches those
 /// terminals at those sizes, other views ignore it.
+/// `theme`: the client's theme, state of the view like its size: the view
+/// has it from its first native connection on (a later change goes as the
+/// `theme` input).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TerminalViewOpenParams {
     /// Routing key for the hub.
@@ -131,6 +135,7 @@ pub struct TerminalViewOpenParams {
     pub rows: u16,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub terminals: Vec<TerminalSize>,
+    pub theme: Theme,
 }
 
 /// What a view shows.
@@ -294,7 +299,9 @@ pub struct TerminalViewCloseResult {
 // ---------------------------------------------------------------------------
 // Inputs
 
-/// Client theme.
+/// Client theme (`terminal.view.open`, and the `theme` input for a change):
+/// `appearance` `light` or `dark`, colours `#rrggbb`, `palette` the ANSI
+/// colours from index 0.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Theme {
     pub appearance: String,

@@ -63,7 +63,8 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
             Work(label: "kingfish", repo: "kingfish", tabs: [("1", Pane(agent: "claude", status: done ? "done" : "idle", chat: true))],
                  split: chats ? ["1"] : [], second: Pane(title: "Review", agent: "claude", status: "idle", chat: true,
                                                         conversation: DemoConversation.id + "-review"),
-                 third: threeChats ? Pane(title: "Notes", agent: "claude", status: "idle", chat: true, conversation: DemoConversation.id + "-notes") : nil),
+                 third: !threeChats ? nil : ticker ? Pane(title: "Ticker")
+                     : Pane(title: "Notes", agent: "claude", status: "idle", chat: true, conversation: DemoConversation.id + "-notes")),
         ]),
         Machine(id: "m-pi", label: "pi-lab", reachable: false, route: nil, work: [
             Work(label: "sensors", tabs: [("1", Pane())], hue: 185),
@@ -101,6 +102,12 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
     private static let chats = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_CHATS"] != nil
     /// With `YAHUI_UITEST_DEMO_CHATS=3` (PadZeroKitChatTests): a third chat pane, Notes, under Review.
     private static let threeChats = ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_CHATS"] == "3"
+    /// With `YAHUI_UITEST_DEMO_TICKER` as well (PadDropTests' landings): that third pane is a shell, Ticker, whose
+    /// terminal prints a numbered line every half second (`DemoTicker`), a plate whose content changes while another
+    /// is carried. Its view is the only one that opens.
+    private static let ticker = threeChats && ProcessInfo.processInfo.environment["YAHUI_UITEST_DEMO_TICKER"] != nil
+    /// The ticker's tab and terminal (kingfish's first tab, its third pane).
+    private static let tickerTab = "m-build-w1-t0", tickerTerminal = "m-build-w1-t0-x3"
 
     /// With `YAHUI_UITEST_DEMO_MUTED` (PhoneTabsTests): meadow's bench tab muted, so its waiting agent (Compaction)
     /// is in no Needs you row, badge or dot, and its capsule, tab row and tile draw the muted glyph.
@@ -895,8 +902,14 @@ final class DemoClient: ClientAPI, @unchecked Sendable {
         return open + [WorktreeEntry(path: "/Users/example/src/\(repo)-old-ui", branch: "old-ui", isMain: false, dirty: true, changes: 3)]
     }
     func command(machineId: String, commandId: String) async throws -> CommandRecordInfo { throw Unavailable() }
-    func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue, terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle { throw Unavailable() }
-    func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue) async throws -> any TerminalViewHandle { throw Unavailable() }
+    func openView(machineId: String, tabId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue, terminals: [String: TerminalCells]) async throws -> any TerminalViewHandle {
+        guard Self.ticker, machineId == "m-build", tabId == Self.tickerTab else { throw Unavailable() }
+        return DemoTicker(terminalId: Self.tickerTerminal, since: made)
+    }
+    func openTerminalView(machineId: String, terminalId: String, cols: UInt16, rows: UInt16, theme: TerminalThemeValue) async throws -> any TerminalViewHandle {
+        guard Self.ticker, machineId == "m-build", terminalId == Self.tickerTerminal else { throw Unavailable() }
+        return DemoTicker(terminalId: terminalId, since: made)
+    }
     func watchConversation(machineId: String, conversationId: String) throws -> any ConversationHandle {
         guard conversationId.hasPrefix(DemoConversation.id) else { throw Unavailable() }
         return DemoConversation(id: conversationId)

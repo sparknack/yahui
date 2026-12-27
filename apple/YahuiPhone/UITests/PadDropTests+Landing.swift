@@ -7,16 +7,18 @@ import XCTest
 // answer is the window's own: the plates' pictures glide to their new places and fade into the plates there, laid out
 // at their new sizes from the drop on, well before the runtime answers. On kingfish's tab with three chat plates drawn
 // by ZeroKit (YAHUI_UITEST_DEMO_CHATS=3: the agent's chat on the left, Review top right, Notes bottom right) and on
-// meadow's notes (a shell plate, a chat page), the sidebar hidden.
+// meadow's notes (a shell plate, a chat page), the sidebar hidden. With YAHUI_UITEST_DEMO_TICKER kingfish's third pane
+// is Ticker instead of Notes, a shell that prints a numbered line every half second (Tick 1, Tick 2, …).
 
 extension PadDropTests {
-    /// Settings › Appearance › Renderer set to ZeroKit, then kingfish's tab with its three chat plates, the sidebar
-    /// hidden: the chats left, top right, bottom right.
-    func kingfish(answer: String) -> [XCUIElement] {
+    /// Settings › Appearance › Renderer set to ZeroKit, then kingfish's tab with its three plates, the sidebar hidden:
+    /// the chats left, top right, and bottom right a third chat or (`ticker`) Ticker's shell.
+    func kingfish(answer: String, ticker: Bool = false) -> [XCUIElement] {
         app.launchArguments = ["-YahuiReset", "-appearanceTheme", env["YAHUI_THEME"] ?? "light"]
         app.launchEnvironment["YAHUI_UITEST_DEMO"] = "1"
         app.launchEnvironment["YAHUI_UITEST_DEMO_CHATS"] = "3"
         app.launchEnvironment["YAHUI_UITEST_DEMO_DROP_ANSWER"] = answer
+        if ticker { app.launchEnvironment["YAHUI_UITEST_DEMO_TICKER"] = "1" }
         app.launch()
         let settings = el("sidebar.settings")
         if !settings.waitForExistence(timeout: 20), app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
@@ -33,7 +35,8 @@ extension PadDropTests {
         el("home.row.kingfish").tap()
         sleep(2)
         if app.buttons["Hide Sidebar"].exists { app.buttons["Hide Sidebar"].tap() }
-        XCTAssertTrue(waitFor(20) { self.zeroKitChats().count == 3 }, "three chat plates")
+        let chats = ticker ? 2 : 3
+        XCTAssertTrue(waitFor(20) { self.zeroKitChats().count == chats }, "\(chats) chat plates")
         sleep(2)
         return zeroKitChats()
     }
@@ -162,6 +165,84 @@ extension PadDropTests {
         request.recognitionLevel = .accurate
         try? VNImageRequestHandler(cgImage: cg).perform([request])
         return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+    }
+
+    /// The newest of the ticker's lines written on `image` (Vision), nil when none is.
+    func tickerCount(_ image: UIImage) -> Int? {
+        onScreen(image).compactMap { line in
+            line.range(of: #"Tick\s*\d+"#, options: .regularExpression).flatMap { Int(line[$0].filter(\.isNumber)) }
+        }.max()
+    }
+
+    /// Carried along `path`, held where the glass says `says`, and let go: the ticker's newest line on each screen taken
+    /// (as often as it can be) from the hold until a second after the touch is over, which covers the landing's slide
+    /// and fade. The readings go to the log.
+    func tickerAsItLands(_ path: TouchPath, says: String) throws -> [Int?] {
+        let running = try start(path)
+        XCTAssertTrue(waitFor(10) { self.label(self.glass) == says }, "held there: \(says)")
+        var screens: [XCUIScreenshot] = []
+        var lifted: Date?
+        let limit = Date().addingTimeInterval(path.duration + 20)
+        while Date() < limit {
+            if lifted == nil, running.done { lifted = Date() }
+            if let lifted, Date().timeIntervalSince(lifted) > 1.0 { break }
+            screens.append(XCUIScreen.main.screenshot())
+        }
+        XCTAssertNotNil(lifted, "the touch is over")
+        let read = screens.map { tickerCount(upright($0.image)) }
+        print("PadDropTests ticker from the hold to a second after the touch: " + read.map { $0.map(String.init) ?? "-" }.joined(separator: " "))
+        for i in stepsBack(read) { shot("landing-ticker-\(i)", upright(screens[i].image)) }
+        return read
+    }
+
+    /// The readings that step back: a line at least two older than the newest read before it (one older is a line
+    /// being drawn). A reading counts only when the next one agrees with it within a line: a screen taken as the
+    /// pictures fade into the plates shows two lines over each other, and may be read as neither.
+    func stepsBack(_ read: [Int?]) -> [Int] {
+        var newest: Int?
+        var out: [Int] = []
+        for i in read.indices.dropLast() {
+            guard let n = read[i], let next = read[i + 1], abs(n - next) <= 1 else { continue }
+            if let top = newest, n < top - 1 { out.append(i) }
+            newest = max(newest ?? n, n)
+        }
+        return out
+    }
+
+    /// Review's plate (top right) carried onto the middle of the agent's plate (left) and let go: a swap. Ticker's shell
+    /// under Review keeps its place and size: from the hold through the landing (the runtime answers 1.5 s late) the
+    /// screen shows its lines as they are, never stepping back to the lines of an earlier moment (a picture of it taken
+    /// before the release).
+    func testAPlateTheSwapLeavesInPlaceStaysLiveAsItLands() throws {
+        let chats = kingfish(answer: "slow", ticker: true)
+        let left = chats[0].frame, topRight = chats[1].frame
+        var path = TouchPath(down: screen(CGPoint(x: topRight.minX + 90, y: topRight.minY - 22)), hold: 1.2)
+        path.move(to: screen(CGPoint(x: left.midX, y: left.midY)), rest: 2.5)
+        let read = try tickerAsItLands(path, says: "Swap")
+        XCTAssertGreaterThan(read.compactMap { $0 }.count, read.count / 2, "the ticker's lines read on most screens: \(read)")
+        XCTAssertEqual(stepsBack(read), [], "the ticker's lines never step back: \(read)")
+        XCTAssertTrue(waitFor(6) { (self.plateTitle("Review")?.midX ?? .infinity) < left.maxX && (self.plateTitle("claude")?.minX ?? 0) > left.maxX },
+                      "swapped: Review \(String(describing: plateTitle("Review"))) claude \(String(describing: plateTitle("claude")))")
+        nothingCarried("the swap")
+    }
+
+    /// Review's plate (top right) carried near the foot of the agent's plate (left) and let go: it docks below the
+    /// agent, and Ticker's shell under Review takes the right side's whole height. Its picture slides there as it was
+    /// at the release: from the hold through the landing the ticker's lines never step back to those of an earlier
+    /// moment.
+    func testAPlateTheDropMovesIsPicturedAsAtTheRelease() throws {
+        let chats = kingfish(answer: "slow", ticker: true)
+        let left = chats[0].frame, topRight = chats[1].frame
+        var path = TouchPath(down: screen(CGPoint(x: topRight.minX + 90, y: topRight.minY - 22)), hold: 1.2)
+        path.move(to: screen(CGPoint(x: left.midX, y: left.maxY - left.height * 0.06)), rest: 2.5)
+        let read = try tickerAsItLands(path, says: "Move here")
+        XCTAssertGreaterThan(read.compactMap { $0 }.count, read.count / 2, "the ticker's lines read on most screens: \(read)")
+        XCTAssertEqual(stepsBack(read), [], "the ticker's lines never step back: \(read)")
+        XCTAssertTrue(waitFor(8) {
+            guard let review = self.plateTitle("Review"), let agent = self.plateTitle("claude") else { return false }
+            return review.maxX < left.maxX && agent.maxX < left.maxX && review.minY > agent.maxY + 100
+        }, "Review below the agent: Review \(String(describing: plateTitle("Review"))) claude \(String(describing: plateTitle("claude")))")
+        nothingCarried("the drop")
     }
 
     /// The same swap of two chats, which the runtime refuses 1.5 s after the drop: until then the plates show where the

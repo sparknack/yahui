@@ -497,10 +497,10 @@ extension UTType {
         let outcome = d.outcome(c, p)
         if d.owner == PlateDropLayer.owner, outcome != nil, let grid,
            grid.plate(at: p) != carry.hover.flatMap({ $0.owner == d.owner ? grid.plate(at: $0.at) : nil }) {
-            // The plate the finger comes onto, as it is now, before the glass lies over it (it slides away if the drop
-            // swaps it). Not while the glass is on it: the glass lies over that plate alone (and the carried plate's
-            // well), and a picture of it would carry the glass of where the finger was into the landing.
-            grid.refreshSnapshot(at: p)
+            // The plate the finger comes onto, as it is now, before the glass lies over it: let go there, its picture
+            // in the landing. Not while the glass is on it: the glass lies over that plate alone (and the carried
+            // plate's well), and a picture of it would carry the glass of where the finger was into the landing.
+            grid.fingerEntered(at: p)
         }
         play(change { $0.over(d.owner, at: p, outcome: outcome) })
         return outcome
@@ -633,9 +633,11 @@ extension UTType {
     // MARK: Landing
 
     /// The shown tab's plates as a drop that changes something lands: the grid draws the drop's layout at once, and
-    /// pictures of the plates slide from where they were to where the outcome puts them (Reduce Motion: they fade),
-    /// the carried plate's drawn by the drop preview on its way. `target`: a tab or New Tab took the pane (it shrinks
-    /// into it). `point`: where it was let go, in the window. The landing's id, if there is one.
+    /// pictures of the plates whose place or size the outcome changes slide from where they were to where it puts them
+    /// (Reduce Motion: they fade), the carried plate's drawn by the drop preview on its way. Each is pictured as it is
+    /// at the release, but the one under the finger, which the drop glass covers now: as it was when the finger came
+    /// onto it. A plate the outcome leaves where it is has no picture and stays live. `target`: a tab or New Tab took the
+    /// pane (it shrinks into it). `point`: where it was let go, in the window. The landing's id, if there is one.
     private func prepareLanding(_ p: TouchDrop.Pane, outcome: TouchDrop.Outcome, target: UIView?, at point: CGPoint) -> UUID? {
         landsAt = target.map { ($0.convert($0.bounds, to: nil), true) }
         guard let grid, let layout = grid.tab?.layout, let tab = grid.tab else { return nil }
@@ -643,9 +645,11 @@ extension UTType {
         guard let to = TouchDrop.landing(layout, tabId: tab.id, plates: grid.rects, carrying: p.paneId, sourceTab: p.tabId,
                                          outcome: outcome, width: size.width, height: size.height, gap: grid.gap)
         else { return nil }
+        let at = grid.convert(point, from: nil)
+        let underFinger = target == nil ? grid.plate(at: at) : nil
         var moves: [Landing.Move] = []
         for (id, from) in grid.rects where id != p.paneId {
-            guard let dest = to[id], let snap = grid.snapshots[id] else { continue }
+            guard let dest = to[id], dest != from, let snap = grid.picture(id, underFinger: id == underFinger) else { continue }
             moves.append(Landing.Move(id: id, view: PlatePicture(snap), from: CGRect(from), to: CGRect(dest)))
         }
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
@@ -654,7 +658,7 @@ extension UTType {
         var arrival: Landing.Move?
         if target == nil, !reduceMotion, let dest = to[p.paneId], let lifted {
             landsAt = (grid.convert(CGRect(dest), to: nil), false)
-            let s = lifted.carried.bounds.size, at = grid.convert(point, from: nil)
+            let s = lifted.carried.bounds.size
             arrival = Landing.Move(id: p.paneId, view: PlatePicture(lifted.arrival),
                                    from: CGRect(x: at.x - s.width / 2, y: at.y - s.height / 2, width: s.width, height: s.height),
                                    to: CGRect(dest))
@@ -779,8 +783,8 @@ final class PlateGridAnchor: UIView {
     /// By pane id, in the grid's space.
     var rects: [String: PaneGeometry.Rect] = [:]
     var gap: Double = 0
-    /// The plates as they looked before anything covered them, by pane id (a drag's landing slides them).
-    private(set) var snapshots: [String: UIView] = [:]
+    /// The plate the finger of the drag under way last came onto, as it was then, before the drop glass lay over it.
+    private var entered: (id: String, view: UIView)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -811,11 +815,10 @@ final class PlateGridAnchor: UIView {
         return (view, convert(CGRect(r), to: window))
     }
 
-    /// The plate `id`, lifted: snapshots of it and of the tab's other plates.
+    /// The plate `id`, lifted: snapshots of it.
     func lift(_ id: String) -> LiftedPlate? {
         guard let r = rects[id] else { return nil }
-        snapshots = [:]
-        for (other, o) in rects where other != id { snapshots[other] = snapshot(o) }
+        entered = nil
         guard let window, let lift = snapshot(r), let arrival = snapshot(r), let small = snapshot(r) else { return nil }
         let rect = convert(CGRect(r), to: window)
         return LiftedPlate(machineId: machineId, paneId: id, rect: rect, lift: lift, carried: Self.carried(small, size: rect.size),
@@ -827,10 +830,17 @@ final class PlateGridAnchor: UIView {
         rects.first(where: { _, r in p.x >= r.x && p.x < r.maxX && p.y >= r.y && p.y < r.maxY })?.key
     }
 
-    /// The plate under `p` (the grid's space) as it is now.
-    func refreshSnapshot(at p: CGPoint) {
+    /// The finger came onto the plate under `p` (the grid's space): it is pictured as it is now.
+    func fingerEntered(at p: CGPoint) {
         guard let id = plate(at: p), id != TouchLift.shared.pane?.paneId, let r = rects[id], let snap = snapshot(r) else { return }
-        snapshots[id] = snap
+        entered = (id, snap)
+    }
+
+    /// The plate `id`'s picture for a landing: as it is now, or (`underFinger`, the drop glass over it now) as it was when
+    /// the finger came onto it.
+    func picture(_ id: String, underFinger: Bool) -> UIView? {
+        if underFinger { return entered?.id == id ? entered?.view : nil }
+        return rects[id].flatMap { snapshot($0) }
     }
 
     /// The plate at `r` as the app draws it: taken from the window's view that holds the grid, so what the
